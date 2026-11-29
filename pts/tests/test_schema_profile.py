@@ -123,6 +123,18 @@ def test_profile_run_maps_each_model_to_its_folder(tmp_path: Path, monkeypatch) 
     assert pl.read_parquet(tmp_path / 'out' / 'validation.parquet').is_empty()
 
 
+def test_profile_run_leaves_out_the_exports(tmp_path: Path, monkeypatch) -> None:
+    run = tmp_path / 'run'
+    _write(run / 'output' / 'evidence_a', pl.DataFrame({'id': ['a1']}))
+    models = {'evidence_a': _EvidenceA, 'search_drug': discover_models()['search_drug']}
+    monkeypatch.setattr('pts.schemas.dataset.profile.discover_models', lambda: models)
+
+    profile_run(str(run), str(tmp_path / 'out'))
+
+    assert pl.read_parquet(tmp_path / 'out' / 'validation.parquet').is_empty()
+    assert pl.read_parquet(tmp_path / 'out' / 'profile.parquet')['dataset'].unique().to_list() == ['evidence_a']
+
+
 def test_profile_run_reports_missing_outputs(tmp_path: Path, monkeypatch) -> None:
     run = tmp_path / 'run'
     (run / 'output' / 'evidence_b').mkdir(parents=True)
@@ -166,7 +178,17 @@ def test_profile_run_reads_views_from_the_view_folder(tmp_path: Path, monkeypatc
 def test_run_folder_of_the_discovered_models() -> None:
     models = discover_models()
     views = {name for name, model in models.items() if run_folder(model) == 'view'}
-    assert views == set(models) - set(discover_datasets())
+    exports = {name for name, model in models.items() if run_folder(model) == 'export'}
+    assert views | exports == set(models) - set(discover_datasets())
+    assert exports == {
+        'facet_search_disease',
+        'facet_search_target',
+        'search_disease',
+        'search_drug',
+        'search_study',
+        'search_target',
+        'search_variant',
+    }
     assert views == {
         'association_otf_disease_view',
         'association_otf_target_view',

@@ -23,7 +23,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.base import DatasetModel
-from ot_datamodels.discovery import VIEWS_PACKAGE, discover_models
+from ot_datamodels.discovery import EXPORTS_PACKAGE, VIEWS_PACKAGE, discover_models
 from ot_datamodels.spec import Node, dataset_spec, walk
 from otter.storage.synchronous.handle import StorageHandle
 from otter.util.errors import NotFoundError
@@ -190,27 +190,32 @@ def _write(frame: pl.DataFrame, path: str) -> None:
 
 
 def run_folder(model: type[DatasetModel]) -> str:
-    """The folder of a run that holds the dataset of `model`: `view` for a view, `output` otherwise."""
-    return 'view' if model.__module__.startswith(f'{VIEWS_PACKAGE}.') else 'output'
+    """The run folder holding the dataset of `model`: `view` for a view, `export` for an export, else `output`."""
+    if model.__module__.startswith(f'{VIEWS_PACKAGE}.'):
+        return 'view'
+    return 'export' if model.__module__.startswith(f'{EXPORTS_PACKAGE}.') else 'output'
 
 
 def profile_run(run_uri: str, out_dir: str) -> None:
     """Validate and profile every modelled dataset of a run, writing parquet summaries.
 
-    Each dataset is written as soon as it is done, to `<out_dir>/validation/<dataset>.parquet` and
+    Exports (`export/`, JSON lines) are left out. Each dataset is written as soon as it is done, to
+    `<out_dir>/validation/<dataset>.parquet` and
     `<out_dir>/profile/<dataset>.parquet`, so a crash keeps what came before it; a dataset that fails
     gets an `error` row and the run goes on. At the end `validation.parquet` and `profile.parquet`
     combine all datasets.
 
     Args:
         run_uri: the run, local or `gs://`; dataset `x` is read from `<run_uri>/output/x`, or
-            `<run_uri>/view/x` for a view (`run_folder`).
+            `<run_uri>/view/x` for a view, `<run_uri>/export/x` for an export (`run_folder`).
         out_dir: where the summaries are written, local or `gs://`.
     """
     out = out_dir.rstrip('/')
     validations = [REPORT_SCHEMA.to_frame()]
     profiles = [PROFILE_SCHEMA.to_frame()]
     for name, model in sorted(discover_models().items()):
+        if run_folder(model) == 'export':
+            continue  # JSON lines, validated by the step that writes them
         location = f'{run_uri.rstrip("/")}/{run_folder(model)}/{name}'
         validation, profile = REPORT_SCHEMA.to_frame(), PROFILE_SCHEMA.to_frame()
         try:
