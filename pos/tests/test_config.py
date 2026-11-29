@@ -103,7 +103,7 @@ def _sync_sources(step: str) -> set[str]:
 
 
 def test_backend_step_syncs():
-    assert _sync_sources('backend_clickhouse') == {'${data_source}/output', '${data_source}/view'}
+    assert _sync_sources('backend_clickhouse') == {'${data_source}/view'}
     assert _sync_sources('backend_opensearch') == {'${data_source}/output', '${data_source}/search'}
 
 
@@ -147,7 +147,7 @@ def test_backend_syncs_wait_for_the_rerun_guards():
         top = {s['name'] for s in CONFIG['steps'][step]}
         assert guard in top
         syncs = [s for s in CONFIG['steps'][step] if s['name'].startswith('sync_bucket ')]
-        assert len(syncs) == 2
+        assert len(syncs) == {'backend_clickhouse': 1, 'backend_opensearch': 2}[step]
         assert all(s['requires'] == [guard] for s in syncs), step
 
 

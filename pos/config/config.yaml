@@ -13,11 +13,6 @@ steps:
   # Release candidate: ClickHouse and OpenSearch data on their running servers
   ##################################################################################################
   backend_clickhouse:
-    - name: sync_bucket etl output files
-      requires:
-        - clickhouse_create_database release database
-      source: ${data_source}/output
-      destination: ${local_data}/output
     - name: sync_bucket etl view files
       requires:
         - clickhouse_create_database release database
@@ -30,7 +25,6 @@ steps:
     # one load per served view of the product, declared on the view models
     - name: clickhouse_load_views load served views
       requires:
-        - sync_bucket etl output files
         - sync_bucket etl view files
         - clickhouse_create_database release database
       clickhouse_database: ${database_namespace}
