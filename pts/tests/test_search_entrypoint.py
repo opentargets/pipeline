@@ -3,7 +3,11 @@
 from pathlib import Path
 
 import polars as pl
+from ot_datamodels.exports.search import SearchDisease, SearchDrug, SearchStudy, SearchTarget, SearchVariant
 
+import pts.transformers.search as search_module
+from pts.schemas.dataset.validate import validate_dataset
+from pts.task_outputs import OutputValidation
 from pts.transformers.search import search
 from pts.transformers.search.helpers import LIST_STR
 from tests.credible_set_fixtures import published_credible_set
@@ -100,6 +104,24 @@ def test_search_writes_all_five_views_with_the_release_schema(tmp_path: Path) ->
         assert [c for c in RELEASE_COLUMNS if c in frame.columns] == frame.columns  # nulls are dropped
         assert frame.schema.get('multiplier', pl.Float64) == pl.Float64
         assert frame.height == 1
+
+
+def test_search_declares_and_satisfies_the_search_models(tmp_path: Path) -> None:
+    destination = {name: str(tmp_path / 'export' / f'search_{name}') for name in
+                   ('diseases', 'targets', 'drugs', 'variants', 'studies')}
+    models = {
+        'diseases': SearchDisease,
+        'targets': SearchTarget,
+        'drugs': SearchDrug,
+        'variants': SearchVariant,
+        'studies': SearchStudy,
+    }
+
+    search(_build_release(tmp_path / 'output'), destination, None, None)
+
+    assert OutputValidation.of(search, search_module).outputs == models
+    for name, model in models.items():
+        validate_dataset(model, destination[name])
 
 
 def test_search_completes_when_no_evidence_dataset_carries_a_drug_id(tmp_path: Path) -> None:

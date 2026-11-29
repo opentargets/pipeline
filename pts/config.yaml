@@ -2207,8 +2207,8 @@ steps:
         gene_sets: output/gene_sets
         tractability: output/target_tractability
       destination:
-        targets: export/search_facet_target
-        diseases: export/search_facet_disease
+        targets: export/facet_search_target
+        diseases: export/facet_search_disease
   ##################################################################################################
 
   #: INTERACTION STEP :#############################################################################

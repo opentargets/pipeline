@@ -11,6 +11,7 @@ from pydantic import Field
 
 from pts.schemas.dataset import validate
 from pts.schemas.dataset.validate import DUPLICATE_KEY, main, validate_dataset, validation_report
+from pts.transformers.utils.dataset import write_json_dataset
 
 
 class _Scores(DatasetModel):
@@ -161,6 +162,66 @@ def test_a_model_raises_for_a_dataset_breaking_it(tmp_path: Path) -> None:
 def test_a_model_raises_for_a_dataset_that_was_not_written(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match='was not written, but must satisfy the model _Scores'):
         validate_dataset(_Scores, str(tmp_path / 'ds'))
+
+
+class _Labels(DatasetModel):
+    dataset_name: ClassVar[str] = '_labels'
+    dataset_title: ClassVar[str] = 'labels'
+    dataset_description: ClassVar[str] = 'labels'
+    example: ClassVar[dict] = {'id': 'a', 'note': None, 'tags': [], 'score': 0.5}
+
+    id: Annotated[str, PrimaryKey()]
+    note: str | None
+    tags: list[str]
+    score: float = Field(ge=0.0)
+
+
+def _write_json(path: Path, frame: pl.DataFrame, rows_per_file: int = 2) -> str:
+    write_json_dataset(frame, str(path), rows_per_file=rows_per_file)
+    return str(path)
+
+
+def test_json_lines_parts_are_read_in_the_model_s_dtypes(tmp_path: Path) -> None:
+    """The writer drops nulls, and an all-empty list infers as List(Null): neither breaks a valid dataset."""
+    frame = pl.DataFrame(
+        {'id': ['a', 'b', 'c'], 'note': [None, None, None], 'tags': [[], [], []], 'score': [1.0, 0.0, 2.5]},
+        schema=to_polars_schema(_Labels),
+    )
+    path = _write_json(tmp_path / 'ds', frame)
+
+    assert sorted(p.name for p in (tmp_path / 'ds').iterdir()) == ['part-00000.json', 'part-00001.json']
+    assert validation_report(path, _Labels).is_empty()
+
+
+def test_json_lines_violations_and_duplicates_are_reported(tmp_path: Path) -> None:
+    frame = pl.DataFrame(
+        {'id': ['a', 'b', 'a'], 'note': ['x', None, None], 'tags': [['t'], [], []], 'score': [1.0, -1.0, 2.0]},
+        schema=to_polars_schema(_Labels),
+    )
+    report = validation_report(_write_json(tmp_path / 'ds', frame), _Labels)
+
+    assert report.select('column', 'check', 'failures').sort('column').rows() == [
+        ('id', DUPLICATE_KEY, 1),
+        ('score', 'score: >= 0.0', 1),
+    ]
+
+
+def test_json_lines_undeclared_and_mistyped_columns_are_reported(tmp_path: Path) -> None:
+    path = tmp_path / 'ds'
+    path.mkdir()
+    (path / 'part-00000.json').write_text('{"id":"a","tags":[],"score":"high","other":1}\n')
+
+    report = validation_report(str(path), _Labels)
+
+    assert {'column_in_schema', "dtype('Float64')"} <= set(report['check'].to_list())
+
+
+def test_a_directory_with_neither_parquet_nor_json_is_refused(tmp_path: Path) -> None:
+    (tmp_path / 'ds').mkdir()
+    (tmp_path / 'ds' / 'part.csv').write_text('id\n')
+
+    with pytest.raises(ValueError, match=r'no \*\.parquet or \*\.json files'):
+        validation_report(str(tmp_path / 'ds'), _Labels)
 
 
 def test_the_command_line_validates_an_output_directory(tmp_path: Path) -> None:

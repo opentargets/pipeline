@@ -27,9 +27,11 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.exports.search import SearchDisease, SearchDrug, SearchStudy, SearchTarget, SearchVariant
 from otter.config.model import Config
 
 from pts.schemas.dataset.conform import without_enums
+from pts.task_outputs import writes
 from pts.transformers.search.disease import build_disease_index
 from pts.transformers.search.drug import build_drug_index
 from pts.transformers.search.lookups import (
@@ -87,6 +89,7 @@ def _drugs_with_mechanisms(drug_raw: pl.LazyFrame, mechanism: pl.LazyFrame, indi
     )
 
 
+@writes(diseases=SearchDisease, targets=SearchTarget, drugs=SearchDrug, variants=SearchVariant, studies=SearchStudy)
 def search(
     source: dict[str, str],
     destination: dict[str, str],

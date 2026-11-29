@@ -2,7 +2,11 @@
 
 Datasets are validated after they are written, not on the way to disk, so steps keep streaming
 their output, and datasets written by any step -- Polars or PySpark, this run or an old one -- can
-be checked the same way. The dataset is read once, one parquet part at a time:
+be checked the same way. The dataset is read once, one part at a time: parquet parts, or JSON-lines parts
+(`part-NNNNN.json`, as pts writes its exports) for a dataset with no parquet:
+
+* **JSON lines are read with the model's dtypes.** The writer drops nulls, so a column a part never holds is all
+  null; a value JSON cannot hold in the model's dtype is left as read and reported.
 
 * **Strings cast to the model's Enums.** A part storing an Enum value as a string (as Spark writes it) is
   cast to the Enum first, so it is held to the same closed set; a value outside it is reported.
@@ -30,6 +34,7 @@ output or view directory, one folder per dataset::
 """
 
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +43,7 @@ import polars as pl
 from loguru import logger
 from ot_datamodels.base import DatasetModel
 from ot_datamodels.discovery import discover_models
+from ot_datamodels.polars import to_polars_schema
 from ot_datamodels.spec import dataset_spec
 from otter.storage.synchronous.handle import StorageHandle
 from otter.util.errors import NotFoundError
@@ -80,7 +86,7 @@ def validate_dataset(model: type[DatasetModel], path: str) -> None:
 
     Args:
         model: the dataset model to validate against.
-        path: the dataset: a directory of parquet parts, or a single parquet file. Local or remote.
+        path: the dataset: a directory of parquet or JSON-lines parts, or a single file. Local or remote.
 
     Raises:
         ValueError: if nothing was written at `path`, or the dataset breaks the model's rules.
@@ -98,7 +104,7 @@ def validation_report(path: str, model: type[DatasetModel]) -> pl.DataFrame:
     """Validate the dataset written at `path` against `model`.
 
     Args:
-        path: the dataset: a directory of parquet parts, or a single parquet file. Local or remote.
+        path: the dataset: a directory of parquet or JSON-lines parts, or a single file. Local or remote.
         model: the dataset model to validate against.
 
     Returns:
@@ -106,15 +112,16 @@ def validation_report(path: str, model: type[DatasetModel]) -> pl.DataFrame:
         schema-level failures, such as a missing column), the number of parts they were found in,
         some example values and the first part with one. Empty if the dataset is valid.
     """
-    parts = list_parts(path, '*.parquet')
+    parts, read = _parts(path, model)
     logger.info('validating {} ({} parts) against {}', path, len(parts), model.__name__)
     schema = to_pandera(model, unique=False)
     key = list(dataset_spec(model).primary_key)
-    hashes = _KeyHashes(pl.scan_parquet(parts).select(pl.len()).collect().item()) if key else None
+    rows = pl.scan_parquet(parts).select(pl.len()).collect().item() if read is _read_parquet else 0
+    hashes = _KeyHashes(rows) if key else None
 
     summaries = []
     for part in parts:
-        stored = pl.read_parquet(part)
+        stored = read(part)
         frame, summary = _as_enums(stored, model, part)
         try:
             schema.validate(frame, lazy=True)
@@ -137,7 +144,7 @@ def validation_report(path: str, model: type[DatasetModel]) -> pl.DataFrame:
 
     report = pl.concat([
         _summarise(summaries, model),
-        _duplicate_keys(parts, key, hashes.repeated(), model) if hashes is not None else REPORT_SCHEMA.to_frame(),
+        _duplicate_keys(parts, read, key, hashes.repeated(), model) if hashes is not None else REPORT_SCHEMA.to_frame(),
     ])
     if report.is_empty():
         logger.info('{} is valid', model.dataset_name)
@@ -153,6 +160,51 @@ def format_report(report: pl.DataFrame) -> str:
         f'{row["failures"]} failure(s) in {row["parts"]} part(s), e.g. {row["examples"]}'
         for row in report.iter_rows(named=True)
     )
+
+
+#: Reads one part of a dataset.
+_Read = Callable[[str], pl.DataFrame]
+
+
+def _read_parquet(part: str) -> pl.DataFrame:
+    return pl.read_parquet(part)
+
+
+def _parts(path: str, model: type[DatasetModel]) -> tuple[list[str], _Read]:
+    """The parts of the dataset at `path`, and how to read one: parquet, or JSON lines where there is no parquet.
+
+    Raises:
+        ValueError: for a directory with neither.
+    """
+    if not StorageHandle(path).stat().is_dir:
+        return [path], _read_parquet if not path.endswith('.json') else _json_reader(model)
+    try:
+        return list_parts(path, '*.parquet'), _read_parquet
+    except ValueError:
+        try:
+            return list_parts(path, '*.json'), _json_reader(model)
+        except ValueError:
+            raise ValueError(f'no *.parquet or *.json files found in {path}') from None
+
+
+def _json_reader(model: type[DatasetModel]) -> _Read:
+    """Read a JSON-lines part in the model's dtypes, a column absent from the part as all null."""
+    schema = to_polars_schema(model)
+
+    def read(part: str) -> pl.DataFrame:
+        stored = pl.read_ndjson(part, infer_schema_length=None)
+        columns = []
+        for name, dtype in schema.items():
+            if name not in stored.columns:
+                columns.append(pl.Series(name, [None] * stored.height, dtype=dtype))
+                continue
+            try:
+                columns.append(stored[name].cast(dtype, strict=True))
+            except (pl.exceptions.InvalidOperationError, pl.exceptions.ComputeError):
+                columns.append(stored[name])  # reported against the model's dtype
+        return pl.DataFrame(columns).hstack([stored[name] for name in stored.columns if name not in schema])
+
+    return read
 
 
 class _KeyHashes:
@@ -239,13 +291,15 @@ def _summarise(summaries: list[pl.DataFrame], model: type[DatasetModel]) -> pl.D
     )
 
 
-def _duplicate_keys(parts: list[str], key: list[str], repeated: pl.Series, model: type[DatasetModel]) -> pl.DataFrame:
+def _duplicate_keys(
+    parts: list[str], read: _Read, key: list[str], repeated: pl.Series, model: type[DatasetModel]
+) -> pl.DataFrame:
     """Compare the rows behind repeated key hashes on the key itself, reading the parts again."""
     if repeated.is_empty():
         return REPORT_SCHEMA.to_frame()
     is_candidate = _key_hash(key).is_in(repeated.implode())
     candidates = pl.concat([
-        pl.read_parquet(part, columns=key).filter(is_candidate).with_columns(part=pl.lit(part)) for part in parts
+        read(part).select(key).filter(is_candidate).with_columns(part=pl.lit(part)) for part in parts
     ])
     duplicated = candidates.filter(pl.len().over(key) > 1)
     if duplicated.is_empty():

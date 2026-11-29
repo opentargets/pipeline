@@ -11,9 +11,11 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.exports.facet_search import FacetSearchDisease, FacetSearchTarget
 from otter.config.model import Config
 
 from pts.schemas.dataset.conform import without_enums
+from pts.task_outputs import writes
 from pts.transformers.gene_sets import CHEMBL_TARGET_CLASS_SOURCE, GO_SOURCE, REACTOME_SOURCE
 from pts.transformers.utils.dataset import scan_dataset, write_json_dataset
 from pts.transformers.utils.lists import collect_set, explode
@@ -160,6 +162,7 @@ def sort_facets(lf: pl.LazyFrame) -> pl.LazyFrame:
     return lf.sort('category', 'label', 'datasourceId', nulls_last=True, maintain_order=True)
 
 
+@writes(targets=FacetSearchTarget, diseases=FacetSearchDisease)
 def search_facet(
     source: dict[str, str],
     destination: dict[str, str],

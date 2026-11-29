@@ -3,7 +3,9 @@
 from pathlib import Path
 
 import polars as pl
+from ot_datamodels.exports.facet_search import FacetSearchDisease, FacetSearchTarget
 
+from pts.schemas.dataset.validate import validate_dataset
 from pts.transformers.search_facet import (
     DEFAULT_CATEGORIES,
     DISEASE_COLUMNS,
@@ -230,6 +232,8 @@ def test_search_facet_end_to_end(tmp_path: Path) -> None:
         return pl.read_ndjson(dst / 'targets' / '*.json'), pl.read_ndjson(dst / 'diseases' / '*.json')
 
     targets_out, diseases_out = run(tmp_path / 'a')
+    validate_dataset(FacetSearchTarget, str(tmp_path / 'a' / 'targets'))
+    validate_dataset(FacetSearchDisease, str(tmp_path / 'a' / 'diseases'))
     assert targets_out.columns == TARGET_COLUMNS
     assert diseases_out.columns == DISEASE_COLUMNS
     assert dict(targets_out.schema) == {
