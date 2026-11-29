@@ -17,12 +17,14 @@ It depends on `pydantic` and `polars` only. It imports neither pts nor pandera, 
 | `spec` | the field tree every reader uses, and the supported subset of Pydantic |
 | `polars` | `to_polars_schema` |
 | `docs` | documentation JSON |
-| `discovery` | `discover_datasets()`: every concrete model under `ot_datamodels.outputs`; `discover_models()`: those and the views |
+| `discovery` | `discover_datasets()`: every concrete model under `ot_datamodels.outputs`; `discover_models()`: those, the views and the exports |
 | `derive` | `from_output` and `row_of`: view columns copied from output columns |
 | `serving` | `Serving` and `ClickHouseDictionary`: how a view is served in ClickHouse |
+| `indexing` | `Indexed`: how an export is indexed in OpenSearch |
 | `vocabularies` | the closed vocabularies stored as Enums, one `Literal` per vocabulary, with its source |
 | `outputs/` | one module per dataset (or family); `patterns.py` holds shared regexes |
 | `views/` | one module per pts view (`view/<dataset_name>`), named after it; not release outputs, so not in `discover_datasets()` |
+| `exports/` | the JSON-lines datasets pts writes to `export/<dataset_name>`, one OpenSearch index each; not release outputs either |
 
 ## What a model may state
 
@@ -106,6 +108,14 @@ not from the table. Renaming a view renames its ClickHouse table: add the rename
 (each `column_types` path names a primitive value of the view); output models have no `Serving`. A view
 lists every ClickHouse type it serves in `column_types`, those of the columns it copies and nested
 paths included.
+
+## Exports
+
+An export model declares `opensearch: ClassVar[Indexed] = Indexed(mappings='search')`: its index is named
+`dataset_name` and is created from pos's `config/opensearch/<mappings>.json`; pos derives the rest
+(`pos/AGENTS.md`, OpenSearch indices). Only an export is indexed. pts validates an export like any dataset:
+JSON-lines parts are read in the model's dtypes, a column a part never holds as all null (the writer drops
+nulls). Renaming an export renames its index, which the API reads.
 
 ## Deriving a view's columns
 

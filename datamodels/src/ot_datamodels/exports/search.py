@@ -2,6 +2,7 @@
 
 Written by pts `search` for diseases, drugs, studies, targets and variants, in one schema. The rules follow the
 26.12 run's exports: study and variant documents have no description, and target documents hold empty strings.
+A disease with no therapeutic area has a null category.
 """
 
 from typing import Annotated, ClassVar, Literal
@@ -54,6 +55,7 @@ class SearchDisease(SearchDocument):
     }
 
     entity: Literal['disease'] = Field(description='Entity type')
+    category: list[str] | None = Field(description='Names of the therapeutic areas; null for a disease with none')
 
 
 class SearchDrug(SearchDocument):
