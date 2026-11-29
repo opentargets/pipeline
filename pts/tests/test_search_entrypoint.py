@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import polars as pl
-from ot_datamodels.exports.search import SearchDisease, SearchDrug, SearchStudy, SearchTarget, SearchVariant
+from ot_datamodels.search.documents import SearchDisease, SearchDrug, SearchStudy, SearchTarget, SearchVariant
 
 import pts.transformers.search as search_module
 from pts.schemas.dataset.validate import validate_dataset
@@ -107,7 +107,7 @@ def test_search_writes_all_five_views_with_the_release_schema(tmp_path: Path) ->
 
 
 def test_search_declares_and_satisfies_the_search_models(tmp_path: Path) -> None:
-    destination = {name: str(tmp_path / 'export' / f'search_{name}') for name in
+    destination = {name: str(tmp_path / 'search' / f'search_{name}') for name in
                    ('diseases', 'targets', 'drugs', 'variants', 'studies')}
     models = {
         'diseases': SearchDisease,

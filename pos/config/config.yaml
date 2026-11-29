@@ -43,11 +43,11 @@ steps:
         - open_search_prepare cluster settings
       source: ${data_source}/output
       destination: ${local_data}/output
-    - name: sync_bucket etl export files
+    - name: sync_bucket etl search files
       requires:
         - open_search_prepare cluster settings
-      source: ${data_source}/export
-      destination: ${local_data}/export
+      source: ${data_source}/search
+      destination: ${local_data}/search
     # ot croissant
     - name: ot_croissant generate release metadata
       requires:
@@ -61,11 +61,11 @@ steps:
     # opensearch
     - name: open_search_prepare cluster settings
       prefix: ${database_namespace}
-    # one index per indexed export of the product, declared on the export models, and croissant's
+    # one index per search dataset of the product, declared on the search models, and croissant's
     - name: open_search_load_indices load indices
       requires:
         - open_search_prepare cluster settings
-        - sync_bucket etl export files
+        - sync_bucket etl search files
         - ot_croissant generate release metadata
       prefix: ${database_namespace}
       json_parent: ${local_data}

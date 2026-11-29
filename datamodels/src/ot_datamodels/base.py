@@ -76,7 +76,7 @@ class DatasetModel(SchemaModel):
             dataset adds to its base's with `Base.row_checks + (...)`.
         clickhouse: how a view is served in ClickHouse (`ot_datamodels.serving`); None for a dataset not served
             from its model.
-        opensearch: how an export is indexed in OpenSearch (`ot_datamodels.indexing`); None for a dataset not
+        opensearch: how a search dataset is indexed in OpenSearch (`ot_datamodels.indexing`); None for a dataset not
             indexed.
     """
 

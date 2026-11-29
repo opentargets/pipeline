@@ -10,11 +10,11 @@ from pos.clickhouse_ddl import input_dir, served_views
 from pos.opensearch_indices import indices
 
 ROOT = Path(__file__).parents[1]
-#: the OpenSearch loads: the indexed exports, derived from their models, and croissant
+#: the OpenSearch loads: the search datasets, derived from their models, and croissant
 OPENSEARCH = {name: {'input_dir': index.input_dir} for name, index in indices().items()}
 #: the ClickHouse loads: the served views, derived from their models
 CLICKHOUSE = {name: {'input_dir': input_dir(model)} for name, model in served_views().items()}
-PTS_PREFIXES = ('output', 'view', 'export')
+PTS_PREFIXES = ('output', 'view', 'search')
 # written by pos itself: the croissant doc by ot_croissant
 POS_WRITTEN = ('croissant',)
 
@@ -78,15 +78,15 @@ def test_contract_output_and_view(dataset, path):
     assert _written(path), f'{dataset} reads {path}, which pts/config.yaml does not write'
 
 
-@pytest.mark.parametrize(('dataset', 'path'), _inputs('export'), ids=lambda v: v)
-def test_contract_export(dataset, path):
+@pytest.mark.parametrize(('dataset', 'path'), _inputs('search'), ids=lambda v: v)
+def test_contract_search(dataset, path):
     assert _written(path), f'{dataset} reads {path}, which pts/config.yaml does not write'
 
 
-def test_search_indices_read_export():
+def test_search_indices_read_search():
     search = {n: e['input_dir'] for n, e in OPENSEARCH.items() if n != 'croissant'}
     assert len(search) == 7
-    assert search == {n: f'export/{n}' for n in search}
+    assert search == {n: f'search/{n}' for n in search}
 
 
 def test_every_input_is_accounted_for():

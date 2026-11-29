@@ -2207,8 +2207,8 @@ steps:
         gene_sets: output/gene_sets
         tractability: output/target_tractability
       destination:
-        targets: export/facet_search_target
-        diseases: export/facet_search_disease
+        targets: search/facet_search_target
+        diseases: search/facet_search_disease
   ##################################################################################################
 
   #: INTERACTION STEP :#############################################################################
@@ -2389,11 +2389,11 @@ steps:
         studies: output/study
         variants: output/variant
       destination:
-        diseases: export/search_disease
-        targets: export/search_target
-        drugs: export/search_drug
-        variants: export/search_variant
-        studies: export/search_study
+        diseases: search/search_disease
+        targets: search/search_target
+        drugs: search/search_drug
+        variants: search/search_variant
+        studies: search/search_study
   ##################################################################################################
 
   #: SEARCH_EBI STEP :##############################################################################
@@ -2405,7 +2405,7 @@ steps:
         target: output/target
         association: output/association_overall_direct
       destination:
-        associations: etc/export/search_ebi_associations/search_ebi_associations.json
+        associations: etc/search/search_ebi_associations/search_ebi_associations.json
   ##################################################################################################
 
   #: LITERATURE STEPS (run on pts_literature cluster) :#############################################

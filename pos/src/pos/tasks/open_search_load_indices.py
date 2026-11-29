@@ -1,6 +1,6 @@
 """Generate an `open_search_create_index` and an `open_search_load` per index of the product.
 
-The indices come from `pos.opensearch_indices`: the export models', and croissant's.
+The indices come from `pos.opensearch_indices`: the search models', and croissant's.
 """
 
 from otter.task.model import Spec, Task, TaskContext

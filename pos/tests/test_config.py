@@ -104,7 +104,7 @@ def _sync_sources(step: str) -> set[str]:
 
 def test_backend_step_syncs():
     assert _sync_sources('backend_clickhouse') == {'${data_source}/output', '${data_source}/view'}
-    assert _sync_sources('backend_opensearch') == {'${data_source}/output', '${data_source}/export'}
+    assert _sync_sources('backend_opensearch') == {'${data_source}/output', '${data_source}/search'}
 
 
 def test_croissant_only_in_opensearch_step():

@@ -14,7 +14,7 @@ ROOT = Path(__file__).parents[1]
 
 
 @pytest.mark.parametrize(
-    ('dataset', 'folder'), [('search_disease', 'export/search_disease'), ('croissant', 'croissant')]
+    ('dataset', 'folder'), [('search_disease', 'search/search_disease'), ('croissant', 'croissant')]
 )
 def test_json_files_come_from_input_dir(tmp_path, dataset, folder):
     data = tmp_path / 'release_data' / folder
@@ -38,7 +38,7 @@ def test_an_unknown_dataset_is_refused():
 
 
 @pytest.mark.parametrize(('dataset', 'ids'), [('croissant', ['croissant', 'croissant']), ('search_disease', None)])
-def test_croissant_has_one_fixed_document_id_and_exports_none(tmp_path, dataset, ids):
+def test_croissant_has_one_fixed_document_id_and_search_datasets_none(tmp_path, dataset, ids):
     spec = OpenSearchLoadSpec(name=f'open_search_load dataset {dataset}', dataset=dataset, json_parent='d', prefix='p')
     task = OpenSearchLoad(spec, MagicMock())
     (tmp_path / 'part.json').write_text('{"a": 1}\n{"a": 2}\n')
@@ -50,7 +50,7 @@ def test_croissant_has_one_fixed_document_id_and_exports_none(tmp_path, dataset,
 
 
 def test_open_search_load_fails_on_no_json(tmp_path, monkeypatch):
-    (tmp_path / 'release_data' / 'export' / 'search_disease').mkdir(parents=True)
+    (tmp_path / 'release_data' / 'search' / 'search_disease').mkdir(parents=True)
     monkeypatch.setattr(open_search_load, 'connect', lambda host, port: MagicMock())
     spec = OpenSearchLoadSpec(
         name='open_search_load dataset search_disease',
@@ -64,7 +64,7 @@ def test_open_search_load_fails_on_no_json(tmp_path, monkeypatch):
 
 
 def test_open_search_load_raises_on_bulk_failures(tmp_path, monkeypatch):
-    data = tmp_path / 'release_data' / 'export' / 'search_disease'
+    data = tmp_path / 'release_data' / 'search' / 'search_disease'
     data.mkdir(parents=True)
     (data / 'part-0.json').write_text('{"id": "a"}\n{"id": "b"}\n{"id": "c"}\n')
     client = MagicMock()
@@ -83,7 +83,7 @@ def test_open_search_load_raises_on_bulk_failures(tmp_path, monkeypatch):
 
 
 def test_load_restores_refresh_interval_then_refreshes(tmp_path, monkeypatch):
-    data = tmp_path / 'release_data' / 'export' / 'search_disease'
+    data = tmp_path / 'release_data' / 'search' / 'search_disease'
     data.mkdir(parents=True)
     (data / 'part-0.json').write_text('{"id": "a"}\n')
     client = MagicMock()

@@ -31,7 +31,7 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 | Step | Does | Needs |
 | --- | --- | --- |
 | `backend_clickhouse` | syncs `output/` and `view/` to the work dir, creates and loads the ClickHouse database | ClickHouse `:8123` on an empty disk: it fails if the database has tables |
-| `backend_opensearch` | syncs `output/` and `export/` to the work dir, writes `croissant.json` to `release_uri`, creates and loads the OpenSearch indices | OpenSearch `:9200` on an empty disk: it fails if an index exists; a complete `output/` (every dataset another dataset references must be present, or croissant generation fails) |
+| `backend_opensearch` | syncs `output/` and `search/` to the work dir, writes `croissant.json` to `release_uri`, creates and loads the OpenSearch indices | OpenSearch `:9200` on an empty disk: it fails if an index exists; a complete `output/` (every dataset another dataset references must be present, or croissant generation fails) |
 | `tarballs` | streams `/mnt/clickhouse` and `/mnt/opensearch` through tar, pigz and `rclone rcat` to `<release_uri>/disk_images/` | the two disks, restored from snapshots |
 | `bigquery` | loads every modelled output into `platform_staging`, then swaps each table into `platform` (Platform only) | BigQuery access |
 | `gcs_sync` | `<release_uri>` to the public release bucket, except `view/` | |
@@ -46,15 +46,15 @@ datasets) from it. A task with `products: [...]` runs only for those products.
   `ot_release` is kept. It leaves prod untouched if any staging load fails or is empty.
   Rerun it after a failed swap: staging stays complete.
 - The ClickHouse tables are declared on the served view models (ClickHouse landing tables, below), and the
-  OpenSearch indices on the export models (OpenSearch indices, below).
+  OpenSearch indices on the search models (OpenSearch indices, below).
   `config/clickhouse/` holds the server config (`config.d/`, `users.d/`) and nothing else;
   `config/opensearch/` the index mappings and settings.
 
 ## OpenSearch indices
 
-Every model in `ot_datamodels.exports` declares `opensearch = Indexed(mappings=...)`: one index named after its
+Every model in `ot_datamodels.search` declares `opensearch = Indexed(mappings=...)`: one index named after its
 `dataset_name`, prefixed with `database_namespace`, loaded from the JSON lines pts writes to
-`export/<dataset_name>` and created from `config/opensearch/<mappings>.json` (`pos.opensearch_indices`).
+`search/<dataset_name>` and created from `config/opensearch/<mappings>.json` (`pos.opensearch_indices`).
 Croissant's metadata is pos's own: one document with `_id` `croissant` in the `downloads` index.
 `open_search_load_indices` generates an `open_search_create_index` and an `open_search_load` per index of the
 product; `open_search_prepare` refuses a cluster holding any of them.
@@ -204,9 +204,9 @@ destinations, for test runs that must not touch the public release:
 ## Tests
 
 `tests/test_contract.py` checks that every dataset a served view or an index loads from
-`output/`, `view/` or `export/` is a `destination:` of a step in `pts/config.yaml`, and that every
+`output/`, `view/` or `search/` is a `destination:` of a step in `pts/config.yaml`, and that every
 `evidence_*` output pts writes has its `evidence_<source>_view`. A dataset pts stops writing fails it. Keep
-the view and export models and `pts/config.yaml` in step in the same PR.
+the view and search models and `pts/config.yaml` in step in the same PR.
 
 `tests/test_serving_sql.py` runs the `backend_clickhouse` landing DDL and served-table SQL, in `requires:` order, against empty tables on a live ClickHouse (`POS_TEST_CLICKHOUSE`, default
 `localhost:8123`; CI starts one and sets `POS_REQUIRE_CLICKHOUSE=1`; without a server it

@@ -27,7 +27,7 @@ how to run the backend steps by hand.
 - [config/config.yaml](config/config.yaml): the steps.
 - [config/clickhouse](config/clickhouse/): server config.
 - [config/opensearch](config/opensearch/): index mappings and settings. The ClickHouse tables and OpenSearch
-  indices are declared on the `ot_datamodels` view and export models.
+  indices are declared on the `ot_datamodels` view and search models.
 
 ## Copyright
 

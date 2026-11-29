@@ -123,7 +123,7 @@ def test_profile_run_maps_each_model_to_its_folder(tmp_path: Path, monkeypatch) 
     assert pl.read_parquet(tmp_path / 'out' / 'validation.parquet').is_empty()
 
 
-def test_profile_run_leaves_out_the_exports(tmp_path: Path, monkeypatch) -> None:
+def test_profile_run_leaves_out_the_search_datasets(tmp_path: Path, monkeypatch) -> None:
     run = tmp_path / 'run'
     _write(run / 'output' / 'evidence_a', pl.DataFrame({'id': ['a1']}))
     models = {'evidence_a': _EvidenceA, 'search_drug': discover_models()['search_drug']}
@@ -178,9 +178,9 @@ def test_profile_run_reads_views_from_the_view_folder(tmp_path: Path, monkeypatc
 def test_run_folder_of_the_discovered_models() -> None:
     models = discover_models()
     views = {name for name, model in models.items() if run_folder(model) == 'view'}
-    exports = {name for name, model in models.items() if run_folder(model) == 'export'}
-    assert views | exports == set(models) - set(discover_datasets())
-    assert exports == {
+    search = {name for name, model in models.items() if run_folder(model) == 'search'}
+    assert views | search == set(models) - set(discover_datasets())
+    assert search == {
         'facet_search_disease',
         'facet_search_target',
         'search_disease',

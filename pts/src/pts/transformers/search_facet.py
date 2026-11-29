@@ -11,7 +11,7 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
-from ot_datamodels.exports.facet_search import FacetSearchDisease, FacetSearchTarget
+from ot_datamodels.search.facets import FacetSearchDisease, FacetSearchTarget
 from otter.config.model import Config
 
 from pts.schemas.dataset.conform import without_enums

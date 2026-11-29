@@ -5,10 +5,10 @@
 * `polars` -- the Polars schema of a dataset (`to_polars_schema`).
 * `docs` -- documentation JSON.
 * `discovery` -- every dataset model under `ot_datamodels.outputs` (and `ot_datamodels.views` and
-  `ot_datamodels.exports`), without a registry.
+  `ot_datamodels.search`), without a registry.
 * `derive` -- view columns copied from output columns (`from_output`, `row_of`).
 * `serving` -- how a view is served in ClickHouse (`Serving`, `ClickHouseDictionary`).
-* `indexing` -- how an export is indexed in OpenSearch (`Indexed`).
+* `indexing` -- how a search dataset is indexed in OpenSearch (`Indexed`).
 """
 
 from ot_datamodels.base import (

@@ -1,7 +1,7 @@
-"""Search documents: the `search_<entity>` exports, one OpenSearch index each.
+"""Search documents: the `search_<entity>` datasets, one OpenSearch index each.
 
 Written by pts `search` for diseases, drugs, studies, targets and variants, in one schema. The rules follow the
-26.12 run's exports: study and variant documents have no description, and target documents hold empty strings.
+26.12 run's datasets: study and variant documents have no description, and target documents hold empty strings.
 A disease with no therapeutic area has a null category.
 """
 

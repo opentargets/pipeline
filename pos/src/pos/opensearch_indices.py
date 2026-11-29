@@ -1,7 +1,7 @@
-"""The OpenSearch indices of a release: one per indexed export model (`opensearch = Indexed(...)`), and croissant.
+"""The OpenSearch indices of a release: one per search dataset model (`opensearch = Indexed(...)`), and croissant.
 
-An export's index is named after its `dataset_name`, prefixed with the release namespace; it loads the JSON-lines
-documents in `export/<dataset_name>` and is created from `config/opensearch/<mappings>.json`. Croissant's metadata,
+A search dataset's index is named after its `dataset_name`, prefixed with the release namespace; it loads the JSON-lines
+documents in `search/<dataset_name>` and is created from `config/opensearch/<mappings>.json`. Croissant's metadata,
 which pos itself writes, is one document under a fixed id in the `downloads` index.
 """
 
@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ot_datamodels import DatasetModel
-from ot_datamodels.discovery import EXPORTS_PACKAGE, discover_datasets, discover_models
+from ot_datamodels.discovery import SEARCH_PACKAGE, discover_datasets, discover_models
 
 #: The mappings and settings files indices are created from, relative to the pos directory.
 MAPPINGS_DIR = Path('config/opensearch')
@@ -42,33 +42,33 @@ CROISSANT = Index(
 )
 
 
-def indexed_exports(product: str | None = None) -> dict[str, type[DatasetModel]]:
-    """Every indexed export model (`opensearch` set), by `dataset_name`; for `product`, only those it loads.
+def indexed_search_datasets(product: str | None = None) -> dict[str, type[DatasetModel]]:
+    """Every indexed search dataset model (`opensearch` set), by `dataset_name`; for `product`, only those it loads.
 
     Raises:
-        ValueError: if a model that is not an export declares `opensearch`.
+        ValueError: if a model outside `ot_datamodels.search` declares `opensearch`.
     """
-    exports = discover_datasets(EXPORTS_PACKAGE)
-    if others := sorted(name for name, m in discover_models().items() if m.opensearch and name not in exports):
-        raise ValueError(f'models {others} declare opensearch: only an export is indexed')
+    search = discover_datasets(SEARCH_PACKAGE)
+    if others := sorted(name for name, m in discover_models().items() if m.opensearch and name not in search):
+        raise ValueError(f'models {others} declare opensearch: only a search dataset is indexed')
     return {
         name: model
-        for name, model in sorted(exports.items())
+        for name, model in sorted(search.items())
         if model.opensearch is not None and (product is None or product in model.products)
     }
 
 
-def export_index(model: type[DatasetModel]) -> Index:
-    """The index of an indexed export model."""
+def search_index(model: type[DatasetModel]) -> Index:
+    """The index of an indexed search dataset model."""
     if model.opensearch is None:
         raise ValueError(f'{model.dataset_name} is not indexed')
     return Index(
         name=model.dataset_name,
-        input_dir=f'export/{model.dataset_name}',
+        input_dir=f'search/{model.dataset_name}',
         mappings=MAPPINGS_DIR / f'{model.opensearch.mappings}.json',
     )
 
 
 def indices(product: str | None = None) -> dict[str, Index]:
-    """Every index a product loads, by dataset: croissant's, then the indexed exports'."""
-    return {'croissant': CROISSANT} | {name: export_index(m) for name, m in indexed_exports(product).items()}
+    """Every index a product loads, by dataset: croissant's, then the search datasets'."""
+    return {'croissant': CROISSANT} | {name: search_index(m) for name, m in indexed_search_datasets(product).items()}

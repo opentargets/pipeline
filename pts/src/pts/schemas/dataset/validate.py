@@ -3,7 +3,7 @@
 Datasets are validated after they are written, not on the way to disk, so steps keep streaming
 their output, and datasets written by any step -- Polars or PySpark, this run or an old one -- can
 be checked the same way. The dataset is read once, one part at a time: parquet parts, or JSON-lines parts
-(`part-NNNNN.json`, as pts writes its exports) for a dataset with no parquet:
+(`part-NNNNN.json`, as pts writes its search datasets) for a dataset with no parquet:
 
 * **JSON lines are read with the model's dtypes.** The writer drops nulls, so a column a part never holds is all
   null; a value JSON cannot hold in the model's dtype is left as read and reported.

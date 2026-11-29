@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import polars as pl
-from ot_datamodels.exports.facet_search import FacetSearchDisease, FacetSearchTarget
+from ot_datamodels.search.facets import FacetSearchDisease, FacetSearchTarget
 
 from pts.schemas.dataset.validate import validate_dataset
 from pts.transformers.search_facet import (

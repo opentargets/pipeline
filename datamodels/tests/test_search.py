@@ -1,17 +1,17 @@
-"""The export models: one OpenSearch index each, named after the model."""
+"""The search dataset models: one OpenSearch index each, named after the model."""
 
 from typing import get_args
 
 import pytest
 
-from ot_datamodels.discovery import EXPORTS_PACKAGE, VIEWS_PACKAGE, discover_datasets, discover_models
+from ot_datamodels.discovery import SEARCH_PACKAGE, VIEWS_PACKAGE, discover_datasets, discover_models
 from ot_datamodels.indexing import Indexed
 
-EXPORTS = discover_datasets(EXPORTS_PACKAGE)
+SEARCH = discover_datasets(SEARCH_PACKAGE)
 
 
-def test_the_exports_are_the_search_indices() -> None:
-    assert sorted(EXPORTS) == [
+def test_the_search_datasets_are_the_indices() -> None:
+    assert sorted(SEARCH) == [
         'facet_search_disease',
         'facet_search_target',
         'search_disease',
@@ -22,17 +22,17 @@ def test_the_exports_are_the_search_indices() -> None:
     ]
 
 
-def test_discover_models_includes_the_exports_and_discover_datasets_does_not() -> None:
-    assert set(EXPORTS) <= set(discover_models())
-    assert not set(EXPORTS) & set(discover_datasets())
+def test_discover_models_includes_the_search_datasets_and_discover_datasets_does_not() -> None:
+    assert set(SEARCH) <= set(discover_models())
+    assert not set(SEARCH) & set(discover_datasets())
 
 
-@pytest.mark.parametrize('model', EXPORTS.values(), ids=lambda m: m.dataset_name)
-def test_every_export_is_indexed(model) -> None:
+@pytest.mark.parametrize('model', SEARCH.values(), ids=lambda m: m.dataset_name)
+def test_every_search_dataset_is_indexed(model) -> None:
     assert isinstance(model.opensearch, Indexed)
 
 
-def test_only_an_export_is_indexed() -> None:
+def test_only_a_search_dataset_is_indexed() -> None:
     others = {**discover_datasets(), **discover_datasets(VIEWS_PACKAGE)}
     assert [name for name, model in others.items() if model.opensearch is not None] == []
 
@@ -40,7 +40,7 @@ def test_only_an_export_is_indexed() -> None:
 def test_search_entity_is_the_index_s() -> None:
     entities = {
         name: model.model_fields['entity'].annotation
-        for name, model in EXPORTS.items()
+        for name, model in SEARCH.items()
         if 'entity' in model.model_fields
     }
     assert {name: get_args(entity) for name, entity in entities.items()} == {
