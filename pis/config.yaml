@@ -172,7 +172,7 @@ steps:
           #   destination: intermediate/baseline_expression/unaggregated/${dataset}/parquet
 
     - name: copy_many processed PRIDE/tissue aggregated expression
-      sources: gs://baseline_expression/processed/aggregated/PRIDE/tissue/parquet/*-dd5db394-*.parquet
+      sources: gs://baseline_expression/processed/aggregated/PRIDE/tissue/parquet/*
       destination: intermediate/baseline_expression/aggregated/PRIDE/tissue/parquet
 
     - name: explode parent mapping
