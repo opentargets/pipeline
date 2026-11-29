@@ -13,7 +13,7 @@ from pos import core
 from pos.clickhouse_ddl import input_dir, served_sql, served_views
 from pos.run import PRODUCTS, parse_release_uri
 from pos.tasks.clickhouse_load import ClickhouseLoadSpec
-from pos.tasks.clickhouse_load_views import ClickhouseLoadViewsError, ClickhouseLoadViewsSpec, load_spec, view_loads
+from pos.tasks.clickhouse_load_views import ClickhouseLoadViewsSpec, load_spec
 
 ROOT = Path(__file__).parents[1]
 CONFIG = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())
@@ -115,7 +115,7 @@ def _loaded(step: str, task_type: str) -> set[str]:
     loaded = set()
     for task in CONFIG['steps'][step]:
         if task_type == 'clickhouse_load' and task['name'].split(' ')[0] == 'clickhouse_load_views':
-            loaded |= set(served_views()) - set(task.get('exclude', []))
+            loaded |= set(served_views())
         for spec in [task, *task.get('do', [])]:
             if spec['name'].split(' ')[0] == task_type:
                 loaded |= set(task['foreach']) if spec['dataset'] == '${each}' else {spec['dataset']}
@@ -215,7 +215,7 @@ def test_ftp_and_aws_skip_scratch():
 
 
 def test_every_clickhouse_load_passes_the_product():
-    loads = [s for s in _specs(CONFIG['steps']['backend_clickhouse']) if s['name'].startswith('clickhouse_load ')]
+    loads = [s for s in _specs(CONFIG['steps']['backend_clickhouse']) if s['name'].startswith('clickhouse_load_views ')]
     assert loads
     assert all(s.get('product') == '${product}' for s in loads)
 
@@ -227,7 +227,7 @@ def _built_loads(runner) -> list[ClickhouseLoadSpec]:
     for spec in runner.specs:
         top = runner.task_registry.build(spec).spec
         if isinstance(top, ClickhouseLoadViewsSpec):
-            built += [runner.task_registry.build(load_spec(top, v)).spec for v in view_loads(top.product, top.exclude)]
+            built += [runner.task_registry.build(load_spec(top, v)).spec for v in served_views(top.product)]
         else:
             built.append(top)
     return [s for s in built if isinstance(s, ClickhouseLoadSpec)]
@@ -238,17 +238,14 @@ def test_every_clickhouse_load_builds_with_the_product(load):
     for run, product in (('platform-2612-3', 'platform'), ('ppp-2612-1', 'ppp')):
         runner, _ = _load('backend_clickhouse', run=run)
         loads = _built_loads(runner)
-        # the served views, colocalisation included
         assert len(loads) == {'platform': 83, 'ppp': 91}[product]
         assert {s.product for s in loads} == {product}
 
 
-@pytest.mark.parametrize('where', ['top', 'served'])
-def test_a_clickhouse_load_without_the_product_fails(load, tmp_path, where):
+def test_a_clickhouse_load_without_the_product_fails(load, tmp_path):
     config = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())
     tasks = config['steps']['backend_clickhouse']
-    prefix = 'clickhouse_load ' if where == 'top' else 'clickhouse_load_views '
-    first = next(t for t in tasks if t['name'].startswith(prefix))
+    first = next(t for t in tasks if t['name'].startswith('clickhouse_load_views '))
     del first['product']
     path = tmp_path / 'config.yaml'
     path.write_text(yaml.safe_dump(config, sort_keys=False))
@@ -270,21 +267,19 @@ def test_no_hand_written_clickhouse_sql():
     assert found == ['config.d', 'users.d']
 
 
-def test_every_load_waits_for_the_served_views_or_is_their_task():
-    """Colocalisation, the one load outside the served views' task, requires it, so it loads alone after it."""
-    tasks = {t['name']: t for t in CONFIG['steps']['backend_clickhouse']}
-    assert not [name for name in tasks if name.startswith('explode ')]
-    for name, task in tasks.items():
-        if name.startswith('clickhouse_load '):
-            assert task.get('requires') == [SERVED_LOADS], name
+def test_every_load_is_the_served_views_task_s():
+    """No load is written by hand: colocalisation loads with the rest."""
+    tasks = {t['name'] for t in CONFIG['steps']['backend_clickhouse']}
+    assert not [name for name in tasks if name.startswith(('explode ', 'clickhouse_load '))]
 
 
-#: The served views each product loads in the served views' task: every view of the product but colocalisation.
+#: The served views each product loads in the served views' task.
 VIEW_LOADS = [
     'association_otf_disease_view', 'association_otf_target_view', 'baseline_expression_view',
     'biosample_view', 'clinical_indication_by_disease_view', 'clinical_indication_by_drug_view',
     'clinical_report_view', 'clinical_target_by_target_view', 'coding_variant_by_target_view',
-    'coding_variant_by_variant_view', 'credible_set_locus_view', 'credible_set_view', 'disease_hpo_view',
+    'coding_variant_by_variant_view', 'colocalisation_by_credible_set_view',
+    'credible_set_locus_view', 'credible_set_view', 'disease_hpo_view',
     'disease_phenotype_by_disease_view', 'disease_view', 'drug_mechanism_of_action_by_drug_view', 'drug_view',
     'drug_warning_by_drug_view', 'enhancer_to_gene_view',
     'evidence_cancer_biomarkers_by_disease_and_target_view', 'evidence_cancer_biomarkers_view',
@@ -332,15 +327,10 @@ def test_the_served_views_each_product_loads(load):
         runner, _ = _load('backend_clickhouse', run=run)
         (top,) = [s for s in (runner.task_registry.build(s).spec for s in runner.specs) if s.name == SERVED_LOADS]
         assert isinstance(top, ClickhouseLoadViewsSpec)
-        assert view_loads(top.product, top.exclude) == expected[product]
+        assert list(served_views(top.product)) == expected[product]
         assert len(served_views(product)) == {'platform': 83, 'ppp': 91}[product]
         loaded = {s.dataset for s in _built_loads(runner)}
         assert loaded == set(served_views(product))
-
-
-def test_served_loads_exclude_only_served_views():
-    with pytest.raises(ClickhouseLoadViewsError, match=r"not served: \['nope'\]"):
-        view_loads('platform', ['nope'])
 
 
 def test_a_view_loads_only_for_its_products(load):

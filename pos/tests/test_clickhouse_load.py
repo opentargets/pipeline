@@ -268,6 +268,14 @@ def test_rerun_after_a_failed_build_loads_one_copy(tmp_path, clickhouse_database
     assert live.command('SELECT count() FROM declared_view') == 3
 
 
+def test_the_bucketed_rocksdb_build_holds_every_row_once(tmp_path, clickhouse_database, clickhouse_server):
+    n = 1000
+    rows = {'id': [f'k{i}' for i in range(n)], 'name': ['n'] * n, 'target': ['t'] * n}
+    for _ in range(2):
+        _run(_live_task(tmp_path, clickhouse_database, clickhouse_server, rows))
+        assert clickhouse_database.query('SELECT count(), uniqExact(id) FROM declared_view').result_rows == [(n, n)]
+
+
 def test_null_rocksdb_key_is_not_a_duplicate(clickhouse_database):
     clickhouse_database.command('CREATE TABLE declared_view_log (id Nullable(String)) ENGINE = Log')
     clickhouse_database.command("INSERT INTO declared_view_log VALUES (NULL), ('a')")

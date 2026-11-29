@@ -62,6 +62,7 @@ from ot_datamodels.vocabularies import (
 
 from pos import clickhouse_ddl
 from pos.clickhouse_ddl import (
+    ROCKSDB_BUCKETS,
     CHType,
     column_type,
     columns,
@@ -242,11 +243,13 @@ def test_a_served_view_lands_from_its_folder_and_builds_its_table_and_dictionari
     assert (landing_table(DiseaseView), input_dir(DiseaseView)) == ('disease_view_log', 'view/disease_view')
     statements = served_sql(DiseaseView)
     assert statements[0] == 'DROP DICTIONARY IF EXISTS `disease_names` SYNC'
-    assert statements[1:4] == table_sql(DiseaseView)
+    built = table_sql(DiseaseView)
+    assert statements[1 : 1 + len(built)] == built
     assert statements[2].endswith('ENGINE = EmbeddedRocksDB() PRIMARY KEY `id`')
-    assert statements[4].startswith('CREATE OR REPLACE DICTIONARY `disease_names` (`id` String, `name` String)')
-    assert statements[4].endswith("SOURCE(CLICKHOUSE(TABLE 'disease_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)")
-    assert statements[5:] == ['DROP TABLE `disease_view_log` SYNC']
+    dictionary = statements[1 + len(built)]
+    assert dictionary.startswith('CREATE OR REPLACE DICTIONARY `disease_names` (`id` String, `name` String)')
+    assert dictionary.endswith("SOURCE(CLICKHOUSE(TABLE 'disease_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)")
+    assert statements[2 + len(built) :] == ['DROP TABLE `disease_view_log` SYNC']
     by_region = table_sql(TargetByRegionView)
     assert by_region[1].endswith('ENGINE = MergeTree() ORDER BY (`chromosome`, `start`, `end`)')
     assert by_region[3] == 'OPTIMIZE TABLE `target_by_region_view` FINAL'
@@ -672,11 +675,15 @@ class TwoKeys(DatasetModel):
     b: Annotated[str, PrimaryKey()]
 
 
-def test_rocksdb_table_sql_keys_on_the_primary_key():
+def test_rocksdb_table_sql_keys_on_the_primary_key_and_fills_it_by_hash_bucket():
+    assert ROCKSDB_BUCKETS == 16
     assert table_sql(Keyed) == [
         'DROP TABLE IF EXISTS `keyed_view` SYNC',
         'CREATE TABLE `keyed_view` (`id` String, `name` String) ENGINE = EmbeddedRocksDB() PRIMARY KEY `id`',
-        'INSERT INTO `keyed_view` SELECT `id`, `name` FROM `keyed_view_log`',
+        *(
+            f'INSERT INTO `keyed_view` SELECT `id`, `name` FROM `keyed_view_log` WHERE cityHash64(`id`) % 16 = {i}'  # noqa: S608
+            for i in range(16)
+        ),
     ]
 
 

@@ -80,10 +80,10 @@ landing table. A view with no parquet fails its load.
 **Load order** (`config/config.yaml`): `clickhouse_load_views load served views` appends one `clickhouse_load
 clickhouse load <dataset_name>` per served view whose model lists the run's product, so a PPP-only view
 (`association_timeseries_view`, `otar_view`, the `encore`, `ot_crispr` and `ot_crispr_validation` evidence views)
-loads for PPP alone (`test_the_served_views_each_product_loads` pins both lists). Its `exclude` leaves out
-`colocalisation_by_credible_set_view`, which loads alone after it: its RocksDB bulk insert is the largest
-ClickHouse memory peak of the step. Platform loads 83 served views and PPP 91, colocalisation included
-(`test_every_clickhouse_load_builds_with_the_product`). Every landing table is dropped after its load
+loads for PPP alone (`test_the_served_views_each_product_loads` pins both lists). No load is written by hand.
+Platform loads 83 served views and PPP 91 (`test_every_clickhouse_load_builds_with_the_product`). A RocksDB table
+is filled in `ROCKSDB_BUCKETS` (16) inserts, one per `cityHash64(key) % 16` bucket: a single insert of
+colocalisation or europepmc needs more than 55 GiB, and 16 buckets bound the largest to about 31 GiB. Every landing table is dropped after its load
 (`test_serving_sql`).
 
 Print the generated DDL:

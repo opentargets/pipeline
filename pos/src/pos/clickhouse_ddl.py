@@ -277,12 +277,17 @@ def rocksdb_key(model: type[DatasetModel]) -> str:
     return key[0]
 
 
+#: A RocksDB table is filled in this many inserts, one per hash bucket of its key, which bounds each insert's memory.
+ROCKSDB_BUCKETS = 16
+
+
 def table_sql(model: type[DatasetModel]) -> list[str]:
     """The statements that rebuild a view's table, named `dataset_name`, from its landing table.
 
-    A RocksDB table is keyed on the model's `PrimaryKey`. A MergeTree table's primary key is its sort key; it allows
-    a nullable key when an `order_by` column is nullable and is optimised after the insert. The statements drop the
-    table first, so a re-run leaves one copy of the rows.
+    A RocksDB table is keyed on the model's `PrimaryKey` and filled in `ROCKSDB_BUCKETS` inserts by `cityHash64` of
+    the key. A MergeTree table's primary key is its sort key; it allows a nullable key when an `order_by` column is
+    nullable and is optimised after the insert. The statements drop the table first, so a re-run leaves one copy of
+    the rows.
     """
     serving, table, cols = _serving(model), model.dataset_name, columns(model)
     if serving.engine == 'rocksdb':
@@ -292,13 +297,13 @@ def table_sql(model: type[DatasetModel]) -> list[str]:
         if any(t.nullable for name, t in cols if name in serving.order_by):
             engine += ' SETTINGS allow_nullable_key = 1'
     select = _names([name for name, _ in cols])
-    statements = [
-        f'DROP TABLE IF EXISTS {_name(table)} SYNC',
-        create_table(table, cols, engine, replace=True),
-        f'INSERT INTO {_name(table)} SELECT {select} FROM {_name(landing_table(model))}',  # noqa: S608 quoted identifiers
-    ]
-    if serving.engine == 'mergetree':
-        statements.append(f'OPTIMIZE TABLE {_name(table)} FINAL')
+    insert = f'INSERT INTO {_name(table)} SELECT {select} FROM {_name(landing_table(model))}'  # noqa: S608 quoted identifiers
+    statements = [f'DROP TABLE IF EXISTS {_name(table)} SYNC', create_table(table, cols, engine, replace=True)]
+    if serving.engine == 'rocksdb':
+        key = _name(rocksdb_key(model))
+        statements += [f'{insert} WHERE cityHash64({key}) % {ROCKSDB_BUCKETS} = {i}' for i in range(ROCKSDB_BUCKETS)]
+    else:
+        statements += [insert, f'OPTIMIZE TABLE {_name(table)} FINAL']
     return statements
 
 

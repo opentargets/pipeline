@@ -26,7 +26,6 @@ from ot_datamodels.polars import to_polars_schema
 from pos.clickhouse_ddl import columns, landing_ddl, landing_table, render, served_sql, served_views
 from pos.services.clickhouse import connect
 from pos.tasks.clickhouse_load import INSERT_SETTINGS, ClickhouseLoadError, build_served
-from pos.tasks.clickhouse_load_views import view_loads
 
 ROOT = Path(__file__).parents[1]
 STEP = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())['steps']['backend_clickhouse']
@@ -54,7 +53,7 @@ def _tasks(product: str) -> list[dict]:
             continue
         if task['name'].startswith('clickhouse_load_views '):
             children[task['name']] = []
-            for view in view_loads(product, task.get('exclude', [])):
+            for view in served_views(product):
                 name = f'clickhouse_load clickhouse load {view}'
                 by_name[name] = {'name': name, 'dataset': view, 'requires': task.get('requires', [])}
                 children[task['name']].append(name)
@@ -196,9 +195,8 @@ def test_enum_parquet_loads_into_enum8(model_name, tmp_path):
             assert list(_labels(got[name], dtype, name)) == list(_labels(want[name], dtype, name)), name
 
 
-#: The task that loads every served view but colocalisation.
+#: The task that loads every served view.
 SERVED_LOADS = 'clickhouse_load_views load served views'
-COLOCALISATION = 'colocalisation_by_credible_set_view'
 #: Entries and tasks the served views replaced.
 RETIRED = (
     'aotf', 'credible_set_variant', 'credible_sets_build_cleanup', 'protein_coding_coords',
@@ -210,17 +208,10 @@ RETIRED = (
 )  # fmt: skip
 
 
-def test_the_served_views_load_in_their_task_and_colocalisation_after():
-    """Every load is a served view's: the served views load in their own task, and colocalisation loads alone after
-    it, its RocksDB insert being the step's memory peak."""
-    (served,) = [t for t in STEP if t['name'] == SERVED_LOADS]
+def test_every_served_view_loads_in_the_served_views_task():
+    """No load is written by hand: colocalisation loads with the rest, its RocksDB build bounded by buckets."""
+    assert [t['name'] for t in STEP if t['name'].startswith('clickhouse_load')] == [SERVED_LOADS]
     assert not [t['name'] for t in STEP if 'foreach' in t]
-    assert served['exclude'] == [COLOCALISATION]
-    loaded = [t['dataset'] for t in STEP if 'dataset' in t and t['name'].startswith('clickhouse_load')]
-    assert loaded == [COLOCALISATION]
-    (coloc,) = [t for t in STEP if t.get('dataset') == COLOCALISATION]
-    assert coloc['requires'] == [served['name']]
-    assert 'products' not in coloc
     assert set(RETIRED).isdisjoint(VIEWS)
     assert not [name for name in VIEWS if name.endswith('_mergetree')]
 

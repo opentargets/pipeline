@@ -33,16 +33,6 @@ steps:
         - sync_bucket etl output files
         - sync_bucket etl view files
         - clickhouse_create_database release database
-      exclude:
-        - colocalisation_by_credible_set_view
-      clickhouse_database: ${database_namespace}
-      data_dir_parent: ${local_data}
-      product: ${product}
-    # alone, after every other table: its RocksDB insert is the step's memory peak
-    - name: clickhouse_load clickhouse load colocalisation_by_credible_set_view
-      requires:
-        - clickhouse_load_views load served views
-      dataset: colocalisation_by_credible_set_view
       clickhouse_database: ${database_namespace}
       data_dir_parent: ${local_data}
       product: ${product}
