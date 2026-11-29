@@ -61,33 +61,18 @@ steps:
     # opensearch
     - name: open_search_prepare cluster settings
       prefix: ${database_namespace}
-    - name: explode load all opensearch datasets
+    # one index per indexed export of the product, declared on the export models, and croissant's
+    - name: open_search_load_indices load indices
       requires:
         - open_search_prepare cluster settings
         - sync_bucket etl export files
         - ot_croissant generate release metadata
-      foreach:
-        - croissant
-        - facet_search_disease
-        - facet_search_target
-        - search_disease
-        - search_drug
-        - search_study
-        - search_target
-        - search_variant
-      do:
-        - name: open_search_create_index ${each}
-          dataset: ${each}
-          prefix: ${database_namespace}
-        - name: open_search_load dataset ${each}
-          requires:
-            - open_search_create_index ${each}
-          dataset: ${each}
-          prefix: ${database_namespace}
-          json_parent: ${local_data}
+      prefix: ${database_namespace}
+      json_parent: ${local_data}
+      product: ${product}
     - name: open_search_finish no query-insights indices
       requires:
-        - explode load all opensearch datasets
+        - open_search_load_indices load indices
 
   ##################################################################################################
   # Release

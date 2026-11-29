@@ -1,6 +1,5 @@
 # OpenSearch load task
 
-import json
 from collections.abc import Generator
 from itertools import chain
 from pathlib import Path
@@ -12,8 +11,8 @@ from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 from otter.util.errors import OtterError
 
+from pos.opensearch_indices import indices
 from pos.services.opensearch import connect, refresh_interval
-from pos.utils import get_config
 
 
 class OpenSearchLoadError(OtterError):
@@ -28,22 +27,19 @@ class OpenSearchLoadSpec(Spec):
     prefix: str
     es_host: str = 'localhost'
     es_port: int = 9200
-    dataset_config_path: str = 'config/datasets.yaml'
 
 
 class OpenSearchLoad(Task):
     def __init__(self, spec: OpenSearchLoadSpec, context: TaskContext) -> None:
         super().__init__(spec, context)
         self.spec: OpenSearchLoadSpec
-        try:
-            self._config = get_config(self.spec.dataset_config_path).opensearch
-            self._index_name = self._get_index_name()
-            self._id_field = self._config[self.spec.dataset].get('id_field')
-            self._id_value = self._config[self.spec.dataset].get('id_value')
-            self._input_dir = self._config[self.spec.dataset]['input_dir']
-            self._mappings = Path(self._config[self.spec.dataset]['mappings'])
-        except AttributeError:
-            raise OpenSearchLoadError(f'Unable to load config for {self.spec.dataset}')
+        index = indices().get(self.spec.dataset)
+        if index is None:
+            raise OpenSearchLoadError(f'{self.spec.dataset} is not an OpenSearch index')
+        self._index_name = index.prefixed(self.spec.prefix)
+        self._document_id = index.document_id
+        self._input_dir = index.input_dir
+        self._mappings = index.mappings
 
     @report
     def run(self) -> Task:
@@ -75,26 +71,15 @@ class OpenSearchLoad(Task):
 
     def _generate_data(self, json_file: str | Path) -> Generator[dict[str, Any]] | Generator[str]:
         with open(json_file) as rows:
-            if self._id_value:
-                logger.info(f'Using {self._id_value} as the document id')
+            if self._document_id:
+                logger.info(f'Using {self._document_id} as the document id')
                 for row in rows:
-                    doc = {'_source': row, '_id': self._id_value}
-                    yield doc
-            elif self._id_field:
-                logger.info(f'Using {self._id_field} as the document id')
-                for row in rows:
-                    doc = {'_source': row, '_id': json.loads(row)[self._id_field]}
-                    yield doc
+                    yield {'_source': row, '_id': self._document_id}
             else:
-                logger.info('no document id field specified')
-                for doc in rows:
-                    yield doc
+                yield from rows
 
     def _get_json_dir(self) -> Path:
         return Path(f'{self.context.config.work_path}/{self.spec.json_parent}/{self._input_dir}')
 
     def _get_json_files(self) -> list[Path]:
         return sorted(self._get_json_dir().glob('*.json'))
-
-    def _get_index_name(self) -> str:
-        return f'{self.spec.prefix}_{self._config[self.spec.dataset]["index"]}'

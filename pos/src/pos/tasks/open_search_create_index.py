@@ -1,15 +1,14 @@
 # OpenSearch create index task
 
-from pathlib import Path
-
 from loguru import logger
 from opensearchpy import RequestError
 from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 from otter.util.errors import OtterError
 
+from pos.opensearch_indices import indices
 from pos.services.opensearch import connect, create_body
-from pos.utils import WIPE_DISKS, get_config
+from pos.utils import WIPE_DISKS
 
 ALREADY_EXISTS = 'resource_already_exists_exception'
 
@@ -25,19 +24,17 @@ class OpenSearchCreateIndexSpec(Spec):
     prefix: str
     es_host: str = 'localhost'
     es_port: int = 9200
-    dataset_config_path: str = 'config/datasets.yaml'
 
 
 class OpenSearchCreateIndex(Task):
     def __init__(self, spec: OpenSearchCreateIndexSpec, context: TaskContext) -> None:
         super().__init__(spec, context)
         self.spec: OpenSearchCreateIndexSpec
-        try:
-            self._config = get_config(self.spec.dataset_config_path).opensearch
-            self._index_name = self._get_index_name()
-            self._mappings = Path(self._config[self.spec.dataset]['mappings'])
-        except AttributeError:
-            raise OpenSearchCreateIndexError(f'unable to load config for {self.spec.dataset}')
+        index = indices().get(self.spec.dataset)
+        if index is None:
+            raise OpenSearchCreateIndexError(f'{self.spec.dataset} is not an OpenSearch index')
+        self._index_name = index.prefixed(self.spec.prefix)
+        self._mappings = index.mappings
 
     @report
     def run(self) -> Task:
@@ -50,6 +47,3 @@ class OpenSearchCreateIndex(Task):
             raise OpenSearchCreateIndexError(f'index {self._index_name} already exists. {WIPE_DISKS}') from e
         logger.info(f'index {self._index_name} created')
         return self
-
-    def _get_index_name(self) -> str:
-        return f'{self.spec.prefix}_{self._config[self.spec.dataset]["index"]}'

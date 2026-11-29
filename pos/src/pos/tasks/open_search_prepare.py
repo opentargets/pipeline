@@ -5,8 +5,9 @@ from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 from otter.util.errors import OtterError
 
+from pos.opensearch_indices import indices
 from pos.services.opensearch import QUERY_INSIGHTS_OFF, connect, disable_query_insights
-from pos.utils import WIPE_DISKS, get_config
+from pos.utils import WIPE_DISKS
 
 
 class OpenSearchPrepareError(OtterError):
@@ -19,15 +20,13 @@ class OpenSearchPrepareSpec(Spec):
     prefix: str
     es_host: str = 'localhost'
     es_port: int = 9200
-    dataset_config_path: str = 'config/datasets.yaml'
 
 
 class OpenSearchPrepare(Task):
     def __init__(self, spec: OpenSearchPrepareSpec, context: TaskContext) -> None:
         super().__init__(spec, context)
         self.spec: OpenSearchPrepareSpec
-        datasets = get_config(self.spec.dataset_config_path).opensearch
-        self._indices = sorted({f'{self.spec.prefix}_{d["index"]}' for d in datasets.values()})
+        self._indices = sorted(index.prefixed(self.spec.prefix) for index in indices().values())
 
     @report
     def run(self) -> Task:

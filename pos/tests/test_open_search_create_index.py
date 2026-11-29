@@ -40,7 +40,6 @@ def make_task(monkeypatch):
             name='open_search_create_index search_disease',
             dataset='search_disease',
             prefix='platform2612',
-            dataset_config_path=str(ROOT / 'config' / 'datasets.yaml'),
         )
         return OpenSearchCreateIndex(spec, MagicMock()), client
 

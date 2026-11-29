@@ -53,7 +53,7 @@ def _run(cls, spec_cls, client, monkeypatch, module, **fields):
 
 
 def _prepare(client, monkeypatch):
-    fields = {'prefix': 'platform2612', 'dataset_config_path': str(ROOT / 'config' / 'datasets.yaml')}
+    fields = {'prefix': 'platform2612'}
     return _run(OpenSearchPrepare, OpenSearchPrepareSpec, client, monkeypatch, open_search_prepare, **fields)
 
 
@@ -82,19 +82,18 @@ def test_prepare_refuses_a_used_cluster(monkeypatch, index):
     assert client.cluster.settings == {}
 
 
-def test_prepare_checks_every_index_in_datasets_yaml(monkeypatch):
-    datasets = yaml.safe_load((ROOT / 'config' / 'datasets.yaml').read_text())['opensearch']
-    task = OpenSearchPrepare(
-        OpenSearchPrepareSpec(
-            name='open_search_prepare x',
-            prefix='platform2612',
-            dataset_config_path=str(ROOT / 'config' / 'datasets.yaml'),
-        ),
-        MagicMock(),
-    )
-    assert task._indices == sorted(f'platform2612_{d["index"]}' for d in datasets.values())
-    (explode,) = [t for t in BACKEND if t['name'] == 'explode load all opensearch datasets']
-    assert set(explode['foreach']) <= set(datasets)
+def test_prepare_checks_every_index():
+    task = OpenSearchPrepare(OpenSearchPrepareSpec(name='open_search_prepare x', prefix='platform2612'), MagicMock())
+    assert task._indices == [
+        'platform2612_downloads',
+        'platform2612_facet_search_disease',
+        'platform2612_facet_search_target',
+        'platform2612_search_disease',
+        'platform2612_search_drug',
+        'platform2612_search_study',
+        'platform2612_search_target',
+        'platform2612_search_variant',
+    ]
 
 
 def test_finish_without_top_queries(monkeypatch):
@@ -117,14 +116,12 @@ def test_finish_fails_if_top_queries_remain(monkeypatch):
 
 
 def test_prepare_runs_before_every_index_and_finish_after_every_load():
-    (explode,) = [t for t in BACKEND if t['name'] == 'explode load all opensearch datasets']
+    (generate,) = [t for t in BACKEND if t['name'].startswith('open_search_load_indices ')]
     (prepare,) = [t for t in BACKEND if t['name'].startswith('open_search_prepare ')]
     (finish,) = [t for t in BACKEND if t['name'].startswith('open_search_finish ')]
-    assert prepare['name'] in explode['requires']
+    assert prepare['name'] in generate['requires']
     assert not prepare.get('requires')
-    assert finish['requires'] == [explode['name']]
-    # every create and load is an explode child, so the explode completes only after them
+    assert finish['requires'] == [generate['name']]
+    # every create and load is a child of the generating task, so it completes only after them
     types = ('open_search_create_index', 'open_search_load')
-    creates_and_loads = [n for n in _names(BACKEND) if n.split(' ')[0] in types]
-    assert creates_and_loads
-    assert set(creates_and_loads) <= set(_names(explode['do']))
+    assert not [n for n in _names(BACKEND) if n.split(' ')[0] in types]

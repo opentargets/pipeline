@@ -11,9 +11,12 @@ from ot_datamodels.discovery import discover_models
 
 from pos import core
 from pos.clickhouse_ddl import input_dir, served_sql, served_views
+from pos.opensearch_indices import indices
 from pos.run import PRODUCTS, parse_release_uri
 from pos.tasks.clickhouse_load import ClickhouseLoadSpec
 from pos.tasks.clickhouse_load_views import ClickhouseLoadViewsSpec, load_spec
+from pos.tasks.open_search_load import OpenSearchLoadSpec
+from pos.tasks.open_search_load_indices import OpenSearchLoadIndicesSpec, index_specs
 
 ROOT = Path(__file__).parents[1]
 CONFIG = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())
@@ -24,7 +27,6 @@ BACKEND_GUARDS = {
     'backend_clickhouse': 'clickhouse_create_database release database',
     'backend_opensearch': 'open_search_prepare cluster settings',
 }
-DATASETS = yaml.safe_load((ROOT / 'config' / 'datasets.yaml').read_text())
 #: the served views
 CLICKHOUSE = served_views()
 SERVED_LOADS = 'clickhouse_load_views load served views'
@@ -116,6 +118,8 @@ def _loaded(step: str, task_type: str) -> set[str]:
     for task in CONFIG['steps'][step]:
         if task_type == 'clickhouse_load' and task['name'].split(' ')[0] == 'clickhouse_load_views':
             loaded |= set(served_views())
+        if task_type == 'open_search_load' and task['name'].split(' ')[0] == 'open_search_load_indices':
+            loaded |= set(indices())
         for spec in [task, *task.get('do', [])]:
             if spec['name'].split(' ')[0] == task_type:
                 loaded |= set(task['foreach']) if spec['dataset'] == '${each}' else {spec['dataset']}
@@ -124,13 +128,13 @@ def _loaded(step: str, task_type: str) -> set[str]:
 
 def test_every_dataset_loads_in_its_servers_step():
     assert set(CLICKHOUSE) <= _loaded('backend_clickhouse', 'clickhouse_load')
-    assert set(DATASETS['opensearch']) <= _loaded('backend_opensearch', 'open_search_load')
+    assert set(indices()) <= _loaded('backend_opensearch', 'open_search_load')
     assert not set(CLICKHOUSE) & _loaded('backend_opensearch', 'open_search_load')
 
 
 def test_croissant_lands_where_opensearch_loads_it():
     croissant = _task('backend_opensearch', 'ot_croissant')
-    load = _task('backend_opensearch', 'open_search_load')
+    load = _task('backend_opensearch', 'open_search_load_indices')
     assert croissant['prepared_data_parent'] == load['json_parent']
 
 
@@ -218,6 +222,24 @@ def test_every_clickhouse_load_passes_the_product():
     loads = [s for s in _specs(CONFIG['steps']['backend_clickhouse']) if s['name'].startswith('clickhouse_load_views ')]
     assert loads
     assert all(s.get('product') == '${product}' for s in loads)
+
+
+def test_every_index_builds_for_both_products(load):
+    _load, _ = load
+    for run, product in (('platform-2612-3', 'platform'), ('ppp-2612-1', 'ppp')):
+        runner, _ = _load('backend_opensearch', run=run)
+        (top,) = [
+            s
+            for s in (runner.task_registry.build(s).spec for s in runner.specs)
+            if isinstance(s, OpenSearchLoadIndicesSpec)
+        ]
+        assert top.product == product
+        children = [runner.task_registry.build(s).spec for d in indices(product) for s in index_specs(top, d)]
+        assert sorted(s.name for s in children if isinstance(s, OpenSearchLoadSpec)) == [
+            f'open_search_load dataset {d}' for d in sorted(indices(product))
+        ]
+        assert len(children) == 2 * 8
+        assert {s.prefix for s in children} == {top.prefix}
 
 
 def _built_loads(runner) -> list[ClickhouseLoadSpec]:
