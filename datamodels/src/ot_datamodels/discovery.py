@@ -5,8 +5,8 @@ defined there is a dataset. Nothing has to be listed anywhere: adding a module w
 enough for the test suite and the documentation to pick it up. Struct models and shared bases in
 the same package are ignored, since they are not concrete datasets.
 
-Views (`ot_datamodels.views`) are found the same way but are not release outputs: `discover_datasets()`
-returns the outputs only, `discover_models()` the outputs and the views.
+Views (`ot_datamodels.views`) and exports (`ot_datamodels.exports`) are found the same way but are not
+release outputs: `discover_datasets()` returns the outputs only, `discover_models()` all three.
 """
 
 import importlib
@@ -20,6 +20,9 @@ OUTPUTS_PACKAGE = 'ot_datamodels.outputs'
 
 #: The package holding every view model.
 VIEWS_PACKAGE = 'ot_datamodels.views'
+
+#: The package holding every export model.
+EXPORTS_PACKAGE = 'ot_datamodels.exports'
 
 
 def discover_datasets(package: str = OUTPUTS_PACKAGE) -> dict[str, type[DatasetModel]]:
@@ -44,8 +47,10 @@ def discover_datasets(package: str = OUTPUTS_PACKAGE) -> dict[str, type[DatasetM
     return datasets
 
 
-def discover_models(packages: Sequence[str] = (OUTPUTS_PACKAGE, VIEWS_PACKAGE)) -> dict[str, type[DatasetModel]]:
-    """Every concrete dataset model under each of `packages`, by dataset name: the outputs and the views.
+def discover_models(
+    packages: Sequence[str] = (OUTPUTS_PACKAGE, VIEWS_PACKAGE, EXPORTS_PACKAGE),
+) -> dict[str, type[DatasetModel]]:
+    """Every concrete dataset model under each of `packages`, by dataset name: the outputs, views and exports.
 
     Raises:
         ValueError: if two models declare the same dataset name, in one package or across them.

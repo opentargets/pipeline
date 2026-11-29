@@ -12,7 +12,7 @@ from test_evidence_views import SPLIT_VIEWS
 
 from ot_datamodels import DatasetModel, to_polars_schema
 from ot_datamodels import vocabularies as v
-from ot_datamodels.discovery import VIEWS_PACKAGE, discover_datasets, discover_models
+from ot_datamodels.discovery import EXPORTS_PACKAGE, VIEWS_PACKAGE, discover_datasets, discover_models
 from ot_datamodels.outputs.association_by_datasource_direct import AssociationByDatasourceDirect
 from ot_datamodels.outputs.association_by_datasource_indirect import AssociationByDatasourceIndirect
 from ot_datamodels.outputs.association_overall_direct import AssociationOverallDirect
@@ -767,11 +767,12 @@ def test_declared_markers() -> None:
     assert declared == MARKERS
 
 
-def test_discover_models_is_the_outputs_and_the_views() -> None:
+def test_discover_models_is_the_outputs_the_views_and_the_exports() -> None:
     outputs, models = discover_datasets(), discover_models()
+    views = VIEWS | COPY_VIEWS | SPLIT_VIEWS | {m.dataset_name: m for m in EVIDENCE_VIEWS}
 
     assert not set(outputs) & set(VIEWS)
-    assert models == outputs | VIEWS | COPY_VIEWS | SPLIT_VIEWS | {m.dataset_name: m for m in EVIDENCE_VIEWS}
+    assert models == outputs | views | discover_datasets(EXPORTS_PACKAGE)
 
 
 def test_pharmacogenomics_id_leads_and_keys_the_output() -> None:

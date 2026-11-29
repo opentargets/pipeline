@@ -19,6 +19,7 @@ from typing import Any, ClassVar
 import polars as pl
 from pydantic import BaseModel, ConfigDict
 
+from ot_datamodels.indexing import Indexed
 from ot_datamodels.serving import Serving
 
 
@@ -75,6 +76,8 @@ class DatasetModel(SchemaModel):
             dataset adds to its base's with `Base.row_checks + (...)`.
         clickhouse: how a view is served in ClickHouse (`ot_datamodels.serving`); None for a dataset not served
             from its model.
+        opensearch: how an export is indexed in OpenSearch (`ot_datamodels.indexing`); None for a dataset not
+            indexed.
     """
 
     dataset_name: ClassVar[str]
@@ -85,6 +88,7 @@ class DatasetModel(SchemaModel):
     example: ClassVar[dict[str, Any]]
     row_checks: ClassVar[tuple[RowCheck, ...]] = ()
     clickhouse: ClassVar[Serving | None] = None
+    opensearch: ClassVar[Indexed | None] = None
 
     @classmethod
     def is_concrete(cls) -> bool:
