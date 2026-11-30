@@ -375,13 +375,13 @@ impl AssociationSort {
 // ** The results models **
 // * Represent the results of association queries.
 
-/// A score for a datasource, used in association scoring.
+/// A score for a datasource or datatype, used in association scoring.
 #[derive(Debug, Clone, SimpleObject)]
 pub struct Score {
-    /// Identifier of the Datasource (e.g., `impc`, `chembl`).
+    /// Identifier of the datasource (e.g., `impc`, `chembl`) or datatype (e.g., `literature`).
     id: String,
-    /// Association score for the Datasource. Scores are normalized to a range of 0-1. The higher
-    /// the score, the stronger the association.
+    /// Association score for the datasource or datatype. Scores are normalized to a range of 0-1.
+    /// The higher the score, the stronger the association.
     score: f64,
 }
 
@@ -398,6 +398,9 @@ pub struct Association<T: OutputType + 'static> {
     score: f64,
     /// Association scores computed for every datasource (e.g., IMPC, ChEMBL, Gene2Phenotype).
     datasource_scores: Vec<Score>,
+    /// Association scores computed for every datatype (e.g., genetic association, literature),
+    /// combining the scores of the datasources in each datatype.
+    datatype_scores: Vec<Score>,
     /// A measure of how novel the target–disease association is, calculated based on the
     /// accumulation of direct evidence over time.
     #[cfg(feature = "product-ppp")]
@@ -422,6 +425,7 @@ struct AssociationRow {
     id: String,
     score: f64,
     datasource_scores: Vec<(String, f64)>,
+    datatype_scores: Vec<(String, f64)>,
     #[cfg(feature = "product-ppp")]
     novelty: Option<f64>,
     total: u64,
@@ -440,6 +444,7 @@ impl AssociationRow {
             id: self.id,
             score: self.score,
             datasource_scores: map(self.datasource_scores),
+            datatype_scores: map(self.datatype_scores),
             #[cfg(feature = "product-ppp")]
             novelty: self.novelty,
             _marker: PhantomData,

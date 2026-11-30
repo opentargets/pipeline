@@ -17,11 +17,29 @@ WITH
     -- Grabs novelty.
     any(noveltyWhereA) AS novelty,
     -- If we are ordering by one of the datasources, return its score. If not present, ArrayFirst returns 0.0.
-    arrayFirst(x -> x.1 = '{sort_datasource}', datasource_scores).2 AS score_indexed
+    arrayFirst(x -> x.1 = '{sort_datasource}', datasource_scores).2 AS score_indexed,
+    -- Tuples (`datatypeId`, `normalized_score`) for every datasource in the row, unweighted.
+    groupArray((datatypeId, datasource_score / max_hs_score)) AS datatype_pairs,
+    -- Per datatype: harmonic sum of its datasources' normalized scores (sorted descending, i-th
+    -- divided by i²), divided by the largest harmonic sum that many datasources can reach so the
+    -- result stays in [0, 1]. Datasource weights are not applied, matching the previous API.
+    arrayMap(
+        dt -> arrayReverseSort(arrayMap(p -> p.2, arrayFilter(p -> p.1 = dt, datatype_pairs))),
+        arraySort(arrayDistinct(datatype_pairs.1))
+    ) AS datatype_sorted,
+    arrayMap(
+        (dt, s) -> (
+            dt,
+            arraySum(arrayMap((x, r) -> x / pow(r, 2), s, arrayEnumerate(s)))
+                / arraySum(arrayMap(r -> 1 / pow(r, 2), arrayEnumerate(s)))
+        ),
+        arraySort(arrayDistinct(datatype_pairs.1)),
+        datatype_sorted
+    ) AS datatype_scores
 
 SELECT
     -- Also returns the total count on every row, so we don't have to query twice to calculate it independently.
-    B, score, datasource_scores, novelty, count() OVER () AS total
+    B, score, datasource_scores, datatype_scores, novelty, count() OVER () AS total
 
 -- INNER: runs on each `prewhere` row, produces one row per (`B` * `datasourceId`).
 -- Groups all evidence rows into a row per (`B` * `datasourceId`), and computes a decaying harmonic sum that becomes that datasource score.
@@ -44,7 +62,7 @@ FROM (
         mapFromArrays([{datasources}], [{weights}])[datasourceId] AS datasource_weight  -- Adds the policy weigthts for each datasource
 
     -- The output of this inner query. `b_indirect` becomes `B` again as we've already done the indirect scoring propagation.
-    SELECT b_indirect AS B, datasourceId, datasource_score, datasource_weight, anyIf({novelty}, A = '{a_id}') AS noveltyWhereA
+    SELECT b_indirect AS B, datasourceId, any(datatypeId) AS datatypeId, datasource_score, datasource_weight, anyIf({novelty}, A = '{a_id}') AS noveltyWhereA
     FROM {table} AS l
     ARRAY JOIN
         arrayPushBack(l.indirect, l.B)  -- Build an array of `B`'s indirect ids plus `B` itself.
