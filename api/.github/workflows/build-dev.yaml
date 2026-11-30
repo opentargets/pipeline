@@ -1,7 +1,8 @@
 name: build-dev
 
 # On-demand dev images: Actions → build-dev → Run workflow, or `just dev-build`.
-# Builds the latest pushed commit of the chosen branch as
+# Builds the chosen image(s) (platform, ppp or both) from the latest pushed commit of the
+# chosen branch as
 #   <Cargo.toml base version>-dev.<id>.<run number>   e.g. 26.12.0-dev.4628.57
 # and also tags it dev-<id>, which always points at the latest build for that id.
 # <id> is the branch's leading issue number (4628-custom-views, feature/4628-x),
@@ -13,6 +14,12 @@ on:
         description: 'Issue number or short name (blank = derive from the branch name)'
         required: false
         type: string
+      product:
+        description: 'Which image to build'
+        required: false
+        type: choice
+        options: [both, platform, ppp]
+        default: both
 
 jobs:
   version:
@@ -21,6 +28,7 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
       extra-tags: ${{ steps.ver.outputs.extra-tags }}
+      products: ${{ steps.ver.outputs.products }}
     steps:
       - uses: actions/checkout@v7
 
@@ -30,6 +38,7 @@ jobs:
         env:
           # Passed through env, never interpolated into the script, so the input can't inject commands.
           ID_INPUT: ${{ inputs.id }}
+          PRODUCT_INPUT: ${{ inputs.product }}
           RUN: ${{ github.run_number }}
         run: |
           CRATE=$(cargo pkgid | sed 's/.*[#@]//')
@@ -51,9 +60,17 @@ jobs:
           V="${CRATE%%-*}-dev.$ID.$RUN"
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "extra-tags=dev-$ID" >> "$GITHUB_OUTPUT"
+
+          case "${PRODUCT_INPUT:-both}" in
+            both)         PRODUCTS='["platform","ppp"]' ;;
+            platform|ppp) PRODUCTS="[\"$PRODUCT_INPUT\"]" ;;
+            *) echo "::error::Unknown product '$PRODUCT_INPUT'"; exit 1 ;;
+          esac
+          echo "products=$PRODUCTS" >> "$GITHUB_OUTPUT"
           {
             echo "### Dev build \`$V\`"
             echo "Branch \`$GITHUB_REF_NAME\` @ \`${GITHUB_SHA::7}\`, also tagged \`dev-$ID\`."
+            echo "Products: \`$PRODUCTS\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
   build:
@@ -69,3 +86,4 @@ jobs:
       version: ${{ needs.version.outputs.version }}
       extra-tags: ${{ needs.version.outputs.extra-tags }}
       latest: false
+      products: ${{ needs.version.outputs.products }}

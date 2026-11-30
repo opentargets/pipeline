@@ -1,7 +1,7 @@
 name: build-images
 
-# Reusable workflow: builds every product's Docker image, pushes it to GHCR and GAR,
-# and attests it. Called by build-dev.yaml (on-demand dev builds) and
+# Reusable workflow: builds the requested products' Docker images (default: all), pushes them
+# to GHCR and GAR, and attests them. Called by build-dev.yaml (on-demand dev builds) and
 # build-release.yaml (v* tags pushed by cargo release).
 #
 # The caller's job must grant: packages: write, contents: read, attestations: write, id-token: write.
@@ -22,22 +22,24 @@ on:
         required: false
         default: false
         type: boolean
+      products:
+        description: 'JSON array of products to build, e.g. ["platform"] or ["platform","ppp"]'
+        required: false
+        default: '["platform","ppp"]'
+        type: string
 
 jobs:
   build:
     name: Build and push (${{ matrix.product }})
     runs-on: ubuntu-22.04
 
-    # Every build includes every product, each to its own image name.
-    # Products are deployed independently; they share version numbers.
+    # Each product builds to its own image name: platform -> platform-api-nextgen,
+    # ppp -> platform-api-nextgen-ppp. Products are deployed independently; they share
+    # version numbers.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - product: platform
-            image-suffix: ''       # platform-api-nextgen
-          - product: ppp
-            image-suffix: '-ppp'   # platform-api-nextgen-ppp
+        product: ${{ fromJSON(inputs.products) }}
 
     permissions:
       packages: write
@@ -50,7 +52,7 @@ jobs:
       EXTRA_TAGS: ${{ inputs.extra-tags }}
       LATEST: ${{ inputs.latest }}
       REPO: ${{ github.event.repository.name }}
-      IMAGE: ${{ github.event.repository.name }}${{ matrix.image-suffix }}
+      IMAGE: ${{ github.event.repository.name }}${{ matrix.product != 'platform' && format('-{0}', matrix.product) || '' }}
 
     steps:
       - id: prepare

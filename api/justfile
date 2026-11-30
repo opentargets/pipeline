@@ -48,13 +48,22 @@ next-version next *flags: release-preflight
       echo "Dry run: nothing committed or pushed"
     fi
 
-# Build a dev image of the current (pushed) branch, e.g. `just dev-build` or `just dev-build 4628`
-dev-build id="":
+# Build platform and ppp dev images of the current (pushed) branch, e.g. `just dev-build 4628`
+dev-build id="": (_dev-build "both" id)
+
+# Build only the platform dev image, e.g. `just dev-build-platform` or `just dev-build-platform 4628`
+dev-build-platform id="": (_dev-build "platform" id)
+
+# Build only the ppp dev image, e.g. `just dev-build-ppp` or `just dev-build-ppp 4628`
+dev-build-ppp id="": (_dev-build "ppp" id)
+
+[private]
+_dev-build product id:
     #!/usr/bin/env bash
     set -euo pipefail
     git fetch -q origin "{{branch}}"
     [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/{{branch}}")" ] \
       || { echo "Push {{branch}} first: local HEAD differs from origin"; exit 1; }
-    gh workflow run build-dev.yaml --ref "{{branch}}" {{ if id != "" { "-f id=" + id } else { "" } }}
+    gh workflow run build-dev.yaml --ref "{{branch}}" -f product={{product}} {{ if id != "" { "-f id=" + id } else { "" } }}
     sleep 3
     gh run list --workflow build-dev.yaml --branch "{{branch}}" --limit 1

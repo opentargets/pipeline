@@ -105,10 +105,13 @@ Pushing never builds an image. Push your branch, then:
 
 | Command | Runs |
 |---|---|
-| `just dev-build` | `gh workflow run build-dev.yaml --ref <current branch>` |
-| `just dev-build 4628` | `gh workflow run build-dev.yaml --ref <current branch> -f id=4628` |
+| `just dev-build` | `gh workflow run build-dev.yaml --ref <current branch> -f product=both` |
+| `just dev-build 4628` | `gh workflow run build-dev.yaml --ref <current branch> -f product=both -f id=4628` |
+| `just dev-build-platform [id]` | the same, but builds only the platform image |
+| `just dev-build-ppp [id]` | the same, but builds only the ppp image |
 
-Or in the browser: **Actions → build-dev → Run workflow**, and pick your branch.
+`just dev-build` builds both images. Or in the browser: **Actions → build-dev → Run workflow**,
+pick your branch, and choose **both**, **platform** or **ppp**.
 
 `<id>` is the leading issue number of the branch name, or else the branch name lower-cased
 with anything other than letters and digits turned into `-` (max 40 characters). `dev-<id>`
