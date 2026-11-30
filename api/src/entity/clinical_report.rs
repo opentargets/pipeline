@@ -192,10 +192,11 @@ pub struct ClinicalDiseaseListItem {
 #[ComplexObject]
 impl ClinicalDiseaseListItem {
     /// Disease in the clinical report.
-    async fn disease(&self, ctx: &Context<'_>) -> async_graphql::Result<Disease> {
-        load_disease(ctx, self.disease_id.clone())
-            .await?
-            .ok_or_else(|| async_graphql::Error::new("disease not found"))
+    async fn disease(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<Disease>> {
+        match load_disease(ctx, self.disease_id.clone()).await? {
+            Some(disease) => Ok(Some(disease)),
+            None => Ok(None),
+        }
     }
 }
 
