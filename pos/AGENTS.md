@@ -63,8 +63,10 @@ product; `open_search_prepare` refuses a cluster holding any of them.
 
 Every ClickHouse table is built from a landing table with an `ot_datamodels` model
 (`discover_models()`: the outputs and the `view/` models in `ot_datamodels.views`):
-`clickhouse_load` builds the landing table from the model (`pos.clickhouse_ddl`) at load time,
-loads it, builds the served tables and dictionaries from it, then drops it.
+`clickhouse_load` builds the landing table from the model at load time, loads it, builds the served tables and
+dictionaries from it, then drops it. `pos.clickhouse_ddl.load_sql(model)` is that whole sequence as SQL (the only
+place that branches on the engine), and `pos.clickhouse_serving.load_view(client, model, files)` runs it; the task
+only finds the files and connects.
 
 **Served views** are declared on their models, and every ClickHouse table is one. A view model with
 `clickhouse = Serving(...)` (`ot_datamodels.serving`) is one served table named after its `dataset_name`, built
@@ -86,7 +88,8 @@ builds a union, and the API chooses tables from the datasource ids.
 A load drops and creates the landing table, inserts the parquet files (on an error it truncates and inserts
 them all once more), checks a RocksDB key is unique in the landing table, builds the table (`allow_nullable_key`
 when an `order_by` column is nullable, `OPTIMIZE FINAL` on a MergeTree) and its dictionaries, then drops the
-landing table. A view with no parquet fails its load.
+landing table. A view with no parquet fails its load. `load_view` raises `ClickhouseLoadError` naming the view, the
+file and the generated landing table when the retry fails too.
 
 **Load order** (`config/config.yaml`): `clickhouse_load_views load served views` appends one `clickhouse_load
 clickhouse load <dataset_name>` per served view whose model lists the run's product, so a PPP-only view
@@ -210,7 +213,8 @@ destinations, for test runs that must not touch the public release:
 `evidence_*` output pts writes has its `evidence_<source>_view`. A dataset pts stops writing fails it. Keep
 the view and search models and `pts/config.yaml` in step in the same PR.
 
-`tests/test_serving_sql.py` runs the `backend_clickhouse` landing DDL and served-table SQL, in `requires:` order, against empty tables on a live ClickHouse (`POS_TEST_CLICKHOUSE`, default
+`tests/test_serving_sql.py` loads every served view through `load_view`, in `requires:` order, from a parquet of
+generated rows (RocksDB keys unique), on a live ClickHouse (`POS_TEST_CLICKHOUSE`, default
 `localhost:8123`; CI starts one and sets `POS_REQUIRE_CLICKHOUSE=1`; without a server it
 skips). Locally: `docker run -d --rm --name pos-test-clickhouse -p 8123:8123 -e
 CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:26.8.2.7`. It also loads polars-written

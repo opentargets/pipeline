@@ -10,7 +10,7 @@ from loguru import logger
 from ot_datamodels.discovery import discover_models
 
 from pos import core
-from pos.clickhouse_ddl import input_dir, served_sql, served_views
+from pos.clickhouse_ddl import input_dir, load_sql, served_views
 from pos.opensearch_indices import indices
 from pos.run import PRODUCTS, parse_release_uri
 from pos.tasks.clickhouse_load import ClickhouseLoadSpec
@@ -370,5 +370,5 @@ def test_served_table_and_dictionary_names_are_unique():
     for name, model in CLICKHOUSE.items():
         assert model.clickhouse is not None
         names += [name] + [d.name for d in model.clickhouse.dictionaries]
-        assert served_sql(model)
+        assert load_sql(model).build
     assert len(names) == len(set(names)), sorted(n for n in set(names) if names.count(n) > 1)

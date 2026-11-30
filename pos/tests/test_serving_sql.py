@@ -1,4 +1,4 @@
-"""The step's ClickHouse SQL runs against the generated landing tables, on a live ClickHouse.
+"""Every served view loads on a live ClickHouse, through the step's own load (`clickhouse_serving.load_view`).
 
 `POS_TEST_CLICKHOUSE=<host>:<port>` (default `localhost:8123`) names the server; with no server the test skips,
 unless `POS_REQUIRE_CLICKHOUSE=1`.
@@ -12,7 +12,6 @@ import uuid
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from graphlib import CycleError, TopologicalSorter
-from io import BytesIO
 from pathlib import Path
 
 import polars as pl
@@ -22,10 +21,11 @@ from clickhouse_connect.driver.exceptions import ClickHouseError
 from clickhouse_connect.driver.tools import insert_file
 from ot_datamodels.discovery import discover_models
 from ot_datamodels.polars import to_polars_schema
+from ot_datamodels.spec import dataset_spec
 
-from pos.clickhouse_ddl import columns, landing_ddl, landing_table, render, served_sql, served_views
+from pos.clickhouse_ddl import columns, landing_ddl, load_sql, render, served_views
+from pos.clickhouse_serving import INSERT_SETTINGS, ClickhouseLoadError, load_view
 from pos.services.clickhouse import connect
-from pos.tasks.clickhouse_load import INSERT_SETTINGS, ClickhouseLoadError, build_served
 
 ROOT = Path(__file__).parents[1]
 STEP = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())['steps']['backend_clickhouse']
@@ -71,12 +71,6 @@ def _tasks(product: str) -> list[dict]:
     return [by_name[n] for n in order]
 
 
-def _statements(dataset: str) -> list[tuple[str, str]]:
-    """(what, statement) a load of the view runs, tables empty."""
-    model = VIEWS[dataset]
-    return [('generated DDL', landing_ddl(model)), *(('served tables', sql) for sql in served_sql(model))]
-
-
 @contextmanager
 def _database() -> Generator:
     """A client on a fresh database of the test server, dropped afterwards."""
@@ -95,16 +89,17 @@ def _database() -> Generator:
 
 
 @pytest.mark.parametrize('product', ['platform', 'ppp'])
-def test_serving_sql(product):
+def test_every_served_view_loads(product, tmp_path):
+    """Each view of the product loads from a parquet of fixture rows, in the step's order: inserts, checks, table
+    and dictionaries."""
     with _database() as client:
         for task in _tasks(product):
             if 'dataset' not in task:
                 continue
-            for what, sql in _statements(task['dataset']):
-                try:
-                    client.command(sql)
-                except ClickHouseError as e:
-                    pytest.fail(f'{task["name"]}: {what} failed: {e}\nstatement: {sql}')
+            try:
+                load_view(client, VIEWS[task['dataset']], [_parquet(client, task['dataset'], tmp_path)])
+            except (ClickHouseError, ClickhouseLoadError) as e:
+                pytest.fail(f'{task["name"]}: {e}')
         names = client.query(
             'SELECT name FROM system.tables WHERE database = {d:String}', parameters={'d': client.database}
         )
@@ -183,7 +178,7 @@ def test_enum_parquet_loads_into_enum8(model_name, tmp_path):
     frame = strings.cast(dict(schema.items()), strict=True)  # what pts' conform does to an output
     file = tmp_path / 'part.parquet'
     frame.write_parquet(file)
-    table, create = landing_table(model), landing_ddl(model)
+    table, create = load_sql(model).landing, landing_ddl(model)
     with _database() as client:
         client.command(create)
         insert_file(client, table, str(file), fmt='Parquet', settings=INSERT_SETTINGS)
@@ -218,21 +213,25 @@ def test_every_served_view_loads_in_the_served_views_task():
 
 #: Fixture rows per landing table; generateRandom makes a few percent of a Nullable column NULL.
 FIXTURE_ROWS = 300
-#: Columns made unique in the fixture rows.
-KEYS = {'pharmacogenomicsId'}
+
+
+def _keys(model) -> set[str]:
+    """The columns made unique in the fixture rows: a RocksDB view's key."""
+    serving = model.clickhouse
+    return set(dataset_spec(model).primary_key) if serving is not None and serving.engine == 'rocksdb' else set()
 
 
 def _unique(name: str, dtype, seed: int) -> str:
-    if render(dtype).startswith('UInt'):
+    if render(dtype).startswith(('UInt', 'Int')):
         return f'rowNumberInAllBlocks() AS `{name}`'
-    return f"concat('{seed}-', toString(rowNumberInAllBlocks()), `{name}`) AS `{name}`"
+    return f"concat('{seed}-', toString(rowNumberInAllBlocks())) AS `{name}`"
 
 
-def _fill(client, table: str, cols, seed: int) -> None:
-    """`FIXTURE_ROWS` rows into `table`, the same for the same `seed` on every database."""
+def _fill(client, table: str, cols, seed: int, keys: set[str]) -> None:
+    """`FIXTURE_ROWS` rows into `table`, the same for the same `seed` on every database, `keys` unique."""
     structure = ', '.join(f'`{name}` {render(t)}' for name, t in cols)
     literal = structure.replace('\\', '\\\\').replace("'", "\\'")
-    unique = [_unique(n, t, seed) for n, t in cols if n in KEYS]
+    unique = [_unique(n, t, seed) for n, t in cols if n in keys]
     replace = f' REPLACE ({", ".join(unique)})' if unique else ''
     client.command(
         f"INSERT INTO `{table}` SELECT *{replace} FROM generateRandom('{literal}', {seed}, 12, 3) "  # noqa: S608 generated names
@@ -244,24 +243,29 @@ def _land(client, dataset: str) -> None:
     """The view's landing table, filled with fixture rows."""
     model = VIEWS[dataset]
     client.command(landing_ddl(model))
-    _fill(client, landing_table(model), columns(model), 1)
+    _fill(client, load_sql(model).landing, columns(model), 1, _keys(model))
+
+
+def _parquet(client, dataset: str, folder: Path) -> Path:
+    """A parquet of the view's fixture rows, written through a landing table that is then dropped."""
+    _land(client, dataset)
+    landing = load_sql(VIEWS[dataset]).landing
+    file = folder / f'{dataset}.parquet'
+    file.write_bytes(client.raw_query(f'SELECT * FROM `{landing}` FORMAT Parquet'))  # noqa: S608 generated name
+    client.command(f'DROP TABLE `{landing}` SYNC')
+    return file
 
 
 def test_pharmacogenomics_load_rejects_repeated_ids(tmp_path):
-    """A landing table with a repeated pharmacogenomicsId, or one loaded from a parquet without the column
-    (ClickHouse fills 0), fails the load instead of collapsing the served table."""
-    with _database() as repeated, _database() as missing:
-        _land(repeated, 'pharmacogenomics_view')
-        repeated.command('INSERT INTO pharmacogenomics_view_log SELECT * FROM pharmacogenomics_view_log LIMIT 1')
-        _land(missing, 'pharmacogenomics_view')
-        sql = 'SELECT * EXCEPT (pharmacogenomicsId) FROM pharmacogenomics_view_log FORMAT Parquet'
-        frame = pl.read_parquet(BytesIO(missing.raw_query(sql)))
-        assert 'pharmacogenomicsId' not in frame.columns
-        missing.command('TRUNCATE TABLE pharmacogenomics_view_log')
-        file = tmp_path / 'old.parquet'
-        frame.write_parquet(file)
-        insert_file(missing, 'pharmacogenomics_view_log', str(file), fmt='Parquet', settings=INSERT_SETTINGS)
-        for client in (repeated, missing):
+    """A parquet with a repeated pharmacogenomicsId, or one without the column (ClickHouse fills 0), fails the load
+    instead of collapsing the served table."""
+    model = VIEWS['pharmacogenomics_view']
+    with _database() as client:
+        rows = pl.read_parquet(_parquet(client, 'pharmacogenomics_view', tmp_path))
+        repeated, missing = tmp_path / 'repeated.parquet', tmp_path / 'missing.parquet'
+        pl.concat([rows, rows.head(1)]).write_parquet(repeated)
+        rows.drop('pharmacogenomicsId').write_parquet(missing)
+        for file in (repeated, missing):
             with pytest.raises(ClickhouseLoadError, match='duplicate pharmacogenomicsId in pharmacogenomics_view'):
-                build_served(client, VIEWS['pharmacogenomics_view'])
+                load_view(client, model, [file])
             assert not client.command('EXISTS TABLE pharmacogenomics_view')

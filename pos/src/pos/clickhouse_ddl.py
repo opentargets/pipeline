@@ -2,7 +2,7 @@
 
 A view model with `clickhouse = Serving(...)` is one table named after its `dataset_name`, built from the whole view:
 it lands in `<dataset_name>_log` from `view/<dataset_name>`, its table and dictionaries are built from the landing
-table, which is then dropped.
+table, which is then dropped. `load_sql` is that whole sequence; `pos.clickhouse_serving` runs it.
 """
 
 import argparse
@@ -133,25 +133,20 @@ def parse_type(text: str) -> CHType:
     return parsed
 
 
-def render(t: CHType, *, nullable_outermost: bool = False, quote_fields: bool = True) -> str:
-    """The type as ClickHouse accepts it: `LowCardinality(Nullable(...))`, Tuple field names backtick-quoted.
-
-    `nullable_outermost` gives `Nullable(LowCardinality(...))` instead; `quote_fields=False` leaves field names bare.
-    """
-    sub = lambda u: render(u, nullable_outermost=nullable_outermost, quote_fields=quote_fields)
+def render(t: CHType) -> str:
+    """The type as ClickHouse accepts it: `LowCardinality(Nullable(...))`, Tuple field names backtick-quoted."""
     if t.name == 'Array' and t.element is not None:
-        text = f'Array({sub(t.element)})'
+        text = f'Array({render(t.element)})'
     elif t.name == 'Tuple':
-        text = f'Tuple({", ".join(f"{_name(n) if quote_fields else n} {sub(f)}" for n, f in t.fields)})'
+        text = f'Tuple({", ".join(f"{_name(n)} {render(f)}" for n, f in t.fields)})'
     elif t.args:
         text = f'{t.name}({", ".join(t.args)})'
     else:
         text = t.name
-    wrappers = {'Nullable': t.nullable, 'LowCardinality': t.low_cardinality}
-    order = ('LowCardinality', 'Nullable') if nullable_outermost else ('Nullable', 'LowCardinality')
-    for wrapper in order:
-        if wrappers[wrapper]:
-            text = f'{wrapper}({text})'
+    if t.nullable:
+        text = f'Nullable({text})'
+    if t.low_cardinality:
+        text = f'LowCardinality({text})'
     return text
 
 
@@ -164,16 +159,6 @@ def _name(name: str) -> str:
 
 def _quote(label: str) -> str:
     return "'" + label.replace('\\', '\\\\').replace("'", "\\'") + "'"
-
-
-def model_type(node: Node, path: str = '') -> CHType:
-    """The ClickHouse type derived from a node's polars dtype, ignoring any `column_types`."""
-    if node.kind == 'list':
-        assert node.element is not None
-        return CHType('Array', element=model_type(node.element, f'{path}[]'))
-    if node.kind == 'struct':
-        return CHType('Tuple', fields=tuple((f.name, model_type(f.node, f'{path}/{f.name}')) for f in node.fields))
-    return replace(_dtype_type(node, path), nullable=node.nullable)
 
 
 def _primitive(node: Node, path: str, types: Mapping[str, str]) -> CHType:
@@ -235,11 +220,6 @@ def _type(node: Node, force: bool, path: str, types: Mapping[str, str]) -> CHTyp
     return replace(_primitive(node, path, types), nullable=node.nullable or force)
 
 
-def column_type(node: Node, in_nullable_struct: bool = False) -> CHType:
-    """A node's landing type from its dtype; every field of a nullable struct is Nullable, down to the next Array."""
-    return _type(node, in_nullable_struct, '', {})
-
-
 def columns(model: type[DatasetModel]) -> list[tuple[str, CHType]]:
     """The model's top-level columns and their landing types, in model order; a served view's take its `column_types`.
 
@@ -256,7 +236,7 @@ def columns(model: type[DatasetModel]) -> list[tuple[str, CHType]]:
     return [(f.name, _type(f.node, False, f.name, types)) for f in spec.fields]
 
 
-def create_table(table: str, cols: Sequence[tuple[str, CHType]], engine: str = 'Log', *, replace: bool = False) -> str:
+def _create_table(table: str, cols: Sequence[tuple[str, CHType]], engine: str = 'Log', *, replace: bool = False) -> str:
     """`CREATE TABLE IF NOT EXISTS` for the columns, identifiers backtick-quoted; plain `CREATE TABLE` for `replace`."""
     body = ', '.join(f'{_name(name)} {render(t)}' for name, t in cols)
     exists = '' if replace else 'IF NOT EXISTS '
@@ -287,7 +267,7 @@ def _serving(model: type[DatasetModel]) -> Serving:
     return model.clickhouse
 
 
-def landing_table(model: type[DatasetModel]) -> str:
+def _landing_table(model: type[DatasetModel]) -> str:
     """The landing table a view loads into: `<dataset_name>_log`."""
     return f'{model.dataset_name}_log'
 
@@ -299,10 +279,10 @@ def input_dir(model: type[DatasetModel]) -> str:
 
 def landing_ddl(model: type[DatasetModel]) -> str:
     """`CREATE TABLE` of the view's landing table, a Log table of its columns."""
-    return create_table(landing_table(model), columns(model))
+    return _create_table(_landing_table(model), columns(model))
 
 
-def rocksdb_key(model: type[DatasetModel]) -> str:
+def _rocksdb_key(model: type[DatasetModel]) -> str:
     """The RocksDB key of a view's table: the model's one `PrimaryKey` column."""
     key = dataset_spec(model).primary_key
     if len(key) != 1:
@@ -314,7 +294,7 @@ def rocksdb_key(model: type[DatasetModel]) -> str:
 ROCKSDB_BUCKETS = 16
 
 
-def table_sql(model: type[DatasetModel]) -> list[str]:
+def _table_sql(model: type[DatasetModel]) -> list[str]:
     """The statements that rebuild a view's table, named `dataset_name`, from its landing table.
 
     A RocksDB table is keyed on the model's `PrimaryKey` and filled in `ROCKSDB_BUCKETS` inserts by `cityHash64` of
@@ -324,23 +304,23 @@ def table_sql(model: type[DatasetModel]) -> list[str]:
     """
     serving, table, cols = _serving(model), model.dataset_name, columns(model)
     if serving.engine == 'rocksdb':
-        engine = f'EmbeddedRocksDB() PRIMARY KEY {_name(rocksdb_key(model))}'
+        engine = f'EmbeddedRocksDB() PRIMARY KEY {_name(_rocksdb_key(model))}'
     else:
         engine = f'MergeTree() ORDER BY ({_names(serving.order_by)})'
         if any(t.nullable for name, t in cols if name in serving.order_by):
             engine += ' SETTINGS allow_nullable_key = 1'
     select = _names([name for name, _ in cols])
-    insert = f'INSERT INTO {_name(table)} SELECT {select} FROM {_name(landing_table(model))}'  # noqa: S608 quoted identifiers
-    statements = [f'DROP TABLE IF EXISTS {_name(table)} SYNC', create_table(table, cols, engine, replace=True)]
+    insert = f'INSERT INTO {_name(table)} SELECT {select} FROM {_name(_landing_table(model))}'  # noqa: S608 quoted identifiers
+    statements = [f'DROP TABLE IF EXISTS {_name(table)} SYNC', _create_table(table, cols, engine, replace=True)]
     if serving.engine == 'rocksdb':
-        key = _name(rocksdb_key(model))
+        key = _name(_rocksdb_key(model))
         statements += [f'{insert} WHERE cityHash64({key}) % {ROCKSDB_BUCKETS} = {i}' for i in range(ROCKSDB_BUCKETS)]
     else:
         statements += [insert, f'OPTIMIZE TABLE {_name(table)} FINAL']
     return statements
 
 
-def dictionary_sql(d: ClickHouseDictionary, table: str, cols: Sequence[tuple[str, CHType]]) -> str:
+def _dictionary_sql(d: ClickHouseDictionary, table: str, cols: Sequence[tuple[str, CHType]]) -> str:
     """`CREATE DICTIONARY` over the table `table`; `cols` are the table's own. Renames go through EXPRESSION.
 
     Columns take their source's type without LowCardinality, which dictionaries do not accept.
@@ -357,32 +337,68 @@ def dictionary_sql(d: ClickHouseDictionary, table: str, cols: Sequence[tuple[str
     )
 
 
-def drop_dictionary_sql(d: ClickHouseDictionary) -> str:
-    """Drops the dictionary; run it before `table_sql` on the source table, which ClickHouse will not drop under it."""
+def _drop_dictionary_sql(d: ClickHouseDictionary) -> str:
+    """Drops the dictionary; run it before `_table_sql` on the source table, which ClickHouse will not drop under it."""
     return f'DROP DICTIONARY IF EXISTS {_name(d.name)} SYNC'
 
 
-def served_sql(model: type[DatasetModel]) -> list[str]:
+def _served_sql(model: type[DatasetModel]) -> list[str]:
     """The statements that build a view's table and dictionaries from its filled landing table, then drop it."""
     dictionaries, cols = _serving(model).dictionaries, columns(model)
     return [
-        *(drop_dictionary_sql(d) for d in dictionaries),
-        *table_sql(model),
-        *(dictionary_sql(d, model.dataset_name, cols) for d in dictionaries),
-        f'DROP TABLE {_name(landing_table(model))} SYNC',
+        *(_drop_dictionary_sql(d) for d in dictionaries),
+        *_table_sql(model),
+        *(_dictionary_sql(d, model.dataset_name, cols) for d in dictionaries),
+        f'DROP TABLE {_name(_landing_table(model))} SYNC',
     ]
 
 
-def uniqueness_sql(model: type[DatasetModel]) -> str:
+def _uniqueness_sql(model: type[DatasetModel]) -> str:
     """A query that throws when the RocksDB key repeats in the view's landing table.
 
     It reads the landing table: RocksDB keeps the last row of a repeated key, so the table itself never repeats one.
     A NULL key counts as a value.
     """
-    key, table = rocksdb_key(model), model.dataset_name
+    key, table = _rocksdb_key(model), model.dataset_name
     return (
         f"SELECT throwIf(count() != uniqExact(tuple({_name(key)})), 'duplicate {key} in {table}') "  # noqa: S608 declared names
-        f'FROM {_name(landing_table(model))}'
+        f'FROM {_name(_landing_table(model))}'
+    )
+
+
+@dataclass(frozen=True)
+class LoadSql:
+    """The SQL that loads a served view, in the order it runs.
+
+    Attributes:
+        landing: the landing table the view's parquet is inserted into.
+        create: drop and create the landing table.
+        checks: queries that throw when the landing rows cannot be served (a repeated RocksDB key).
+        build: build the view's table and dictionaries from the landing table, then drop it; a re-run leaves one copy.
+        count: counts the served rows, where that is cheap (MergeTree); None for RocksDB.
+    """
+
+    landing: str
+    create: tuple[str, ...]
+    checks: tuple[str, ...]
+    build: tuple[str, ...]
+    count: str | None
+
+
+def load_sql(model: type[DatasetModel]) -> LoadSql:
+    """The SQL that loads a served view.
+
+    Raises:
+        ValueError: if the model is not a served view, or a RocksDB view has not one `PrimaryKey` column.
+    """
+    rocksdb = _serving(model).engine == 'rocksdb'
+    landing = _landing_table(model)
+    return LoadSql(
+        landing=landing,
+        create=(f'DROP TABLE IF EXISTS {_name(landing)} SYNC', landing_ddl(model)),
+        checks=(_uniqueness_sql(model),) if rocksdb else (),
+        build=tuple(_served_sql(model)),
+        count=None if rocksdb else f'SELECT count() FROM {_name(model.dataset_name)}',  # noqa: S608 quoted identifier
     )
 
 
