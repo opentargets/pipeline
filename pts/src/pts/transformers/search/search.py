@@ -34,6 +34,7 @@ from pts.schemas.dataset.conform import without_enums
 from pts.task_outputs import writes
 from pts.transformers.search.disease import build_disease_index
 from pts.transformers.search.drug import build_drug_index
+from pts.transformers.search.helpers import blank_as_null
 from pts.transformers.search.lookups import (
     association_scores,
     disease_lut,
@@ -109,7 +110,11 @@ def search(
     """
     logger.info('loading input data')
     diseases = resolve_ta_labels(scan_dataset(source['disease']).rename({'id': 'diseaseId'}))
-    targets = without_enums(scan_dataset(source['target'])).rename({'id': 'targetId'})
+    targets = (
+        without_enums(scan_dataset(source['target']))
+        .rename({'id': 'targetId'})
+        .with_columns(blank_as_null('approvedName', 'biotype'))
+    )
     drugs = _drugs_with_mechanisms(
         without_enums(scan_dataset(source['drug'])),
         without_enums(scan_dataset(source['mechanism'])),

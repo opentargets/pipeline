@@ -169,19 +169,20 @@ def test_target_class_facet_merges_classes_sharing_a_label_with_null_datasource(
     }
 
 
-def test_simple_facet_groups_ids_by_label_and_keeps_null_labels() -> None:
+def test_simple_facet_groups_ids_by_label_and_drops_targets_with_no_label() -> None:
+    """The target dataset writes `''` for a target with no approved name: no facet holds those targets."""
     rows = simple_facet(
         target([
-            {'id': 'ENSG2', 'approvedSymbol': 'A'},
-            {'id': 'ENSG1', 'approvedSymbol': 'A'},
-            {'id': 'ENSG3', 'approvedSymbol': None},
+            {'id': 'ENSG2', 'approvedName': 'A'},
+            {'id': 'ENSG1', 'approvedName': 'A'},
+            {'id': 'ENSG3', 'approvedName': ''},
+            {'id': 'ENSG4', 'approvedName': None},
         ]),
-        'approvedSymbol',
-        'Approved Symbol',
+        'approvedName',
+        'Approved Name',
     )
     assert by_key(rows, 'label') == {
-        'A': {'label': 'A', 'category': 'Approved Symbol', 'entityIds': ['ENSG1', 'ENSG2'], 'datasourceId': None},
-        None: {'label': None, 'category': 'Approved Symbol', 'entityIds': ['ENSG3'], 'datasourceId': None},
+        'A': {'label': 'A', 'category': 'Approved Name', 'entityIds': ['ENSG1', 'ENSG2'], 'datasourceId': None},
     }
 
 

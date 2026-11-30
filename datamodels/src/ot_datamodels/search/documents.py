@@ -1,8 +1,8 @@
 """Search documents: the `search_<entity>` datasets, one OpenSearch index each.
 
-Written by pts `search` for diseases, drugs, studies, targets and variants, in one schema. The rules follow the
-26.12 run's datasets: study and variant documents have no description, and target documents hold empty strings.
-A disease with no therapeutic area has a null category.
+Written by pts `search` for diseases, drugs, studies, targets and variants, in one schema. No string is empty: study
+and variant documents, and a target with no name, have a null description. A disease with no therapeutic area has a
+null category; a target with no biotype has an empty one.
 """
 
 from typing import Annotated, ClassVar, Literal
@@ -11,6 +11,8 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PrimaryKey
 from ot_datamodels.indexing import Indexed
+
+_Token = Annotated[str, Field(min_length=1)]
 
 
 class SearchDocument(DatasetModel):
@@ -21,15 +23,15 @@ class SearchDocument(DatasetModel):
 
     id: Annotated[str, PrimaryKey()] = Field(min_length=1, description='Entity identifier')
     name: str = Field(min_length=1, description='Entity display name')
-    description: str | None = Field(description='Entity description')
+    description: str | None = Field(min_length=1, description='Entity description')
     entity: str = Field(description='Entity type')
-    category: list[str] = Field(description='Entity categories')
-    keywords: list[str] = Field(description='Strings matched exactly')
-    prefixes: list[str] = Field(description='Strings matched by prefix')
-    ngrams: list[str] = Field(description='Strings matched by n-gram')
-    terms: list[str] = Field(description='Names of the top 50 associated entities')
-    terms25: list[str] = Field(description='Names of the top 25 associated entities')
-    terms5: list[str] = Field(description='Names of the top 5 associated entities')
+    category: list[_Token] = Field(description='Entity categories')
+    keywords: list[_Token] = Field(description='Strings matched exactly')
+    prefixes: list[_Token] = Field(description='Strings matched by prefix')
+    ngrams: list[_Token] = Field(description='Strings matched by n-gram')
+    terms: list[_Token] = Field(description='Names of the top 50 associated entities')
+    terms25: list[_Token] = Field(description='Names of the top 25 associated entities')
+    terms5: list[_Token] = Field(description='Names of the top 5 associated entities')
     multiplier: float = Field(ge=0, description='Ranking multiplier')
 
 
@@ -55,7 +57,7 @@ class SearchDisease(SearchDocument):
     }
 
     entity: Literal['disease'] = Field(description='Entity type')
-    category: list[str] | None = Field(description='Names of the therapeutic areas; null for a disease with none')
+    category: list[_Token] | None = Field(description='Names of the therapeutic areas; null for a disease with none')
 
 
 class SearchDrug(SearchDocument):

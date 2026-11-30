@@ -1,10 +1,10 @@
 """Search facets: the `facet_search_disease` and `facet_search_target` datasets, one OpenSearch index each.
 
 Written by pts `search_facet`. A facet is a label in a category and the entities carrying it. The rules follow
-the 26.12 run's datasets: one target facet has an empty label, and most target facets have no `datasourceId`.
+the 26.12 run's datasets: most target facets have no `datasourceId`.
 """
 
-from typing import ClassVar
+from typing import Annotated, ClassVar
 
 from pydantic import Field
 
@@ -18,9 +18,11 @@ class FacetSearch(DatasetModel):
     dataset_tags: ClassVar[tuple[str, ...]] = ('Search',)
     opensearch: ClassVar[Indexed] = Indexed(mappings='facet_search')
 
-    label: str = Field(description='Facet label')
+    label: str = Field(min_length=1, description='Facet label')
     category: str = Field(min_length=1, description='Facet category')
-    entityIds: list[str] = Field(min_length=1, description='Entities carrying the facet')
+    entityIds: list[Annotated[str, Field(min_length=1)]] = Field(
+        min_length=1, description='Entities carrying the facet'
+    )
 
 
 class FacetSearchDisease(FacetSearch):

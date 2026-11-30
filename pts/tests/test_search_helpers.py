@@ -10,6 +10,7 @@ from pts.transformers.search.helpers import (
     EMPTY_LIST,
     LIST_STR,
     as_list,
+    blank_as_null,
     flatten_cat,
     list_struct_field,
     search_index,
@@ -61,6 +62,18 @@ def test_flatten_cat_drops_null_elements_inside_a_list() -> None:
     frame = pl.DataFrame({'a': [['x', None]]}, schema={'a': LIST_STR})
 
     assert frame.select(flatten_cat(pl.col('a')).alias('r'))['r'][0].to_list() == ['x']
+
+
+def test_flatten_cat_drops_empty_tokens_including_those_left_by_stripping() -> None:
+    frame = pl.DataFrame({'a': [['x', '', ' ', ',', ' , ']]}, schema={'a': LIST_STR})
+
+    assert frame.select(flatten_cat(pl.col('a')).alias('r'))['r'][0].to_list() == ['x']
+
+
+def test_blank_as_null_nulls_empty_strings_only() -> None:
+    frame = pl.DataFrame({'a': ['x', '', None, ' ']})
+
+    assert frame.select(blank_as_null('a'))['a'].to_list() == ['x', None, None, ' ']
 
 
 def test_as_list_wraps_a_null_scalar_as_an_empty_contribution() -> None:

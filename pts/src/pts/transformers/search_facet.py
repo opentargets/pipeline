@@ -123,9 +123,11 @@ def target_class_facets(gene_sets: pl.LazyFrame) -> pl.LazyFrame:
 
 
 def simple_facet(target: pl.LazyFrame, label: str, category: str) -> pl.LazyFrame:
-    """One facet per value of a target column."""
+    """One facet per value of a target column; a target with no value (`''` or null) has none."""
     return facet(
-        target.select(pl.col(label).alias('label'), pl.lit(category).alias('category'), pl.col('id').alias('_eid')),
+        target.filter(pl.col(label) != '').select(
+            pl.col(label).alias('label'), pl.lit(category).alias('category'), pl.col('id').alias('_eid')
+        ),
         ['label', 'category'],
         '_eid',
     ).pipe(null_datasource)
