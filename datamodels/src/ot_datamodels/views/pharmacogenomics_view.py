@@ -18,7 +18,6 @@ class PharmacogenomicsView(Pharmacogenomics):
     clickhouse: ClassVar[Serving] = Serving(
         engine='rocksdb',
         column_types={
-            'pharmacogenomicsId': 'UInt64',
             'drugs[]/drugFromSource': 'LowCardinality(String)',
             'drugs[]/drugId': 'LowCardinality(String)',
         },

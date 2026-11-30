@@ -48,7 +48,6 @@ class TargetCredibleSetView(DatasetModel):
         engine='mergetree',
         order_by=('targetId', 'pValueExponent', 'pValueMantissa', 'credibleSetId'),
         column_types={
-            'confidence': 'UInt8',
             'condition': 'LowCardinality(String)',
             'biosampleName': 'LowCardinality(String)',
         },

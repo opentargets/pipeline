@@ -35,7 +35,6 @@ class AssociationTimeseriesView(DatasetModel):
     clickhouse: ClassVar[Serving] = Serving(
         engine='mergetree',
         order_by=('diseaseId', 'targetId', 'isDirect', 'aggregationValue', 'year'),
-        column_types={'year': 'UInt16', 'yearlyEvidenceCount': 'UInt32'},
     )
     example: ClassVar[dict] = {
         'diseaseId': 'EFO_0000180',

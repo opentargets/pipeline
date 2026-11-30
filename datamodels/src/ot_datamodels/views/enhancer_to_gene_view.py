@@ -19,8 +19,6 @@ class EnhancerToGeneView(EnhancerToGene):
         engine='mergetree',
         order_by=('chromosome', 'start', 'end'),
         column_types={
-            'start': 'UInt32',
-            'end': 'UInt32',
             'resourceScore[]/name': 'LowCardinality(String)',
             'resourceScore[]/value': 'Float64',
             'biosampleName': 'LowCardinality(String)',

@@ -128,41 +128,14 @@ def test_a_whole_copy_is_its_output(source):
     model.model_validate(model.example)
 
 
-#: the ClickHouse types main served each evidence output's values with, besides LowCardinality disease and target ids
-OUTPUT_TYPES = {
-    'evidence_cancer_gene_census': {
-        'mutatedSamples[]/numberMutatedSamples': 'UInt32',
-        'mutatedSamples[]/numberSamplesTested': 'UInt32',
-        'mutatedSamples[]/numberSamplesWithMutationType': 'UInt32',
-    },
-    'evidence_europepmc': {
-        'textMiningSentences[]/dEnd': 'UInt32',
-        'textMiningSentences[]/dStart': 'UInt32',
-        'textMiningSentences[]/tEnd': 'UInt32',
-        'textMiningSentences[]/tStart': 'UInt32',
-        'publicationYear': 'UInt16',
-    },
-    'evidence_expression_atlas': {'log2FoldChangePercentileRank': 'Int32'},
-    'evidence_gene_burden': {
-        'pValueExponent': 'Int32',
-        'studySampleSize': 'UInt32',
-        'studyCases': 'UInt32',
-        'studyCasesWithQualifyingVariants': 'UInt32',
-    },
-    'evidence_intogen': {
-        'mutatedSamples[]/numberMutatedSamples': 'UInt32',
-        'mutatedSamples[]/numberSamplesTested': 'UInt32',
-        'mutatedSamples[]/numberSamplesWithMutationType': 'UInt32',
-    },
-}
 ID_TYPES = {'diseaseId': 'LowCardinality(String)', 'targetId': 'LowCardinality(String)'}
 
 
 @pytest.mark.parametrize('source', SOURCES)
-def test_a_whole_copy_serves_its_outputs_clickhouse_types(source):
+def test_a_whole_copy_serves_low_cardinality_ids(source):
     model = BY_NAME[f'evidence_{source}_view']
     assert model.clickhouse is not None
-    assert dict(model.clickhouse.column_types) == {**OUTPUT_TYPES.get(f'evidence_{source}', {}), **ID_TYPES}
+    assert dict(model.clickhouse.column_types) == ID_TYPES
 
 
 INDEX_VIEWS = sorted(n for n in BY_NAME if n.endswith(('_by_disease_and_target_view', '_by_variant_view')))

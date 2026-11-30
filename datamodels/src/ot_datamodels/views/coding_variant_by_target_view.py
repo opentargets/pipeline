@@ -30,7 +30,6 @@ class CodingVariantByTargetView(DatasetModel):
         engine='rocksdb',
         column_types={
             'proteinCodingCoords[]/variantEffect': 'Float64',
-            'proteinCodingCoords[]/datasources[]/datasourceCount': 'UInt32',
         },
     )
     example: ClassVar[dict] = {'targetId': 'ENSG00000141510', 'proteinCodingCoords': [COORD_EXAMPLE]}

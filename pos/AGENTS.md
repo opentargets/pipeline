@@ -71,8 +71,9 @@ loads it, builds the served tables and dictionaries from it, then drops it.
 from the whole view: `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by`,
 the dictionaries built from the table (`ClickHouseDictionary`, which reads the view's own table) and
 `column_types`, the ClickHouse type of a primitive by `spec.walk` path where it differs from the dtype's
-(`columns()` fails on a path that is not a primitive of the view). A primitive's landing type is its
-`column_types` entry, else the dtype's.
+(`columns()` fails on a path that is not a primitive of the view, or on an integer type). A primitive's landing
+type is its `column_types` entry, else the dtype's; an integer's comes from its bounds: unsigned when `ge >= 0` (or
+the dtype is unsigned), and the narrowest width holding `ge` and `le`, else the dtype's width.
 Everything else is derived (`pos.clickhouse_ddl`, `served_views()`): the input folder `view/<dataset_name>`, the
 landing table `<dataset_name>_log`, the RocksDB key (the model's one `PrimaryKey`) and the products (the model's).
 Every view model has a `Serving` (datamodels `tests/test_serving.py`); an output model with `clickhouse` set

@@ -1,5 +1,6 @@
 """pos.clickhouse_ddl: ClickHouse landing DDL generated from the dataset models."""
 
+import dataclasses
 import datetime
 import re
 from collections.abc import Sequence
@@ -15,7 +16,7 @@ from ot_datamodels.discovery import VIEWS_PACKAGE, discover_datasets
 from ot_datamodels.outputs.study import Study
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.outputs.variant import Variant
-from ot_datamodels.spec import dataset_spec
+from ot_datamodels.spec import Constraints, Node, dataset_spec
 from ot_datamodels.views.association_otf_disease_view import AssociationOtfDiseaseView
 from ot_datamodels.views.association_otf_target_view import AssociationOtfTargetView
 from ot_datamodels.views.coding_variant_by_target_view import CodingVariantByTargetView
@@ -59,6 +60,7 @@ from ot_datamodels.vocabularies import (
     TranscriptBiotype,
     VariantQualityControl,
 )
+from pydantic import Field
 
 from pos import clickhouse_ddl
 from pos.clickhouse_ddl import (
@@ -102,11 +104,11 @@ class Toy(DatasetModel):
     clickhouse = Serving(
         engine='mergetree',
         order_by=('marked',),
-        column_types={'marked': 'UInt32', 'marked_nullable': 'UInt32', 'low_cardinality': 'LowCardinality(String)'},
+        column_types={'low_cardinality': 'LowCardinality(String)'},
     )
 
-    marked: int
-    marked_nullable: int | None
+    marked: int = Field(ge=0, le=2**32 - 1)
+    marked_nullable: int | None = Field(ge=0, le=2**32 - 1)
     literal: Literal['a', 'b']
     enum: Annotated[Literal['x', 'y'], PolarsDtype(pl.Enum)]
     flag: bool
@@ -263,15 +265,10 @@ class Typed(DatasetModel):
     clickhouse = Serving(
         engine='mergetree',
         order_by=('count',),
-        column_types={
-            'count': 'UInt32',
-            'names[]': 'LowCardinality(String)',
-            'nested/b': 'UInt8',
-            'bars[]/a': 'LowCardinality(String)',
-        },
+        column_types={'names[]': 'LowCardinality(String)', 'bars[]/a': 'LowCardinality(String)'},
     )
 
-    count: int
+    count: int = Field(ge=0, le=2**32 - 1)
     names: list[str]
     nested: Foo | None
     bars: list[Bar | None]
@@ -281,16 +278,58 @@ def test_column_types_set_the_view_s_primitive_types():
     assert [(name, render(t)) for name, t in columns(Typed)] == [
         ('count', 'UInt32'),
         ('names', 'Array(LowCardinality(String))'),
-        ('nested', 'Tuple(`a` Nullable(String), `b` Nullable(UInt8))'),
+        ('nested', 'Tuple(`a` Nullable(String), `b` Nullable(Int64))'),
         ('bars', 'Array(Tuple(`a` LowCardinality(Nullable(String))))'),
     ]
 
 
 @pytest.mark.parametrize('path', ['missing', 'names', 'nested', 'bars[]', 'nested/c'])
 def test_a_column_types_path_that_is_no_primitive_fails(monkeypatch, path):
-    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', column_types={path: 'UInt8'}))
+    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', column_types={path: 'String'}))
     with pytest.raises(ValueError, match=rf"typed_view: column_types paths \['{re.escape(path)}'\] are not primitive"):
         columns(Typed)
+
+
+def test_an_integer_column_type_fails(monkeypatch):
+    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', column_types={'count': 'UInt16'}))
+    with pytest.raises(ValueError, match=r"typed_view: column_types \['count'\] are integers"):
+        columns(Typed)
+
+
+@pytest.mark.parametrize(
+    ('dtype', 'bounds', 'expected'),
+    [
+        (pl.Int64(), {}, 'Int64'),
+        (pl.Int32(), {}, 'Int32'),
+        (pl.Int32(), {'le': 10}, 'Int32'),
+        (pl.Int64(), {'ge': 0}, 'UInt64'),
+        (pl.Int32(), {'ge': 0}, 'UInt32'),
+        (pl.Int8(), {'ge': 1}, 'UInt8'),
+        (pl.UInt32(), {}, 'UInt32'),
+        (pl.UInt8(), {'le': 1}, 'UInt8'),
+        (pl.Int64(), {'ge': 0, 'le': 255}, 'UInt8'),
+        (pl.Int64(), {'ge': 0, 'le': 256}, 'UInt16'),
+        (pl.Int64(), {'ge': 0, 'le': 2**32 - 1}, 'UInt32'),
+        (pl.Int64(), {'ge': 0, 'le': 2**32}, 'UInt64'),
+        (pl.Int8(), {'ge': 0, 'le': 1000}, 'UInt16'),
+        (pl.Int64(), {'gt': -1, 'lt': 256}, 'UInt8'),
+        (pl.Int64(), {'ge': -1, 'le': 1}, 'Int8'),
+        (pl.Int64(), {'ge': -129, 'le': 0}, 'Int16'),
+        (pl.Int64(), {'ge': -(2**31), 'le': 2**31 - 1}, 'Int32'),
+        (pl.Int64(), {'ge': -(2**31), 'le': 2**31}, 'Int64'),
+    ],
+)
+def test_an_integer_s_type_comes_from_its_bounds(dtype, bounds, expected):
+    node = Node('primitive', dtype, nullable=False, constraints=Constraints(**bounds))
+    assert render(column_type(node)) == expected
+    assert render(column_type(dataclasses.replace(node, nullable=True))) == f'Nullable({expected})'
+
+
+@pytest.mark.parametrize('bounds', [{'ge': 0, 'le': 2**64}, {'ge': -(2**63) - 1, 'le': 0}])
+def test_bounds_no_integer_holds_fail(bounds):
+    node = Node('primitive', pl.Int64(), nullable=False, constraints=Constraints(**bounds))
+    with pytest.raises(ValueError, match='fit no 64-bit integer'):
+        column_type(node)
 
 
 def test_an_output_declaring_clickhouse_fails_the_served_views(monkeypatch):

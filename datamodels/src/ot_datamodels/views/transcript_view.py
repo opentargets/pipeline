@@ -67,12 +67,7 @@ class TranscriptView(DatasetModel):
     clickhouse: ClassVar[Serving] = Serving(
         engine='rocksdb',
         column_types={
-            'transcripts[]/start': 'UInt32',
-            'transcripts[]/end': 'UInt32',
             'transcripts[]/strand': "Enum8('-1' = -1, '0' = 0, '1' = 1)",
-            'transcripts[]/transcriptionStartSite': 'UInt32',
-            'transcripts[]/exons[]/start': 'UInt32',
-            'transcripts[]/exons[]/end': 'UInt32',
             'transcripts[]/exons[]/strand': "Enum8('-1' = -1, '0' = 0, '1' = 1)",
         },
     )

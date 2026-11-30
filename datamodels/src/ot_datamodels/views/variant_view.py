@@ -28,13 +28,8 @@ class VariantView(Variant):
     clickhouse: ClassVar[Serving] = Serving(
         engine='rocksdb',
         column_types={
-            'position': 'UInt32',
             'variantEffect[]/score': 'Float64',
-            'transcriptConsequences[]/distanceFromFootprint': 'Int32',
-            'transcriptConsequences[]/distanceFromTss': 'Int32',
             'transcriptConsequences[]/consequenceScore': 'Float64',
-            'transcriptConsequences[]/transcriptIndex': 'UInt32',
-            'pharmacogenomicsIds[]': 'UInt64',
         },
     )
     example: ClassVar[dict] = Variant.example | {

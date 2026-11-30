@@ -6,6 +6,7 @@ table, which is then dropped.
 """
 
 import argparse
+import math
 import re
 import sys
 from collections.abc import Mapping, Sequence
@@ -20,6 +21,8 @@ from ot_datamodels.spec import Node, dataset_spec, walk
 ENUMS = frozenset({'Enum', 'Enum8', 'Enum16'})
 _POLARS_NAMES = {'Boolean': 'Bool'}
 _ENUM8_MAX = 127
+_WIDTHS = (8, 16, 32, 64)
+_INTEGERS = frozenset(f'{sign}Int{width}' for sign in ('', 'U') for width in _WIDTHS)
 _TOKEN = re.compile(r"\s*(?:`([^`]*)`|('(?:[^'\\]|\\.)*')|(-?\d+(?:\.\d+)?)|([A-Za-z_]\w*)|(\S))")
 
 
@@ -189,7 +192,35 @@ def _dtype_type(node: Node, path: str) -> CHType:
             raise ValueError(f'{path or "value"}: {len(categories)} Enum categories do not fit Enum8')
         return CHType('Enum8', args=tuple(f'{_quote(c)} = {i}' for i, c in enumerate(categories, 1)))
     name = type(dtype).__name__
+    if dtype.is_integer():
+        return CHType(_integer_type(node, name, path))
     return CHType(_POLARS_NAMES.get(name, name))
+
+
+def _integer_type(node: Node, dtype: str, path: str) -> str:
+    """An integer's ClickHouse type from its bounds and dtype.
+
+    It is unsigned when its lower bound is `>= 0` or its dtype unsigned, and as narrow as its two bounds allow; with
+    a bound missing, it is as wide as its dtype.
+
+    Raises:
+        ValueError: if the bounds fit no 64-bit integer.
+    """
+    c = node.constraints
+    ge, gt, le, lt = (v if isinstance(v, int | float) else None for v in (c.ge, c.gt, c.le, c.lt))
+    lower = math.ceil(ge) if ge is not None else math.floor(gt) + 1 if gt is not None else None
+    upper = math.floor(le) if le is not None else math.ceil(lt) - 1 if lt is not None else None
+    if dtype.startswith('U'):
+        lower = max(lower or 0, 0)
+    unsigned = lower is not None and lower >= 0
+    prefix = 'UInt' if unsigned else 'Int'
+    if lower is None or upper is None:
+        return f'{prefix}{int(dtype.removeprefix("U").removeprefix("Int"))}'
+    for width in _WIDTHS:
+        low, high = (0, 2**width - 1) if unsigned else (-(2 ** (width - 1)), 2 ** (width - 1) - 1)
+        if low <= lower and upper <= high:
+            return f'{prefix}{width}'
+    raise ValueError(f'{path or "value"}: bounds [{lower}, {upper}] fit no 64-bit integer')
 
 
 def _type(node: Node, force: bool, path: str, types: Mapping[str, str]) -> CHType:
@@ -213,13 +244,15 @@ def columns(model: type[DatasetModel]) -> list[tuple[str, CHType]]:
     """The model's top-level columns and their landing types, in model order; a served view's take its `column_types`.
 
     Raises:
-        ValueError: if a `column_types` path is not a primitive value of the view.
+        ValueError: if a `column_types` path is not a primitive value of the view, or its type is an integer.
     """
     spec = dataset_spec(model)
     types = model.clickhouse.column_types if model.clickhouse is not None else {}
     primitives = {path for path, node in walk(spec) if node.kind == 'primitive'}
     if unknown := sorted(set(types) - primitives):
         raise ValueError(f'{model.dataset_name}: column_types paths {unknown} are not primitive values')
+    if integers := sorted(path for path, t in types.items() if parse_type(t).name in _INTEGERS):
+        raise ValueError(f'{model.dataset_name}: column_types {integers} are integers, whose types come from bounds')
     return [(f.name, _type(f.node, False, f.name, types)) for f in spec.fields]
 
 

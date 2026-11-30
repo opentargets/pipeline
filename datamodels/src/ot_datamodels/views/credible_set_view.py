@@ -57,10 +57,7 @@ class CredibleSetView(DatasetModel):
         'Credible sets with the statistics of their lead variant and the number of their variants'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Genetics',)
-    clickhouse: ClassVar[Serving] = Serving(
-        engine='rocksdb',
-        column_types={'leadSampleSize': 'UInt32', 'locusStart': 'UInt32', 'locusEnd': 'UInt32', 'confidence': 'UInt8'},
-    )
+    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
     example: ClassVar[dict] = {
         'credibleSetId': _EXAMPLE['id'],
         'studyId': _EXAMPLE['studyId'],

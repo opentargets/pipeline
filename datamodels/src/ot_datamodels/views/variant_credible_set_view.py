@@ -65,7 +65,6 @@ class VariantCredibleSetView(DatasetModel):
         engine='mergetree',
         order_by=('studyType', 'variantId', 'topL2GScore', 'credibleSetId'),
         column_types={
-            'confidence': 'UInt8',
             'studyTargetApprovedSymbol': 'LowCardinality(String)',
             'biosampleName': 'LowCardinality(String)',
             'traitFromSource': 'LowCardinality(String)',

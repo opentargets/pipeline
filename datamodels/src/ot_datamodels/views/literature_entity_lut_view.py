@@ -29,7 +29,6 @@ class LiteratureEntityLutView(DatasetModel):
     clickhouse: ClassVar[Serving] = Serving(
         engine='mergetree',
         order_by=('keywordId', 'year', 'month', 'relevance'),
-        column_types={'year': 'UInt16', 'month': 'UInt8'},
     )
     example: ClassVar[dict] = {k: v for k, v in LiteratureEntityLut.example.items() if k not in ('day', 'keywordType')}
 

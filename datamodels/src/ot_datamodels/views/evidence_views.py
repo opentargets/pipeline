@@ -23,34 +23,6 @@ from ot_datamodels.serving import Serving
 #: the ClickHouse type of every evidence output's disease and target ids
 _ID_TYPES = {'diseaseId': 'LowCardinality(String)', 'targetId': 'LowCardinality(String)'}
 
-#: the other ClickHouse types of each output's values, where they differ from the dtype's
-_OUTPUT_TYPES: Mapping[str, Mapping[str, str]] = {
-    'evidence_cancer_gene_census': {
-        'mutatedSamples[]/numberMutatedSamples': 'UInt32',
-        'mutatedSamples[]/numberSamplesTested': 'UInt32',
-        'mutatedSamples[]/numberSamplesWithMutationType': 'UInt32',
-    },
-    'evidence_europepmc': {
-        'textMiningSentences[]/dEnd': 'UInt32',
-        'textMiningSentences[]/dStart': 'UInt32',
-        'textMiningSentences[]/tEnd': 'UInt32',
-        'textMiningSentences[]/tStart': 'UInt32',
-        'publicationYear': 'UInt16',
-    },
-    'evidence_expression_atlas': {'log2FoldChangePercentileRank': 'Int32'},
-    'evidence_gene_burden': {
-        'pValueExponent': 'Int32',
-        'studySampleSize': 'UInt32',
-        'studyCases': 'UInt32',
-        'studyCasesWithQualifyingVariants': 'UInt32',
-    },
-    'evidence_intogen': {
-        'mutatedSamples[]/numberMutatedSamples': 'UInt32',
-        'mutatedSamples[]/numberSamplesTested': 'UInt32',
-        'mutatedSamples[]/numberSamplesWithMutationType': 'UInt32',
-    },
-}
-
 #: index view suffix -> (its columns, the columns its rows are non-null in, its sort key, the title's key)
 INDEXES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], str]] = {
     'by_disease_and_target': (
@@ -72,12 +44,9 @@ def _class_name(dataset_name: str) -> str:
     return ''.join(part.capitalize() for part in dataset_name.split('_'))
 
 
-def _types(output: str, columns: Sequence[str] | None = None) -> dict[str, str]:
-    """The output's ClickHouse types, of the paths under `columns` (every path when None)."""
-    types = {**_OUTPUT_TYPES.get(output, {}), **_ID_TYPES}
-    if columns is None:
-        return types
-    return {path: t for path, t in types.items() if path.split('/')[0].removesuffix('[]') in columns}
+def _types(columns: Sequence[str] | None = None) -> dict[str, str]:
+    """The ClickHouse types of the ids among `columns` (both ids when None)."""
+    return {path: t for path, t in _ID_TYPES.items() if columns is None or path in columns}
 
 
 def _model(name: str, bases: tuple[type, ...], namespace: dict[str, Any]) -> type[DatasetModel]:
@@ -96,7 +65,7 @@ def _whole(output: type[DatasetModel]) -> type[DatasetModel]:
             '__doc__': f'{output.dataset_title} view.',
             'dataset_title': f'{output.dataset_title} view',
             'dataset_description': output.dataset_description,
-            'clickhouse': Serving(engine='rocksdb', column_types=_types(output.dataset_name)),
+            'clickhouse': Serving(engine='rocksdb', column_types=_types()),
         },
     )
 
@@ -120,9 +89,7 @@ def _index(output: type[DatasetModel], suffix: str) -> type[DatasetModel]:
             'dataset_tags': output.dataset_tags,
             'products': output.products,
             'example': {c: output.example[c] for c in columns},
-            'clickhouse': Serving(
-                engine='mergetree', order_by=order_by, column_types=_types(output.dataset_name, columns)
-            ),
+            'clickhouse': Serving(engine='mergetree', order_by=order_by, column_types=_types(columns)),
         },
     )
 

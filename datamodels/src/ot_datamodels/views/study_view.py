@@ -25,12 +25,7 @@ class StudyView(Study):
         engine='rocksdb',
         column_types={
             'publicationJournal': 'LowCardinality(String)',
-            'nCases': 'UInt32',
-            'nControls': 'UInt32',
-            'nSamples': 'UInt32',
-            'discoverySamples[]/sampleSize': 'UInt32',
             'discoverySamples[]/ancestry': 'LowCardinality(String)',
-            'replicationSamples[]/sampleSize': 'UInt32',
             'replicationSamples[]/ancestry': 'LowCardinality(String)',
             'condition': 'LowCardinality(String)',
             'sumstatQCValues[]/QCCheckValue': 'Float64',

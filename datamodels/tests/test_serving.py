@@ -62,6 +62,8 @@ def test_column_types_name_primitive_values(name):
     primitives = {path for path, node in walk(dataset_spec(VIEWS[name])) if node.kind == 'primitive'}
     assert set(serving.column_types) <= primitives
     assert all(t.strip() for t in serving.column_types.values())
+    integers = {f'{sign}Int{width}' for sign in ('', 'U') for width in (8, 16, 32, 64)}
+    assert not integers & set(serving.column_types.values()), 'integer types come from bounds'
 
 
 def test_no_output_is_served_from_its_model():

@@ -42,7 +42,7 @@ class StudyCredibleSetView(DatasetModel):
     clickhouse: ClassVar[Serving] = Serving(
         engine='mergetree',
         order_by=('studyId', 'pValueExponent', 'pValueMantissa', 'credibleSetId'),
-        column_types={'confidence': 'UInt8', 'topL2GApprovedSymbol': 'LowCardinality(String)'},
+        column_types={'topL2GApprovedSymbol': 'LowCardinality(String)'},
     )
     example: ClassVar[dict] = {
         'studyId': _SET['studyId'],

@@ -32,7 +32,6 @@ class TargetByRegionView(DatasetModel):
     clickhouse: ClassVar[Serving] = Serving(
         engine='mergetree',
         order_by=('chromosome', 'start', 'end'),
-        column_types={'start': 'UInt32', 'end': 'UInt32'},
     )
     example: ClassVar[dict] = {
         'chromosome': 'X',

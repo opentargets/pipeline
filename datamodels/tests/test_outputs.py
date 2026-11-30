@@ -66,56 +66,6 @@ def test_products_default_and_ppp_only() -> None:
         assert set(model.products) <= {'platform', 'ppp'}
 
 
-INTEGER_RANGES = {
-    'UInt8': (0, 2**8 - 1),
-    'UInt16': (0, 2**16 - 1),
-    'UInt32': (0, 2**32 - 1),
-    'UInt64': (0, 2**64 - 1),
-    'Int8': (-(2**7), 2**7 - 1),
-    'Int16': (-(2**15), 2**15 - 1),
-    'Int32': (-(2**31), 2**31 - 1),
-    'Int64': (-(2**63), 2**63 - 1),
-}
-
-
-def _clickhouse_type(model: type[DatasetModel], path: str, node: Node) -> str | None:
-    """A served view's `column_types` entry."""
-    types = model.clickhouse.column_types if model.clickhouse is not None else {}
-    return types.get(path)
-
-
-INTEGER_MARKERS = [
-    (model, path, node, clickhouse)
-    for model in sorted(MODELS.values(), key=lambda model: model.dataset_name)
-    for path, node in walk(dataset_spec(model))
-    if (clickhouse := _clickhouse_type(model, path, node)) in INTEGER_RANGES
-]
-
-
-@pytest.mark.parametrize(('model', 'path', 'node', 'clickhouse'), INTEGER_MARKERS)
-def test_integer_markers_have_bounds(model: type[DatasetModel], path: str, node: Node, clickhouse: str) -> None:
-    """An integer ClickHouse type whose range does not cover its dtype's has bounds inside the type's range."""
-    low, high = INTEGER_RANGES[clickhouse]
-    dtype_low, dtype_high = INTEGER_RANGES[str(node.dtype)]
-    if low <= dtype_low and dtype_high <= high:
-        return
-    c = node.constraints
-    where = f'{model.dataset_name} {path}'
-    if c.allowed is not None:
-        assert all(isinstance(v, int) and low <= v <= high for v in c.allowed), where
-        return
-    lower = dtype_low
-    upper = dtype_high
-    for bound, value in (('ge', 0), ('gt', 1)):
-        if (limit := getattr(c, bound)) is not None:
-            lower = max(lower, int(limit) + value)
-    for bound, value in (('le', 0), ('lt', -1)):
-        if (limit := getattr(c, bound)) is not None:
-            upper = min(upper, int(limit) + value)
-    assert lower >= low, f'{where}: lower bound below {low}'
-    assert upper <= high, f'{where}: upper bound above {high}'
-
-
 def _described(fields, prefix=''):
     for field in fields:
         node = field.node

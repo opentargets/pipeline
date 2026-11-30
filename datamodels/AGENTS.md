@@ -61,9 +61,10 @@ next release must not fail because a new value appeared. Numbers are bounded at
 natural limits (`[0, 1]`, `>= 0`), never at the observed min/max.
 
 `products` (default `('platform', 'ppp')`) names the products a dataset is loaded for; set
-`('ppp',)` on a PPP-only dataset so pos keeps it out of the Platform schema. An integer
-ClickHouse type (a `column_types` entry) narrower than the dtype, or unsigned,
-needs `ge`/`le` inside its range, so a value that would wrap in ClickHouse fails pts validation.
+`('ppp',)` on a PPP-only dataset so pos keeps it out of the Platform schema. An integer's
+ClickHouse type comes from its bounds (pos `clickhouse_ddl`): unsigned when `ge >= 0`, and the
+narrowest width holding `ge` and `le`, else the dtype's width. A bound is then a type too: `le=2**32 - 1`
+serves `UInt32`, and pts validation fails a value that would not fit.
 
 ## Adding a dataset
 
@@ -99,15 +100,16 @@ class TargetView(Target):
 `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by` (required there,
 refused on RocksDB), the dictionaries built from the table and `column_types`: the ClickHouse type of a
 primitive's non-null value where it differs from its dtype's, by `spec.walk` path (`column`,
-`column[]` for a list element, `column/field` for a struct field: `constraint[]/obs`). The served table is the whole view,
+`column[]` for a list element, `column/field` for a struct field), such as `therapeuticAreas[]`. An integer takes
+no `column_types` entry: its type comes from its bounds (above). The served table is the whole view,
 named `dataset_name`; pos derives the rest from the model: the RocksDB key is its one `PrimaryKey`, the
 landing table `<dataset_name>_log`, the input `view/<dataset_name>` and the products the model's
 (`pos/AGENTS.md`, ClickHouse landing tables). A column the API does not read is dropped from the view,
 not from the table. Renaming a view renames its ClickHouse table: add the rename to
 `pos/docs/api_follow_ups.csv`. `tests/test_serving.py` checks the declarations against the columns
-(each `column_types` path names a primitive value of the view); output models have no `Serving`. A view
-lists every ClickHouse type it serves in `column_types`, those of the columns it copies and nested
-paths included.
+(each `column_types` path names a primitive value of the view, and none is an integer); output models have
+no `Serving`. A view lists every non-integer ClickHouse type it serves in `column_types`, those of the columns
+it copies and nested paths included.
 
 ## Search datasets
 

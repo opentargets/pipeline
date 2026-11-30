@@ -590,10 +590,6 @@ def test_coding_variant_datasource_holds_every_source_the_view_reads() -> None:
 
 #: the ClickHouse column types of view values the view declares, from the hand-written landing SQL before piece 3
 MARKERS = {
-    ('interaction_view', 'interactions[]/speciesB/taxonId'): 'UInt32',
-    ('interaction_view', 'interactions[]/evidences[]/hostOrganismTaxId'): 'UInt32',
-    ('coding_variant_by_target_view', 'proteinCodingCoords[]/datasources[]/datasourceCount'): 'UInt32',
-    ('coding_variant_by_variant_view', 'proteinCodingCoords[]/datasources[]/datasourceCount'): 'UInt32',
     ('study_credible_set_view', 'topL2GApprovedSymbol'): 'LowCardinality(String)',
     ('target_credible_set_view', 'biosampleName'): 'LowCardinality(String)',
     **{
@@ -908,19 +904,17 @@ INTERACTION_SERVED_AS: dict[str, tuple[type[DatasetModel], str]] = {
 @pytest.mark.parametrize('path', sorted(INTERACTION_SERVED_AS))
 def test_interaction_view_declared_values_are_their_output_s_as_served(path: str) -> None:
     """The output value without LowCardinality and Enum (a String keeping the allowed values); taxon ids Nullable
-    UInt32, IntAct's negative pseudo-taxids wrapped (David, 2026-11-24)."""
+    and in UInt32's range, IntAct's negative pseudo-taxids wrapped (David, 2026-11-24)."""
     output, output_path = INTERACTION_SERVED_AS[path]
     source = _nodes(output)[output_path]
     expected = source
     if isinstance(source.dtype, pl.Enum):
         expected = dataclasses.replace(expected, dtype=pl.String())
-    served = None
     if path.endswith(('/taxonId', '/hostOrganismTaxId')):
         expected = dataclasses.replace(expected, nullable=True, constraints=Constraints(ge=0, le=2**32 - 1))
-        served = 'UInt32'
 
     assert _nodes(InteractionView)[path] == expected
-    assert _types(InteractionView).get(path) == served
+    assert path not in _types(InteractionView)
 
 
 def test_interaction_view_source_database_stays_the_enum() -> None:
@@ -1051,7 +1045,7 @@ def test_target_view_ends_with_the_served_id_lists() -> None:
     for column in ('credibleSetIds', 'pharmacogenomicsIds'):
         assert not nodes[column].nullable, column
         assert not nodes[f'{column}[]'].nullable, column
-    assert _types(TargetView)['pharmacogenomicsIds[]'] == 'UInt64'
+    assert nodes['pharmacogenomicsIds[]'].constraints.ge == 0
 
 
 def test_target_by_region_is_the_location_and_the_id() -> None:
