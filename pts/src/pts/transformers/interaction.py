@@ -277,6 +277,14 @@ def _species(organism: pl.Expr) -> pl.Expr:
     )
 
 
+def biological_role(expr: pl.Expr) -> pl.Expr:
+    """Drop the ``-<n>`` suffix IntAct gives the role terms it also holds as experimental roles.
+
+    IntAct exports MI:0499 as ``unspecified role-1``, MI:0503 as ``self-1`` and MI:0898 as ``putative self-1``.
+    """
+    return expr.str.replace(r'-\d+$', '')
+
+
 def generate_interactions(df: pl.DataFrame, mapping: pl.DataFrame, evidence: pl.Expr) -> pl.DataFrame:
     """Map interactors to targets and add the reverse direction of bidirectional sources.
 
@@ -296,7 +304,7 @@ def generate_interactions(df: pl.DataFrame, mapping: pl.DataFrame, evidence: pl.
         a.struct.field('id').alias('intA'),
         a.struct.field('id_source').alias('intA_source'),
         _species(a.struct.field('organism')).alias('speciesA'),
-        a.struct.field('biological_role').alias('intABiologicalRole'),
+        biological_role(a.struct.field('biological_role')).alias('intABiologicalRole'),
         b_or_a('id').alias('intB'),
         b_or_a('id_source').alias('intB_source'),
         pl.struct(
@@ -304,7 +312,7 @@ def generate_interactions(df: pl.DataFrame, mapping: pl.DataFrame, evidence: pl.
             b_or_a('organism', 'scientific_name').alias('scientificName'),
             b_or_a('organism', 'taxon_id').alias('taxonId'),
         ).alias('speciesB'),
-        b_or_a('biological_role').alias('intBBiologicalRole'),
+        biological_role(b_or_a('biological_role')).alias('intBBiologicalRole'),
         pl.col('source_info').struct.field('source_database').alias('sourceDatabase'),
         pl.col('source_info').alias('interactionResources'),
         evidence,

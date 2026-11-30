@@ -206,6 +206,31 @@ def test_interactions_handle_a_multi_chunk_frame_with_missing_interactor_b() -> 
     assert forward['P4']['speciesB'] == MOUSE
 
 
+@pytest.mark.parametrize(
+    ('role', 'expected'),
+    [
+        ('unspecified role-1', 'unspecified role'),
+        ('self-1', 'self'),
+        ('putative self-1', 'putative self'),
+        ('unspecified role', 'unspecified role'),
+        ('enzyme target', 'enzyme target'),
+    ],
+)
+def test_intact_role_drops_the_numeric_suffix(role: str, expected: str) -> None:
+    a = interactor('P1') | {'biological_role': role}
+    b = interactor('P2') | {'biological_role': role}
+    df = intact_frame([intact_record(a, b, 0.5, [intact_evidence('e1')])])
+    out = transform_intact(df, pl.DataFrame(schema={'gene_id': pl.String, 'mapped_id': pl.String}))
+    assert set(out['intABiologicalRole']) == set(out['intBBiologicalRole']) == {expected}
+
+
+def test_intact_role_of_a_missing_interactor_b_is_interactor_a_s() -> None:
+    a = interactor('P1') | {'biological_role': 'putative self-1'}
+    df = intact_frame([intact_record(a, None, 0.5, [intact_evidence('e1')])])
+    out = transform_intact(df, pl.DataFrame(schema={'gene_id': pl.String, 'mapped_id': pl.String}))
+    assert out.select('intABiologicalRole', 'intBBiologicalRole').rows() == [('putative self', 'putative self')]
+
+
 def test_explode_drops_null_and_empty_lists_but_keeps_null_elements() -> None:
     df = pl.DataFrame({'k': [1, 2, 3, 4], 'v': [[1, 2], [], None, [None]]})
     out = explode(df, 'v')
