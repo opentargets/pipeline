@@ -28,7 +28,6 @@ class StudyView(Study):
             'discoverySamples[]/ancestry': 'LowCardinality(String)',
             'replicationSamples[]/ancestry': 'LowCardinality(String)',
             'condition': 'LowCardinality(String)',
-            'sumstatQCValues[]/QCCheckValue': 'Float64',
         },
     )
     example: ClassVar[dict] = Study.example | {'credibleSetIds': ['0002c80bb07a1c4ab11e5b6d2c9e0d6c']}

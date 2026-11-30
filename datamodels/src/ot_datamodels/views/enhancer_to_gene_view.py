@@ -20,7 +20,6 @@ class EnhancerToGeneView(EnhancerToGene):
         order_by=('chromosome', 'start', 'end'),
         column_types={
             'resourceScore[]/name': 'LowCardinality(String)',
-            'resourceScore[]/value': 'Float64',
             'biosampleName': 'LowCardinality(String)',
             'biosampleId': 'LowCardinality(String)',
         },

@@ -143,11 +143,6 @@ class TargetView(Target):
         dictionaries=(ClickHouseDictionary('target_symbols', key='id', attributes=('approvedSymbol',)),),
         column_types={
             'genomicLocation/strand': "Enum8('-1' = -1, '0' = 0, '1' = 1)",
-            'constraint[]/score': 'Float64',
-            'constraint[]/exp': 'Float64',
-            'constraint[]/oe': 'Float64',
-            'constraint[]/oeLower': 'Float64',
-            'constraint[]/oeUpper': 'Float64',
             'canonicalTranscript/strand': "Enum8('-1' = -1, '0' = 0, '1' = 1)",
         },
     )

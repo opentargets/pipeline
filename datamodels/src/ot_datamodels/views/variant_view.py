@@ -25,13 +25,7 @@ class VariantView(Variant):
     dataset_description: ClassVar[str] = (
         'Variants with the identifiers of their credible sets and pharmacogenomics records nested in'
     )
-    clickhouse: ClassVar[Serving] = Serving(
-        engine='rocksdb',
-        column_types={
-            'variantEffect[]/score': 'Float64',
-            'transcriptConsequences[]/consequenceScore': 'Float64',
-        },
-    )
+    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
     example: ClassVar[dict] = Variant.example | {
         'credibleSetIds': ['0002c80bb07a1c4ab11e5b6d2c9e0d6c'],
         'pharmacogenomicsIds': [1],

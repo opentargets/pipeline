@@ -100,15 +100,15 @@ class TargetView(Target):
 `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by` (required there,
 refused on RocksDB), the dictionaries built from the table and `column_types`: the ClickHouse type of a
 primitive's non-null value where it differs from its dtype's, by `spec.walk` path (`column`,
-`column[]` for a list element, `column/field` for a struct field), such as `therapeuticAreas[]`. An integer takes
-no `column_types` entry: its type comes from its bounds (above). The served table is the whole view,
+`column[]` for a list element, `column/field` for a struct field), such as `therapeuticAreas[]`. A number takes
+no `column_types` entry: an integer's type comes from its bounds (above), a float's is its dtype's. The served table is the whole view,
 named `dataset_name`; pos derives the rest from the model: the RocksDB key is its one `PrimaryKey`, the
 landing table `<dataset_name>_log`, the input `view/<dataset_name>` and the products the model's
 (`pos/AGENTS.md`, ClickHouse landing tables). A column the API does not read is dropped from the view,
 not from the table. Renaming a view renames its ClickHouse table: add the rename to
 `pos/docs/api_follow_ups.csv`. `tests/test_serving.py` checks the declarations against the columns
-(each `column_types` path names a primitive value of the view, and none is an integer); output models have
-no `Serving`. A view lists every non-integer ClickHouse type it serves in `column_types`, those of the columns
+(each `column_types` path names a primitive value of the view, and none is a number); output models have
+no `Serving`. A view lists every non-numeric ClickHouse type it serves in `column_types`, those of the columns
 it copies and nested paths included.
 
 ## Search datasets

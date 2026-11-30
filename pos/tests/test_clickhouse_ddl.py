@@ -290,9 +290,10 @@ def test_a_column_types_path_that_is_no_primitive_fails(monkeypatch, path):
         columns(Typed)
 
 
-def test_an_integer_column_type_fails(monkeypatch):
-    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', column_types={'count': 'UInt16'}))
-    with pytest.raises(ValueError, match=r"typed_view: column_types \['count'\] are integers"):
+@pytest.mark.parametrize('number', ['UInt16', 'Float64'])
+def test_a_numeric_column_type_fails(monkeypatch, number):
+    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', column_types={'count': number}))
+    with pytest.raises(ValueError, match=r"typed_view: column_types \['count'\] are numbers"):
         columns(Typed)
 
 
@@ -367,11 +368,11 @@ TARGET_VIEW_TYPES = {
     'genomicLocation/start': 'UInt32',
     'genomicLocation/end': 'UInt32',
     'genomicLocation/strand': "Enum8('-1' = -1, '0' = 0, '1' = 1)",
-    'constraint[]/exp': 'Nullable(Float64)',
-    'constraint[]/oe': 'Nullable(Float64)',
-    'constraint[]/oeLower': 'Nullable(Float64)',
-    'constraint[]/oeUpper': 'Nullable(Float64)',
-    'constraint[]/score': 'Nullable(Float64)',
+    'constraint[]/exp': 'Nullable(Float32)',
+    'constraint[]/oe': 'Nullable(Float32)',
+    'constraint[]/oeLower': 'Nullable(Float32)',
+    'constraint[]/oeUpper': 'Nullable(Float32)',
+    'constraint[]/score': 'Nullable(Float32)',
     'constraint[]/obs': 'Nullable(UInt32)',
     'constraint[]/upperBin': 'Nullable(UInt32)',
     'constraint[]/upperBin6': 'Nullable(UInt32)',
@@ -470,7 +471,7 @@ def test_interaction_view_lands_the_served_interaction():
 PROTEIN_CODING_COORDS = (
     'Array(Tuple(targetId String, uniprotAccessions Array(String), aminoAcidPosition Int32, '
     'alternateAminoAcid String, referenceAminoAcid String, variantFunctionalConsequenceIds Array(String), '
-    'variantEffect Nullable(Float64), variantId String, diseases Array(String), '
+    'variantEffect Nullable(Float32), variantId String, diseases Array(String), '
     'datasources Array(Tuple(datasourceCount UInt32, datasourceId String, datasourceNiceName String)), '
     'therapeuticAreas Array(String)))'
 )
@@ -603,7 +604,7 @@ GENETICS_A_SERVED = {
     ),
     L2gPredictionByCredibleSetView: (
         'credibleSetId String, l2g_predictions Array(Tuple(credibleSetId String, geneId String, score Float64, '
-        'features Array(Tuple(name String, value Float64, shapValue Float64)), shapBaseValue Float64))'
+        'features Array(Tuple(name String, value Float32, shapValue Float32)), shapBaseValue Float32))'
     ),
 }
 

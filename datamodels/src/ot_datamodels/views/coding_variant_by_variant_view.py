@@ -88,12 +88,7 @@ class CodingVariantByVariantView(DatasetModel):
         'and datasources behind the variant, as served by variant'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Genetics',)
-    clickhouse: ClassVar[Serving] = Serving(
-        engine='rocksdb',
-        column_types={
-            'proteinCodingCoords[]/variantEffect': 'Float64',
-        },
-    )
+    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
     example: ClassVar[dict] = {'variantId': '17_7674220_C_T', 'proteinCodingCoords': [COORD_EXAMPLE]}
 
     variantId: VariantKey

@@ -22,7 +22,7 @@ ENUMS = frozenset({'Enum', 'Enum8', 'Enum16'})
 _POLARS_NAMES = {'Boolean': 'Bool'}
 _ENUM8_MAX = 127
 _WIDTHS = (8, 16, 32, 64)
-_INTEGERS = frozenset(f'{sign}Int{width}' for sign in ('', 'U') for width in _WIDTHS)
+_NUMBERS = frozenset({*(f'{sign}Int{width}' for sign in ('', 'U') for width in _WIDTHS), 'Float32', 'Float64'})
 _TOKEN = re.compile(r"\s*(?:`([^`]*)`|('(?:[^'\\]|\\.)*')|(-?\d+(?:\.\d+)?)|([A-Za-z_]\w*)|(\S))")
 
 
@@ -244,15 +244,15 @@ def columns(model: type[DatasetModel]) -> list[tuple[str, CHType]]:
     """The model's top-level columns and their landing types, in model order; a served view's take its `column_types`.
 
     Raises:
-        ValueError: if a `column_types` path is not a primitive value of the view, or its type is an integer.
+        ValueError: if a `column_types` path is not a primitive value of the view, or its type is a number.
     """
     spec = dataset_spec(model)
     types = model.clickhouse.column_types if model.clickhouse is not None else {}
     primitives = {path for path, node in walk(spec) if node.kind == 'primitive'}
     if unknown := sorted(set(types) - primitives):
         raise ValueError(f'{model.dataset_name}: column_types paths {unknown} are not primitive values')
-    if integers := sorted(path for path, t in types.items() if parse_type(t).name in _INTEGERS):
-        raise ValueError(f'{model.dataset_name}: column_types {integers} are integers, whose types come from bounds')
+    if numbers := sorted(path for path, t in types.items() if parse_type(t).name in _NUMBERS):
+        raise ValueError(f'{model.dataset_name}: column_types {numbers} are numbers, whose types come from the model')
     return [(f.name, _type(f.node, False, f.name, types)) for f in spec.fields]
 
 
