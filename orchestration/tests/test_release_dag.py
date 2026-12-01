@@ -21,9 +21,7 @@ PPP_URI = 'gs://open-targets-pipeline-runs/sz/ppp-2612-1'
 RUN_ID = 'manual__2026-11-20T10:00:00+00:00'
 POS_SA = 'pos-release@open-targets-eu-dev.iam.gserviceaccount.com'
 SMALL_STEPS = ('gcs_sync', 'aws_sync', 'bigquery', 'huggingface', 'publish_manifest', 'scratch_cleanup')
-GATED = ('aws_sync', 'bigquery', 'scratch_cleanup', 'huggingface')
-# the first pos with the huggingface step
-HF_POS = ReleaseConfig().huggingface_min_pos_version
+GATED = ('aws_sync', 'bigquery', 'scratch_cleanup')
 DEVICES = ('clickhouse', 'opensearch')
 
 
@@ -142,7 +140,7 @@ def test_order(dag) -> None:
     assert up['run_gcs_sync'] == {'read_hand_off', 'run_tarballs'}
     assert up['run_aws_sync'] == {'read_hand_off', 'gate_aws_sync', 'run_gcs_sync'}
     assert up['run_bigquery'] == {'read_hand_off', 'gate_bigquery'}
-    assert up['run_huggingface'] == {'read_hand_off', 'gate_huggingface', 'run_gcs_sync', 'run_aws_sync'}
+    assert up['run_huggingface'] == {'read_hand_off', 'run_gcs_sync', 'run_aws_sync'}
     assert up['run_publish_manifest'] == {
         'read_hand_off', 'run_gcs_sync', 'run_aws_sync', 'run_bigquery', 'run_huggingface',
     }  # fmt: skip
@@ -253,22 +251,18 @@ def test_scratch_accepts_new_pos_versions(version: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ('uri', 'scratch', 'pos_version', 'runs'),
+    ('uri', 'scratch', 'runs'),
     [
-        (URI, False, '26.12.0rc6', {'bigquery', 'aws_sync'}),
-        (URI, True, '26.12.0rc6', {'bigquery', 'scratch_cleanup'}),
-        (PPP_URI, False, '26.12.0rc6', set()),
-        (PPP_URI, True, '26.12.0rc6', set()),
-        (URI, False, HF_POS, {'bigquery', 'aws_sync', 'huggingface'}),
-        (URI, True, HF_POS, {'bigquery', 'scratch_cleanup', 'huggingface'}),
-        (PPP_URI, False, HF_POS, {'huggingface'}),
-        (PPP_URI, True, HF_POS, {'huggingface'}),
+        (URI, False, {'bigquery', 'aws_sync'}),
+        (URI, True, {'bigquery', 'scratch_cleanup'}),
+        (PPP_URI, False, set()),
+        (PPP_URI, True, set()),
     ],
 )
-def test_gates(uri: str, scratch: bool, pos_version: str, runs: set[str]) -> None:
+def test_gates(uri: str, scratch: bool, runs: set[str]) -> None:
     from orchestration.dags import release
 
-    gates = _load(scratch, uri, pos_version=pos_version)['gates']
+    gates = _load(scratch, uri)['gates']
     assert set(gates) == set(GATED)
     assert {s for s, on in gates.items() if on} == runs
     for step in GATED:
@@ -431,21 +425,17 @@ def _ran(states: dict[str, str]) -> set[str]:
     return {t.removeprefix('run_') for t, s in states.items() if t.startswith('run_') and s in {'success', 'failed'}}
 
 
-@pytest.mark.parametrize('hf', [False, True])
 @pytest.mark.parametrize(
     ('uri', 'scratch', 'runs'),
     [
-        (URI, False, {'tarballs', 'gcs_sync', 'aws_sync', 'bigquery', 'publish_manifest'}),
-        (URI, True, {'tarballs', 'gcs_sync', 'bigquery', 'publish_manifest', 'scratch_cleanup'}),
-        (PPP_URI, False, {'tarballs', 'gcs_sync', 'publish_manifest'}),
-        (PPP_URI, True, {'tarballs', 'gcs_sync', 'publish_manifest'}),
+        (URI, False, {'tarballs', 'gcs_sync', 'aws_sync', 'bigquery', 'huggingface', 'publish_manifest'}),
+        (URI, True, {'tarballs', 'gcs_sync', 'bigquery', 'huggingface', 'publish_manifest', 'scratch_cleanup'}),
+        (PPP_URI, False, {'tarballs', 'gcs_sync', 'huggingface', 'publish_manifest'}),
+        (PPP_URI, True, {'tarballs', 'gcs_sync', 'huggingface', 'publish_manifest'}),
     ],
 )
-def test_a_successful_run_runs_its_steps_and_succeeds(
-    dag, simulate, uri: str, scratch: bool, runs: set[str], hf: bool
-) -> None:
-    runs = runs | {'huggingface'} if hf else runs
-    states = simulate(dag, _load(scratch, uri, pos_version=HF_POS if hf else '26.12.0rc6')['gates'])
+def test_a_successful_run_runs_its_steps_and_succeeds(dag, simulate, uri: str, scratch: bool, runs: set[str]) -> None:
+    states = simulate(dag, _load(scratch, uri)['gates'])
     assert _ran(states) == runs
     assert states['done'] == 'success'
     assert {s for s in GATED if states[f'run_{s}'] == 'skipped'} == set(GATED) - runs
@@ -487,19 +477,11 @@ def test_no_cleanup_without_a_hand_off(dag, simulate) -> None:
     assert states['done'] == 'upstream_failed'
 
 
-@pytest.mark.parametrize(
-    ('version', 'runs'),
-    [(HF_POS, True), ('99.12.0', True), ('26.12.0rc6', False), ('26.12.0.dev3.pos-phase3.abc', False)],
-)
-def test_huggingface_runs_from_its_first_pos_version(version: str, runs: bool) -> None:
-    assert _load(False, pos_version=version)['gates']['huggingface'] is runs
-
-
 @pytest.mark.parametrize('uri', [URI, PPP_URI])
 @pytest.mark.parametrize('scratch', [False, True])
 def test_huggingface_mounts_the_product_token(dag, uri: str, scratch: bool) -> None:
     rc = ReleaseConfig()
-    out = _load(scratch, uri, pos_version=HF_POS)
+    out = _load(scratch, uri)
     product = out['values']['product']
     secrets = _render(dag, 'run_huggingface', 'container_secret_files', out, scratch)
     env = _render(dag, 'run_huggingface', 'container_env', out, scratch)
@@ -510,7 +492,7 @@ def test_huggingface_mounts_the_product_token(dag, uri: str, scratch: bool) -> N
 
 
 def test_no_other_step_gets_the_huggingface_token(dag) -> None:
-    out = _load(False, pos_version=HF_POS)
+    out = _load(False)
     for t in _pos_vms(dag):
         if t.task_id == 'run_huggingface':
             continue
@@ -520,7 +502,7 @@ def test_no_other_step_gets_the_huggingface_token(dag) -> None:
 
 @pytest.mark.parametrize('scratch', [False, True])
 def test_a_failed_huggingface_step_fails_the_run_and_holds_the_manifest(dag, simulate, scratch: bool) -> None:
-    states = simulate(dag, _load(scratch, pos_version=HF_POS)['gates'], {'run_huggingface'})
+    states = simulate(dag, _load(scratch)['gates'], {'run_huggingface'})
     assert states['run_publish_manifest'] == 'upstream_failed'
     assert states['delete_vm_huggingface'] == 'success'
     assert states['run_scratch_cleanup'] == ('success' if scratch else 'skipped')

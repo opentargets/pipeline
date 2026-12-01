@@ -27,7 +27,7 @@ DEVICES = ('clickhouse', 'opensearch')
 WORK_DIR = '/mnt/disks/work'
 TARBALLS_POOL = 16
 SMALL_STEP_POOL = 8
-GATED = ('aws_sync', 'bigquery', 'scratch_cleanup', 'huggingface')
+GATED = ('aws_sync', 'bigquery', 'scratch_cleanup')
 _VERSION_RE = re.compile(r'^(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?$')
 logger = logging.getLogger(__name__)
 
@@ -59,20 +59,13 @@ def check_scratch(pos_version: str, minimum: str) -> None:
         raise ValueError(f'scratch needs pos {minimum} or later, the candidate has {pos_version}')
 
 
-def pos_at_least(pos_version: str, minimum: str) -> bool:
-    """Whether `pos_version` is a release or rc at least `minimum`; False for any other form."""
-    have, need = pos_version_key(pos_version), pos_version_key(minimum)
-    return have is not None and need is not None and have >= need
-
-
-def step_runs(step: str, product: str, scratch: bool, pos_version: str, huggingface_min: str) -> bool:
-    """Whether a gated step applies to this product, mode and pos version."""
+def step_runs(step: str, product: str, scratch: bool) -> bool:
+    """Whether a gated step applies to this product and mode."""
     platform = product == 'platform'
     return {
         'bigquery': platform,
         'aws_sync': platform and not scratch,
         'scratch_cleanup': platform and scratch,
-        'huggingface': pos_at_least(pos_version, huggingface_min),
     }[step]
 
 
@@ -128,10 +121,7 @@ def load_hand_off(release_uri: str, scratch: bool) -> dict[str, Any]:
         'aws_secrets': {} if scratch else {rc.aws_secret: rc.aws_credentials_path},
         'hf_env': {**env, 'HF_TOKEN_PATH': rc.huggingface_token_path},
         'hf_secrets': {rc.huggingface_secrets[hand_off.product]: rc.huggingface_token_path},
-        'gates': {
-            step: step_runs(step, hand_off.product, scratch, hand_off.pos_version, rc.huggingface_min_pos_version)
-            for step in GATED
-        },
+        'gates': {step: step_runs(step, hand_off.product, scratch) for step in GATED},
     }
 
 
@@ -282,7 +272,7 @@ with DAG(
     run_tarballs >> gcs_sync >> aws_sync
     [gcs_sync, aws_sync] >> huggingface
     [gcs_sync, aws_sync, bigquery, huggingface] >> publish
-    # not aws_sync or huggingface: gated, and a skipped upstream skips this rule
+    # not aws_sync: skipped whenever cleanup runs, and a skipped upstream skips this rule
     [run_tarballs, gcs_sync, bigquery, publish] >> cleanup
     [
         run_tarballs,
