@@ -40,6 +40,8 @@ def test_release_config_loads_yaml():
     assert config.pos_release_service_account == 'pos-release@open-targets-eu-dev.iam.gserviceaccount.com'
     assert config.aws_secret == 'pos-aws-credentials'  # noqa: S105
     assert config.scratch_min_pos_version == '26.12.0rc6'
+    assert config.huggingface_secrets == {'platform': 'hfhub-key', 'ppp': 'hfhub-key'}
+    assert config.huggingface_token_path == '/secrets/huggingface/token'  # noqa: S105
 
 
 def test_hand_off_round_trips():

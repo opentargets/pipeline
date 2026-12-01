@@ -35,6 +35,11 @@ class ReleaseConfig(BaseModel):
     aws_secret: str
     aws_credentials_path: str
     scratch_min_pos_version: str
+    huggingface_min_pos_version: str
+    """The first pos version with the `huggingface` step; older candidates skip it."""
+    huggingface_secrets: dict[Literal['platform', 'ppp'], str]
+    """The Secret Manager secret holding each product's Hugging Face token."""
+    huggingface_token_path: str
 
     def __init__(self, **data: Any) -> None:
         """Load ``release.yaml``; keyword arguments override its values."""

@@ -1,4 +1,4 @@
-"""DAG that publishes a release candidate: tarballs, bucket and BigQuery copies, then the manifest."""
+"""DAG that publishes a release candidate: tarballs, bucket and BigQuery copies, the L2G model, then the manifest."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ DEVICES = ('clickhouse', 'opensearch')
 WORK_DIR = '/mnt/disks/work'
 TARBALLS_POOL = 16
 SMALL_STEP_POOL = 8
-GATED = ('aws_sync', 'bigquery', 'scratch_cleanup')
+GATED = ('aws_sync', 'bigquery', 'scratch_cleanup', 'huggingface')
 _VERSION_RE = re.compile(r'^(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?$')
 logger = logging.getLogger(__name__)
 
@@ -59,13 +59,20 @@ def check_scratch(pos_version: str, minimum: str) -> None:
         raise ValueError(f'scratch needs pos {minimum} or later, the candidate has {pos_version}')
 
 
-def step_runs(step: str, product: str, scratch: bool) -> bool:
-    """Whether a gated step applies to this product and mode."""
+def pos_at_least(pos_version: str, minimum: str) -> bool:
+    """Whether `pos_version` is a release or rc at least `minimum`; False for any other form."""
+    have, need = pos_version_key(pos_version), pos_version_key(minimum)
+    return have is not None and need is not None and have >= need
+
+
+def step_runs(step: str, product: str, scratch: bool, pos_version: str, huggingface_min: str) -> bool:
+    """Whether a gated step applies to this product, mode and pos version."""
     platform = product == 'platform'
     return {
         'bigquery': platform,
         'aws_sync': platform and not scratch,
         'scratch_cleanup': platform and scratch,
+        'huggingface': pos_at_least(pos_version, huggingface_min),
     }[step]
 
 
@@ -119,7 +126,12 @@ def load_hand_off(release_uri: str, scratch: bool) -> dict[str, Any]:
         'env': env,
         'aws_env': {**env, **aws},
         'aws_secrets': {} if scratch else {rc.aws_secret: rc.aws_credentials_path},
-        'gates': {step: step_runs(step, hand_off.product, scratch) for step in GATED},
+        'hf_env': {**env, 'HF_TOKEN_PATH': rc.huggingface_token_path},
+        'hf_secrets': {rc.huggingface_secrets[hand_off.product]: rc.huggingface_token_path},
+        'gates': {
+            step: step_runs(step, hand_off.product, scratch, hand_off.pos_version, rc.huggingface_min_pos_version)
+            for step in GATED
+        },
     }
 
 
@@ -133,7 +145,7 @@ def cleanup_restored_disk(ti: Any, device: str) -> None:
 
 with DAG(
     dag_id='release',
-    description='Publish a release candidate: tarballs, release buckets, BigQuery and the manifest',
+    description='Publish a release candidate: tarballs, release buckets, BigQuery, the L2G model and the manifest',
     default_args=shared_dag_args,
     catchup=False,
     schedule=None,
@@ -246,6 +258,10 @@ with DAG(
     gcs_sync, delete_vm_gcs_sync = small_step('gcs_sync', r['env'])
     aws_sync, delete_vm_aws_sync = small_step('aws_sync', r['aws_env'], r['aws_secrets'])
     bigquery, delete_vm_bigquery = small_step('bigquery', r['env'])
+    # after the bucket syncs; aws_sync is skipped for PPP and in scratch mode
+    huggingface, delete_vm_huggingface = small_step(
+        'huggingface', r['hf_env'], r['hf_secrets'], trigger_rule=TriggerRule.NONE_FAILED
+    )
     publish, delete_vm_publish = small_step(
         'publish_manifest', r['aws_env'], r['aws_secrets'], trigger_rule=TriggerRule.NONE_FAILED
     )
@@ -264,8 +280,9 @@ with DAG(
     for restore, delete in zip(restores, deletes, strict=True):
         [restore, delete_vm_tarballs] >> delete
     run_tarballs >> gcs_sync >> aws_sync
-    [gcs_sync, aws_sync, bigquery] >> publish
-    # not aws_sync: skipped whenever cleanup runs, and a skipped upstream skips this rule
+    [gcs_sync, aws_sync] >> huggingface
+    [gcs_sync, aws_sync, bigquery, huggingface] >> publish
+    # not aws_sync or huggingface: gated, and a skipped upstream skips this rule
     [run_tarballs, gcs_sync, bigquery, publish] >> cleanup
     [
         run_tarballs,
@@ -274,11 +291,13 @@ with DAG(
         gcs_sync,
         aws_sync,
         bigquery,
+        huggingface,
         publish,
         cleanup,
         delete_vm_gcs_sync,
         delete_vm_aws_sync,
         delete_vm_bigquery,
+        delete_vm_huggingface,
         delete_vm_publish,
         delete_vm_cleanup,
     ] >> done
