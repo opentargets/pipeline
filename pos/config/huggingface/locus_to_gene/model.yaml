@@ -1,0 +1,41 @@
+# Facts the locus_to_gene model card and config.json state about the model; pts sets them
+# (preprocessing: pts/src/pts/transformers/l2g/features.py, threshold: l2g_threshold in pts/config.yaml,
+# SHAP: l2g/explain.py, versions: pts/uv.lock). Loaded by pos.huggingface.ModelAsset.
+card_template: card.md.j2
+license: mit
+tags:
+  - sklearn
+  - skops
+  - xgboost
+  - tabular-classification
+  - genomics
+  - gwas
+  - fine-mapping
+  - gene-prioritization
+  - causal-gene
+  - open-targets
+# metrics.json key, model-index type, label; the first three go to the model-index
+metrics:
+  - [areaUnderROC, roc_auc, AUROC]
+  - [averagePrecision, average_precision, Average precision]
+  - [topOneAccuracy, accuracy, Top-1 accuracy]
+  - [f1, f1, F1 (weighted)]
+model_index_metrics: 3
+config:
+  label: goldStandardSet
+  id_columns: [credibleSetId, geneId, associationUnitId]
+  preprocessing:
+    dtype: float32
+    impute_credible_set_mean: [geneCount500kb, proteinGeneCount500kb]
+    impute_constant: 0.0
+  score_threshold: 0.05
+  shap:
+    background: shap_background.parquet
+    feature_perturbation: interventional
+    model_output: probability
+requirements:
+  xgboost: 3.4.1
+  scikit-learn: 1.9.1
+  skops: 0.16.0
+  shap: 0.53.0
+  polars: null

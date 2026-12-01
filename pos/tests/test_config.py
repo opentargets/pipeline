@@ -61,7 +61,7 @@ def _task(step: str, task_type: str) -> dict:
 def test_config_steps():
     assert set(CONFIG['steps']) == {
         'backend_clickhouse', 'backend_opensearch', 'tarballs', 'bigquery', 'gcs_sync', 'aws_sync', 'ftp_sync',
-        'publish_manifest', 'scratch_cleanup',
+        'huggingface', 'publish_manifest', 'scratch_cleanup',
     }  # fmt: skip
 
 

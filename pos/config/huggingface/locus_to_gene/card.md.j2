@@ -1,0 +1,110 @@
+---
+{{ card_data }}
+---
+
+# Locus-to-gene (L2G) model{% if ppp %} — PPP{% endif %}
+
+The locus-to-gene (L2G) model scores each protein-coding gene near a fine-mapped GWAS credible set by how likely
+the gene is to be the causal gene of the association. The Open Targets Platform uses these scores to prioritise
+genes for each GWAS association.
+{% if ppp %}Access to this repository is limited to Open Targets PPP partners.{% endif %}
+
+This is the model of Open Targets {{ 'PPP ' if ppp }}release {{ release }}, trained in pipeline run
+`{{ run_uri }}` on {{ trained_on }}.
+
+## Model
+
+| | |
+|---|---|
+| Classifier | XGBoost `XGBClassifier` |
+| Features | {{ features | length }} |
+| Training rows | {{ '{:,}'.format(split.n_train) }} gene–locus pairs ({{ '{:,}'.format(split.train.n_positive) }} positive) |
+| Held-out rows | {{ '{:,}'.format(split.n_test) }} gene–locus pairs ({{ '{:,}'.format(split.test.n_positive) }} positive) |
+
+## Evaluation
+
+Metrics on the held-out rows, counted once each (unweighted), weighted as in training, and with each association
+counted once. `metrics.json` holds every metric, the hyperparameters and the split statistics.
+
+| Metric | Unweighted | Unit-weighted | Per association |
+|---|---|---|---|
+{%- for key, _, label in metrics %}
+| {{ label }} | {{ '%.3f' | format(held_out[key]) }} | {{ '%.3f' | format(held_out_unit[key]) }} | {{ '%.3f' | format(held_out_association[key]) }} |
+{%- endfor %}
+
+## Features
+
+The [Open Targets documentation](https://platform-docs.opentargets.org/gentropy/locus-to-gene-l2g#features)
+defines each feature. The missing rate is the share of labelled rows where the feature has no value.
+
+| # | Feature | Missing |
+|---|---|---|
+{%- for name in features %}
+| {{ loop.index }} | `{{ name }}` | {{ '%.1f' | format(100 * missingness[name]) }}% |
+{%- endfor %}
+
+## Files
+
+| File | Content |
+|---|---|
+| `classifier.skops` | the fitted classifier, serialised with [skops](https://skops.readthedocs.io) |
+| `config.json` | feature order, preprocessing, score threshold and SHAP settings |
+| `metrics.json` | held-out metrics, feature missingness, hyperparameters and split statistics |
+| `shap_background.parquet` | background rows for SHAP explanations |
+| `train.parquet`, `test.parquet` | training and held-out rows: identifiers, `goldStandardSet` (1 = causal gene) and the features |
+| `requirements.txt` | library versions the model was trained with |
+
+## Usage
+
+```python
+import json
+import xgboost  # import before skops (macOS segfaults otherwise)
+import polars as pl
+import shap
+import skops.io as sio
+from huggingface_hub import snapshot_download
+
+path = snapshot_download("{{ repo_id }}", revision="main")
+config = json.load(open(f"{path}/config.json"))
+model = sio.load(f"{path}/classifier.skops", trusted=sio.get_untrusted_types(file=f"{path}/classifier.skops"))
+
+features = pl.read_parquet(f"{path}/test.parquet")
+x = features.select(config["features"]).to_numpy().astype("float32")
+scores = model.predict_proba(x)[:, 1]
+
+background = pl.read_parquet(f"{path}/shap_background.parquet").select(config["features"]).to_numpy().astype("float32")
+explainer = shap.TreeExplainer(model, data=shap.maskers.Independent(background, max_samples=len(background)),
+                               feature_perturbation="interventional", model_output="probability")
+shap_values = explainer.shap_values(x[:10], check_additivity=False)
+```
+
+To score new loci, build the features as the documentation describes and prepare them as
+`config["preprocessing"]` describes.
+
+## Intended use and limitations
+
+The model ranks candidate causal genes within a fine-mapped GWAS credible set.
+
+- The model learns from a gold standard of known effector genes, in which well-studied genes and traits are
+  over-represented; scores inherit that bias.
+- Most molecular features are absent for most gene–locus pairs (see the missing rates above).
+- The model is not intended for clinical decision-making.
+
+## Citation
+
+```bibtex
+@article{mountjoy2021open,
+  title   = {An open approach to systematically prioritize causal variants and genes at all published human GWAS trait-associated loci},
+  author  = {Mountjoy, Edward and Schmidt, Ellen M. and Carmona, Miguel and others},
+  journal = {Nature Genetics},
+  volume  = {53},
+  pages   = {1527--1533},
+  year    = {2021},
+  doi     = {10.1038/s41588-021-00945-5}
+}
+```
+
+## Licence
+
+The model is released under the MIT licence. The rows in the parquet files derive from Open Targets
+{{ 'PPP ' if ppp }}release data; see the [Open Targets data licence](https://platform-docs.opentargets.org/licence).
