@@ -167,6 +167,11 @@ files: `config.json`, `requirements.txt` and the card. Another model adds an ass
 step entry, and a renderer only when its run files or card differ. The card states only what the
 run's files show; the exact values live in `config.json` and `metrics.json`.
 
+The card's usage example is `usage.py` in the asset directory, included verbatim with its
+`REPO_ID` line set to the repo published to. It needs the model's libraries, which pos does not
+install, so pts runs it (`pts/tests/test_l2g_usage_snippet.py`) against a model pts trains and checks
+it reproduces pts's scores. A pos test keeps `model.yaml`'s pinned libraries equal to `pts/uv.lock`.
+
 ```sh
 cd pos && HF_TOKEN=... uv run pos -s huggingface -r gs://open-targets-pipeline-runs/<prefix>/platform-2612-3
 ```

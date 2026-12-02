@@ -46,3 +46,11 @@ testpaths = ["tests"]
 
 [tool.ruff]
 extend = "../ruff.toml"
+
+[tool.ruff.lint]
+# a model card's usage snippet imports xgboost first, for its side effect (macOS segfaults otherwise)
+extend-per-file-ignores = { "config/huggingface/*/usage.py" = ["I001", "F401"] }
+
+[tool.ty.src]
+# usage snippets run in pts's test environment, which has the model's libraries
+exclude = ["config/huggingface/*/usage.py"]

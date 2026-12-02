@@ -1,6 +1,7 @@
 """The L2G renderer: config.json, requirements.txt and the model card from the run's metrics.json."""
 
 import json
+import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,6 +15,7 @@ from pos.huggingface.errors import HuggingfaceError
 from pos.huggingface.renderers.base import RenderContext, run_name
 
 REQUIRED = ('metrics.json', 'classifier.skops')
+REPO_ID_LINE = re.compile(r"^REPO_ID = '[^']*'$", re.MULTILINE)
 
 
 class Metric(BaseModel):
@@ -36,6 +38,7 @@ class L2GFacts(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     card_template: str
+    usage: str
     license: str
     tags: list[str]
     metrics: list[Metric]
@@ -68,6 +71,7 @@ def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
     pins = (f'{name}=={version}' for name, version in facts.requirements.items())
 
     held_out = metrics['heldOut']
+    usage = _usage(ctx.asset_dir / facts.usage, ctx.repo_id)
     card_data = ModelCardData(
         language='en',
         license=facts.license,
@@ -100,9 +104,18 @@ def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
         held_out_unit=metrics['heldOutUnitWeighted'],
         held_out_association=metrics['heldOutPerAssociation'],
         metrics=facts.metrics,
+        usage=usage,
     )
     return {
         'config.json': (json.dumps(config, indent=2) + '\n').encode(),
         'requirements.txt': ''.join(f'{pin}\n' for pin in pins).encode(),
         'README.md': str(card).encode(),
     }
+
+
+def _usage(path: Path, repo_id: str) -> str:
+    """The usage snippet with its one `REPO_ID` line set to `repo_id`."""
+    snippet = path.read_text()
+    if len(REPO_ID_LINE.findall(snippet)) != 1:
+        raise HuggingfaceError(f"{path}: needs exactly one line `REPO_ID = '...'`")
+    return REPO_ID_LINE.sub(f"REPO_ID = '{repo_id}'", snippet).rstrip('\n')

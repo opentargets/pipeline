@@ -601,3 +601,35 @@ def test_the_pinned_libraries_match_the_pts_lockfile():
         if locked.get(name) != {version}
     ]
     assert not drift, drift
+
+
+# the usage snippet
+
+
+@pytest.mark.parametrize('repo', [REPO, 'opentargets/locus_to_gene_scratch'])
+def test_the_card_carries_the_usage_snippet_for_the_repo_published_to(run, tmp_path, repo):
+    model = run / 'etc/model/locus_to_gene_model'
+    files = {n: model / n for n in ('classifier.skops', 'metrics.json')}
+    context = RenderContext(
+        repo_id=repo, product='platform', release='26.12', source=str(run),
+        sources={n: str(p) for n, p in files.items()}, asset_dir=ASSET, facts=Asset.load(ASSET).facts,
+    )  # fmt: skip
+    card = render(files, context)['README.md'].decode()
+    snippet = (ASSET / 'usage.py').read_text().replace(f"REPO_ID = '{REPO}'", f"REPO_ID = '{repo}'")
+    assert f'```python\n{snippet.rstrip()}\n```' in card
+
+
+def test_a_usage_snippet_without_one_repo_id_line_is_refused(run, tmp_path):
+    asset = tmp_path / 'asset'
+    asset.mkdir()
+    for name in ('card.md.j2', 'model.yaml'):
+        (asset / name).write_text((ASSET / name).read_text())
+    (asset / 'usage.py').write_text("print('no repo id here')\n")
+    model = run / 'etc/model/locus_to_gene_model'
+    files = {n: model / n for n in ('classifier.skops', 'metrics.json')}
+    context = RenderContext(
+        repo_id=REPO, product='platform', release='26.12', source=str(run),
+        sources={n: str(p) for n, p in files.items()}, asset_dir=asset, facts=Asset.load(asset).facts,
+    )  # fmt: skip
+    with pytest.raises(HuggingfaceError, match='exactly one line'):
+        render(files, context)

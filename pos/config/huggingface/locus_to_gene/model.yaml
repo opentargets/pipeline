@@ -5,6 +5,8 @@
 renderer: l2g
 name: L2G model
 card_template: card.md.j2
+# the card's usage example; its `REPO_ID = '...'` line is set to the repo published to
+usage: usage.py
 license: mit
 tags:
   - sklearn

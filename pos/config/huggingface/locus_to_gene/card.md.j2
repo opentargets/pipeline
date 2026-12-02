@@ -57,25 +57,7 @@ defines each feature. The missing rate is the share of labelled rows where the f
 ## Usage
 
 ```python
-import json
-import xgboost  # import before skops (macOS segfaults otherwise)
-import polars as pl
-import shap
-import skops.io as sio
-from huggingface_hub import snapshot_download
-
-path = snapshot_download("{{ repo_id }}", revision="main")
-config = json.load(open(f"{path}/config.json"))
-model = sio.load(f"{path}/classifier.skops", trusted=sio.get_untrusted_types(file=f"{path}/classifier.skops"))
-
-features = pl.read_parquet(f"{path}/test.parquet")
-x = features.select(config["features"]).to_numpy().astype("float32")
-scores = model.predict_proba(x)[:, 1]
-
-background = pl.read_parquet(f"{path}/shap_background.parquet").select(config["features"]).to_numpy().astype("float32")
-explainer = shap.TreeExplainer(model, data=shap.maskers.Independent(background, max_samples=len(background)),
-                               feature_perturbation="interventional", model_output="probability")
-shap_values = explainer.shap_values(x[:10], check_additivity=False)
+{{ usage }}
 ```
 
 To score new loci, build the features as the documentation describes and prepare them as
