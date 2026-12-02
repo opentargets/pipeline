@@ -491,12 +491,15 @@ def test_huggingface_mounts_the_bot_token(dag, uri: str, scratch: bool) -> None:
 
 
 def test_no_other_step_gets_the_huggingface_token(dag) -> None:
+    rc = ReleaseConfig()
     out = _load(False)
     for t in _pos_vms(dag):
         if t.task_id == 'run_huggingface':
             continue
         assert 'HF_TOKEN_PATH' not in _render(dag, t.task_id, 'container_env', out)
-        assert ReleaseConfig().huggingface_token_path not in str(t.container_secret_files)
+        secrets = _render(dag, t.task_id, 'container_secret_files', out) or {}
+        assert rc.huggingface_secret not in secrets, t.task_id
+        assert rc.huggingface_token_path not in secrets.values(), t.task_id
 
 
 @pytest.mark.parametrize('scratch', [False, True])
