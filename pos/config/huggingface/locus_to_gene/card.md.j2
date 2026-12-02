@@ -28,8 +28,8 @@ counted once. `metrics.json` holds every metric, the hyperparameters and the spl
 
 | Metric | Unweighted | Unit-weighted | Per association |
 |---|---|---|---|
-{%- for key, _, label in metrics %}
-| {{ label }} | {{ '%.3f' | format(held_out[key]) }} | {{ '%.3f' | format(held_out_unit[key]) }} | {{ '%.3f' | format(held_out_association[key]) }} |
+{%- for m in metrics %}
+| {{ m.label }} | {{ '%.3f' | format(held_out[m.key]) }} | {{ '%.3f' | format(held_out_unit[m.key]) }} | {{ '%.3f' | format(held_out_association[m.key]) }} |
 {%- endfor %}
 
 ## Features

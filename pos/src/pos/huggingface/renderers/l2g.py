@@ -16,19 +16,31 @@ from pos.huggingface.renderers.base import RenderContext, run_name
 REQUIRED = ('metrics.json', 'classifier.skops')
 
 
+class Metric(BaseModel):
+    """A row of the card's evaluation table: a metrics.json key, its model-index type and its label."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    key: str
+    type: str
+    label: str
+    model_index: bool = False
+
+
 class L2GFacts(BaseModel):
-    """The facts an L2G card and config.json state, from the asset's `model.yaml`."""
+    """The facts an L2G card and config.json state, from the asset's `model.yaml`.
+
+    requirements: every library the model needs, each at the exact version it was trained with
+    """
 
     model_config = ConfigDict(extra='forbid')
 
     card_template: str
     license: str
     tags: list[str]
-    # metrics.json key, model-index type, label
-    metrics: list[tuple[str, str, str]]
-    model_index_metrics: int
+    metrics: list[Metric]
     config: dict[str, Any]
-    requirements: dict[str, str | None]
+    requirements: dict[str, str]
 
 
 def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
@@ -50,10 +62,10 @@ def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
         'task': 'tabular-classification',
         'features': features,
         **{k: facts.config[k] for k in ('label', 'id_columns', 'preprocessing', 'score_threshold', 'shap')},
-        'requirements': {k: v for k, v in facts.requirements.items() if v is not None},
+        'requirements': facts.requirements,
         'source': {'run': ctx.source, 'trained_on': trained_on},
     }
-    pins = (f'{k}=={v}' if v else k for k, v in facts.requirements.items())
+    pins = (f'{name}=={version}' for name, version in facts.requirements.items())
 
     held_out = metrics['heldOut']
     card_data = ModelCardData(
@@ -67,9 +79,10 @@ def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
             EvalResult(
                 task_type='tabular-classification', task_name='Locus-to-gene prioritisation',
                 dataset_type='open-targets-l2g-held-out', dataset_name=f'L2G held-out split ({run_name(ctx.source)})',
-                metric_type=kind, metric_name=label, metric_value=round(held_out[key], 4),
+                metric_type=m.type, metric_name=m.label, metric_value=round(held_out[m.key], 4),
             )
-            for key, kind, label in facts.metrics[: facts.model_index_metrics]
+            for m in facts.metrics
+            if m.model_index
         ],
     )
     card = ModelCard.from_template(

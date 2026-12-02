@@ -25,7 +25,8 @@ from pos.huggingface import (
     make_plan,
     next_version,
 )
-from pos.huggingface.renderers.l2g import L2GFacts
+from pos.huggingface.renderers import RenderContext
+from pos.huggingface.renderers.l2g import L2GFacts, render
 from pos.retry import RetryPolicy, Transient
 from pos.tasks.huggingface_publish import HuggingfacePublish, HuggingfacePublishSpec
 
@@ -439,7 +440,7 @@ def test_the_asset_names_its_renderer_and_its_facts_load():
     assert (asset.renderer, asset.name) == ('l2g', 'L2G model')
     facts = L2GFacts.model_validate(asset.facts)
     assert (ASSET / facts.card_template).exists()
-    assert facts.model_index_metrics <= len(facts.metrics)
+    assert any(m.model_index for m in facts.metrics)
 
 
 def test_an_unknown_renderer_is_refused_when_the_asset_loads(tmp_path):
@@ -551,3 +552,52 @@ def test_a_purge_whose_reply_is_lost_carries_on(run, tmp_path):
     _publish(run, tmp_path, fake)
     assert set(fake.branches) == {'main'}
     assert '26.12' in fake.tags
+
+
+# the l2g facts
+
+
+def _render(run: Path, facts: dict) -> str:
+    model = run / 'etc/model/locus_to_gene_model'
+    files = {n: model / n for n in ('classifier.skops', 'metrics.json')}
+    context = RenderContext(
+        repo_id=REPO, product='platform', release='26.12', source=str(run),
+        sources={n: str(p) for n, p in files.items()}, asset_dir=ASSET, facts=facts,
+    )  # fmt: skip
+    return render(files, context)['README.md'].decode()
+
+
+def _model_index(card: str) -> list[str]:
+    front = yaml.safe_load(card.split('---')[1])
+    return [m['name'] for m in front['model-index'][0]['results'][0]['metrics']]
+
+
+def test_the_model_index_takes_the_flagged_metrics_in_any_order(run):
+    facts = Asset.load(ASSET).facts
+    assert _model_index(_render(run, facts)) == ['AUROC', 'Average precision', 'Top-1 accuracy']
+    reordered = [{**m, 'model_index': m['key'] == 'f1'} for m in reversed(facts['metrics'])]
+    card = _render(run, {**facts, 'metrics': reordered})
+    assert _model_index(card) == ['F1 (weighted)']
+    assert '| F1 (weighted) |' in card and '| AUROC |' in card
+
+
+def test_every_library_needs_an_exact_version():
+    facts = Asset.load(ASSET).facts
+    with pytest.raises(ValueError, match='requirements'):
+        L2GFacts.model_validate({**facts, 'requirements': {**facts['requirements'], 'polars': None}})
+
+
+def test_the_pinned_libraries_match_the_pts_lockfile():
+    import tomllib
+
+    lock = tomllib.loads((ROOT.parent / 'pts' / 'uv.lock').read_text())
+    locked: dict[str, set[str]] = {}
+    for package in lock['package']:
+        locked.setdefault(package['name'], set()).add(package['version'])
+    facts = L2GFacts.model_validate(Asset.load(ASSET).facts)
+    drift = [
+        f'{name}: model.yaml {version}, pts/uv.lock {sorted(locked.get(name, set())) or "absent"}'
+        for name, version in facts.requirements.items()
+        if locked.get(name) != {version}
+    ]
+    assert not drift, drift
