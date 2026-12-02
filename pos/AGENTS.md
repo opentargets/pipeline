@@ -172,8 +172,11 @@ The card's usage example is `usage.py` in the asset directory, included verbatim
 install, so pts runs it (`pts/tests/test_l2g_usage_snippet.py`) against a model pts trains and checks
 it reproduces pts's scores. A pos test keeps `model.yaml`'s pinned libraries equal to `pts/uv.lock`.
 
+Run it by hand with the bot token from Secret Manager:
+
 ```sh
-cd pos && HF_TOKEN=... uv run pos -s huggingface -r gs://open-targets-pipeline-runs/<prefix>/platform-2612-3
+cd pos && HF_TOKEN="$(gcloud secrets versions access latest --secret=pos-huggingface --project open-targets-eu-dev)" \
+  uv run pos -s huggingface -r gs://open-targets-pipeline-runs/<prefix>/platform-2612-3
 ```
 
 ## Scratch mode

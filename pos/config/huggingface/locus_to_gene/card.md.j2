@@ -23,8 +23,9 @@ This is the model of Open Targets {{ 'PPP ' if ppp }}release {{ release }}, trai
 
 ## Evaluation
 
-Metrics on the held-out rows, counted once each (unweighted), weighted as in training, and with each association
-counted once. `metrics.json` holds every metric, the hyperparameters and the split statistics.
+The table reports metrics on the held-out rows in three weightings. In the unweighted column each row counts
+once; in the unit-weighted column rows carry their training weights; in the per-association column each
+association counts once. `metrics.json` holds every metric, the hyperparameters and the split statistics.
 
 | Metric | Unweighted | Unit-weighted | Per association |
 |---|---|---|---|
