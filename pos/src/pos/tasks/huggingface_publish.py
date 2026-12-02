@@ -8,6 +8,7 @@ from otter.task.task_reporter import report
 from otter.util.errors import TaskValidationError
 
 from pos.huggingface import Hub, HuggingfaceError, build, digests, execute, gather, make_plan, run_name, workdir
+from pos.retry import RetryPolicy
 from pos.run import scratch_enabled
 
 
@@ -22,6 +23,7 @@ class HuggingfacePublishSpec(Spec):
     source: the run, `release_uri`
     files: repo file -> path under `source`; a path without a suffix names a directory with one parquet file
     asset: the model's asset directory, holding `model.yaml` and the card template
+    retry: how long each Hub call is retried
     """
 
     product: str
@@ -32,6 +34,7 @@ class HuggingfacePublishSpec(Spec):
     source: str
     files: dict[str, str]
     asset: str
+    retry: RetryPolicy = RetryPolicy()
 
     def repo_id(self) -> str:
         repos = self.scratch_repos if scratch_enabled() else self.repos
@@ -44,7 +47,7 @@ class HuggingfacePublish(Task):
     def __init__(self, spec: HuggingfacePublishSpec, context: TaskContext, hub: Hub | None = None) -> None:
         super().__init__(spec, context)
         self.spec: HuggingfacePublishSpec
-        self.hub = hub or Hub()
+        self.hub = hub or Hub(policy=self.spec.retry)
         # set by run() for validate(), which otter may call on a copy of this task
         self.version: str | None = None
         self.tagged_commit: str | None = None

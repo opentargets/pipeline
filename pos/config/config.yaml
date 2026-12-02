@@ -121,6 +121,14 @@ steps:
         platform: opentargets/locus_to_gene_scratch
         ppp: opentargets/locus_to_gene_ppp_scratch
       base_branch: main
+      # each Hub call: waits of 2, 4, 8 s ... (±25 %, at most 60 s), 6 calls, none starting past 10 min
+      retry:
+        attempts: 6
+        initial_delay: 2
+        multiplier: 2
+        max_delay: 60
+        jitter: 0.25
+        deadline: 600
       asset: config/huggingface/locus_to_gene
       # repo file: path under the run; a directory holds one parquet file
       files:

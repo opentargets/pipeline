@@ -149,6 +149,11 @@ in phases:
 Versions come from tags alone: the first publish of a release is `26.12`, the next `26.12.1`. A
 release adds or overwrites its own files and leaves every other file on `main` as it is.
 
+Every Hub call is retried under the step's `retry:` policy (`pos.retry.RetryPolicy`): timeouts,
+dropped connections, 408, 429 and 5xx answers are retried with jittered exponential waits, honouring
+`Retry-After`; other errors fail at once. `pos.retry` is generic: a classifier next to a service's
+code decides what is transient for it.
+
 The asset directory (`config/huggingface/locus_to_gene/`) holds `model.yaml`, the facts the card
 and `config.json` state (`pos.huggingface.ModelAsset`), and the Jinja card template. The card
 states only what the run's files show; the exact values live in `config.json` and `metrics.json`.

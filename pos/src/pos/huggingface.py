@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
+import httpx2
 import yaml
 from huggingface_hub import CommitOperationAdd, EvalResult, HfApi, ModelCard, ModelCardData
 from huggingface_hub.errors import HfHubHTTPError
@@ -24,8 +25,12 @@ from otter.storage.synchronous.handle import StorageHandle
 from otter.util.errors import OtterError
 from pydantic import BaseModel
 
-RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
-RETRIES = 4
+from pos import retry
+from pos.retry import RetryPolicy, Transient
+
+# answers the Hub (or a proxy in front of it) gives when a later attempt can succeed
+TRANSIENT_STATUS = frozenset({408, 429, 500, 502, 503, 504})
+TRANSIENT_NETWORK = (httpx2.TimeoutException, httpx2.ConnectError, httpx2.RemoteProtocolError)
 
 T = TypeVar('T')
 
@@ -136,25 +141,36 @@ def make_plan(release: str, state: RepoState, expected: Mapping[str, Digest]) ->
     return Plan('publish', next_version(release, list(state.release_tags)), purge)
 
 
-class Hub:
-    """The Hub calls publishing makes, each retried on rate limits and server errors."""
+def hub_transient(error: BaseException) -> Transient | None:
+    """Which Hub errors to retry: timeouts, dropped connections, 408, 429 and 5xx; honours `Retry-After`."""
+    if isinstance(error, TRANSIENT_NETWORK):
+        return Transient()
+    if isinstance(error, HfHubHTTPError) and error.response is not None:
+        if error.response.status_code in TRANSIENT_STATUS:
+            return Transient(wait=_retry_after(error.response.headers.get('Retry-After')))
+    return None
 
-    def __init__(self, api: HfApi | None = None, sleep: Callable[[float], None] = time.sleep) -> None:
+
+def _retry_after(value: str | None) -> float | None:
+    """`Retry-After` in seconds; the HTTP-date form is ignored."""
+    try:
+        return float(value) if value is not None else None
+    except ValueError:
+        return None
+
+
+class Hub:
+    """The Hub calls publishing makes, each retried under the policy."""
+
+    def __init__(
+        self, api: HfApi | None = None, policy: RetryPolicy | None = None, sleep: Callable[[float], None] = time.sleep
+    ) -> None:
         self.api = api or HfApi()
+        self.policy = policy or RetryPolicy()
         self._sleep = sleep
 
     def _call(self, what: str, fn: Callable[[], T]) -> T:
-        for attempt in range(RETRIES):
-            try:
-                return fn()
-            except HfHubHTTPError as e:
-                status = e.response.status_code if e.response is not None else None
-                if status not in RETRY_STATUS or attempt == RETRIES - 1:
-                    raise
-                wait = 2.0 ** (attempt + 1)
-                logger.warning(f'{what}: HTTP {status}, retrying in {wait:.0f}s')
-                self._sleep(wait)
-        raise AssertionError('unreachable')
+        return retry.call(fn, policy=self.policy, classify=hub_transient, what=what, sleep=self._sleep)
 
     def identity(self) -> str:
         return self._call('whoami', self.api.whoami)['name']

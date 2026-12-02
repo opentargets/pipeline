@@ -13,7 +13,19 @@ from huggingface_hub.errors import HfHubHTTPError
 from huggingface_hub.hf_api import RepoFile
 from otter.util.errors import TaskValidationError
 
-from pos.huggingface import Digest, Hub, HuggingfaceError, ModelAsset, Plan, RepoState, holds, make_plan, next_version
+from pos.huggingface import (
+    Digest,
+    Hub,
+    HuggingfaceError,
+    ModelAsset,
+    Plan,
+    RepoState,
+    holds,
+    hub_transient,
+    make_plan,
+    next_version,
+)
+from pos.retry import RetryPolicy, Transient
 from pos.tasks.huggingface_publish import HuggingfacePublish, HuggingfacePublishSpec
 
 ROOT = Path(__file__).parents[1]
@@ -24,9 +36,10 @@ FEATURES = ['distanceTssMean', 'vepMaximum']
 SCORES = {'areaUnderROC': 0.9, 'averagePrecision': 0.7, 'topOneAccuracy': 0.6, 'f1': 0.8}
 
 
-def _error(status: int) -> HfHubHTTPError:
+def _error(status: int, headers: dict[str, str] | None = None) -> HfHubHTTPError:
     request = httpx2.Request('GET', 'https://huggingface.co')
-    return HfHubHTTPError(f'HTTP {status}', response=httpx2.Response(status, request=request))
+    response = httpx2.Response(status, request=request, headers=headers)
+    return HfHubHTTPError(f'HTTP {status}', response=response)
 
 
 class FakeHub:
@@ -406,3 +419,30 @@ def test_the_rendered_card_and_config_carry_no_template_leftovers(run, tmp_path)
     config = json.loads(files['config.json'])
     assert config['features'] == FEATURES
     assert config['source']['run'] == str(run)
+
+
+@pytest.mark.parametrize('status', [408, 429, 500, 502, 503, 504])
+def test_the_hub_classifier_retries_rate_limits_and_server_errors(status: int):
+    assert hub_transient(_error(status)) == Transient()
+
+
+@pytest.mark.parametrize('status', [400, 401, 403, 404, 409, 412])
+def test_the_hub_classifier_never_retries_client_errors(status: int):
+    assert hub_transient(_error(status)) is None
+
+
+def test_the_hub_classifier_reads_a_retry_after_in_seconds():
+    assert hub_transient(_error(429, {'Retry-After': '30'})) == Transient(wait=30)
+    assert hub_transient(_error(503, {'Retry-After': 'Wed, 02 Dec 2026 15:00:00 GMT'})) == Transient()
+
+
+@pytest.mark.parametrize(
+    'error',
+    [httpx2.ConnectError('reset'), httpx2.ReadTimeout('slow'), httpx2.RemoteProtocolError('closed')],
+)
+def test_the_hub_classifier_retries_dropped_connections_and_timeouts(error: Exception):
+    assert hub_transient(error) == Transient()
+
+
+def test_the_step_s_retry_policy_loads():
+    assert RetryPolicy(**_step()['retry']) == RetryPolicy()
