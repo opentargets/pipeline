@@ -89,7 +89,7 @@ gcloud secrets add-iam-policy-binding pos-aws-credentials --project open-targets
   --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
 ```
 
-### Hugging Face bot token (prod, apply when publishing is approved)
+### Hugging Face bot token (prod)
 
 The pos `huggingface` step publishes the Platform L2G model as the Hub user `OpenTargetsBot`, a member
 of the `opentargets` organisation with the write role. Its fine-grained token has write access to
