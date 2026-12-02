@@ -153,6 +153,8 @@ def test_validation_excludes_the_agreed_flags() -> None:
         CredibleSetFlag.WINDOW_CLUMPED,
         CredibleSetFlag.STUDY_TYPE_MISMATCH,
         CredibleSetFlag.LEAD_VARIANT_MISSING,
+        CredibleSetFlag.MULTIPLE_CHROMOSOMES,
+        CredibleSetFlag.SPAN_TOO_LONG,
     }
     assert set(settings.csv_set_invalid_qc_reasons) == {
         CredibleSetVariantFlag.INVALID_CS_ID,

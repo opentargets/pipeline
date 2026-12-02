@@ -229,6 +229,8 @@ steps:
           - WINDOW_CLUMPED
           - STUDY_TYPE_MISMATCH
           - LEAD_VARIANT_MISSING
+          - MULTIPLE_CHROMOSOMES
+          - SPAN_TOO_LONG
         # ABNORMAL_PIP is not listed: sets with abnormal PIP sums are flagged and kept.
         csv_set_invalid_qc_reasons:
           - INVALID_CS_ID
@@ -237,6 +239,7 @@ steps:
         csv_row_invalid_qc_reasons:
           - EXCEEDS_COVERAGE_95
           - ORPHAN_VARIANT
+        max_span: 1500000
   ##################################################################################################
 
   #: CREDIBLE SET ANNOTATION STEP :#################################################################

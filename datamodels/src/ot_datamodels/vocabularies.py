@@ -298,6 +298,8 @@ CredibleSetQualityControl = Literal[
     'Study type of the source is not a supported study type',
     'Study type of the credible set differs from the study index',
     'Lead variant of the credible set has no row among its variants',
+    'Credible set variants lie on more than one chromosome',
+    'Credible set variants span more than the maximum length',
 ]
 # pts `credible_set_variant` flags (credible_set/flags.py CredibleSetVariantFlag), in its order
 VariantQualityControl = Literal[

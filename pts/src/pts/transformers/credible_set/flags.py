@@ -43,6 +43,8 @@ class CredibleSetFlag(StrEnum):
     INVALID_STUDY_TYPE = 'Study type of the source is not a supported study type'
     STUDY_TYPE_MISMATCH = 'Study type of the credible set differs from the study index'
     LEAD_VARIANT_MISSING = 'Lead variant of the credible set has no row among its variants'
+    MULTIPLE_CHROMOSOMES = 'Credible set variants lie on more than one chromosome'
+    SPAN_TOO_LONG = 'Credible set variants span more than the maximum length'
 
 
 class CredibleSetVariantFlag(StrEnum):
