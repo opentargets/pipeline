@@ -19,7 +19,6 @@ dependencies = [
     "pyarrow>=25.0.1",
     "pydantic>=2.0",
     "pyyaml>=6.0.2",
-    "tenacity>=9.2.1",
 ]
 
 [dependency-groups]

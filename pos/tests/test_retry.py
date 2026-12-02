@@ -1,7 +1,5 @@
 """pos.retry: backoff, jitter, the deadline, server-requested waits, and what is never retried."""
 
-import time
-
 import pytest
 from loguru import logger
 from pydantic import ValidationError
@@ -34,17 +32,16 @@ def _failing(times: int, error: Exception | None = None):
 
 
 @pytest.fixture
-def clock(monkeypatch):
-    """A clock that only advances when the retry sleeps; returns the recorded sleeps."""
+def clock():
+    """A sleep that advances a fake clock; returns the keyword arguments for `call` and the sleeps."""
     now = [0.0]
     sleeps: list[float] = []
-    monkeypatch.setattr(time, 'monotonic', lambda: now[0])
 
     def sleep(seconds: float) -> None:
         sleeps.append(seconds)
         now[0] += seconds
 
-    return sleep, sleeps
+    return {'sleep': sleep, 'clock': lambda: now[0]}, sleeps
 
 
 @pytest.fixture
@@ -59,42 +56,42 @@ NO_JITTER = 0.5  # rng() = 0.5 leaves every wait at its base
 
 
 def test_waits_grow_by_the_multiplier_until_the_call_succeeds(clock):
-    sleep, sleeps = clock
+    timing, sleeps = clock
     fn, calls = _failing(4)
-    assert call(fn, policy=RetryPolicy(), classify=_transient, what='x', sleep=sleep, rng=lambda: NO_JITTER) == 'ok'
+    assert call(fn, policy=RetryPolicy(), classify=_transient, what='x', **timing, rng=lambda: NO_JITTER) == 'ok'
     assert len(calls) == 5
     assert sleeps == [2, 4, 8, 16]
 
 
 def test_a_wait_never_exceeds_max_delay(clock):
-    sleep, sleeps = clock
+    timing, sleeps = clock
     fn, _ = _failing(4)
     policy = RetryPolicy(initial_delay=10, multiplier=3, max_delay=30, deadline=1000)
-    call(fn, policy=policy, classify=_transient, what='x', sleep=sleep, rng=lambda: NO_JITTER)
+    call(fn, policy=policy, classify=_transient, what='x', **timing, rng=lambda: NO_JITTER)
     assert sleeps == [10, 30, 30, 30]
 
 
 @pytest.mark.parametrize(('rng', 'expected'), [(0.0, 1.5), (0.999999, 2.5)])
 def test_jitter_stays_within_its_fraction(clock, rng: float, expected: float):
-    sleep, sleeps = clock
+    timing, sleeps = clock
     fn, _ = _failing(1)
-    call(fn, policy=RetryPolicy(), classify=_transient, what='x', sleep=sleep, rng=lambda: rng)
+    call(fn, policy=RetryPolicy(), classify=_transient, what='x', **timing, rng=lambda: rng)
     assert sleeps == [pytest.approx(expected, abs=1e-4)]
 
 
 def test_the_last_error_is_raised_after_the_attempts(clock):
-    sleep, _ = clock
+    timing, _ = clock
     fn, calls = _failing(10)
     with pytest.raises(FlakyError):
-        call(fn, policy=RetryPolicy(attempts=3), classify=_transient, what='x', sleep=sleep, rng=lambda: NO_JITTER)
+        call(fn, policy=RetryPolicy(attempts=3), classify=_transient, what='x', **timing, rng=lambda: NO_JITTER)
     assert len(calls) == 3
 
 
 def test_no_wait_starts_that_would_cross_the_deadline(clock):
-    sleep, sleeps = clock
+    timing, sleeps = clock
     fn, calls = _failing(10)
     with pytest.raises(FlakyError):
-        call(fn, policy=RetryPolicy(deadline=10), classify=_transient, what='x', sleep=sleep, rng=lambda: NO_JITTER)
+        call(fn, policy=RetryPolicy(deadline=10), classify=_transient, what='x', **timing, rng=lambda: NO_JITTER)
     # waits of 2 and 4 end at 6 s; the next (8 s) would end at 14 s
     assert sleeps == [2, 4]
     assert len(calls) == 3
@@ -102,26 +99,26 @@ def test_no_wait_starts_that_would_cross_the_deadline(clock):
 
 @pytest.mark.parametrize(('asked', 'slept'), [(30, 30), (0.5, 2), (500, 60)])
 def test_a_server_requested_wait_is_honoured_up_to_max_delay(clock, asked: float, slept: float):
-    sleep, sleeps = clock
+    timing, sleeps = clock
     error = FlakyError()
     error.wait = asked  # ty: ignore[missing-attribute]
     fn, _ = _failing(1, error)
-    call(fn, policy=RetryPolicy(), classify=_transient, what='x', sleep=sleep, rng=lambda: NO_JITTER)
+    call(fn, policy=RetryPolicy(), classify=_transient, what='x', **timing, rng=lambda: NO_JITTER)
     assert sleeps == [slept]
 
 
 def test_an_error_that_is_not_transient_is_raised_at_once(clock):
-    sleep, sleeps = clock
+    timing, sleeps = clock
     fn, calls = _failing(1, FatalError())
     with pytest.raises(FatalError):
-        call(fn, policy=RetryPolicy(), classify=_transient, what='x', sleep=sleep)
+        call(fn, policy=RetryPolicy(), classify=_transient, what='x', **timing)
     assert (len(calls), sleeps) == (1, [])
 
 
 def test_every_wait_is_logged(clock, messages):
-    sleep, _ = clock
+    timing, _ = clock
     fn, _ = _failing(2)
-    call(fn, policy=RetryPolicy(), classify=_transient, what='list refs', sleep=sleep, rng=lambda: NO_JITTER)
+    call(fn, policy=RetryPolicy(), classify=_transient, what='list refs', **timing, rng=lambda: NO_JITTER)
     assert messages == [
         'list refs: attempt 1/6 failed (FlakyError()), retrying in 2.0s',
         'list refs: attempt 2/6 failed (FlakyError()), retrying in 4.0s',

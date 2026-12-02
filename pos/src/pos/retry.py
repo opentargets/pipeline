@@ -1,4 +1,4 @@
-"""Retrying a call under a configurable policy, built on tenacity.
+"""Retrying a call under a configurable policy.
 
 A policy says how long to keep trying. A classifier, owned by the module that talks to a service,
 says which errors are transient and whether the server asked for a particular wait.
@@ -12,7 +12,6 @@ from typing import Self, TypeVar
 
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from tenacity import RetryCallState, Retrying, retry_if_exception, stop_after_attempt, stop_before_delay
 
 T = TypeVar('T')
 
@@ -66,40 +65,26 @@ def call(
     classify: Classifier,
     what: str,
     sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
     rng: Callable[[], float] = random.random,
 ) -> T:
     """Call `fn` until it returns, its error is not transient, or the policy gives up; then re-raise.
 
     Each wait is logged at WARNING with the attempt, the error and the delay.
     """
-
-    def wait(state: RetryCallState) -> float:
-        delay = policy.delay(state.attempt_number, rng)
-        verdict = classify(_error(state))
-        if verdict is not None and verdict.wait is not None:
-            delay = min(policy.max_delay, max(delay, verdict.wait))
-        return delay
-
-    def log(state: RetryCallState) -> None:
-        upcoming = state.next_action.sleep if state.next_action else 0.0
-        logger.warning(
-            f'{what}: attempt {state.attempt_number}/{policy.attempts} failed ({_error(state)!r}), '
-            f'retrying in {upcoming:.1f}s'
-        )
-
-    retrying = Retrying(
-        stop=stop_after_attempt(policy.attempts) | stop_before_delay(policy.deadline),
-        wait=wait,
-        retry=retry_if_exception(lambda e: classify(e) is not None),
-        sleep=sleep,
-        before_sleep=log,
-        reraise=True,
-    )
-    return retrying(fn)
-
-
-def _error(state: RetryCallState) -> BaseException:
-    exception = state.outcome.exception() if state.outcome else None
-    if exception is None:
-        raise RuntimeError('retry state has no error')
-    return exception
+    start = clock()
+    for attempt in range(1, policy.attempts + 1):
+        try:
+            return fn()
+        except Exception as error:
+            verdict = classify(error)
+            if verdict is None or attempt == policy.attempts:
+                raise
+            wait = policy.delay(attempt, rng)
+            if verdict.wait is not None:
+                wait = min(policy.max_delay, max(wait, verdict.wait))
+            if clock() - start + wait >= policy.deadline:
+                raise
+            logger.warning(f'{what}: attempt {attempt}/{policy.attempts} failed ({error!r}), retrying in {wait:.1f}s')
+            sleep(wait)
+    raise AssertionError('unreachable: the last attempt returns or raises')
