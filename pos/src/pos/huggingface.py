@@ -1,8 +1,7 @@
 """Publishing a run's L2G model to the Hugging Face Hub: assets, files, versions and refs.
 
-`huggingface_publish` builds the files, decides what the repo needs and writes a plan;
-`huggingface_release` carries the plan out on the base branch. The plan is the only state
-passed between them.
+`huggingface_publish` gathers the repo's state, builds the files, plans what the repo needs
+(`make_plan`, a pure function) and executes the plan.
 """
 
 import hashlib
@@ -11,20 +10,13 @@ import re
 import shutil
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
 import yaml
-from huggingface_hub import (
-    CommitOperationAdd,
-    CommitOperationDelete,
-    EvalResult,
-    HfApi,
-    ModelCard,
-    ModelCardData,
-)
+from huggingface_hub import CommitOperationAdd, EvalResult, HfApi, ModelCard, ModelCardData
 from huggingface_hub.errors import HfHubHTTPError
 from huggingface_hub.hf_api import RepoFile
 from loguru import logger
@@ -32,11 +24,8 @@ from otter.storage.synchronous.handle import StorageHandle
 from otter.util.errors import OtterError
 from pydantic import BaseModel
 
-# files every repo keeps that a release does not write
-KEPT = frozenset({'.gitattributes'})
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 RETRIES = 4
-PLAN = 'plan.json'
 
 T = TypeVar('T')
 
@@ -75,37 +64,33 @@ class Digest:
         return cls(sha256=hashlib.sha256(data).hexdigest(), blob_id=blob)
 
 
-@dataclass
-class Plan:
-    """What `huggingface_publish` decided, for `huggingface_release` to carry out.
+@dataclass(frozen=True)
+class RepoState:
+    """What `gather` reads from a repo before anything is written.
 
-    action: `publish` (a branch holds new files), `tag` (the base branch already holds them,
-    untagged) or `noop` (the base branch holds them and a tag of the release points at it).
+    release_tags: the release's tags (`26.12`, `26.12.N`) and the commit each points at
     """
 
     repo_id: str
-    release: str
     base_branch: str
     base_sha: str
-    action: Literal['publish', 'tag', 'noop']
-    version: str | None
-    message: str
-    files: dict[str, dict[str, str]]
-    tagged_commit: str | None = None
-    sources: dict[str, str] = field(default_factory=dict)
+    base_tree: dict[str, 'Digest | None']
+    branches: dict[str, str]
+    release_tags: dict[str, str]
 
-    def digests(self) -> dict[str, Digest]:
-        return {name: Digest(**d) for name, d in self.files.items()}
 
-    def save(self, directory: Path) -> None:
-        (directory / PLAN).write_text(json.dumps(asdict(self), indent=2) + '\n')
+@dataclass(frozen=True)
+class Plan:
+    """What the repo needs for a release.
 
-    @classmethod
-    def load(cls, directory: Path) -> 'Plan':
-        path = directory / PLAN
-        if not path.exists():
-            raise HuggingfaceError(f'no {PLAN} in {directory}: run huggingface_publish first')
-        return cls(**json.loads(path.read_text()))
+    action: `noop` (the base branch holds the files and a release tag points at it), `tag` (it holds
+    them, untagged) or `publish` (a version branch, then the base branch, then a tag)
+    purge: the release's leftover branches, deleted before anything else
+    """
+
+    action: Literal['noop', 'tag', 'publish']
+    version: str
+    purge: tuple[str, ...]
 
 
 def release_pattern(release: str) -> re.Pattern[str]:
@@ -121,7 +106,7 @@ def next_version(release: str, refs: list[str]) -> str:
 
 
 def workdir(work_path: Path, repo_id: str, release: str) -> Path:
-    """Where the step keeps a release's files and plan."""
+    """Where the step builds a release's files."""
     return Path(work_path) / 'huggingface' / repo_id.replace('/', '--') / release
 
 
@@ -130,19 +115,25 @@ def run_name(source: str) -> str:
     return '/'.join(source.rstrip('/').rsplit('/', 2)[-2:])
 
 
-def matches(tree: Mapping[str, Digest | None], expected: Mapping[str, Digest]) -> bool:
-    """Whether a Hub tree holds exactly the expected files, `.gitattributes` aside.
-
-    A tree entry is `None` when the Hub reports no LFS sha256, so it is compared by blob id.
-    """
-    names = set(tree) - KEPT
-    if names != set(expected):
-        return False
-    return all(_same(tree[n], expected[n]) for n in names)
+def holds(tree: Mapping[str, Digest | None], expected: Mapping[str, Digest]) -> bool:
+    """Whether a Hub tree holds every expected file with the expected content; other files pass through."""
+    return all(_same(tree.get(name), digest) for name, digest in expected.items())
 
 
 def _same(found: Digest | None, expected: Digest) -> bool:
     return found is not None and (found.sha256 == expected.sha256 or found.blob_id == expected.blob_id)
+
+
+def make_plan(release: str, state: RepoState, expected: Mapping[str, Digest]) -> Plan:
+    """Decide what the repo needs; reads nothing, writes nothing."""
+    pattern = release_pattern(release)
+    purge = tuple(sorted(b for b in state.branches if pattern.fullmatch(b)))
+    if holds(state.base_tree, expected):
+        tagged = sorted(t for t, commit in state.release_tags.items() if commit == state.base_sha)
+        if tagged:
+            return Plan('noop', tagged[0], purge)
+        return Plan('tag', next_version(release, list(state.release_tags)), purge)
+    return Plan('publish', next_version(release, list(state.release_tags)), purge)
 
 
 class Hub:
@@ -196,12 +187,10 @@ class Hub:
         self._call(f'delete branch {branch}', lambda: self.api.delete_branch(repo_id, branch=branch))
 
     def commit(
-        self, repo_id: str, revision: str, parent: str, files: Mapping[str, Path], drop: list[str], message: str,
-        description: str,
+        self, repo_id: str, revision: str, parent: str, files: Mapping[str, Path], message: str, description: str
     ) -> str:
-        """One commit on `revision` that adds `files` and deletes `drop`; fails if `revision` moved off `parent`."""
-        ops: list[Any] = [CommitOperationAdd(path_in_repo=n, path_or_fileobj=str(p)) for n, p in sorted(files.items())]
-        ops += [CommitOperationDelete(path_in_repo=n) for n in sorted(drop)]
+        """One commit on `revision` that adds or overwrites `files`; fails if `revision` moved off `parent`."""
+        ops = [CommitOperationAdd(path_in_repo=n, path_or_fileobj=str(p)) for n, p in sorted(files.items())]
         info = self._call(
             f'commit to {revision}',
             lambda: self.api.create_commit(
@@ -213,6 +202,65 @@ class Hub:
 
     def tag(self, repo_id: str, tag: str, revision: str, message: str) -> None:
         self._call(f'tag {tag}', lambda: self.api.create_tag(repo_id, tag=tag, revision=revision, tag_message=message))
+
+
+def gather(hub: Hub, repo_id: str, base_branch: str, release: str) -> RepoState:
+    """Read the repo: the base branch's commit and files, its branches, and the release's tags."""
+    branches, tags = hub.refs(repo_id)
+    if base_branch not in branches:
+        raise HuggingfaceError(f'{repo_id} has no branch {base_branch}')
+    base_sha = branches[base_branch]
+    pattern = release_pattern(release)
+    return RepoState(
+        repo_id=repo_id,
+        base_branch=base_branch,
+        base_sha=base_sha,
+        base_tree=hub.tree(repo_id, base_sha),
+        branches=branches,
+        release_tags={t: hub.peel(repo_id, t) for t in tags if pattern.fullmatch(t)},
+    )
+
+
+def execute(
+    hub: Hub, state: RepoState, plan: Plan, files: Mapping[str, Path], expected: Mapping[str, Digest], message: str,
+    description: str,
+) -> str:
+    """Carry out the plan; return the commit the release tag points at.
+
+    The version branch is deleted whatever happens; a failed deletion is logged and the next run's
+    purge removes it.
+    """
+    repo = state.repo_id
+    for leftover in plan.purge:
+        logger.warning(f'deleting leftover branch {leftover}')
+        hub.delete_branch(repo, leftover)
+    if plan.action == 'noop':
+        logger.info(f'{state.base_branch} already holds these files, tagged {plan.version}')
+        return state.base_sha
+    if plan.action == 'tag':
+        logger.info(f'{state.base_branch} already holds these files: tagging {plan.version}')
+        hub.tag(repo, plan.version, state.base_sha, message)
+        return state.base_sha
+
+    try:
+        hub.create_branch(repo, plan.version, state.base_sha)
+        hub.commit(repo, plan.version, state.base_sha, files, message, description)
+        if not holds(hub.tree(repo, plan.version), expected):
+            raise HuggingfaceError(f'branch {plan.version} does not hold the built files')
+        logger.info(f'{len(files)} files validated on branch {plan.version}')
+        validated = f'{description}\n\nValidated on branch `{plan.version}`.'
+        commit = hub.commit(repo, state.base_branch, state.base_sha, files, message, validated)
+        if not holds(hub.tree(repo, commit), expected):
+            raise HuggingfaceError(f'{state.base_branch}@{commit[:8]} does not hold the built files')
+        hub.tag(repo, plan.version, commit, message)
+        logger.info(f'{repo}: {state.base_branch}@{commit[:8]} tagged {plan.version}')
+        return commit
+    finally:
+        try:
+            hub.delete_branch(repo, plan.version)
+        # never mask the step's own error; the next run's purge removes the branch
+        except Exception as e:
+            logger.error(f'could not delete branch {plan.version}: {e}')
 
 
 def build(

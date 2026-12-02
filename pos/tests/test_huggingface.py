@@ -1,7 +1,8 @@
-"""huggingface_publish and huggingface_release against an in-memory Hub."""
+"""huggingface_publish against an in-memory Hub that answers like the real one."""
 
 import hashlib
 import json
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,9 +13,8 @@ from huggingface_hub.errors import HfHubHTTPError
 from huggingface_hub.hf_api import RepoFile
 from otter.util.errors import TaskValidationError
 
-from pos.huggingface import Digest, Hub, HuggingfaceError, ModelAsset, Plan, matches, next_version, workdir
+from pos.huggingface import Digest, Hub, HuggingfaceError, ModelAsset, Plan, RepoState, holds, make_plan, next_version
 from pos.tasks.huggingface_publish import HuggingfacePublish, HuggingfacePublishSpec
-from pos.tasks.huggingface_release import HuggingfaceRelease, HuggingfaceReleaseSpec
 
 ROOT = Path(__file__).parents[1]
 ASSET = ROOT / 'config' / 'huggingface' / 'locus_to_gene'
@@ -30,28 +30,42 @@ def _error(status: int) -> HfHubHTTPError:
 
 
 class FakeHub:
-    """The HfApi calls publishing makes, on one repo held in memory, recording every write."""
+    """The HfApi calls publishing makes, on one repo held in memory.
+
+    Answers like the Hub: 409 on an existing branch or tag, 412 when a commit's parent is not the
+    branch head, 404 on a missing branch; commits are listed newest first. `before[name]` runs
+    ahead of a call (and `before['after commit <branch>']` right after a commit), to change the
+    repo under the step. Every write is recorded.
+    """
 
     def __init__(self, files: dict[str, bytes] | None = None) -> None:
         self.commits: dict[str, tuple[str | None, dict[str, bytes]]] = {}
         self.branches: dict[str, str] = {}
         self.tags: dict[str, str] = {}
         self.writes: list[str] = []
-        self.branches['main'] = self._new(None, {'.gitattributes': b'*.skops lfs\n', **(files or {})})
+        self.before: dict[str, Callable[[], None]] = {}
+        self.branches['main'] = self.new_commit(None, {'.gitattributes': b'*.skops lfs\n', **(files or {})})
 
-    def _new(self, parent: str | None, files: dict[str, bytes]) -> str:
+    def new_commit(self, parent: str | None, files: dict[str, bytes]) -> str:
         sha = hashlib.sha1(f'{len(self.commits)}'.encode(), usedforsecurity=False).hexdigest()
         self.commits[sha] = (parent, files)
         return sha
 
+    def _hook(self, name: str) -> None:
+        if hook := self.before.pop(name, None):
+            hook()
+
     def resolve(self, revision: str) -> str:
-        return self.branches.get(revision) or self.tags.get(revision) or revision
+        sha = self.branches.get(revision) or self.tags.get(revision) or revision
+        if sha not in self.commits:
+            raise _error(404)
+        return sha
 
     def files(self, revision: str) -> dict[str, bytes]:
         return self.commits[self.resolve(revision)][1]
 
     def whoami(self) -> dict:
-        return {'name': 'opentargets-bot'}
+        return {'name': 'OpenTargetsBot'}
 
     def list_repo_refs(self, repo_id: str) -> SimpleNamespace:
         def refs(named: dict[str, str]) -> list[SimpleNamespace]:
@@ -60,7 +74,11 @@ class FakeHub:
         return SimpleNamespace(branches=refs(self.branches), tags=refs(self.tags))
 
     def list_repo_commits(self, repo_id: str, revision: str) -> list[SimpleNamespace]:
-        return [SimpleNamespace(commit_id=self.resolve(revision))]
+        history, sha = [], self.resolve(revision)
+        while sha is not None:
+            history.append(SimpleNamespace(commit_id=sha))
+            sha = self.commits[sha][0]
+        return history
 
     def list_repo_tree(self, repo_id: str, revision: str) -> list[RepoFile]:
         out = []
@@ -71,29 +89,35 @@ class FakeHub:
         return out
 
     def create_branch(self, repo_id: str, branch: str, revision: str) -> None:
-        assert branch not in self.branches
+        self._hook('create_branch')
+        if branch in self.branches:
+            raise _error(409)
         self.writes.append(f'branch {branch}')
         self.branches[branch] = self.resolve(revision)
 
     def delete_branch(self, repo_id: str, branch: str) -> None:
+        self._hook('delete_branch')
+        if branch not in self.branches:
+            raise _error(404)
         self.writes.append(f'delete {branch}')
         del self.branches[branch]
 
     def create_commit(self, repo_id, operations, commit_message, commit_description, revision, parent_commit):
-        if self.branches[revision] != parent_commit:
+        self._hook(f'commit {revision}')
+        if self.branches.get(revision) != parent_commit:
             raise _error(412)
         files = dict(self.files(revision))
         for op in operations:
-            if hasattr(op, 'path_or_fileobj'):
-                files[op.path_in_repo] = Path(op.path_or_fileobj).read_bytes()
-            else:
-                del files[op.path_in_repo]
+            files[op.path_in_repo] = Path(op.path_or_fileobj).read_bytes()
         self.writes.append(f'commit {revision}')
-        self.branches[revision] = self._new(parent_commit, files)
+        self.branches[revision] = self.new_commit(parent_commit, files)
+        self._hook(f'after commit {revision}')
         return SimpleNamespace(oid=self.branches[revision])
 
     def create_tag(self, repo_id: str, tag: str, revision: str, tag_message: str) -> None:
-        assert tag not in self.tags
+        self._hook('create_tag')
+        if tag in self.tags:
+            raise _error(409)
         self.writes.append(f'tag {tag}')
         self.tags[tag] = self.resolve(revision)
 
@@ -119,77 +143,88 @@ def run(tmp_path: Path) -> Path:
     return root
 
 
-def _fields(run: Path, **overrides) -> dict:
-    return {
+def _step() -> dict:
+    return yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())['steps']['huggingface'][0]
+
+
+def _task(run: Path, tmp_path: Path, fake: FakeHub, **overrides) -> HuggingfacePublish:
+    step = _step()
+    fields = {
+        'name': 'huggingface_publish l2g model',
         'product': 'platform',
         'release': '26.12',
-        'repos': {'platform': REPO, 'ppp': 'opentargets/locus_to_gene_ppp'},
-        'scratch_repos': {
-            'platform': 'opentargets/locus_to_gene_scratch',
-            'ppp': 'opentargets/locus_to_gene_ppp_scratch',
-        },
+        'source': str(run),
+        'asset': str(ASSET),
+        'files': step['files'],
+        'repos': step['repos'],
+        'scratch_repos': step['scratch_repos'],
         **overrides,
     }
-
-
-def _tasks(run: Path, tmp_path: Path, fake: FakeHub, **overrides):
     context = SimpleNamespace(config=SimpleNamespace(work_path=tmp_path / 'work'))
     hub = Hub(fake, sleep=lambda _: None)  # ty: ignore[invalid-argument-type]
-    publish = HuggingfacePublish(
-        HuggingfacePublishSpec(
-            name='huggingface_publish l2g model',
-            source=str(run),
-            asset=str(ASSET),
-            files=_step()['files'],
-            **_fields(run, **overrides),
-        ),
-        context,  # ty: ignore[invalid-argument-type]
-        hub,
-    )
-    release = HuggingfaceRelease(
-        HuggingfaceReleaseSpec(name='huggingface_release l2g model', **_fields(run, **overrides)),
-        context,  # ty: ignore[invalid-argument-type]
-        hub,
-    )
-    return publish, release
+    return HuggingfacePublish(HuggingfacePublishSpec(**fields), context, hub)  # ty: ignore[invalid-argument-type]
 
 
-def _step() -> dict:
-    step = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())['steps']['huggingface']
-    return step[0]
-
-
-def _do(task, phase: str):
+def _do(task: HuggingfacePublish, phase: str) -> HuggingfacePublish:
     return getattr(task, phase).__wrapped__(task)
 
 
-def _publish_and_release(publish, release) -> None:
-    for task in (publish, release):
-        _do(task, 'run')
-        _do(task, 'validate')
+def _publish(run: Path, tmp_path: Path, fake: FakeHub, **overrides) -> HuggingfacePublish:
+    task = _task(run, tmp_path, fake, **overrides)
+    _do(task, 'run')
+    _do(task, 'validate')
+    return task
 
 
-def test_first_publish_lands_on_main_with_the_bare_release_tag(run, tmp_path):
-    fake = FakeHub()
-    publish, release = _tasks(run, tmp_path, fake)
-    _publish_and_release(publish, release)
-    assert fake.writes == ['branch 26.12', 'commit 26.12', 'commit main', 'delete 26.12', 'tag 26.12']
-    assert fake.tags['26.12'] == fake.branches['main']
-    assert set(fake.branches) == {'main'}
-    files = fake.files('main')
-    assert {'README.md', 'config.json', 'requirements.txt', 'classifier.skops', 'train.parquet'} <= set(files)
-    assert files['train.parquet'] == b'train'
-    assert b'release 26.12' in files['README.md']
-
-
-def test_a_republish_takes_the_next_patch(run, tmp_path):
-    fake = FakeHub()
-    _publish_and_release(*_tasks(run, tmp_path, fake))
+def _retrain(run: Path) -> None:
     (run / 'etc/model/locus_to_gene_model/classifier.skops').write_bytes(b'model, retrained')
-    _publish_and_release(*_tasks(run, tmp_path, fake))
-    assert set(fake.tags) == {'26.12', '26.12.1'}
-    assert fake.files('26.12.1')['classifier.skops'] == b'model, retrained'
-    assert fake.files('26.12')['classifier.skops'] == b'model'
+
+
+# the plan: a pure decision, no Hub
+
+
+def _state(tree: dict, branches: dict | None = None, tags: dict | None = None, base: str = 'base') -> RepoState:
+    return RepoState(
+        repo_id=REPO, base_branch='main', base_sha=base, base_tree=tree,
+        branches={'main': base, **(branches or {})}, release_tags=tags or {},
+    )  # fmt: skip
+
+
+FILES = {'classifier.skops': Digest.of(b'model'), 'README.md': Digest.of(b'card')}
+
+
+def _tree(files: dict[str, Digest]) -> dict[str, Digest]:
+    return {n: Digest(sha256=d.sha256, blob_id='pointer') if n.endswith(LFS) else d for n, d in files.items()}
+
+
+def test_the_plan_publishes_a_release_main_does_not_hold():
+    assert make_plan('26.12', _state({}), FILES) == Plan('publish', '26.12', ())
+
+
+def test_the_plan_takes_the_next_patch_after_the_release_s_tags():
+    plan = make_plan('26.12', _state({}, tags={'26.12': 'a', '26.12.3': 'b'}), FILES)
+    assert plan == Plan('publish', '26.12.4', ())
+
+
+def test_the_plan_tags_main_when_it_holds_the_files_untagged():
+    assert make_plan('26.12', _state(_tree(FILES)), FILES) == Plan('tag', '26.12', ())
+
+
+def test_the_plan_does_nothing_when_a_release_tag_points_at_main():
+    plan = make_plan('26.12', _state(_tree(FILES), tags={'26.12': 'old', '26.12.1': 'base'}), FILES)
+    assert plan == Plan('noop', '26.12.1', ())
+
+
+def test_the_plan_purges_the_release_s_leftover_branches_on_every_action():
+    branches = {'26.12': 'x', '26.12.4': 'y', '26.1': 'z', '26.120': 'w', 'dev': 'v'}
+    for tree, action in (({}, 'publish'), (_tree(FILES), 'tag')):
+        plan = make_plan('26.12', _state(tree, branches), FILES)
+        assert (plan.action, plan.purge) == (action, ('26.12', '26.12.4'))
+
+
+def test_other_files_on_main_pass_through_the_comparison():
+    assert holds({**_tree(FILES), 'LICENSE': Digest.of(b'mit'), '.gitattributes': None}, FILES)
+    assert not holds({'README.md': Digest.of(b'old card')}, FILES)
 
 
 def test_versions_count_only_the_release_s_own_tags():
@@ -200,106 +235,142 @@ def test_versions_count_only_the_release_s_own_tags():
     assert next_version('26.1', ['26.12', '26.12.3']) == '26.1'
 
 
-def test_leftover_branches_of_the_release_are_purged_and_others_kept(run, tmp_path):
-    fake = FakeHub()
-    for branch in ('26.12', '26.12.4', '26.1', 'dev'):
-        fake.branches[branch] = fake.branches['main']
-    publish, release = _tasks(run, tmp_path, fake)
-    _publish_and_release(publish, release)
-    assert set(fake.branches) == {'main', '26.1', 'dev'}
-    assert fake.tags == {'26.12': fake.branches['main']}
+# the step against the fake Hub
 
 
-def test_identical_files_on_main_are_tagged_without_a_commit(run, tmp_path):
+def test_a_first_publish_lands_on_main_with_the_bare_release_tag(run, tmp_path):
     fake = FakeHub()
-    _publish_and_release(*_tasks(run, tmp_path, fake))
-    del fake.tags['26.12']
+    task = _publish(run, tmp_path, fake)
+    assert fake.writes == ['branch 26.12', 'commit 26.12', 'commit main', 'tag 26.12', 'delete 26.12']
+    assert set(fake.branches) == {'main'}
+    assert fake.tags == {'26.12': fake.branches['main']} == {'26.12': task.tagged_commit}
+    files = fake.files('main')
+    assert files['train.parquet'] == b'train'
+    assert b'release 26.12' in files['README.md']
+
+
+def test_a_republish_takes_the_next_patch_and_keeps_earlier_tags(run, tmp_path):
+    fake = FakeHub()
+    _publish(run, tmp_path, fake)
+    _retrain(run)
+    _publish(run, tmp_path, fake)
+    assert set(fake.tags) == {'26.12', '26.12.1'}
+    assert fake.files('26.12.1')['classifier.skops'] == b'model, retrained'
+    assert fake.files('26.12')['classifier.skops'] == b'model'
+
+
+def test_a_rerun_of_a_published_release_writes_nothing(run, tmp_path):
+    fake = FakeHub()
+    _publish(run, tmp_path, fake)
     fake.writes.clear()
-    _publish_and_release(*_tasks(run, tmp_path, fake))
-    assert fake.writes == ['tag 26.12']
-
-
-def test_a_rerun_of_a_published_release_changes_nothing(run, tmp_path):
-    fake = FakeHub()
-    _publish_and_release(*_tasks(run, tmp_path, fake))
-    fake.writes.clear()
-    _publish_and_release(*_tasks(run, tmp_path, fake))
+    _publish(run, tmp_path, fake)
     assert fake.writes == []
 
 
-def test_files_main_no_longer_needs_are_removed(run, tmp_path):
-    fake = FakeHub({'training_data.parquet': b'old'})
-    _publish_and_release(*_tasks(run, tmp_path, fake))
-    assert 'training_data.parquet' not in fake.files('main')
-    assert '.gitattributes' in fake.files('main')
-
-
-def test_main_moving_before_the_release_stops_it_and_keeps_the_branch(run, tmp_path):
+def test_a_crash_after_the_replay_is_recovered_by_tagging_and_purging(run, tmp_path):
+    # the review's finding: main holds the files, the version branch survived, nothing is tagged
     fake = FakeHub()
-    publish, release = _tasks(run, tmp_path, fake)
-    _do(publish, 'run')
-    _do(publish, 'validate')
-    fake.branches['main'] = fake._new(fake.branches['main'], {'README.md': b'someone else'})
-    with pytest.raises(HuggingfaceError, match='moved'):
-        _do(release, 'run')
-    assert '26.12' in fake.branches
+    fake.before['create_tag'] = lambda: (_ for _ in ()).throw(SystemExit('VM died'))
+    task = _task(run, tmp_path, fake)
+    with pytest.raises(SystemExit):
+        _do(task, 'run')
+    fake.branches['26.12'] = fake.branches['main']  # the teardown never ran
+    fake.writes.clear()
+    _publish(run, tmp_path, fake)
+    assert fake.writes == ['delete 26.12', 'tag 26.12']
+    assert set(fake.branches) == {'main'}
+    assert fake.tags['26.12'] == fake.branches['main']
+
+
+def test_files_main_holds_besides_the_release_pass_through(run, tmp_path):
+    fake = FakeHub({'LICENSE': b'mit', 'images/scores.png': b'png'})
+    _publish(run, tmp_path, fake)
+    assert fake.files('main')['LICENSE'] == b'mit'
+    assert fake.files('main')['images/scores.png'] == b'png'
+
+
+def test_a_branch_that_does_not_hold_the_files_is_torn_down_and_nothing_lands(run, tmp_path):
+    fake = FakeHub()
+    main = fake.branches['main']
+
+    def tamper():
+        parent, files = fake.commits[fake.branches['26.12']]
+        fake.commits[fake.branches['26.12']] = (parent, {**files, 'classifier.skops': b'tampered'})
+
+    fake.before['after commit 26.12'] = tamper
+    with pytest.raises(HuggingfaceError, match='does not hold'):
+        _do(_task(run, tmp_path, fake), 'run')
+    assert fake.branches == {'main': main}
     assert fake.tags == {}
 
 
-def test_a_branch_that_does_not_hold_the_built_files_fails_validation(run, tmp_path):
+def test_main_moving_before_the_replay_fails_and_tears_the_branch_down(run, tmp_path):
     fake = FakeHub()
-    publish, _ = _tasks(run, tmp_path, fake)
-    _do(publish, 'run')
-    head = fake.branches['26.12']
-    fake.commits[head][1]['classifier.skops'] = b'tampered'
-    with pytest.raises(TaskValidationError):
-        _do(publish, 'validate')
+    fake.before['commit main'] = lambda: fake.branches.__setitem__(
+        'main', fake.new_commit(fake.branches['main'], {'README.md': b'someone else'})
+    )
+    with pytest.raises(HfHubHTTPError):
+        _do(_task(run, tmp_path, fake), 'run')
+    assert set(fake.branches) == {'main'}
+    assert fake.tags == {}
+    assert fake.files('main') == {'README.md': b'someone else'}
+
+
+def test_a_failed_teardown_does_not_hide_the_step_s_error(run, tmp_path):
+    fake = FakeHub()
+    fake.before['create_tag'] = lambda: (_ for _ in ()).throw(_error(403))
+    fake.before['delete_branch'] = lambda: (_ for _ in ()).throw(_error(401))
+    with pytest.raises(HfHubHTTPError) as raised:
+        _do(_task(run, tmp_path, fake), 'run')
+    assert raised.value.response.status_code == 403
+    assert '26.12' in fake.branches  # left for the next run's purge
 
 
 def test_a_missing_run_file_fails_before_any_hub_write(run, tmp_path):
     fake = FakeHub()
     (run / 'etc/model/locus_to_gene_model/classifier.skops').unlink()
-    publish, _ = _tasks(run, tmp_path, fake)
     with pytest.raises(Exception, match=r'classifier\.skops'):
-        _do(publish, 'run')
+        _do(_task(run, tmp_path, fake), 'run')
     assert fake.writes == []
 
 
 def test_a_split_with_two_parquet_files_fails_before_any_hub_write(run, tmp_path):
     fake = FakeHub()
     (run / 'intermediate/l2g_train_split/00000001.parquet').write_bytes(b'more')
-    publish, _ = _tasks(run, tmp_path, fake)
     with pytest.raises(HuggingfaceError, match='expected one parquet file'):
-        _do(publish, 'run')
+        _do(_task(run, tmp_path, fake), 'run')
     assert fake.writes == []
 
 
-def test_an_existing_tag_stops_the_release(run, tmp_path):
+def test_a_repo_without_the_base_branch_fails_before_any_write(run, tmp_path):
     fake = FakeHub()
-    publish, release = _tasks(run, tmp_path, fake)
-    _do(publish, 'run')
-    fake.tags['26.12'] = fake.branches['main']
-    with pytest.raises(HuggingfaceError, match='already has tag'):
-        _do(release, 'run')
+    fake.branches = {'trunk': fake.branches.pop('main')}
+    with pytest.raises(HuggingfaceError, match='no branch main'):
+        _do(_task(run, tmp_path, fake), 'run')
+    assert fake.writes == []
+
+
+def test_validate_fails_when_the_tag_points_elsewhere(run, tmp_path):
+    fake = FakeHub()
+    task = _task(run, tmp_path, fake)
+    _do(task, 'run')
+    fake.tags['26.12'] = next(iter(fake.commits))
+    with pytest.raises(TaskValidationError, match='points at'):
+        _do(task, 'validate')
+
+
+def test_validate_fails_when_run_tagged_nothing(run, tmp_path):
+    with pytest.raises(TaskValidationError, match='tagged nothing'):
+        _do(_task(run, tmp_path, FakeHub()), 'validate')
 
 
 def test_scratch_mode_publishes_to_the_scratch_repo(run, tmp_path, monkeypatch):
     monkeypatch.setenv('POS_SCRATCH', '1')
-    publish, _ = _tasks(run, tmp_path, FakeHub())
-    assert publish.spec.repo_id() == 'opentargets/locus_to_gene_scratch'
-    _do(publish, 'run')
-    assert (workdir(tmp_path / 'work', 'opentargets/locus_to_gene_scratch', '26.12') / 'plan.json').exists()
+    assert _task(run, tmp_path, FakeHub()).spec.repo_id() == 'opentargets/locus_to_gene_scratch'
 
 
 def test_ppp_publishes_to_the_ppp_repo(run, tmp_path):
-    publish, _ = _tasks(run, tmp_path, FakeHub(), product='ppp')
-    assert publish.spec.repo_id() == 'opentargets/locus_to_gene_ppp'
-
-
-def test_the_release_task_needs_the_publish_plan(run, tmp_path):
-    _, release = _tasks(run, tmp_path, FakeHub())
-    with pytest.raises(HuggingfaceError, match=r'plan\.json'):
-        _do(release, 'run')
+    assert _task(run, tmp_path, FakeHub(), product='ppp').spec.repo_id() == 'opentargets/locus_to_gene_ppp'
 
 
 def test_hub_calls_retry_server_errors_only():
@@ -321,15 +392,6 @@ def test_hub_calls_retry_server_errors_only():
         Hub(object(), sleep=lambda _: None)._call('x', missing)  # ty: ignore[invalid-argument-type]
 
 
-def test_lfs_files_match_by_sha256_and_others_by_blob_id():
-    data = Digest.of(b'x')
-    lfs = Digest(sha256=data.sha256, blob_id='pointer')
-    assert matches({'a.parquet': lfs, '.gitattributes': None}, {'a.parquet': data})
-    assert matches({'README.md': Digest(sha256='', blob_id=data.blob_id)}, {'README.md': data})
-    assert not matches({'README.md': Digest(sha256='', blob_id='other')}, {'README.md': data})
-    assert not matches({'README.md': Digest(sha256='', blob_id=data.blob_id), 'extra': None}, {'README.md': data})
-
-
 def test_the_asset_loads_and_the_template_exists():
     asset = ModelAsset.load(ASSET)
     assert (ASSET / asset.card_template).exists()
@@ -338,11 +400,9 @@ def test_the_asset_loads_and_the_template_exists():
 
 def test_the_rendered_card_and_config_carry_no_template_leftovers(run, tmp_path):
     fake = FakeHub()
-    publish, _ = _tasks(run, tmp_path, fake)
-    _do(publish, 'run')
-    files = fake.files('26.12')
+    _publish(run, tmp_path, fake)
+    files = fake.files('main')
     assert b'{{' not in files['README.md'] and b'{%' not in files['README.md']
     config = json.loads(files['config.json'])
     assert config['features'] == FEATURES
     assert config['source']['run'] == str(run)
-    assert Plan.load(workdir(tmp_path / 'work', REPO, '26.12')).action == 'publish'

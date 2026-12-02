@@ -1,4 +1,4 @@
-# Build a run's model files and put them on a version branch of its Hugging Face repo
+# Publish a run's model to its Hugging Face repo: gather, build, plan, execute, validate
 
 from pathlib import Path
 
@@ -7,29 +7,21 @@ from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 from otter.util.errors import TaskValidationError
 
-from pos.huggingface import (
-    Hub,
-    HuggingfaceError,
-    Plan,
-    build,
-    digests,
-    matches,
-    next_version,
-    release_pattern,
-    run_name,
-    workdir,
-)
+from pos.huggingface import Hub, HuggingfaceError, build, digests, execute, gather, make_plan, run_name, workdir
 from pos.run import scratch_enabled
 
 
-class HuggingfaceSpec(Spec):
-    """Configuration fields shared by the Hugging Face tasks.
+class HuggingfacePublishSpec(Spec):
+    """Configuration fields for the publish task.
 
     product: the run's product; picks the repo
     release: the run's release (`26.12`); versions are `26.12`, `26.12.1`, ...
     repos: product -> repo id
     scratch_repos: product -> repo id in scratch mode
     base_branch: the branch a release lands on
+    source: the run, `release_uri`
+    files: repo file -> path under `source`; a path without a suffix names a directory with one parquet file
+    asset: the model's asset directory, holding `model.yaml` and the card template
     """
 
     product: str
@@ -37,6 +29,9 @@ class HuggingfaceSpec(Spec):
     repos: dict[str, str]
     scratch_repos: dict[str, str]
     base_branch: str = 'main'
+    source: str
+    files: dict[str, str]
+    asset: str
 
     def repo_id(self) -> str:
         repos = self.scratch_repos if scratch_enabled() else self.repos
@@ -45,79 +40,45 @@ class HuggingfaceSpec(Spec):
         return repos[self.product]
 
 
-class HuggingfacePublishSpec(HuggingfaceSpec):
-    """Configuration fields for the publish task.
-
-    source: the run, `release_uri`
-    files: repo file -> path under `source`; a path without a suffix names a directory with one parquet file
-    asset: the model's asset directory, holding `model.yaml` and the card template
-    """
-
-    source: str
-    files: dict[str, str]
-    asset: str
-
-
 class HuggingfacePublish(Task):
     def __init__(self, spec: HuggingfacePublishSpec, context: TaskContext, hub: Hub | None = None) -> None:
         super().__init__(spec, context)
         self.spec: HuggingfacePublishSpec
         self.hub = hub or Hub()
+        # set by run() for validate(), which otter may call on a copy of this task
+        self.version: str | None = None
+        self.tagged_commit: str | None = None
 
     @report
     def run(self) -> Task:
         repo = self.spec.repo_id()
-        directory = workdir(self.context.config.work_path, repo, self.spec.release)
         logger.info(f'publishing {self.spec.source} to {repo} as {self.hub.identity()}')
-
-        branches, tags = self.hub.refs(repo)
-        if self.spec.base_branch not in branches:
-            raise HuggingfaceError(f'{repo} has no branch {self.spec.base_branch}')
-        base_sha = branches[self.spec.base_branch]
-
+        state = gather(self.hub, repo, self.spec.base_branch, self.spec.release)
         files, sources = build(
             self.spec.source, self.spec.files, Path(self.spec.asset), repo, self.spec.product, self.spec.release,
-            directory / 'files',
+            workdir(self.context.config.work_path, repo, self.spec.release) / 'files',
         )
         expected = digests(files)
+        plan = make_plan(self.spec.release, state, expected)
+        logger.info(f'plan: {plan.action} {plan.version}, purge {list(plan.purge) or "nothing"}')
         message = f'{self.spec.release}: L2G model from {run_name(self.spec.source)}'
-        base_tree = self.hub.tree(repo, base_sha)
-
-        pattern = release_pattern(self.spec.release)
-        ours = [t for t in tags if pattern.fullmatch(t)]
-        if matches(base_tree, expected):
-            tagged = [t for t in ours if self.hub.peel(repo, t) == base_sha]
-            action, version = ('noop', tagged[0]) if tagged else ('tag', next_version(self.spec.release, ours))
-            logger.info(f'{self.spec.base_branch} already holds these files: {action} {version}')
-        else:
-            # a leftover branch is a failed attempt: tags alone decide the version
-            for stale in sorted(b for b in branches if pattern.fullmatch(b)):
-                logger.warning(f'deleting leftover branch {stale}')
-                self.hub.delete_branch(repo, stale)
-            action, version = 'publish', next_version(self.spec.release, ours)
-            drop = sorted(set(base_tree) - set(expected) - {'.gitattributes'})
-            self.hub.create_branch(repo, version, base_sha)
-            description = _description(self.spec.source, sources, expected)
-            self.hub.commit(repo, version, base_sha, files, drop, message, description)
-            logger.info(f'{len(files)} files on branch {version}, {len(drop)} removed')
-
-        Plan(
-            repo_id=repo, release=self.spec.release, base_branch=self.spec.base_branch, base_sha=base_sha,
-            action=action, version=version, message=message,
-            files={n: {'sha256': d.sha256, 'blob_id': d.blob_id} for n, d in expected.items()}, sources=sources,
-        ).save(directory)
+        self.tagged_commit = execute(
+            self.hub, state, plan, files, expected, message, _description(self.spec.source, sources, expected)
+        )
+        self.version = plan.version
         return self
 
     @report
     def validate(self) -> Task:
         repo = self.spec.repo_id()
-        plan = Plan.load(workdir(self.context.config.work_path, repo, self.spec.release))
-        if plan.version is None:
-            raise TaskValidationError(f'{repo}: the plan has no version')
-        revision = plan.version if plan.action == 'publish' else plan.base_sha
-        if not matches(self.hub.tree(repo, revision), plan.digests()):
-            raise TaskValidationError(f'{repo}@{revision} does not hold exactly the built files')
-        logger.info(f'{repo}@{revision} holds the {len(plan.files)} built files')
+        if self.version is None or self.tagged_commit is None:
+            raise TaskValidationError(f'{repo}: run() tagged nothing')
+        _, tags = self.hub.refs(repo)
+        if self.version not in tags:
+            raise TaskValidationError(f'{repo} has no tag {self.version}')
+        if (commit := self.hub.peel(repo, self.version)) != self.tagged_commit:
+            raise TaskValidationError(f'tag {self.version} points at {commit[:8]}, not {self.tagged_commit[:8]}')
+        logger.info(f'{repo}: tag {self.version} is {self.tagged_commit[:8]}')
         return self
 
 

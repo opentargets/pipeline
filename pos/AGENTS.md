@@ -37,7 +37,7 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 | `gcs_sync` | `rclone sync` of `<release_uri>` to `<release_gcs_bucket>/<release>/`, except `view/` and `*.partial`: the release folder ends up holding the run, so the files an earlier publish of the release left that the run lacks are deleted (`max_delete` 5000, then it fails). Nothing else writes there but `publish_manifest`'s `manifest.json`, which every run also holds | |
 | `aws_sync` | `rclone sync` to S3 of only what `config/aws_sync.txt` lists: `croissant.json`, `output/`, `manifest.json` and `release_data_integrity*`; no `view/`, `search/`, `disk_images/` or anything else (Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `ftp_sync` | manual, from a workstation: `uv run pos -s ftp_sync -r <release_uri>`; over SSH to the EBI cluster, where `gcloud` runs; leaves out `view/` and `excluded/` (Platform only) | SSH key for `$USER` (unset in a container, so paramiko would log in as root) |
-| `huggingface` | after `gcs_sync` and `aws_sync`: publishes the run's L2G model to the product's Hugging Face repo, on a version branch that is validated, then on `main` with a release tag (see Hugging Face) | `HF_TOKEN` or `HF_TOKEN_PATH`: the bot token with write access to the product's repo |
+| `huggingface` | after `gcs_sync` and `aws_sync`: publishes the run's L2G model to the product's Hugging Face repo: a version branch, checked, then `main` and a release tag (see Hugging Face) | `HF_TOKEN` or `HF_TOKEN_PATH`: the bot token with write access to the product's repo |
 | `publish_manifest` | last, after every other step: copies `<release_uri>/manifest.json` to the release bucket and S3 (S3 Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `scratch_cleanup` | scratch mode only: drops the scratch BigQuery datasets (Platform only; for PPP it does nothing and exits 0) | BigQuery access |
 
@@ -130,22 +130,24 @@ cd pos && uv run pos-ddl --all --product ppp
 ## Hugging Face
 
 The `huggingface` step publishes the L2G model of a run to the Hub repo of its product
-(`repos:` in the step; `scratch_repos:` in scratch mode). Two tasks, a plan file between them:
+(`repos:` in the step; `scratch_repos:` in scratch mode). Its one task, `huggingface_publish`, works
+in phases:
 
-- `huggingface_publish` copies the run files named in `files:` (a path without a suffix is a
-  directory holding one parquet file), renders `config.json`, `requirements.txt` and the card
-  from the model's asset directory, and compares them with `main`:
-  - `main` holds other files: it deletes the release's leftover branches (`26.12`, `26.12.N`),
-    creates a version branch from `main` and commits the files to it. `validate()` checks the
-    branch holds exactly them (LFS sha256, git blob id).
-  - `main` already holds them: no commit; `tag` if no tag of the release points at `main`,
-    `noop` if one does.
-- `huggingface_release` replays the files onto `main` (refused if `main` moved since the branch
-  was cut), checks `main` equals the validated branch, deletes the branch and tags `main`.
-  `validate()` checks the tag is `main`'s head and holds the files.
+1. **Gather** reads the repo: the `main` commit and its files, the branches, and the release's tags.
+2. **Build** copies the run files named in `files:` (a path without a suffix is a directory holding
+   one parquet file) and renders `config.json`, `requirements.txt` and the card from the model's asset
+   directory. It fails before any Hub write when an input is missing.
+3. **Plan** decides what the repo needs, without reading or writing anything (`make_plan`). The action
+   is `noop` when `main` holds the files and a tag of the release points at it, `tag` when `main`
+   holds them untagged, and `publish` otherwise.
+4. **Execute** deletes the release's leftover branches, then for `publish` creates a version branch
+   from `main`, commits the files to it, checks the branch holds them, commits the same files onto
+   `main` (refused when `main` moved), and tags that commit. The version branch is deleted on every
+   outcome.
+5. **Validate** checks the tag exists and points at the commit the task tagged.
 
-Versions come from tags alone: the first publish of a release is `26.12`, the next `26.12.1`.
-A failed validation leaves the branch for inspection and no tag; the next run deletes it.
+Versions come from tags alone: the first publish of a release is `26.12`, the next `26.12.1`. A
+release adds or overwrites its own files and leaves every other file on `main` as it is.
 
 The asset directory (`config/huggingface/locus_to_gene/`) holds `model.yaml`, the facts the card
 and `config.json` state (`pos.huggingface.ModelAsset`), and the Jinja card template. The card
