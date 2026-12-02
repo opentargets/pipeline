@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import httpx2
 import pytest
 import yaml
-from huggingface_hub.errors import HfHubHTTPError
-from huggingface_hub.hf_api import RepoFile
-from otter.util.errors import TaskValidationError
+from huggingface_hub.errors import HfHubHTTPError, RevisionNotFoundError
+from huggingface_hub.hf_api import RepoFile, RepoFolder
+from otter.util.errors import NotFoundError, TaskValidationError
 
 from pos.huggingface import (
     Asset,
@@ -42,7 +42,20 @@ SCORES = {'areaUnderROC': 0.9, 'averagePrecision': 0.7, 'topOneAccuracy': 0.6, '
 def _error(status: int, headers: dict[str, str] | None = None) -> HfHubHTTPError:
     request = httpx2.Request('GET', 'https://huggingface.co')
     response = httpx2.Response(status, request=request, headers=headers)
-    return HfHubHTTPError(f'HTTP {status}', response=response)
+    kind = RevisionNotFoundError if status == 404 else HfHubHTTPError
+    return kind(f'HTTP {status}', response=response)
+
+
+def _raise(error: BaseException) -> Callable[[], None]:
+    def hook() -> None:
+        raise error
+
+    return hook
+
+
+@pytest.fixture(autouse=True)
+def _normal_mode(monkeypatch):
+    monkeypatch.delenv('POS_SCRATCH', raising=False)
 
 
 class FakeHub:
@@ -51,12 +64,13 @@ class FakeHub:
     Answers like the Hub: 409 on an existing branch or tag, 412 when a commit's parent is not the
     branch head, 404 on a missing branch, and honours `exist_ok`; commits are listed newest first.
     `before[name]` runs ahead of a call (and `before['after commit <branch>']` right after a commit),
-    to change the repo under the step. `faults[name]` makes the next calls fail with a 502: `fail`
-    before the call takes effect, `lost` after it (a reply lost on the way back). Every write is
-    recorded.
+    to change the repo under the step. Any repo but `repo` answers 404. `faults[name]` makes the
+    next calls fail with a 502: `fail` before the call takes effect, `lost` after it (a reply lost on
+    the way back). Every write is recorded.
     """
 
-    def __init__(self, files: dict[str, bytes] | None = None) -> None:
+    def __init__(self, files: dict[str, bytes] | None = None, repo: str = REPO) -> None:
+        self.repo = repo
         self.commits: dict[str, tuple[str | None, dict[str, bytes]]] = {}
         self.branches: dict[str, str] = {}
         self.tags: dict[str, str] = {}
@@ -69,6 +83,10 @@ class FakeHub:
         sha = hashlib.sha1(f'{len(self.commits)}'.encode(), usedforsecurity=False).hexdigest()
         self.commits[sha] = (parent, files)
         return sha
+
+    def _repo(self, repo_id: str) -> None:
+        if repo_id != self.repo:
+            raise _error(404)
 
     def _hook(self, name: str) -> None:
         if hook := self.before.pop(name, None):
@@ -98,6 +116,7 @@ class FakeHub:
         return {'name': 'OpenTargetsBot'}
 
     def list_repo_refs(self, repo_id: str) -> SimpleNamespace:
+        self._repo(repo_id)
         self._fault('list_repo_refs')
 
         def refs(named: dict[str, str]) -> list[SimpleNamespace]:
@@ -106,21 +125,28 @@ class FakeHub:
         return SimpleNamespace(branches=refs(self.branches), tags=refs(self.tags))
 
     def list_repo_commits(self, repo_id: str, revision: str) -> list[SimpleNamespace]:
+        self._repo(repo_id)
         history, sha = [], self.resolve(revision)
         while sha is not None:
             history.append(SimpleNamespace(commit_id=sha))
             sha = self.commits[sha][0]
         return history
 
-    def list_repo_tree(self, repo_id: str, revision: str) -> list[RepoFile]:
-        out = []
+    def list_repo_tree(self, repo_id: str, revision: str, recursive: bool = False) -> list[RepoFile | RepoFolder]:
+        self._repo(repo_id)
+        out: list[RepoFile | RepoFolder] = []
+        folders: set[str] = set()
         for path, data in self.files(revision).items():
+            if '/' in path and not recursive:
+                folders.add(path.split('/', 1)[0])
+                continue
             d = Digest.of(data)
             lfs = {'size': len(data), 'oid': d.sha256, 'pointerSize': 130} if path.endswith(LFS) else None
             out.append(RepoFile(path=path, size=len(data), oid=d.blob_id if lfs is None else 'pointer', lfs=lfs))
-        return out
+        return out + [RepoFolder(path=f, oid='tree') for f in sorted(folders)]
 
     def create_branch(self, repo_id: str, branch: str, revision: str, exist_ok: bool = False) -> None:
+        self._repo(repo_id)
         self._hook('create_branch')
         mode = self._fault('create_branch')
         if branch in self.branches:
@@ -132,6 +158,7 @@ class FakeHub:
         self._reply(mode)
 
     def delete_branch(self, repo_id: str, branch: str) -> None:
+        self._repo(repo_id)
         self._hook('delete_branch')
         mode = self._fault('delete_branch')
         if branch not in self.branches:
@@ -141,6 +168,7 @@ class FakeHub:
         self._reply(mode)
 
     def create_commit(self, repo_id, operations, commit_message, commit_description, revision, parent_commit):
+        self._repo(repo_id)
         self._hook(f'commit {revision}')
         mode = self._fault(f'commit {revision}')
         if self.branches.get(revision) != parent_commit:
@@ -155,6 +183,7 @@ class FakeHub:
         return SimpleNamespace(oid=self.branches[revision])
 
     def create_tag(self, repo_id: str, tag: str, revision: str, tag_message: str, exist_ok: bool = False) -> None:
+        self._repo(repo_id)
         self._hook('create_tag')
         mode = self._fault('create_tag')
         if tag in self.tags:
@@ -311,13 +340,11 @@ def test_a_rerun_of_a_published_release_writes_nothing(run, tmp_path):
 
 
 def test_a_crash_after_the_replay_is_recovered_by_tagging_and_purging(run, tmp_path):
-    # the review's finding: main holds the files, the version branch survived, nothing is tagged
     fake = FakeHub()
-    fake.before['create_tag'] = lambda: (_ for _ in ()).throw(SystemExit('VM died'))
-    task = _task(run, tmp_path, fake)
-    with pytest.raises(SystemExit):
-        _do(task, 'run')
-    fake.branches['26.12'] = fake.branches['main']  # the teardown never ran
+    _publish(run, tmp_path, fake)
+    # main holds the files untagged and the version branch survived, as when the VM dies before tagging
+    del fake.tags['26.12']
+    fake.branches['26.12'] = fake.branches['main']
     fake.writes.clear()
     _publish(run, tmp_path, fake)
     assert fake.writes == ['delete 26.12', 'tag 26.12']
@@ -361,8 +388,8 @@ def test_main_moving_before_the_replay_fails_and_tears_the_branch_down(run, tmp_
 
 def test_a_failed_teardown_does_not_hide_the_step_s_error(run, tmp_path):
     fake = FakeHub()
-    fake.before['create_tag'] = lambda: (_ for _ in ()).throw(_error(403))
-    fake.before['delete_branch'] = lambda: (_ for _ in ()).throw(_error(401))
+    fake.before['create_tag'] = _raise(_error(403))
+    fake.before['delete_branch'] = _raise(_error(401))
     with pytest.raises(HfHubHTTPError) as raised:
         _do(_task(run, tmp_path, fake), 'run')
     assert raised.value.response.status_code == 403
@@ -372,7 +399,7 @@ def test_a_failed_teardown_does_not_hide_the_step_s_error(run, tmp_path):
 def test_a_missing_run_file_fails_before_any_hub_write(run, tmp_path):
     fake = FakeHub()
     (run / 'etc/model/locus_to_gene_model/classifier.skops').unlink()
-    with pytest.raises(Exception, match=r'classifier\.skops'):
+    with pytest.raises(NotFoundError, match=r'classifier\.skops'):
         _do(_task(run, tmp_path, fake), 'run')
     assert fake.writes == []
 
@@ -409,7 +436,29 @@ def test_validate_fails_when_run_tagged_nothing(run, tmp_path):
 
 def test_scratch_mode_publishes_to_the_scratch_repo(run, tmp_path, monkeypatch):
     monkeypatch.setenv('POS_SCRATCH', '1')
-    assert _task(run, tmp_path, FakeHub()).spec.repo_id() == 'opentargets/locus_to_gene_scratch'
+    fake = FakeHub(repo='opentargets/locus_to_gene_scratch')  # the main repo would answer 404
+    _publish(run, tmp_path, fake)
+    assert '26.12' in fake.tags
+
+
+def test_normal_mode_never_writes_the_scratch_repo(run, tmp_path):
+    with pytest.raises(RevisionNotFoundError):
+        _publish(run, tmp_path, FakeHub(repo='opentargets/locus_to_gene_scratch'))
+
+
+def test_a_release_file_in_a_folder_is_published_and_checked(run, tmp_path):
+    fake = FakeHub({'docs/notes.md': b'hand-written'})
+    files = {**_step()['files'], 'splits/train.parquet': 'intermediate/l2g_train_split'}
+    _publish(run, tmp_path, fake, files=files)
+    assert fake.files('main')['splits/train.parquet'] == b'train'
+    assert fake.files('main')['docs/notes.md'] == b'hand-written'
+
+
+def test_a_bug_in_the_teardown_is_raised(run, tmp_path):
+    fake = FakeHub()
+    fake.before['delete_branch'] = _raise(TypeError('a bug'))
+    with pytest.raises(TypeError, match='a bug'):
+        _do(_task(run, tmp_path, fake), 'run')
 
 
 def test_the_step_does_not_run_for_ppp():

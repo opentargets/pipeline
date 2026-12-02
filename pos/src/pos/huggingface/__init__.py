@@ -17,7 +17,7 @@ from typing import Literal, TypeVar
 import httpx2
 import yaml
 from huggingface_hub import CommitOperationAdd, HfApi
-from huggingface_hub.errors import HfHubHTTPError
+from huggingface_hub.errors import HfHubHTTPError, RevisionNotFoundError
 from huggingface_hub.hf_api import RepoFile
 from loguru import logger
 from otter.storage.synchronous.handle import StorageHandle
@@ -208,7 +208,8 @@ class Hub:
 
     def tree(self, repo_id: str, revision: str) -> dict[str, Digest | None]:
         entries = self._call(
-            f'list files at {revision}', lambda: list(self.api.list_repo_tree(repo_id, revision=revision))
+            f'list files at {revision}',
+            lambda: list(self.api.list_repo_tree(repo_id, revision=revision, recursive=True)),
         )
         return {
             e.path: Digest(sha256=e.lfs.sha256 if e.lfs else '', blob_id=e.blob_id)
@@ -227,9 +228,8 @@ class Hub:
         """Delete a branch; one already gone (a retry after a lost reply, or never created) is done."""
         try:
             self._call(f'delete branch {branch}', lambda: self.api.delete_branch(repo_id, branch=branch))
-        except HfHubHTTPError as e:
-            if _status(e) != 404:
-                raise
+        except RevisionNotFoundError:
+            pass
 
     def commit(
         self, repo_id: str, revision: str, parent: str, files: Mapping[str, Path], message: str, description: str
@@ -253,7 +253,7 @@ class Hub:
     def _reconcile_commit(
         self, repo_id: str, revision: str, parent: str, files: Mapping[str, Path], error: HfHubHTTPError
     ) -> str:
-        """After a 412, accept the head as ours when it sits on `parent` and holds exactly `files`.
+        """After a 412, accept the head as ours when it sits on `parent` and holds `files`.
 
         That is a commit whose reply was lost; anything else is someone else's change.
         """
@@ -328,8 +328,8 @@ def execute(hub: Hub, state: RepoState, plan: Plan, built: Built) -> str:
     finally:
         try:
             hub.delete_branch(repo, plan.version)
-        # never mask the step's own error; the next run's purge removes the branch
-        except Exception as e:
+        # a Hub failure here never masks the step's own error; the next run's purge removes the branch
+        except (HfHubHTTPError, HuggingfaceError, *TRANSIENT_NETWORK) as e:
             logger.error(f'could not delete branch {plan.version}: {e}')
 
 
@@ -349,18 +349,23 @@ def build(source: str, files: Mapping[str, str], asset_dir: Path, repo_id: str, 
     for name, rel in files.items():
         uri = _one_file(f'{source}/{rel}', name)
         data, _ = StorageHandle(uri).read()
-        (out / name).write_bytes(data)
+        _write(out / name, data)
         built[name], sources[name] = out / name, uri
 
     context = RenderContext(repo_id=repo_id, release=release, source=source, sources=sources, asset_dir=asset_dir)
     for name, content in renderers()[asset.renderer](dict(built), context).items():
         if name in built:
             raise HuggingfaceError(f'renderer {asset.renderer} would overwrite {name}, copied from the run')
-        (out / name).write_bytes(content)
+        _write(out / name, content)
         built[name] = out / name
     return Built(
         files=built, sources=sources, digests=digests(built), name=asset.name, release=release, source=source
     )
+
+
+def _write(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
 
 
 def _one_file(uri: str, name: str) -> str:

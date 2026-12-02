@@ -156,8 +156,8 @@ code decides what is transient for it.
 
 A write that reached the Hub before its reply was lost counts once: branches and tags are created
 with `exist_ok`, deleting a branch that is already gone is done, and a commit refused because the
-branch moved is accepted when the branch head sits on the expected parent and holds exactly the
-release's files. Anyone else's change fails the step.
+branch moved is accepted when the branch head sits on the expected parent and holds the release's
+files. Anyone else's change fails the step.
 
 The engine (`pos.huggingface`) knows no particular model. A model's asset directory
 (`config/huggingface/locus_to_gene/`) holds `model.yaml`, which names its renderer and the model and

@@ -1,6 +1,6 @@
 import json
 
-import xgboost  # import before skops (macOS segfaults otherwise)
+import xgboost  # import before skops
 import polars as pl
 import shap
 import skops.io as sio
@@ -9,9 +9,9 @@ from huggingface_hub import snapshot_download
 REPO_ID = 'opentargets/locus_to_gene'
 
 path = snapshot_download(REPO_ID, revision='main')
-with open(f'{path}/config.json') as f:
+with open(f'{path}/config.json', encoding='utf-8') as f:
     config = json.load(f)
-model = sio.load(f'{path}/classifier.skops', trusted=sio.get_untrusted_types(file=f'{path}/classifier.skops'))
+model = sio.load(f'{path}/classifier.skops', trusted=['xgboost.core.Booster', 'xgboost.sklearn.XGBClassifier'])
 dtype = config['preprocessing']['dtype']
 
 features = pl.read_parquet(f'{path}/test.parquet')
