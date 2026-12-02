@@ -21,7 +21,7 @@ PPP_URI = 'gs://open-targets-pipeline-runs/sz/ppp-2612-1'
 RUN_ID = 'manual__2026-11-20T10:00:00+00:00'
 POS_SA = 'pos-release@open-targets-eu-dev.iam.gserviceaccount.com'
 SMALL_STEPS = ('gcs_sync', 'aws_sync', 'bigquery', 'huggingface', 'publish_manifest', 'scratch_cleanup')
-GATED = ('aws_sync', 'bigquery', 'scratch_cleanup')
+GATED = ('aws_sync', 'bigquery', 'scratch_cleanup', 'huggingface')
 DEVICES = ('clickhouse', 'opensearch')
 
 
@@ -140,7 +140,7 @@ def test_order(dag) -> None:
     assert up['run_gcs_sync'] == {'read_hand_off', 'run_tarballs'}
     assert up['run_aws_sync'] == {'read_hand_off', 'gate_aws_sync', 'run_gcs_sync'}
     assert up['run_bigquery'] == {'read_hand_off', 'gate_bigquery'}
-    assert up['run_huggingface'] == {'read_hand_off', 'run_gcs_sync', 'run_aws_sync'}
+    assert up['run_huggingface'] == {'read_hand_off', 'gate_huggingface', 'run_gcs_sync', 'run_aws_sync'}
     assert up['run_publish_manifest'] == {
         'read_hand_off', 'run_gcs_sync', 'run_aws_sync', 'run_bigquery', 'run_huggingface',
     }  # fmt: skip
@@ -253,8 +253,8 @@ def test_scratch_accepts_new_pos_versions(version: str) -> None:
 @pytest.mark.parametrize(
     ('uri', 'scratch', 'runs'),
     [
-        (URI, False, {'bigquery', 'aws_sync'}),
-        (URI, True, {'bigquery', 'scratch_cleanup'}),
+        (URI, False, {'bigquery', 'aws_sync', 'huggingface'}),
+        (URI, True, {'bigquery', 'scratch_cleanup', 'huggingface'}),
         (PPP_URI, False, set()),
         (PPP_URI, True, set()),
     ],
@@ -430,8 +430,8 @@ def _ran(states: dict[str, str]) -> set[str]:
     [
         (URI, False, {'tarballs', 'gcs_sync', 'aws_sync', 'bigquery', 'huggingface', 'publish_manifest'}),
         (URI, True, {'tarballs', 'gcs_sync', 'bigquery', 'huggingface', 'publish_manifest', 'scratch_cleanup'}),
-        (PPP_URI, False, {'tarballs', 'gcs_sync', 'huggingface', 'publish_manifest'}),
-        (PPP_URI, True, {'tarballs', 'gcs_sync', 'huggingface', 'publish_manifest'}),
+        (PPP_URI, False, {'tarballs', 'gcs_sync', 'publish_manifest'}),
+        (PPP_URI, True, {'tarballs', 'gcs_sync', 'publish_manifest'}),
     ],
 )
 def test_a_successful_run_runs_its_steps_and_succeeds(dag, simulate, uri: str, scratch: bool, runs: set[str]) -> None:
@@ -479,13 +479,12 @@ def test_no_cleanup_without_a_hand_off(dag, simulate) -> None:
 
 @pytest.mark.parametrize('uri', [URI, PPP_URI])
 @pytest.mark.parametrize('scratch', [False, True])
-def test_huggingface_mounts_the_product_token(dag, uri: str, scratch: bool) -> None:
+def test_huggingface_mounts_the_bot_token(dag, uri: str, scratch: bool) -> None:
     rc = ReleaseConfig()
     out = _load(scratch, uri)
-    product = out['values']['product']
     secrets = _render(dag, 'run_huggingface', 'container_secret_files', out, scratch)
     env = _render(dag, 'run_huggingface', 'container_env', out, scratch)
-    assert secrets == {rc.huggingface_secrets[product]: rc.huggingface_token_path}
+    assert secrets == {'pos-huggingface': rc.huggingface_token_path}
     assert env['HF_TOKEN_PATH'] == rc.huggingface_token_path
     assert ('POS_SCRATCH' in env) is scratch
     assert 'AWS_SHARED_CREDENTIALS_FILE' not in env

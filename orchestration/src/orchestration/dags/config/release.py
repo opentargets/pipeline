@@ -35,8 +35,7 @@ class ReleaseConfig(BaseModel):
     aws_secret: str
     aws_credentials_path: str
     scratch_min_pos_version: str
-    huggingface_secrets: dict[Literal['platform', 'ppp'], str]
-    """The Secret Manager secret holding each product's Hugging Face token."""
+    huggingface_secret: str
     huggingface_token_path: str
 
     def __init__(self, **data: Any) -> None:

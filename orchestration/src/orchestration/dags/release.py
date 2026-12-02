@@ -27,7 +27,7 @@ DEVICES = ('clickhouse', 'opensearch')
 WORK_DIR = '/mnt/disks/work'
 TARBALLS_POOL = 16
 SMALL_STEP_POOL = 8
-GATED = ('aws_sync', 'bigquery', 'scratch_cleanup')
+GATED = ('aws_sync', 'bigquery', 'scratch_cleanup', 'huggingface')
 _VERSION_RE = re.compile(r'^(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?$')
 logger = logging.getLogger(__name__)
 
@@ -66,6 +66,7 @@ def step_runs(step: str, product: str, scratch: bool) -> bool:
         'bigquery': platform,
         'aws_sync': platform and not scratch,
         'scratch_cleanup': platform and scratch,
+        'huggingface': platform,
     }[step]
 
 
@@ -120,7 +121,7 @@ def load_hand_off(release_uri: str, scratch: bool) -> dict[str, Any]:
         'aws_env': {**env, **aws},
         'aws_secrets': {} if scratch else {rc.aws_secret: rc.aws_credentials_path},
         'hf_env': {**env, 'HF_TOKEN_PATH': rc.huggingface_token_path},
-        'hf_secrets': {rc.huggingface_secrets[hand_off.product]: rc.huggingface_token_path},
+        'hf_secrets': {rc.huggingface_secret: rc.huggingface_token_path},
         'gates': {step: step_runs(step, hand_off.product, scratch) for step in GATED},
     }
 
@@ -248,7 +249,7 @@ with DAG(
     gcs_sync, delete_vm_gcs_sync = small_step('gcs_sync', r['env'])
     aws_sync, delete_vm_aws_sync = small_step('aws_sync', r['aws_env'], r['aws_secrets'])
     bigquery, delete_vm_bigquery = small_step('bigquery', r['env'])
-    # after the bucket syncs; aws_sync is skipped for PPP and in scratch mode
+    # after the bucket syncs (aws_sync is skipped in scratch mode); Platform only
     huggingface, delete_vm_huggingface = small_step(
         'huggingface', r['hf_env'], r['hf_secrets'], trigger_rule=TriggerRule.NONE_FAILED
     )

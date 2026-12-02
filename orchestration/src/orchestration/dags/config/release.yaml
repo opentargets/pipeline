@@ -20,8 +20,6 @@ aws_credentials_path: /secrets/aws/credentials
 # First pos version that supports scratch mode.
 scratch_min_pos_version: 26.12.0rc6
 # Hugging Face model publishing (pos `huggingface` step).
-# Token per product, mounted at huggingface_token_path (HF_TOKEN_PATH).
-huggingface_secrets:
-  platform: hfhub-key
-  ppp: hfhub-key
+# The bot token, mounted at huggingface_token_path (HF_TOKEN_PATH); Platform only.
+huggingface_secret: pos-huggingface
 huggingface_token_path: /secrets/huggingface/token
