@@ -114,9 +114,8 @@ steps:
       products: [platform]
       release: ${release}
       source: ${data_source}
-      repo: opentargets/locus_to_gene
-      scratch_repo: opentargets/locus_to_gene_scratch
-      base_branch: main
+      repo: ${huggingface_repo}
+      base_branch: ${huggingface_base_branch}
       asset: config/huggingface/locus_to_gene
       # repo file: path under the run; a directory holds one parquet file
       files:

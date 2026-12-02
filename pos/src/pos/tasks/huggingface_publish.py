@@ -10,16 +10,14 @@ from pydantic import Field
 
 from pos.huggingface import Hub, build, execute, gather, make_plan, workdir
 from pos.retry import RetryPolicy
-from pos.run import scratch_enabled
 
 
 class HuggingfacePublishSpec(Spec):
     """Configuration fields for the publish task.
 
     release: the run's release (`26.12`); versions are `26.12`, `26.12.1`, ...
-    repo: the repo a release lands in
-    scratch_repo: the repo in scratch mode
-    base_branch: the branch a release lands on
+    repo: the repo a release lands in (`huggingface_repo`, the scratch repo in scratch mode)
+    base_branch: the branch a release lands on (`huggingface_base_branch`)
     source: the run, `release_uri`
     files: repo file -> path under `source`; a path without a suffix names a directory with one parquet file
     asset: the model's asset directory, holding `model.yaml` and the renderer's templates
@@ -28,15 +26,11 @@ class HuggingfacePublishSpec(Spec):
 
     release: str
     repo: str
-    scratch_repo: str
-    base_branch: str = 'main'
+    base_branch: str
     source: str
     files: dict[str, str]
     asset: str
     retry: RetryPolicy = Field(default_factory=RetryPolicy)
-
-    def repo_id(self) -> str:
-        return self.scratch_repo if scratch_enabled() else self.repo
 
 
 class HuggingfacePublish(Task):
@@ -50,7 +44,7 @@ class HuggingfacePublish(Task):
 
     @report
     def run(self) -> Task:
-        repo = self.spec.repo_id()
+        repo = self.spec.repo
         logger.info(f'publishing {self.spec.source} to {repo} as {self.hub.identity()}')
         state = gather(self.hub, repo, self.spec.base_branch, self.spec.release)
         built = build(
@@ -65,7 +59,7 @@ class HuggingfacePublish(Task):
 
     @report
     def validate(self) -> Task:
-        repo = self.spec.repo_id()
+        repo = self.spec.repo
         if self.version is None or self.tagged_commit is None:
             raise TaskValidationError(f'{repo}: run() tagged nothing')
         _, tags = self.hub.refs(repo)

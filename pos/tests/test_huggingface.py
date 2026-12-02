@@ -29,6 +29,7 @@ from pos.huggingface import (
 from pos.huggingface.renderers import RenderContext
 from pos.huggingface.renderers.l2g import L2GFacts, render
 from pos.retry import Transient
+from pos.run import parse_release_uri
 from pos.tasks.huggingface_publish import HuggingfacePublish, HuggingfacePublishSpec
 
 ROOT = Path(__file__).parents[1]
@@ -51,11 +52,6 @@ def _raise(error: BaseException) -> Callable[[], None]:
         raise error
 
     return hook
-
-
-@pytest.fixture(autouse=True)
-def _normal_mode(monkeypatch):
-    monkeypatch.delenv('POS_SCRATCH', raising=False)
 
 
 class FakeHub:
@@ -228,8 +224,8 @@ def _task(run: Path, tmp_path: Path, fake: FakeHub, **overrides) -> HuggingfaceP
         'source': str(run),
         'asset': str(ASSET),
         'files': step['files'],
-        'repo': step['repo'],
-        'scratch_repo': step['scratch_repo'],
+        'repo': REPO,
+        'base_branch': 'main',
         **overrides,
     }
     context = SimpleNamespace(config=SimpleNamespace(work_path=tmp_path / 'work'))
@@ -434,16 +430,13 @@ def test_validate_fails_when_run_tagged_nothing(run, tmp_path):
         _do(_task(run, tmp_path, FakeHub()), 'validate')
 
 
-def test_scratch_mode_publishes_to_the_scratch_repo(run, tmp_path, monkeypatch):
-    monkeypatch.setenv('POS_SCRATCH', '1')
-    fake = FakeHub(repo='opentargets/locus_to_gene_scratch')  # the main repo would answer 404
-    _publish(run, tmp_path, fake)
-    assert '26.12' in fake.tags
-
-
-def test_normal_mode_never_writes_the_scratch_repo(run, tmp_path):
-    with pytest.raises(RevisionNotFoundError):
-        _publish(run, tmp_path, FakeHub(repo='opentargets/locus_to_gene_scratch'))
+def test_the_step_takes_the_repo_and_base_branch_from_the_products_values():
+    step = _step()
+    assert (step['repo'], step['base_branch']) == ('${huggingface_repo}', '${huggingface_base_branch}')
+    run = parse_release_uri('gs://open-targets-pipeline-runs/do/platform-2612-3')
+    assert run.scratchpad()['huggingface_repo'] == REPO
+    assert run.scratchpad(scratch=True)['huggingface_repo'] == 'opentargets/locus_to_gene_scratch'
+    assert run.scratchpad(scratch=True)['huggingface_base_branch'] == 'main'
 
 
 def test_a_release_file_in_a_folder_is_published_and_checked(run, tmp_path):

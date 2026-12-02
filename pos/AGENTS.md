@@ -24,7 +24,7 @@ cd pos && uv run --frozen ruff check . && uv run --frozen ty check
 (`gs://.../platform-2612-3`; `parse_release_uri` also takes a local path, for tests,
 but otter's `-r` needs a scheme and host). `pos.run` derives product,
 release, `database_namespace` and the product's fixed values (buckets, BigQuery
-datasets) from it. A task with `products: [...]` runs only for those products.
+datasets, the Hugging Face repo) from it. A task with `products: [...]` runs only for those products.
 
 ## Steps
 
@@ -129,11 +129,12 @@ cd pos && uv run pos-ddl --all --product ppp
 
 ## Hugging Face
 
-The `huggingface` step publishes the L2G model of a Platform run to the Hub repo in `repos:`
-(`scratch_repos:` in scratch mode); PPP models are not published. Its one task,
+The `huggingface` step publishes the L2G model of a Platform run to the Hub repo
+`huggingface_repo`, on its branch `huggingface_base_branch` (both Platform values in
+`PRODUCTS`); PPP models are not published. Its one task,
 `huggingface_publish`, works in phases:
 
-1. **Gather** reads the repo: the `main` commit and its files, the branches, and the release's tags.
+1. **Gather** reads the repo: the base branch's commit and its files, the branches, and the release's tags.
 2. **Build** copies the run files named in `files:` (a path without a suffix is a directory holding
    one parquet file) and renders `config.json`, `requirements.txt` and the card from the model's asset
    directory. It fails before any Hub write when an input is missing.
@@ -192,7 +193,7 @@ any other value fails), for test runs that must not touch the public release:
 - `release_gcs_bucket` becomes `gs://open-targets-pos-scratch/<product>`; BigQuery
   goes to `open-targets-eu-dev`, datasets `platform_scratch` and
   `platform_scratch_staging` (`SCRATCH_PRODUCTS` in `src/pos/run.py`).
-- `huggingface` publishes to the private `opentargets/locus_to_gene_scratch`.
+- `huggingface_repo` becomes the private `opentargets/locus_to_gene_scratch`.
 - There is no FTP or AWS address: `aws_sync`, `ftp_sync` and the S3 copy in
   `publish_manifest` are `scratch: skip`, and `aws_sync` and `ftp_sync` refuse to run.
 - `scratch_cleanup` (`scratch: only`) drops the scratch datasets; it refuses any
