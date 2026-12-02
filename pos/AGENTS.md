@@ -159,9 +159,13 @@ with `exist_ok`, deleting a branch that is already gone is done, and a commit re
 branch moved is accepted when the branch head sits on the expected parent and holds exactly the
 release's files. Anyone else's change fails the step.
 
-The asset directory (`config/huggingface/locus_to_gene/`) holds `model.yaml`, the facts the card
-and `config.json` state (`pos.huggingface.ModelAsset`), and the Jinja card template. The card
-states only what the run's files show; the exact values live in `config.json` and `metrics.json`.
+The engine (`pos.huggingface`) knows no particular model. A model's asset directory
+(`config/huggingface/locus_to_gene/`) holds `model.yaml`, which names its renderer and the model and
+states the facts the renderer needs, and the renderer's templates. The renderer
+(`pos.huggingface.renderers`, here `l2g`) turns the files copied from the run into the generated
+files: `config.json`, `requirements.txt` and the card. Another model adds an asset directory and a
+step entry, and a renderer only when its run files or card differ. The card states only what the
+run's files show; the exact values live in `config.json` and `metrics.json`.
 
 ```sh
 cd pos && HF_TOKEN=... uv run pos -s huggingface -r gs://open-targets-pipeline-runs/<prefix>/platform-2612-3

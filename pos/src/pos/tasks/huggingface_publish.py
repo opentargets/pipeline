@@ -57,17 +57,16 @@ class HuggingfacePublish(Task):
         repo = self.spec.repo_id()
         logger.info(f'publishing {self.spec.source} to {repo} as {self.hub.identity()}')
         state = gather(self.hub, repo, self.spec.base_branch, self.spec.release)
-        files, sources = build(
+        files, sources, asset = build(
             self.spec.source, self.spec.files, Path(self.spec.asset), repo, self.spec.product, self.spec.release,
             workdir(self.context.config.work_path, repo, self.spec.release) / 'files',
         )
         expected = digests(files)
         plan = make_plan(self.spec.release, state, expected)
         logger.info(f'plan: {plan.action} {plan.version}, purge {list(plan.purge) or "nothing"}')
-        message = f'{self.spec.release}: L2G model from {run_name(self.spec.source)}'
-        self.tagged_commit = execute(
-            self.hub, state, plan, files, expected, message, _description(self.spec.source, sources, expected)
-        )
+        message = f'{self.spec.release}: {asset.name} from {run_name(self.spec.source)}'
+        description = _description(asset.name, self.spec.source, sources, expected)
+        self.tagged_commit = execute(self.hub, state, plan, files, expected, message, description)
         self.version = plan.version
         return self
 
@@ -85,8 +84,9 @@ class HuggingfacePublish(Task):
         return self
 
 
-def _description(source: str, sources: dict[str, str], expected: dict) -> str:
-    lines = [f'L2G model trained in pipeline run `{source.rstrip("/")}`.', '', 'Copied from the run:']
+def _description(name: str, source: str, sources: dict[str, str], expected: dict) -> str:
+    lines = [f'{name} trained in pipeline run `{source.rstrip("/")}`.', '', 'Copied from the run:']
     lines += [f'- `{n}` ← `{uri}` (sha256 `{expected[n].sha256[:12]}…`)' for n, uri in sorted(sources.items())]
-    lines += ['', 'Generated: `config.json`, `requirements.txt`, `README.md`.']
+    generated = sorted(set(expected) - set(sources))
+    lines += ['', 'Generated: ' + ', '.join(f'`{n}`' for n in generated) + '.']
     return '\n'.join(lines)

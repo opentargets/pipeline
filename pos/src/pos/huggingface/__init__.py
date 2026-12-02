@@ -1,31 +1,32 @@
-"""Publishing a run's L2G model to the Hugging Face Hub: assets, files, versions and refs.
+"""Publishing a run's model to the Hugging Face Hub: assets, files, versions and refs.
 
 `huggingface_publish` gathers the repo's state, builds the files, plans what the repo needs
-(`make_plan`, a pure function) and executes the plan.
+(`make_plan`, a pure function) and executes the plan. Nothing here knows a particular model: an
+asset names the renderer (`pos.huggingface.renderers`) that produces its model-specific files.
 """
 
 import hashlib
-import json
 import re
 import shutil
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
 import httpx2
 import yaml
-from huggingface_hub import CommitOperationAdd, EvalResult, HfApi, ModelCard, ModelCardData
+from huggingface_hub import CommitOperationAdd, HfApi
 from huggingface_hub.errors import HfHubHTTPError
 from huggingface_hub.hf_api import RepoFile
 from loguru import logger
 from otter.storage.synchronous.handle import StorageHandle
-from otter.util.errors import OtterError
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from pos import retry
+from pos.huggingface.errors import HuggingfaceError
+from pos.huggingface.renderers import RENDERERS, RenderContext
+from pos.huggingface.renderers.base import run_name as run_name  # re-exported for the task
 from pos.retry import RetryPolicy, Transient
 
 # answers the Hub (or a proxy in front of it) gives when a later attempt can succeed
@@ -35,25 +36,24 @@ TRANSIENT_NETWORK = (httpx2.TimeoutException, httpx2.ConnectError, httpx2.Remote
 T = TypeVar('T')
 
 
-class HuggingfaceError(OtterError):
-    """A Hub repo or a run is not in the state publishing needs."""
+class Asset(BaseModel):
+    """A model's asset directory: `model.yaml` names its renderer and the model; the renderer reads the rest."""
 
+    model_config = ConfigDict(extra='allow')
 
-class ModelAsset(BaseModel):
-    """The facts a model card and config.json state, from `config/huggingface/<model>/model.yaml`."""
-
-    card_template: str
-    license: str
-    tags: list[str]
-    # metrics.json key, model-index type, label
-    metrics: list[tuple[str, str, str]]
-    model_index_metrics: int
-    config: dict[str, Any]
-    requirements: dict[str, str | None]
+    renderer: str
+    name: str
 
     @classmethod
-    def load(cls, path: Path) -> 'ModelAsset':
-        return cls.model_validate(yaml.safe_load((path / 'model.yaml').read_text()))
+    def load(cls, path: Path) -> 'Asset':
+        asset = cls.model_validate(yaml.safe_load((path / 'model.yaml').read_text()))
+        if asset.renderer not in RENDERERS:
+            raise HuggingfaceError(f'{path}: unknown renderer {asset.renderer!r}, known {sorted(RENDERERS)}')
+        return asset
+
+    @property
+    def facts(self) -> dict[str, Any]:
+        return dict(self.model_extra or {})
 
 
 @dataclass(frozen=True)
@@ -113,11 +113,6 @@ def next_version(release: str, refs: list[str]) -> str:
 def workdir(work_path: Path, repo_id: str, release: str) -> Path:
     """Where the step builds a release's files."""
     return Path(work_path) / 'huggingface' / repo_id.replace('/', '--') / release
-
-
-def run_name(source: str) -> str:
-    """`gs://bucket/do/platform-2612-3` -> `do/platform-2612-3`."""
-    return '/'.join(source.rstrip('/').rsplit('/', 2)[-2:])
 
 
 def holds(tree: Mapping[str, Digest | None], expected: Mapping[str, Digest]) -> bool:
@@ -318,14 +313,14 @@ def execute(
 
 def build(
     source: str, files: Mapping[str, str], asset_dir: Path, repo_id: str, product: str, release: str, out: Path
-) -> tuple[dict[str, Path], dict[str, str]]:
-    """Copy the run's files and render config.json, requirements.txt and README.md into `out`.
+) -> tuple[dict[str, Path], dict[str, str], Asset]:
+    """Copy the run's files into `out` and add the files the asset's renderer generates.
 
-    Returns the files (repo path -> local path) and the source URI of each copied file.
-    Everything is checked before anything is written to the Hub.
+    Returns the files (repo path -> local path), the run file each copied one came from, and the
+    asset. Everything is checked before anything is written to the Hub.
     """
     source = source.rstrip('/')
-    asset = ModelAsset.load(asset_dir)
+    asset = Asset.load(asset_dir)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     built: dict[str, Path] = {}
@@ -336,67 +331,16 @@ def build(
         (out / name).write_bytes(data)
         built[name], sources[name] = out / name, uri
 
-    for required in ('metrics.json', 'classifier.skops'):
-        if required not in built:
-            raise HuggingfaceError(f'files: must include {required}')
-    metrics = json.loads(built['metrics.json'].read_text())
-    features = metrics['features']
-    if missing := [f for f in features if f not in metrics['featureMissingness']]:
-        raise HuggingfaceError(f'metrics.json: no missingness for {missing}')
-    mtime = StorageHandle(sources['classifier.skops']).stat().mtime
-    if mtime is None:
-        raise HuggingfaceError(f'{sources["classifier.skops"]}: no modification time')
-    trained_on = datetime.fromtimestamp(mtime, UTC).strftime('%Y-%m-%d')
-
-    config = {
-        'task': 'tabular-classification',
-        'features': features,
-        **{k: asset.config[k] for k in ('label', 'id_columns', 'preprocessing', 'score_threshold', 'shap')},
-        'requirements': {k: v for k, v in asset.requirements.items() if v is not None},
-        'source': {'run': source, 'trained_on': trained_on},
-    }
-    built['config.json'] = out / 'config.json'
-    built['config.json'].write_text(json.dumps(config, indent=2) + '\n')
-    built['requirements.txt'] = out / 'requirements.txt'
-    pins = (f'{k}=={v}' if v else k for k, v in asset.requirements.items())
-    built['requirements.txt'].write_text(''.join(f'{pin}\n' for pin in pins))
-
-    held_out = metrics['heldOut']
-    card_data = ModelCardData(
-        language='en',
-        license=asset.license,
-        library_name='sklearn',
-        pipeline_tag='tabular-classification',
-        tags=asset.tags,
-        model_name=repo_id.rsplit('/', maxsplit=1)[-1],
-        eval_results=[
-            EvalResult(
-                task_type='tabular-classification', task_name='Locus-to-gene prioritisation',
-                dataset_type='open-targets-l2g-held-out', dataset_name=f'L2G held-out split ({run_name(source)})',
-                metric_type=kind, metric_name=label, metric_value=round(held_out[key], 4),
-            )
-            for key, kind, label in asset.metrics[: asset.model_index_metrics]
-        ],
+    context = RenderContext(
+        repo_id=repo_id, product=product, release=release, source=source, sources=sources, asset_dir=asset_dir,
+        facts=asset.facts,
     )
-    card = ModelCard.from_template(
-        card_data,
-        template_path=str(asset_dir / asset.card_template),
-        repo_id=repo_id,
-        ppp=product == 'ppp',
-        release=release,
-        run_uri=source,
-        trained_on=trained_on,
-        features=features,
-        missingness=metrics['featureMissingness'],
-        split=metrics['split'],
-        held_out=held_out,
-        held_out_unit=metrics['heldOutUnitWeighted'],
-        held_out_association=metrics['heldOutPerAssociation'],
-        metrics=asset.metrics,
-    )
-    built['README.md'] = out / 'README.md'
-    built['README.md'].write_text(str(card))
-    return built, sources
+    for name, content in RENDERERS[asset.renderer](dict(built), context).items():
+        if name in built:
+            raise HuggingfaceError(f'renderer {asset.renderer} would overwrite {name}, copied from the run')
+        (out / name).write_bytes(content)
+        built[name] = out / name
+    return built, sources, asset
 
 
 def _one_file(uri: str, name: str) -> str:

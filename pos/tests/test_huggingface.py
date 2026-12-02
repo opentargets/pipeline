@@ -14,10 +14,10 @@ from huggingface_hub.hf_api import RepoFile
 from otter.util.errors import TaskValidationError
 
 from pos.huggingface import (
+    Asset,
     Digest,
     Hub,
     HuggingfaceError,
-    ModelAsset,
     Plan,
     RepoState,
     holds,
@@ -25,6 +25,7 @@ from pos.huggingface import (
     make_plan,
     next_version,
 )
+from pos.huggingface.renderers.l2g import L2GFacts
 from pos.retry import RetryPolicy, Transient
 from pos.tasks.huggingface_publish import HuggingfacePublish, HuggingfacePublishSpec
 
@@ -433,10 +434,34 @@ def test_hub_calls_retry_server_errors_only():
         Hub(object(), sleep=lambda _: None)._call('x', missing)  # ty: ignore[invalid-argument-type]
 
 
-def test_the_asset_loads_and_the_template_exists():
-    asset = ModelAsset.load(ASSET)
-    assert (ASSET / asset.card_template).exists()
-    assert asset.model_index_metrics <= len(asset.metrics)
+def test_the_asset_names_its_renderer_and_its_facts_load():
+    asset = Asset.load(ASSET)
+    assert (asset.renderer, asset.name) == ('l2g', 'L2G model')
+    facts = L2GFacts.model_validate(asset.facts)
+    assert (ASSET / facts.card_template).exists()
+    assert facts.model_index_metrics <= len(facts.metrics)
+
+
+def test_an_unknown_renderer_is_refused_when_the_asset_loads(tmp_path):
+    (tmp_path / 'model.yaml').write_text('renderer: l3g\nname: Something\n')
+    with pytest.raises(HuggingfaceError, match="unknown renderer 'l3g'"):
+        Asset.load(tmp_path)
+
+
+def test_a_renderer_may_not_overwrite_a_file_copied_from_the_run(run, tmp_path):
+    fake = FakeHub()
+    step = _step()
+    files = {**step['files'], 'config.json': 'etc/model/locus_to_gene_model/metrics.json'}
+    with pytest.raises(HuggingfaceError, match=r'would overwrite config\.json'):
+        _do(_task(run, tmp_path, fake, files=files), 'run')
+    assert fake.writes == []
+
+
+def test_the_engine_names_no_model():
+    import pos.huggingface as engine
+
+    source = Path(engine.__file__).read_text().lower()
+    assert not any(word in source for word in ('l2g', 'locus', 'metrics.json', 'classifier', 'modelcard'))
 
 
 def test_the_rendered_card_and_config_carry_no_template_leftovers(run, tmp_path):
