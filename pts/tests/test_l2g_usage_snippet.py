@@ -21,7 +21,6 @@ from pts.transformers.l2g_train import l2g_train
 from tests.test_l2g_train import SETTINGS, _destination, _source, workspace  # noqa: F401 -- workspace is a fixture
 
 ASSET = Path(__file__).parents[2] / 'pos' / 'config' / 'huggingface' / 'locus_to_gene'
-CONFIG_KEYS = ('label', 'id_columns', 'preprocessing', 'score_threshold', 'shap')
 
 
 @pytest.fixture
@@ -34,9 +33,9 @@ def repo(workspace, tmp_path) -> Path:  # noqa: F811 -- pytest injects the impor
     shutil.copy(destination['model'], folder / 'classifier.skops')
     shutil.copy(destination['background'], folder / 'shap_background.parquet')
     shutil.copy(next(Path(destination['test_split']).glob('*.parquet')), folder / 'test.parquet')
-    facts = yaml.safe_load((ASSET / 'model.yaml').read_text())
-    metrics = json.loads(Path(destination['metrics']).read_text())
-    config = {'features': metrics['features'], **{k: facts['config'][k] for k in CONFIG_KEYS}}
+    facts = yaml.safe_load((ASSET / 'model.yaml').read_text(encoding='utf-8'))
+    metrics = json.loads(Path(destination['metrics']).read_text(encoding='utf-8'))
+    config = {'features': metrics['features'], **facts['config']}
     (folder / 'config.json').write_text(json.dumps(config))
     return folder
 

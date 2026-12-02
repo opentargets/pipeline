@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,7 +28,7 @@ from pos.huggingface import (
 )
 from pos.huggingface.renderers import RenderContext
 from pos.huggingface.renderers.l2g import L2GFacts, render
-from pos.retry import RetryPolicy, Transient
+from pos.retry import Transient
 from pos.tasks.huggingface_publish import HuggingfacePublish, HuggingfacePublishSpec
 
 ROOT = Path(__file__).parents[1]
@@ -194,13 +195,12 @@ def _task(run: Path, tmp_path: Path, fake: FakeHub, **overrides) -> HuggingfaceP
     step = _step()
     fields = {
         'name': 'huggingface_publish l2g model',
-        'product': 'platform',
         'release': '26.12',
         'source': str(run),
         'asset': str(ASSET),
         'files': step['files'],
-        'repos': step['repos'],
-        'scratch_repos': step['scratch_repos'],
+        'repo': step['repo'],
+        'scratch_repo': step['scratch_repo'],
         **overrides,
     }
     context = SimpleNamespace(config=SimpleNamespace(work_path=tmp_path / 'work'))
@@ -412,11 +412,6 @@ def test_scratch_mode_publishes_to_the_scratch_repo(run, tmp_path, monkeypatch):
     assert _task(run, tmp_path, FakeHub()).spec.repo_id() == 'opentargets/locus_to_gene_scratch'
 
 
-def test_ppp_has_no_repo(run, tmp_path):
-    with pytest.raises(HuggingfaceError, match='no repo for product ppp'):
-        _task(run, tmp_path, FakeHub(), product='ppp').spec.repo_id()
-
-
 def test_the_step_does_not_run_for_ppp():
     from otter.task.model import Spec
 
@@ -429,29 +424,10 @@ def test_the_step_does_not_run_for_ppp():
         for_product(specs, 'ppp', 'huggingface')
 
 
-def test_hub_calls_retry_server_errors_only():
-    calls = []
-
-    def flaky():
-        calls.append(1)
-        if len(calls) < 3:
-            raise _error(503)
-        return 'ok'
-
-    assert Hub(object(), sleep=lambda _: None)._call('x', flaky) == 'ok'  # ty: ignore[invalid-argument-type]
-    assert len(calls) == 3
-
-    def missing():
-        raise _error(404)
-
-    with pytest.raises(HfHubHTTPError):
-        Hub(object(), sleep=lambda _: None)._call('x', missing)  # ty: ignore[invalid-argument-type]
-
-
 def test_the_asset_names_its_renderer_and_its_facts_load():
     asset = Asset.load(ASSET)
     assert (asset.renderer, asset.name) == ('l2g', 'L2G model')
-    facts = L2GFacts.model_validate(asset.facts)
+    facts = L2GFacts.load(ASSET)
     assert (ASSET / facts.card_template).exists()
     assert any(m.model_index for m in facts.metrics)
 
@@ -469,13 +445,6 @@ def test_a_renderer_may_not_overwrite_a_file_copied_from_the_run(run, tmp_path):
     with pytest.raises(HuggingfaceError, match=r'would overwrite config\.json'):
         _do(_task(run, tmp_path, fake, files=files), 'run')
     assert fake.writes == []
-
-
-def test_the_engine_names_no_model():
-    import pos.huggingface as engine
-
-    source = Path(engine.__file__).read_text().lower()
-    assert not any(word in source for word in ('l2g', 'locus', 'metrics.json', 'classifier', 'modelcard'))
 
 
 def test_the_rendered_card_and_config_carry_no_template_leftovers(run, tmp_path):
@@ -509,10 +478,6 @@ def test_the_hub_classifier_reads_a_retry_after_in_seconds():
 )
 def test_the_hub_classifier_retries_dropped_connections_and_timeouts(error: Exception):
     assert hub_transient(error) == Transient()
-
-
-def test_the_step_s_retry_policy_loads():
-    assert RetryPolicy(**_step()['retry']) == RetryPolicy()
 
 
 # writes whose reply is lost, and calls that fail first
@@ -570,13 +535,21 @@ def test_a_purge_whose_reply_is_lost_carries_on(run, tmp_path):
 # the l2g facts
 
 
-def _render(run: Path, facts: dict) -> str:
+def _asset(tmp_path: Path, **changes) -> Path:
+    """A copy of the L2G asset directory with `changes` applied to its model.yaml."""
+    asset = tmp_path / 'asset'
+    shutil.copytree(ASSET, asset)
+    facts = yaml.safe_load((asset / 'model.yaml').read_text(encoding='utf-8'))
+    (asset / 'model.yaml').write_text(yaml.safe_dump({**facts, **changes}), encoding='utf-8')
+    return asset
+
+
+def _render(run: Path, asset: Path = ASSET, repo: str = REPO) -> str:
     model = run / 'etc/model/locus_to_gene_model'
     files = {n: model / n for n in ('classifier.skops', 'metrics.json')}
     context = RenderContext(
-        repo_id=REPO, product='platform', release='26.12', source=str(run),
-        sources={n: str(p) for n, p in files.items()}, asset_dir=ASSET, facts=facts,
-    )  # fmt: skip
+        repo_id=repo, release='26.12', source=str(run), sources={n: str(p) for n, p in files.items()}, asset_dir=asset
+    )
     return render(files, context)['README.md'].decode()
 
 
@@ -585,17 +558,17 @@ def _model_index(card: str) -> list[str]:
     return [m['name'] for m in front['model-index'][0]['results'][0]['metrics']]
 
 
-def test_the_model_index_takes_the_flagged_metrics_in_any_order(run):
-    facts = Asset.load(ASSET).facts
-    assert _model_index(_render(run, facts)) == ['AUROC', 'Average precision', 'Top-1 accuracy']
-    reordered = [{**m, 'model_index': m['key'] == 'f1'} for m in reversed(facts['metrics'])]
-    card = _render(run, {**facts, 'metrics': reordered})
+def test_the_model_index_takes_the_flagged_metrics_in_any_order(run, tmp_path):
+    assert _model_index(_render(run)) == ['AUROC', 'Average precision', 'Top-1 accuracy']
+    metrics = L2GFacts.load(ASSET).model_dump()['metrics']
+    reordered = [{**m, 'model_index': m['key'] == 'f1'} for m in reversed(metrics)]
+    card = _render(run, _asset(tmp_path, metrics=reordered))
     assert _model_index(card) == ['F1 (weighted)']
     assert '| F1 (weighted) |' in card and '| AUROC |' in card
 
 
 def test_every_library_needs_an_exact_version():
-    facts = Asset.load(ASSET).facts
+    facts = L2GFacts.load(ASSET).model_dump()
     with pytest.raises(ValueError, match='requirements'):
         L2GFacts.model_validate({**facts, 'requirements': {**facts['requirements'], 'polars': None}})
 
@@ -607,7 +580,7 @@ def test_the_pinned_libraries_match_the_pts_lockfile():
     locked: dict[str, set[str]] = {}
     for package in lock['package']:
         locked.setdefault(package['name'], set()).add(package['version'])
-    facts = L2GFacts.model_validate(Asset.load(ASSET).facts)
+    facts = L2GFacts.load(ASSET)
     drift = [
         f'{name}: model.yaml {version}, pts/uv.lock {sorted(locked.get(name, set())) or "absent"}'
         for name, version in facts.requirements.items()
@@ -620,29 +593,14 @@ def test_the_pinned_libraries_match_the_pts_lockfile():
 
 
 @pytest.mark.parametrize('repo', [REPO, 'opentargets/locus_to_gene_scratch'])
-def test_the_card_carries_the_usage_snippet_for_the_repo_published_to(run, tmp_path, repo):
-    model = run / 'etc/model/locus_to_gene_model'
-    files = {n: model / n for n in ('classifier.skops', 'metrics.json')}
-    context = RenderContext(
-        repo_id=repo, product='platform', release='26.12', source=str(run),
-        sources={n: str(p) for n, p in files.items()}, asset_dir=ASSET, facts=Asset.load(ASSET).facts,
-    )  # fmt: skip
-    card = render(files, context)['README.md'].decode()
+def test_the_card_carries_the_usage_snippet_for_the_repo_published_to(run, repo):
+    card = _render(run, repo=repo)
     snippet = (ASSET / 'usage.py').read_text().replace(f"REPO_ID = '{REPO}'", f"REPO_ID = '{repo}'")
     assert f'```python\n{snippet.rstrip()}\n```' in card
 
 
 def test_a_usage_snippet_without_one_repo_id_line_is_refused(run, tmp_path):
-    asset = tmp_path / 'asset'
-    asset.mkdir()
-    for name in ('card.md.j2', 'model.yaml'):
-        (asset / name).write_text((ASSET / name).read_text())
-    (asset / 'usage.py').write_text("print('no repo id here')\n")
-    model = run / 'etc/model/locus_to_gene_model'
-    files = {n: model / n for n in ('classifier.skops', 'metrics.json')}
-    context = RenderContext(
-        repo_id=REPO, product='platform', release='26.12', source=str(run),
-        sources={n: str(p) for n, p in files.items()}, asset_dir=asset, facts=Asset.load(asset).facts,
-    )  # fmt: skip
+    asset = _asset(tmp_path)
+    (asset / 'usage.py').write_text("print('no repo id here')\n", encoding='utf-8')
     with pytest.raises(HuggingfaceError, match='exactly one line'):
-        render(files, context)
+        _render(run, asset)

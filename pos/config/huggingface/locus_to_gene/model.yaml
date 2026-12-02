@@ -1,7 +1,7 @@
 # Facts the locus_to_gene model card and config.json state about the model; pts sets them
 # (preprocessing: pts/src/pts/transformers/l2g/features.py, threshold: l2g_threshold in pts/config.yaml,
-# SHAP: l2g/explain.py, versions: pts/uv.lock). `renderer` and `name` are read by pos.huggingface.Asset,
-# the rest by the l2g renderer (pos.huggingface.renderers.l2g.L2GFacts).
+# SHAP: l2g/explain.py, versions: pts/uv.lock). The engine reads `renderer` and `name`
+# (pos.huggingface.Asset); the l2g renderer reads the whole file (pos.huggingface.renderers.l2g.L2GFacts).
 renderer: l2g
 name: L2G model
 card_template: card.md.j2

@@ -2,14 +2,13 @@
 {{ card_data }}
 ---
 
-# Locus-to-gene (L2G) model{% if ppp %} — PPP{% endif %}
+# Locus-to-gene (L2G) model
 
 The locus-to-gene (L2G) model scores each protein-coding gene near a fine-mapped GWAS credible set by how likely
 the gene is to be the causal gene of the association. The Open Targets Platform uses these scores to prioritise
 genes for each GWAS association.
-{% if ppp %}Access to this repository is limited to Open Targets PPP partners.{% endif %}
 
-This is the model of Open Targets {{ 'PPP ' if ppp }}release {{ release }}, trained in pipeline run
+This is the model of Open Targets release {{ release }}, trained in pipeline run
 `{{ run_uri }}` on {{ trained_on }}.
 
 ## Model
@@ -90,4 +89,4 @@ The model ranks candidate causal genes within a fine-mapped GWAS credible set.
 ## Licence
 
 The model is released under the MIT licence. The rows in the parquet files derive from Open Targets
-{{ 'PPP ' if ppp }}release data; see the [Open Targets data licence](https://platform-docs.opentargets.org/licence).
+release data; see the [Open Targets data licence](https://platform-docs.opentargets.org/licence).

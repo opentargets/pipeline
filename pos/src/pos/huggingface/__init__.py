@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, TypeVar
+from typing import Literal, TypeVar
 
 import httpx2
 import yaml
@@ -25,8 +25,6 @@ from pydantic import BaseModel, ConfigDict
 
 from pos import retry
 from pos.huggingface.errors import HuggingfaceError
-from pos.huggingface.renderers import RENDERERS, RenderContext
-from pos.huggingface.renderers.base import run_name as run_name  # re-exported for the task
 from pos.retry import RetryPolicy, Transient
 
 # answers the Hub (or a proxy in front of it) gives when a later attempt can succeed
@@ -37,23 +35,21 @@ T = TypeVar('T')
 
 
 class Asset(BaseModel):
-    """A model's asset directory: `model.yaml` names its renderer and the model; the renderer reads the rest."""
+    """What the engine reads from a model's `model.yaml`: its renderer and its name; the renderer reads the rest."""
 
-    model_config = ConfigDict(extra='allow')
+    model_config = ConfigDict(extra='ignore')
 
     renderer: str
     name: str
 
     @classmethod
     def load(cls, path: Path) -> 'Asset':
-        asset = cls.model_validate(yaml.safe_load((path / 'model.yaml').read_text()))
-        if asset.renderer not in RENDERERS:
-            raise HuggingfaceError(f'{path}: unknown renderer {asset.renderer!r}, known {sorted(RENDERERS)}')
-        return asset
+        from pos.huggingface.renderers import renderers  # renderers import run_name from this module
 
-    @property
-    def facts(self) -> dict[str, Any]:
-        return dict(self.model_extra or {})
+        asset = cls.model_validate(yaml.safe_load((path / 'model.yaml').read_text(encoding='utf-8')))
+        if asset.renderer not in renderers():
+            raise HuggingfaceError(f'{path}: unknown renderer {asset.renderer!r}, known {sorted(renderers())}')
+        return asset
 
 
 @dataclass(frozen=True)
@@ -85,6 +81,30 @@ class RepoState:
 
 
 @dataclass(frozen=True)
+class Built:
+    """What `build` produced for a release: the files, where each copied one came from, their digests."""
+
+    files: dict[str, Path]
+    sources: dict[str, str]
+    digests: dict[str, 'Digest']
+    name: str
+    release: str
+    source: str
+
+    @property
+    def message(self) -> str:
+        return f'{self.release}: {self.name} from {run_name(self.source)}'
+
+    @property
+    def description(self) -> str:
+        lines = [f'{self.name} trained in pipeline run `{self.source}`.', '', 'Copied from the run:']
+        for name, uri in sorted(self.sources.items()):
+            lines.append(f'- `{name}` ← `{uri}` (sha256 `{self.digests[name].sha256[:12]}…`)')
+        generated = sorted(set(self.files) - set(self.sources))
+        return '\n'.join([*lines, '', 'Generated: ' + ', '.join(f'`{n}`' for n in generated) + '.'])
+
+
+@dataclass(frozen=True)
 class Plan:
     """What the repo needs for a release.
 
@@ -96,6 +116,11 @@ class Plan:
     action: Literal['noop', 'tag', 'publish']
     version: str
     purge: tuple[str, ...]
+
+
+def run_name(source: str) -> str:
+    """`gs://bucket/do/platform-2612-3` -> `do/platform-2612-3`."""
+    return '/'.join(source.rstrip('/').rsplit('/', 2)[-2:])
 
 
 def release_pattern(release: str) -> re.Pattern[str]:
@@ -269,10 +294,7 @@ def gather(hub: Hub, repo_id: str, base_branch: str, release: str) -> RepoState:
     )
 
 
-def execute(
-    hub: Hub, state: RepoState, plan: Plan, files: Mapping[str, Path], expected: Mapping[str, Digest], message: str,
-    description: str,
-) -> str:
+def execute(hub: Hub, state: RepoState, plan: Plan, built: Built) -> str:
     """Carry out the plan; return the commit the release tag points at.
 
     The version branch is deleted whatever happens; a failed deletion is logged and the next run's
@@ -287,20 +309,20 @@ def execute(
         return state.base_sha
     if plan.action == 'tag':
         logger.info(f'{state.base_branch} already holds these files: tagging {plan.version}')
-        hub.tag(repo, plan.version, state.base_sha, message)
+        hub.tag(repo, plan.version, state.base_sha, built.message)
         return state.base_sha
 
     try:
         hub.create_branch(repo, plan.version, state.base_sha)
-        hub.commit(repo, plan.version, state.base_sha, files, message, description)
-        if not holds(hub.tree(repo, plan.version), expected):
+        hub.commit(repo, plan.version, state.base_sha, built.files, built.message, built.description)
+        if not holds(hub.tree(repo, plan.version), built.digests):
             raise HuggingfaceError(f'branch {plan.version} does not hold the built files')
-        logger.info(f'{len(files)} files validated on branch {plan.version}')
-        validated = f'{description}\n\nValidated on branch `{plan.version}`.'
-        commit = hub.commit(repo, state.base_branch, state.base_sha, files, message, validated)
-        if not holds(hub.tree(repo, commit), expected):
+        logger.info(f'{len(built.files)} files validated on branch {plan.version}')
+        validated = f'{built.description}\n\nValidated on branch `{plan.version}`.'
+        commit = hub.commit(repo, state.base_branch, state.base_sha, built.files, built.message, validated)
+        if not holds(hub.tree(repo, commit), built.digests):
             raise HuggingfaceError(f'{state.base_branch}@{commit[:8]} does not hold the built files')
-        hub.tag(repo, plan.version, commit, message)
+        hub.tag(repo, plan.version, commit, built.message)
         logger.info(f'{repo}: {state.base_branch}@{commit[:8]} tagged {plan.version}')
         return commit
     finally:
@@ -311,14 +333,13 @@ def execute(
             logger.error(f'could not delete branch {plan.version}: {e}')
 
 
-def build(
-    source: str, files: Mapping[str, str], asset_dir: Path, repo_id: str, product: str, release: str, out: Path
-) -> tuple[dict[str, Path], dict[str, str], Asset]:
+def build(source: str, files: Mapping[str, str], asset_dir: Path, repo_id: str, release: str, out: Path) -> Built:
     """Copy the run's files into `out` and add the files the asset's renderer generates.
 
-    Returns the files (repo path -> local path), the run file each copied one came from, and the
-    asset. Everything is checked before anything is written to the Hub.
+    Everything is checked before anything is written to the Hub.
     """
+    from pos.huggingface.renderers import RenderContext, renderers
+
     source = source.rstrip('/')
     asset = Asset.load(asset_dir)
     shutil.rmtree(out, ignore_errors=True)
@@ -331,16 +352,15 @@ def build(
         (out / name).write_bytes(data)
         built[name], sources[name] = out / name, uri
 
-    context = RenderContext(
-        repo_id=repo_id, product=product, release=release, source=source, sources=sources, asset_dir=asset_dir,
-        facts=asset.facts,
-    )
-    for name, content in RENDERERS[asset.renderer](dict(built), context).items():
+    context = RenderContext(repo_id=repo_id, release=release, source=source, sources=sources, asset_dir=asset_dir)
+    for name, content in renderers()[asset.renderer](dict(built), context).items():
         if name in built:
             raise HuggingfaceError(f'renderer {asset.renderer} would overwrite {name}, copied from the run')
         (out / name).write_bytes(content)
         built[name] = out / name
-    return built, sources, asset
+    return Built(
+        files=built, sources=sources, digests=digests(built), name=asset.name, release=release, source=source
+    )
 
 
 def _one_file(uri: str, name: str) -> str:

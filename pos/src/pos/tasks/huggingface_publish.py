@@ -6,8 +6,9 @@ from loguru import logger
 from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 from otter.util.errors import TaskValidationError
+from pydantic import Field
 
-from pos.huggingface import Hub, HuggingfaceError, build, digests, execute, gather, make_plan, run_name, workdir
+from pos.huggingface import Hub, build, execute, gather, make_plan, workdir
 from pos.retry import RetryPolicy
 from pos.run import scratch_enabled
 
@@ -15,32 +16,27 @@ from pos.run import scratch_enabled
 class HuggingfacePublishSpec(Spec):
     """Configuration fields for the publish task.
 
-    product: the run's product; picks the repo
     release: the run's release (`26.12`); versions are `26.12`, `26.12.1`, ...
-    repos: product -> repo id
-    scratch_repos: product -> repo id in scratch mode
+    repo: the repo a release lands in
+    scratch_repo: the repo in scratch mode
     base_branch: the branch a release lands on
     source: the run, `release_uri`
     files: repo file -> path under `source`; a path without a suffix names a directory with one parquet file
-    asset: the model's asset directory, holding `model.yaml` and the card template
+    asset: the model's asset directory, holding `model.yaml` and the renderer's templates
     retry: how long each Hub call is retried
     """
 
-    product: str
     release: str
-    repos: dict[str, str]
-    scratch_repos: dict[str, str]
+    repo: str
+    scratch_repo: str
     base_branch: str = 'main'
     source: str
     files: dict[str, str]
     asset: str
-    retry: RetryPolicy = RetryPolicy()
+    retry: RetryPolicy = Field(default_factory=RetryPolicy)
 
     def repo_id(self) -> str:
-        repos = self.scratch_repos if scratch_enabled() else self.repos
-        if self.product not in repos:
-            raise HuggingfaceError(f'no repo for product {self.product} in {sorted(repos)}')
-        return repos[self.product]
+        return self.scratch_repo if scratch_enabled() else self.repo
 
 
 class HuggingfacePublish(Task):
@@ -57,16 +53,13 @@ class HuggingfacePublish(Task):
         repo = self.spec.repo_id()
         logger.info(f'publishing {self.spec.source} to {repo} as {self.hub.identity()}')
         state = gather(self.hub, repo, self.spec.base_branch, self.spec.release)
-        files, sources, asset = build(
-            self.spec.source, self.spec.files, Path(self.spec.asset), repo, self.spec.product, self.spec.release,
+        built = build(
+            self.spec.source, self.spec.files, Path(self.spec.asset), repo, self.spec.release,
             workdir(self.context.config.work_path, repo, self.spec.release) / 'files',
         )
-        expected = digests(files)
-        plan = make_plan(self.spec.release, state, expected)
+        plan = make_plan(self.spec.release, state, built.digests)
         logger.info(f'plan: {plan.action} {plan.version}, purge {list(plan.purge) or "nothing"}')
-        message = f'{self.spec.release}: {asset.name} from {run_name(self.spec.source)}'
-        description = _description(asset.name, self.spec.source, sources, expected)
-        self.tagged_commit = execute(self.hub, state, plan, files, expected, message, description)
+        self.tagged_commit = execute(self.hub, state, plan, built)
         self.version = plan.version
         return self
 
@@ -82,11 +75,3 @@ class HuggingfacePublish(Task):
             raise TaskValidationError(f'tag {self.version} points at {commit[:8]}, not {self.tagged_commit[:8]}')
         logger.info(f'{repo}: tag {self.version} is {self.tagged_commit[:8]}')
         return self
-
-
-def _description(name: str, source: str, sources: dict[str, str], expected: dict) -> str:
-    lines = [f'{name} trained in pipeline run `{source.rstrip("/")}`.', '', 'Copied from the run:']
-    lines += [f'- `{n}` ← `{uri}` (sha256 `{expected[n].sha256[:12]}…`)' for n, uri in sorted(sources.items())]
-    generated = sorted(set(expected) - set(sources))
-    lines += ['', 'Generated: ' + ', '.join(f'`{n}`' for n in generated) + '.']
-    return '\n'.join(lines)

@@ -7,12 +7,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import yaml
 from huggingface_hub import EvalResult, ModelCard, ModelCardData
 from otter.storage.synchronous.handle import StorageHandle
 from pydantic import BaseModel, ConfigDict
 
+from pos.huggingface import run_name
 from pos.huggingface.errors import HuggingfaceError
-from pos.huggingface.renderers.base import RenderContext, run_name
+from pos.huggingface.renderers import RenderContext
 
 REQUIRED = ('metrics.json', 'classifier.skops')
 REPO_ID_LINE = re.compile(r"^REPO_ID = '[^']*'$", re.MULTILINE)
@@ -37,6 +39,8 @@ class L2GFacts(BaseModel):
 
     model_config = ConfigDict(extra='forbid')
 
+    renderer: str
+    name: str
     card_template: str
     usage: str
     license: str
@@ -45,14 +49,18 @@ class L2GFacts(BaseModel):
     config: dict[str, Any]
     requirements: dict[str, str]
 
+    @classmethod
+    def load(cls, asset_dir: Path) -> 'L2GFacts':
+        return cls.model_validate(yaml.safe_load((asset_dir / 'model.yaml').read_text(encoding='utf-8')))
+
 
 def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
     """config.json, requirements.txt and README.md for an L2G model."""
-    facts = L2GFacts.model_validate(dict(ctx.facts))
+    facts = L2GFacts.load(ctx.asset_dir)
     for required in REQUIRED:
         if required not in files:
             raise HuggingfaceError(f'files: must include {required}')
-    metrics = json.loads(files['metrics.json'].read_text())
+    metrics = json.loads(files['metrics.json'].read_text(encoding='utf-8'))
     features = metrics['features']
     if missing := [f for f in features if f not in metrics['featureMissingness']]:
         raise HuggingfaceError(f'metrics.json: no missingness for {missing}')
@@ -64,7 +72,7 @@ def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
     config = {
         'task': 'tabular-classification',
         'features': features,
-        **{k: facts.config[k] for k in ('label', 'id_columns', 'preprocessing', 'score_threshold', 'shap')},
+        **facts.config,
         'requirements': facts.requirements,
         'source': {'run': ctx.source, 'trained_on': trained_on},
     }
@@ -93,7 +101,6 @@ def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
         card_data,
         template_path=str(ctx.asset_dir / facts.card_template),
         repo_id=ctx.repo_id,
-        ppp=ctx.product == 'ppp',
         release=ctx.release,
         run_uri=ctx.source,
         trained_on=trained_on,
@@ -115,7 +122,7 @@ def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
 
 def _usage(path: Path, repo_id: str) -> str:
     """The usage snippet with its one `REPO_ID` line set to `repo_id`."""
-    snippet = path.read_text()
+    snippet = path.read_text(encoding='utf-8')
     if len(REPO_ID_LINE.findall(snippet)) != 1:
         raise HuggingfaceError(f"{path}: needs exactly one line `REPO_ID = '...'`")
     return REPO_ID_LINE.sub(f"REPO_ID = '{repo_id}'", snippet).rstrip('\n')
