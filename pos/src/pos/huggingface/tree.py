@@ -25,7 +25,9 @@ class Digest:
     """
 
     sha256: str
+    """The sha256 of the file's content; empty when the Hub does not report it (a file stored in git)."""
     blob_id: str
+    """The git blob id; for an LFS file the Hub reports the id of the pointer, not of the content."""
 
     __hash__ = None
 
@@ -47,13 +49,28 @@ class Digest:
 
 @dataclass(frozen=True)
 class RepoTree:
-    """The files at one revision of a repo, by path."""
+    """The files at one revision of a repo, by path.
+
+    >>> tree = RepoTree({'README.md': Digest.of(b'card'), 'classifier.skops': Digest.of(b'model')})
+    >>> sorted(tree.files)
+    ['README.md', 'classifier.skops']
+    >>> tree.files['README.md'] == Digest.of(b'card')
+    True
+    """
 
     files: Mapping[str, Digest]
+    """Repo path -> the file's digest; folders are not entries, the files in them are (`docs/notes.md`)."""
 
     @classmethod
     def read(cls, files: Mapping[str, Path]) -> RepoTree:
-        """The tree of local files, by the repo path each is published at."""
+        """The tree of local files, by the repo path each is published at.
+
+        >>> import tempfile
+        >>> card = Path(tempfile.mkdtemp()) / 'README.md'
+        >>> _ = card.write_bytes(b'card')
+        >>> RepoTree.read({'README.md': card}).files['README.md'] == Digest.of(b'card')
+        True
+        """
         return cls({name: Digest.of(path.read_bytes()) for name, path in files.items()})
 
     def holds(self, expected: RepoTree) -> bool:

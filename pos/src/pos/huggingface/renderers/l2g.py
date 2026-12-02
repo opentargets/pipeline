@@ -35,33 +35,55 @@ REPO_ID_LINE = re.compile(r"^REPO_ID = '[^']*'$", re.MULTILINE)
 
 
 class Metric(BaseModel):
-    """A row of the card's evaluation table: a metrics.json key, its model-index type and its label."""
+    """A row of the card's evaluation table, from `model.yaml`'s `metrics:`.
 
-    model_config = ConfigDict(extra='forbid')
+    >>> m = Metric(key='areaUnderROC', type='roc_auc', label='AUROC', model_index=True)
+    >>> m.label, m.model_index
+    ('AUROC', True)
+    """
+
+    model_config = ConfigDict(extra='forbid', use_attribute_docstrings=True)
 
     key: str
+    """The metric's key in each held-out block of metrics.json (`areaUnderROC`)."""
     type: str
+    """The model-index metric type (`roc_auc`)."""
     label: str
+    """The metric's name in the card's table and the model-index (`AUROC`)."""
     model_index: bool = False
+    """Whether the card's front matter lists its held-out value in the model-index."""
 
 
 class L2GFacts(BaseModel):
     """The facts an L2G card and config.json state, from the asset's `model.yaml`.
 
-    requirements: every library the model needs, each at the exact version it was trained with
+    >>> facts = L2GFacts.load(Path('config/huggingface/locus_to_gene'))
+    >>> facts.card_template, facts.license, facts.requirements['xgboost']
+    ('card.md.j2', 'mit', '3.4.1')
+    >>> [m.label for m in facts.metrics if m.model_index]
+    ['AUROC', 'Average precision', 'Top-1 accuracy']
     """
 
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', use_attribute_docstrings=True)
 
     renderer: str
+    """The renderer's name, `l2g`; read by the engine (`Asset`)."""
     name: str
+    """The model's name in commit and tag messages; read by the engine (`Asset`)."""
     card_template: str
+    """The card's Jinja template, a file in the asset directory."""
     usage: str
+    """The card's usage snippet, a file in the asset directory with one `REPO_ID = '...'` line."""
     license: str
+    """The model's licence id in the card's front matter (`mit`)."""
     tags: list[str]
+    """The card's tags on the Hub."""
     metrics: list[Metric]
+    """The rows of the card's evaluation table, in order."""
     config: dict[str, Any]
+    """Keys copied into config.json as they are: label, id columns, preprocessing, score threshold, SHAP settings."""
     requirements: dict[str, str]
+    """Every library the model needs -> the exact version it was trained with; pinned to pts/uv.lock by a test."""
 
     @classmethod
     def load(cls, asset_dir: Path) -> L2GFacts:
@@ -71,6 +93,16 @@ class L2GFacts(BaseModel):
 class L2GMetrics(BaseModel):
     """What the renderer reads from pts's `metrics.json`; other keys pass unread.
 
+    >>> metrics = L2GMetrics.model_validate({
+    ...     'features': ['distanceTssMean'], 'featureMissingness': {'distanceTssMean': 0.1},
+    ...     'heldOut': {'areaUnderROC': 0.93}, 'heldOutUnitWeighted': {}, 'heldOutPerAssociation': {},
+    ...     'split': {'n_train': 1000}, 'hyperparameters': {'max_depth': 5},
+    ... })
+    >>> metrics.held_out['areaUnderROC'], metrics.missingness['distanceTssMean']
+    (0.93, 0.1)
+
+    A feature without a missing rate is refused:
+
     >>> L2GMetrics.model_validate({
     ...     'features': ['distanceTssMean'], 'featureMissingness': {}, 'split': {},
     ...     'heldOut': {}, 'heldOutUnitWeighted': {}, 'heldOutPerAssociation': {},
@@ -79,14 +111,20 @@ class L2GMetrics(BaseModel):
     pydantic_core.ValidationError: no missing rate for ['distanceTssMean']
     """
 
-    model_config = ConfigDict(extra='allow')
+    model_config = ConfigDict(extra='allow', use_attribute_docstrings=True)
 
     features: list[str]
+    """The features in the order the classifier takes them."""
     missingness: dict[str, float] = Field(alias='featureMissingness')
+    """Feature -> the share of labelled rows where it has no value; every feature has one."""
     held_out: dict[str, float] = Field(alias='heldOut')
+    """Held-out metrics, each row counted once; the model-index takes its values from here."""
     held_out_unit: dict[str, float] = Field(alias='heldOutUnitWeighted')
+    """Held-out metrics with the rows' training weights."""
     held_out_association: dict[str, float] = Field(alias='heldOutPerAssociation')
+    """Held-out metrics with each association counted once."""
     split: dict[str, Any]
+    """Train and held-out row counts (`n_train`, `n_test`, `train.n_positive`, `test.n_positive`)."""
 
     @model_validator(mode='after')
     def _every_feature_has_a_missing_rate(self) -> Self:
@@ -98,13 +136,30 @@ class L2GMetrics(BaseModel):
 class L2GFiles(BaseModel):
     """The run files an L2G release needs, by repo path; `metrics.json` is read and checked.
 
-    Other files (the splits, the SHAP background) pass unread.
+    Other files (the splits, the SHAP background) pass unread. `render` validates the files `Bundle.build`
+    copied:
+
+    >>> run = L2GFiles.model_validate({  # doctest: +SKIP
+    ...     'classifier.skops': Path('work/files/classifier.skops'),
+    ...     'metrics.json': Path('work/files/metrics.json'),
+    ...     'train.parquet': Path('work/files/train.parquet'),
+    ... })
+    >>> run.metrics.features[:2]  # doctest: +SKIP
+    ['distanceSentinelFootprint', 'distanceSentinelFootprintNeighbourhood']
+
+    Without the classifier:
+
+    >>> L2GFiles.model_validate({'metrics.json': {}})  # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+    pydantic_core.ValidationError: classifier.skops: Field required
     """
 
-    model_config = ConfigDict(extra='allow')
+    model_config = ConfigDict(extra='allow', use_attribute_docstrings=True)
 
     classifier: Path = Field(alias='classifier.skops')
+    """The fitted classifier, serialised with skops; copied as it is."""
     metrics: L2GMetrics = Field(alias='metrics.json')
+    """pts's metrics.json, read from its local copy and checked."""
 
     @field_validator('metrics', mode='before')
     @classmethod

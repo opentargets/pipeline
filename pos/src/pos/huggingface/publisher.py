@@ -12,7 +12,13 @@ from pos.huggingface.planner import Plan
 
 
 class Publisher:
-    """Runs a plan's operations in order, then its teardown."""
+    """Runs a plan's operations in order, then its teardown.
+
+    >>> api = HfHubApi()  # doctest: +SKIP
+    >>> plan = Planner(api, 'opentargets/locus_to_gene', 'main').plan(bundle)  # doctest: +SKIP
+    >>> Publisher(api).publish(plan)  # doctest: +SKIP
+    '6666f1dd...'
+    """
 
     def __init__(self, api: HfHubApi) -> None:
         self.api = api

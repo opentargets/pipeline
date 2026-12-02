@@ -22,12 +22,19 @@ from pos.huggingface.tree import RepoTree
 
 
 class Asset(BaseModel):
-    """What the engine reads from a model's `model.yaml`: its renderer and its name; the renderer reads the rest."""
+    """What the engine reads from a model's `model.yaml`: its renderer and its name; the renderer reads the rest.
 
-    model_config = ConfigDict(extra='ignore')
+    >>> asset = Asset.load(Path('config/huggingface/locus_to_gene'))
+    >>> asset.renderer, asset.name
+    ('l2g', 'L2G model')
+    """
+
+    model_config = ConfigDict(extra='ignore', use_attribute_docstrings=True)
 
     renderer: str
+    """The renderer that generates the model's own files, by its name in `renderers()` (`l2g`)."""
     name: str
+    """The model's name in commit and tag messages (`L2G model`)."""
 
     @classmethod
     def load(cls, path: Path) -> Asset:
@@ -39,22 +46,33 @@ class Asset(BaseModel):
 
 @dataclass(frozen=True)
 class Bundle:
-    """A release's files, built locally.
+    """A release's files, built locally before any Hub call.
 
-    files: repo path -> local file
-    sources: repo path -> the run file it was copied from; the rest were generated
-    tree: the files' digests, to compare with what the Hub holds
-    name: the model's name, from its asset
-    release: the release (`26.12`)
-    source: the run, `release_uri`
+    >>> bundle = Bundle.build(  # doctest: +SKIP
+    ...     source='gs://open-targets-pipeline-runs/do/platform-2612-3',
+    ...     files={'classifier.skops': 'etc/model/locus_to_gene_model/classifier.skops',
+    ...            'metrics.json': 'etc/model/locus_to_gene_model/metrics.json'},
+    ...     asset_dir=Path('config/huggingface/locus_to_gene'),
+    ...     repo_id='opentargets/locus_to_gene', release='26.12', out=Path('work/huggingface/files'),
+    ... )
+    >>> sorted(bundle.files)  # doctest: +SKIP
+    ['README.md', 'classifier.skops', 'config.json', 'metrics.json', 'requirements.txt']
+    >>> bundle.message  # doctest: +SKIP
+    '26.12: L2G model from do/platform-2612-3'
     """
 
     files: Mapping[str, Path]
+    """Repo path -> the local file it is published from, copied and generated alike."""
     sources: Mapping[str, str]
+    """Repo path -> the run file it was copied from; the files missing here were generated."""
     tree: RepoTree
+    """The files' digests, compared with what the Hub holds."""
     name: str
+    """The model's name, from its asset (`L2G model`)."""
     release: str
+    """The release the files are published for (`26.12`)."""
     source: str
+    """The run the model was trained in, `release_uri` (`gs://open-targets-pipeline-runs/do/platform-2612-3`)."""
 
     @classmethod
     def build(

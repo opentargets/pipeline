@@ -35,18 +35,29 @@ class HfHubOperation(Protocol[T_co]):
 
 @dataclass(frozen=True)
 class HfHubApiContext:
-    """How to reach the Hub.
+    """How to reach the Hub: the credentials and how long each operation is retried.
 
-    token: the token to call with; None reads `HF_TOKEN` or `HF_TOKEN_PATH`, as huggingface_hub does
-    policy: how long each operation is retried
+    >>> context = HfHubApiContext(policy=RetryPolicy(attempts=3, deadline=60))
+    >>> context.token is None, context.policy.attempts
+    (True, 3)
+    >>> api = HfHubApi(context)
     """
 
     token: str | None = None
+    """The token to call with; None reads `HF_TOKEN` or `HF_TOKEN_PATH`, as huggingface_hub does."""
     policy: RetryPolicy = field(default_factory=RetryPolicy)
+    """How long each operation is retried; a task takes it from its spec's `retry:`."""
 
 
 class HfHubApi:
     """Runs operations against the Hub, each retried as a whole under the context's policy.
+
+    >>> from pos.huggingface.ops import ListRefs
+    >>> api = HfHubApi(HfHubApiContext())
+    >>> api.run(ListRefs('opentargets/locus_to_gene')).tags  # doctest: +SKIP
+    ['25.06', '25.09', '25.12', '26.03', '26.06', '26.09']
+
+    An operation that fails with a transient error is called again:
 
     >>> calls = []
     >>> def flaky(api):

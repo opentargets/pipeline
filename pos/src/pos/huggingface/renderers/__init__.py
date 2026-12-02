@@ -13,18 +13,29 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class RenderContext:
-    """The run and repo a model's files are rendered for.
+    """The run and repo a model's files are rendered for; `Bundle.build` makes one for the renderer.
 
-    source: the run, `release_uri`
-    sources: repo file -> the run file it was copied from
-    asset_dir: the model's asset directory; the renderer reads its `model.yaml`
+    >>> run = 'gs://open-targets-pipeline-runs/do/platform-2612-3'
+    >>> ctx = RenderContext(
+    ...     repo_id='opentargets/locus_to_gene', release='26.12', source=run,
+    ...     sources={'classifier.skops': f'{run}/etc/model/locus_to_gene_model/classifier.skops'},
+    ...     asset_dir=Path('config/huggingface/locus_to_gene'),
+    ... )
+    >>> files = renderers()['l2g'](copied, ctx)  # doctest: +SKIP
+    >>> sorted(files)  # doctest: +SKIP
+    ['README.md', 'config.json', 'requirements.txt']
     """
 
     repo_id: str
+    """The repo the files are published to; the card's usage snippet loads from it."""
     release: str
+    """The release (`26.12`)."""
     source: str
+    """The run the model was trained in, `release_uri`."""
     sources: Mapping[str, str]
+    """Repo path -> the run file it was copied from."""
     asset_dir: Path
+    """The model's asset directory; the renderer reads its `model.yaml` and templates there."""
 
 
 # the files copied from the run (repo path -> local path) in, the generated files (repo path -> content) out

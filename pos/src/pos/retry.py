@@ -19,23 +19,29 @@ T = TypeVar('T')
 
 
 class RetryPolicy(BaseModel):
-    """How long to keep retrying a call; a task Spec takes one as a field.
+    """How long to keep retrying a call; a task Spec takes one as a field (`retry:` in the step config).
 
-    attempts: calls in total, the first included
-    initial_delay: the first wait, in seconds; each later wait is `multiplier` times longer
-    max_delay: the longest single wait, in seconds
-    jitter: each wait varies by up to this fraction either way, so retries do not line up
-    deadline: no wait starts that would end more than this many seconds after the first call
+    >>> policy = RetryPolicy(attempts=3, initial_delay=1, jitter=0)
+    >>> [policy.delay(attempt) for attempt in (1, 2)]
+    [1.0, 2.0]
+    >>> call(lambda: 'done', policy=policy, classify=lambda error: None, what='a call')
+    'done'
     """
 
-    model_config = ConfigDict(extra='forbid', frozen=True)
+    model_config = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
 
     attempts: int = Field(default=6, ge=1)
+    """Calls in total, the first included."""
     initial_delay: float = Field(default=2.0, gt=0)
+    """The first wait, in seconds; each later wait is `multiplier` times longer."""
     multiplier: float = Field(default=2.0, ge=1)
+    """How much longer each wait is than the one before."""
     max_delay: float = Field(default=60.0, gt=0)
+    """The longest single wait, in seconds."""
     jitter: float = Field(default=0.25, ge=0, lt=1)
+    """Each wait varies by up to this fraction either way, so retries from many callers do not line up."""
     deadline: float = Field(default=600.0, gt=0)
+    """No wait starts that would end more than this many seconds after the first call."""
 
     @model_validator(mode='after')
     def _max_delay_covers_the_first(self) -> Self:
@@ -56,9 +62,16 @@ class RetryPolicy(BaseModel):
 
 @dataclass(frozen=True)
 class Transient:
-    """A classifier's verdict that an error is worth retrying; `wait` is the server's requested delay."""
+    """A classifier's verdict that an error is worth retrying.
+
+    >>> def classify(error):
+    ...     return Transient(wait=30) if isinstance(error, TimeoutError) else None
+    >>> classify(TimeoutError()), classify(ValueError())
+    (Transient(wait=30), None)
+    """
 
     wait: float | None = None
+    """The delay the server asked for (`Retry-After`), in seconds; None leaves the wait to the policy."""
 
 
 # None means the error is not transient: it is raised at once

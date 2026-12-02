@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from pos.huggingface.api import HfHubApi, HfHubOperation
 from pos.huggingface.bundle import Bundle
@@ -24,10 +24,7 @@ from pos.huggingface.release import next_version, release_pattern
 class Plan:
     """The operations a release needs, in order, and those run after them whatever happens.
 
-    version: the version the release's tag gets (`26.12`, `26.12.N`), or the tag it already has
-    base: the base branch's commit the plan starts from
-    ops: empty when the base branch holds the bundle and a release tag points at it
-    teardown: run after `ops`, even when one fails
+    `Planner.plan` makes one and `Publisher.publish` runs it; its text is what the step logs.
 
     >>> print(Plan('26.12', 'a1b2c3d4e5', (DeleteBranch('o/r', '26.12.1'), Tag('o/r', '26.12', 'm', 'a1b2c3d4e5'))))
     26.12 from a1b2c3d4: delete branch 26.12.1, tag 26.12 on a1b2c3d4
@@ -36,9 +33,13 @@ class Plan:
     """
 
     version: str
+    """The version the release's tag gets (`26.12`, `26.12.N`), or the tag that already points at `base`."""
     base: str
+    """The base branch's commit the plan was made from, and the head before the first operation."""
     ops: tuple[HfHubOperation[str | None], ...] = ()
-    teardown: tuple[HfHubOperation[str | None], ...] = field(default=())
+    """The operations, in order; empty when the base branch holds the bundle and a release tag points at it."""
+    teardown: tuple[HfHubOperation[str | None], ...] = ()
+    """Run after `ops`, even when one fails: the version branch's deletion."""
 
     def __str__(self) -> str:
         steps = ', '.join(str(op) for op in self.ops) or 'nothing to do'
@@ -54,6 +55,10 @@ class Planner:
     bundle to a version branch, verifies it, commits the same files onto the base branch under a
     parent check, verifies that commit and tags it; the version branch is deleted whatever happens.
     Other files on the base branch pass through.
+
+    >>> plan = Planner(HfHubApi(), 'opentargets/locus_to_gene', 'main').plan(bundle)  # doctest: +SKIP
+    >>> print(plan)  # doctest: +SKIP
+    26.12 from 4d0d8876: tag 26.12 on 4d0d8876
     """
 
     def __init__(self, api: HfHubApi, repo_id: str, base_branch: str) -> None:

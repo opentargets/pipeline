@@ -1,7 +1,11 @@
 """The Hub operations publishing makes; each is safe to repeat after a lost reply.
 
 Reads return what they read. A plan's operations return the commit they made, or None; `Verify`
-and `Tag` without a `revision` act on the last commit a plan made (`at`).
+and `Tag` without a `revision` act on the last commit a plan made (`at`). `HfHubApi.run` calls an
+operation and retries it:
+
+    api = HfHubApi()
+    api.run(DeleteBranch('opentargets/locus_to_gene', '26.12'))
 """
 
 from __future__ import annotations
@@ -28,15 +32,26 @@ class FollowsHead(Protocol):
 
 @dataclass(frozen=True)
 class Refs:
-    """A repo's branches (name -> head commit) and tag names."""
+    """A repo's branches and tags, as `ListRefs` reads them.
+
+    >>> refs = Refs(branches={'main': 'a1b2c3d4e5', 'dev': 'f6e5d4c3b2'}, tags=['26.09', '26.12'])
+    >>> refs.branches['main'], '26.12' in refs.tags
+    ('a1b2c3d4e5', True)
+    """
 
     branches: dict[str, str]
+    """Branch name -> the commit at its head."""
     tags: list[str]
+    """Tag names; `ResolveRevision` gives the commit a tag points at."""
 
 
 @dataclass(frozen=True)
 class WhoAmI:
-    """The name of the account the token belongs to."""
+    """The name of the account the token belongs to.
+
+    >>> HfHubApi().run(WhoAmI())  # doctest: +SKIP
+    'OpenTargetsBot'
+    """
 
     def __call__(self, api: HfApi) -> str:
         return api.whoami()['name']
@@ -47,7 +62,14 @@ class WhoAmI:
 
 @dataclass(frozen=True)
 class ListRefs:
+    """A repo's branches and tags.
+
+    >>> HfHubApi().run(ListRefs('opentargets/locus_to_gene')).branches  # doctest: +SKIP
+    {'main': '4d0d8876...', 'dev': '23a66017...'}
+    """
+
     repo_id: str
+    """The repo to read (`opentargets/locus_to_gene`)."""
 
     def __call__(self, api: HfApi) -> Refs:
         refs = api.list_repo_refs(self.repo_id)
@@ -59,10 +81,16 @@ class ListRefs:
 
 @dataclass(frozen=True)
 class ResolveRevision:
-    """The commit a branch or a tag points at; an annotated tag's own id is not a commit."""
+    """The commit a branch or a tag points at; an annotated tag's own id is not a commit.
+
+    >>> HfHubApi().run(ResolveRevision('opentargets/locus_to_gene', '26.09'))  # doctest: +SKIP
+    '41efe8ee...'
+    """
 
     repo_id: str
+    """The repo to read."""
     revision: str
+    """A branch, a tag or a commit."""
 
     def __call__(self, api: HfApi) -> str:
         return api.list_repo_commits(self.repo_id, revision=self.revision)[0].commit_id
@@ -73,10 +101,17 @@ class ResolveRevision:
 
 @dataclass(frozen=True)
 class ListTree:
-    """Every file at a revision, in folders too."""
+    """Every file at a revision, in folders too.
+
+    >>> tree = HfHubApi().run(ListTree('opentargets/locus_to_gene', 'main'))  # doctest: +SKIP
+    >>> sorted(tree.files)[:3]  # doctest: +SKIP
+    ['.gitattributes', 'README.md', 'classifier.skops']
+    """
 
     repo_id: str
+    """The repo to read."""
     revision: str
+    """A branch, a tag or a commit."""
 
     def __call__(self, api: HfApi) -> RepoTree:
         entries = api.list_repo_tree(self.repo_id, revision=self.revision, recursive=True)
@@ -94,13 +129,18 @@ class ListTree:
 class CreateBranch:
     """A branch at `revision`; one that exists (a retry after a lost reply) is done.
 
-    >>> str(CreateBranch('opentargets/locus_to_gene', '26.12', 'a1b2c3d4e5'))
+    >>> op = CreateBranch('opentargets/locus_to_gene', '26.12', 'a1b2c3d4e5')
+    >>> str(op)
     'create branch 26.12 at a1b2c3d4'
+    >>> HfHubApi().run(op)  # doctest: +SKIP
     """
 
     repo_id: str
+    """The repo to write."""
     branch: str
+    """The branch to create, a version (`26.12.1`)."""
     revision: str
+    """The commit the branch starts at, the base branch's head."""
 
     def __call__(self, api: HfApi) -> None:
         # a stranger's branch is caught by the commit's parent check
@@ -114,12 +154,16 @@ class CreateBranch:
 class DeleteBranch:
     """Delete a branch; one already gone (a retry after a lost reply, or never created) is done.
 
-    >>> str(DeleteBranch('opentargets/locus_to_gene', '26.12'))
+    >>> op = DeleteBranch('opentargets/locus_to_gene', '26.12')
+    >>> str(op)
     'delete branch 26.12'
+    >>> HfHubApi().run(op)  # doctest: +SKIP
     """
 
     repo_id: str
+    """The repo to write."""
     branch: str
+    """The branch to delete."""
 
     def __call__(self, api: HfApi) -> None:
         try:
@@ -138,16 +182,28 @@ class Commit:
     After a 412, a head that sits on `parent` and holds the files is this commit, its reply lost;
     any other head is someone else's change. `note` is appended to the bundle's description.
 
-    >>> bundle = Bundle({'README.md': None}, {}, RepoTree({}), 'L2G model', '26.12', 'gs://runs/do/platform-2612-3')
-    >>> str(Commit('opentargets/locus_to_gene', 'main', 'a1b2c3d4e5', bundle))
-    'commit 1 files to main on a1b2c3d4'
+    >>> from pathlib import Path
+    >>> bundle = Bundle(
+    ...     files={'README.md': Path('README.md'), 'config.json': Path('config.json')}, sources={},
+    ...     tree=RepoTree({}), name='L2G model', release='26.12', source='gs://runs/do/platform-2612-3',
+    ... )
+    >>> op = Commit('opentargets/locus_to_gene', 'main', 'a1b2c3d4e5', bundle, note='Validated on branch `26.12`.')
+    >>> str(op)
+    'commit 2 files to main on a1b2c3d4'
+    >>> HfHubApi().run(op)  # doctest: +SKIP
+    '6666f1dd...'
     """
 
     repo_id: str
+    """The repo to write."""
     branch: str
+    """The branch to commit to."""
     parent: str
+    """The commit `branch` must be at; the Hub refuses the commit (412) otherwise."""
     bundle: Bundle
+    """The files to add or overwrite, with the commit message and description."""
     note: str = ''
+    """Text appended to the bundle's description."""
 
     def __call__(self, api: HfApi) -> str:
         ops = [CommitOperationAdd(path_in_repo=n, path_or_fileobj=str(p)) for n, p in sorted(self.bundle.files.items())]
@@ -180,13 +236,18 @@ class Commit:
 class Verify:
     """Check a revision holds the bundle's files; read-only, so a plan may repeat it.
 
-    >>> str(Verify('opentargets/locus_to_gene', RepoTree({})).at('a1b2c3d4e5'))
-    'verify a1b2c3d4'
+    >>> op = Verify('opentargets/locus_to_gene', RepoTree({}))
+    >>> str(op), str(op.at('a1b2c3d4e5'))
+    ('verify the last commit', 'verify a1b2c3d4')
+    >>> HfHubApi().run(op.at('a1b2c3d4e5'))  # doctest: +SKIP
     """
 
     repo_id: str
+    """The repo to read."""
     expected: RepoTree
+    """The files the revision must hold; other files there pass."""
     revision: str | None = None
+    """The revision to check; None checks the last commit a plan made."""
 
     def __call__(self, api: HfApi) -> None:
         if self.revision is None:
@@ -205,14 +266,20 @@ class Verify:
 class Tag:
     """A tag on `revision`; one that exists (a retry after a lost reply) is done, and validate checks its commit.
 
-    >>> str(Tag('opentargets/locus_to_gene', '26.12', '26.12: L2G model'))
-    'tag 26.12 on the last commit'
+    >>> op = Tag('opentargets/locus_to_gene', '26.12', '26.12: L2G model from do/platform-2612-3')
+    >>> str(op), str(op.at('a1b2c3d4e5'))
+    ('tag 26.12 on the last commit', 'tag 26.12 on a1b2c3d4')
+    >>> HfHubApi().run(op.at('a1b2c3d4e5'))  # doctest: +SKIP
     """
 
     repo_id: str
+    """The repo to write."""
     tag: str
+    """The version to tag (`26.12`, `26.12.1`)."""
     message: str
+    """The annotated tag's message."""
     revision: str | None = None
+    """The commit to tag; None tags the last commit a plan made."""
 
     def __call__(self, api: HfApi) -> None:
         if self.revision is None:
