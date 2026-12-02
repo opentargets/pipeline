@@ -205,7 +205,7 @@ workflow tokens cannot update PR descriptions.
 
 No differences produces a “No schema changes” report. Until the selected `main`
 commit contains `schema.graphql`, PR and push comparisons download the baseline
-from `https://api.platform.opentargets.xyz/latest/graphql/schema`. Reports identify
+from `https://api.platform.opentargets.xyz/api/v4/graphql/schema`. Reports identify
 the deployment fallback and download time. Once `main` contains `schema.graphql`,
 comparisons use the committed main snapshot. A missing snapshot in the PR or pushed
 commit produces a “Schema comparison unavailable” report naming the missing side.

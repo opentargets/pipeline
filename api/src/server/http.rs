@@ -52,7 +52,6 @@ async fn log_client_ip(req: axum::extract::Request, next: Next) -> axum::respons
 
 /// Returns the HTTP router for the API.
 pub fn router(state: AppState) -> (Router, Router) {
-    let release = format!("/{}", state.config.data_release_main());
     let api: Router<AppState> = Router::new()
         .route(
             "/graphql",
@@ -73,8 +72,7 @@ pub fn router(state: AppState) -> (Router, Router) {
     let api_router = Router::new()
         .route("/favicon.ico", get(favicon))
         .route("/plugin/{*path}", any(handle))
-        .nest(&release, api.clone()) // e.g. `/2606` for data release `26.06.1`
-        .nest("/latest", api.clone()) // Immutable route to the latest data release
+        .merge(api.clone())
         .nest("/api/v4", api) // Keeps backwards-compatible route
         .layer(CompressionLayer::new().br(true))
         .layer(

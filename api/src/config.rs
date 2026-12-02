@@ -119,10 +119,6 @@ impl Config {
         let release: String = self.data_release.split('.').take(2).collect();
         format!("{product_name}{release}")
     }
-
-    /// The data release in the form `YY.MM`, without revision suffixes.
-    #[must_use]
-    pub fn data_release_main(&self) -> String { self.data_release.split('.').take(2).collect() }
 }
 
 fn default_log_level() -> String { "info".to_string() }

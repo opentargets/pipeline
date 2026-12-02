@@ -34,7 +34,7 @@ fi
 if git cat-file -e "$SCHEMA_BASE_SHA:schema.graphql" 2>/dev/null; then
     git show "$SCHEMA_BASE_SHA:schema.graphql" > "$temporary_dir/old.graphql"
 else
-    schema_url=https://api.platform.opentargets.xyz/latest/graphql/schema
+    schema_url=https://api.platform.opentargets.xyz/api/v4/graphql/schema
     echo "Main comparison commit $SCHEMA_BASE_SHA has no schema.graphql; downloading the deployment schema."
     curl --fail --location "$schema_url" --output "$temporary_dir/old.graphql"
     SCHEMA_BASE_DESCRIPTION="Main comparison commit: $base_commit_link (schema.graphql absent). Bootstrap comparison uses [$schema_url]($schema_url), fetched $(date -u +%Y-%m-%dT%H:%M:%SZ). The deployment schema does not represent the historical main commit."

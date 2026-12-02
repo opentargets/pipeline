@@ -13,7 +13,7 @@ import time
 import urllib.error
 import urllib.request
 
-NEW = os.environ.get("NEW_API", "http://localhost:8080/latest/graphql")
+NEW = os.environ.get("NEW_API", "http://localhost:8080/graphql")
 OLD = os.environ.get("OLD_API", "https://api.platform.opentargets.org/api/v4/graphql")
 PAGE_SIZE = 25
 
