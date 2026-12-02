@@ -486,7 +486,7 @@ pub struct Target {
 
 impl EntityWithAssociations for Target {
     const TABLE: &'static str = "associations_otf_target";
-    const B_TABLE: &'static str = "disease";
+    const B_TABLE: Option<&'static str> = Some("disease_names");
     const B_SEARCH: &'static str = "lower(concat(id, ' ', name))";
     const B_FACET_ENTITY: FacetEntity = FacetEntity::Disease;
     type B = Disease;

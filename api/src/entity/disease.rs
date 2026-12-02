@@ -123,8 +123,10 @@ impl Disease {
 
 impl EntityWithAssociations for Disease {
     const TABLE: &'static str = "associations_otf_disease";
-    const B_TABLE: &'static str = "targets";
-    const B_SEARCH: &'static str = "lower(concat(id, ' ', approvedSymbol, ' ', approvedName))";
+    // Targets never roll up, so match on the row; `searchB` is already lowercased
+    // "id approvedName approvedSymbol".
+    const B_TABLE: Option<&'static str> = None;
+    const B_SEARCH: &'static str = "searchB";
     const B_FACET_ENTITY: FacetEntity = FacetEntity::Target;
     type B = Target;
     async fn a_ids(ch: &ClickHouse, anchor: &str) -> async_graphql::Result<Vec<String>> {

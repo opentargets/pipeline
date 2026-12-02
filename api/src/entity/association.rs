@@ -459,9 +459,14 @@ impl AssociationRow {
 pub trait EntityWithAssociations {
     /// The name of the association table.
     const TABLE: &'static str;
-    /// The ClickHouse table holding the B entities, used by `BFilter`.
-    const B_TABLE: &'static str;
-    /// Lowercased SQL expression over `B_TABLE` that `BFilter` terms are matched against.
+    /// Where `BFilter` terms are matched:
+    /// - `Some(table)`: against the rolled-up bucket (`b_indirect`) via a lookup on `table`. Needed
+    ///   when B rolls up into ancestors, since the evidence row's own name isn't the bucket's. Use
+    ///   an in-memory dictionary, not a `RocksDB` table: `LIKE` scans every row.
+    /// - `None`: directly on the evidence row. Only valid when B never rolls up (`indirect` empty).
+    const B_TABLE: Option<&'static str>;
+    /// Lowercased SQL expression that `BFilter` terms are matched against, over `B_TABLE` if set,
+    /// otherwise over the association table row.
     const B_SEARCH: &'static str;
     /// The kind of entity in the B dimension, used to pick the facet search index.
     const B_FACET_ENTITY: FacetEntity;
@@ -475,7 +480,7 @@ pub trait EntityWithAssociations {
 /// Contains the strings and other data needed to build an associations sql query.
 pub struct AotfSql {
     table: &'static str,
-    b_table: &'static str,
+    b_table: Option<&'static str>,
     b_search: &'static str,
     anchor: String,
     a_ids: Vec<String>,
@@ -521,7 +526,7 @@ impl AotfSql {
             ));
         }
 
-        // `b_filter` term: match the rolled-up bucket's name, not the raw row's.
+        // `b_filter` term: match the rolled-up bucket's name (or the row's, if B never rolls up).
         if let Some(filter) = &self.b_filter {
             let terms: Vec<String> = filter
                 .split_whitespace()
@@ -529,11 +534,13 @@ impl AotfSql {
                 .map(|t| format!("{} LIKE '%{}%'", self.b_search, esc(&t)))
                 .collect();
             if !terms.is_empty() {
-                conj.push(format!(
-                    "b_indirect IN (SELECT id FROM {} WHERE {})",
-                    self.b_table,
-                    terms.join(" AND ")
-                ));
+                let matched = terms.join(" AND ");
+                conj.push(match self.b_table {
+                    Some(table) => {
+                        format!("b_indirect IN (SELECT id FROM {table} WHERE {matched})")
+                    }
+                    None => format!("({matched})"),
+                });
             }
         }
 
