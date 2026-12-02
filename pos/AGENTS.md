@@ -132,25 +132,27 @@ cd pos && uv run pos-ddl --all --product ppp
 The `huggingface` step publishes the L2G model of a Platform run to the Hub repo
 `huggingface_repo`, on its branch `huggingface_base_branch` (both Platform values in
 `PRODUCTS`); PPP models are not published. Its one task,
-`huggingface_publish`, works in phases:
+`huggingface_publish`, works in phases; each is a module of `pos.huggingface`:
 
-1. **Gather** reads the repo: the base branch's commit and its files, the branches, and the release's tags.
-2. **Build** copies the run files named in `files:` (a path without a suffix is a directory holding
-   one parquet file) and renders `config.json`, `requirements.txt` and the card from the model's asset
-   directory. It fails before any Hub write when an input is missing.
-3. **Plan** decides what the repo needs, without reading or writing anything (`make_plan`). The action
-   is `noop` when `main` holds the files and a tag of the release points at it, `tag` when `main`
-   holds them untagged, and `publish` otherwise.
-4. **Execute** deletes the release's leftover branches, then for `publish` creates a version branch
-   from `main`, commits the files to it, checks the branch holds them, commits the same files onto
-   `main` (refused when `main` moved), and tags that commit. The version branch is deleted on every
-   outcome.
-5. **Validate** checks the tag exists and points at the commit the task tagged.
+1. **Build** (`Bundle.build`) copies the run files named in `files:` (a path without a suffix is a
+   directory holding one parquet file) and renders `config.json`, `requirements.txt` and the card
+   with the renderer the model's asset names (`renderers/l2g.py`). It fails before any Hub call when
+   an input is missing.
+2. **Plan** (`Planner.plan`) reads the repo (the base branch's commit and files, the branches, the
+   release's tags) and returns a `Plan`: a list of operations (`ops.py`) and a teardown. It deletes
+   the release's leftover branches first. When the base branch holds the files and a release tag
+   points at it the list holds nothing more; when it holds them untagged, a tag. Otherwise it creates
+   a version branch, commits the files to it, verifies them, commits the same files onto the base
+   branch (refused when it moved), verifies that commit and tags it; the teardown deletes the
+   version branch.
+3. **Publish** (`Publisher.publish`) runs the operations in order, then the teardown whatever
+   happens. `Verify` and `Tag` without a revision act on the last commit an operation made.
+4. **Validate** checks the tag exists and points at the commit the task tagged.
 
 Versions come from tags alone: the first publish of a release is `26.12`, the next `26.12.1`. A
 release adds or overwrites its own files and leaves every other file on `main` as it is.
 
-Every Hub call is retried under the step's `retry:` policy (`pos.retry.RetryPolicy`): timeouts,
+`HfHubApi.run` retries each operation under the step's `retry:` policy (`pos.retry.RetryPolicy`): timeouts,
 dropped connections, 408, 429 and 5xx answers are retried with jittered exponential waits, honouring
 `Retry-After`; other errors fail at once. `pos.retry` is generic: a classifier next to a service's
 code decides what is transient for it.

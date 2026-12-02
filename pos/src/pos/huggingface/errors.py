@@ -1,5 +1,7 @@
 """The error the Hugging Face step raises for repo and run states it cannot work with."""
 
+from __future__ import annotations
+
 from otter.util.errors import OtterError
 
 

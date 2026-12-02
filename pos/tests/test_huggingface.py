@@ -14,20 +14,14 @@ from huggingface_hub.errors import HfHubHTTPError, RevisionNotFoundError
 from huggingface_hub.hf_api import RepoFile, RepoFolder
 from otter.util.errors import NotFoundError, TaskValidationError
 
-from pos.huggingface import (
-    Asset,
-    Digest,
-    Hub,
-    HuggingfaceError,
-    Plan,
-    RepoState,
-    holds,
-    hub_transient,
-    make_plan,
-    next_version,
-)
+from pos.huggingface import Bundle, HfHubApi, HuggingfaceError, Planner
+from pos.huggingface.api import transient
+from pos.huggingface.bundle import Asset
+from pos.huggingface.ops import Commit, CreateBranch, DeleteBranch, Tag
+from pos.huggingface.release import next_version
 from pos.huggingface.renderers import RenderContext
 from pos.huggingface.renderers.l2g import L2GFacts, render
+from pos.huggingface.tree import Digest, RepoTree
 from pos.retry import Transient
 from pos.run import parse_release_uri
 from pos.tasks.huggingface_publish import HuggingfacePublish, HuggingfacePublishSpec
@@ -229,8 +223,8 @@ def _task(run: Path, tmp_path: Path, fake: FakeHub, **overrides) -> HuggingfaceP
         **overrides,
     }
     context = SimpleNamespace(config=SimpleNamespace(work_path=tmp_path / 'work'))
-    hub = Hub(fake, sleep=lambda _: None)  # ty: ignore[invalid-argument-type]
-    return HuggingfacePublish(HuggingfacePublishSpec(**fields), context, hub)  # ty: ignore[invalid-argument-type]
+    api = HfHubApi(api=fake, sleep=lambda _: None)  # ty: ignore[invalid-argument-type]
+    return HuggingfacePublish(HuggingfacePublishSpec(**fields), context, api)  # ty: ignore[invalid-argument-type]
 
 
 def _do(task: HuggingfacePublish, phase: str) -> HuggingfacePublish:
@@ -248,51 +242,90 @@ def _retrain(run: Path) -> None:
     (run / 'etc/model/locus_to_gene_model/classifier.skops').write_bytes(b'model, retrained')
 
 
-# the plan: a pure decision, no Hub
+# the plan: reads the repo, writes nothing
 
 
-def _state(tree: dict, branches: dict | None = None, tags: dict | None = None, base: str = 'base') -> RepoState:
-    return RepoState(
-        repo_id=REPO, base_branch='main', base_sha=base, base_tree=tree,
-        branches={'main': base, **(branches or {})}, release_tags=tags or {},
-    )  # fmt: skip
+def _bundle(tmp_path: Path, files: dict[str, bytes]) -> Bundle:
+    paths = {}
+    for name, data in files.items():
+        paths[name] = tmp_path / 'bundle' / name
+        paths[name].parent.mkdir(parents=True, exist_ok=True)
+        paths[name].write_bytes(data)
+    return Bundle(paths, {}, RepoTree.read(paths), 'L2G model', '26.12', 'gs://runs/do/platform-2612-3')
 
 
-FILES = {'classifier.skops': Digest.of(b'model'), 'README.md': Digest.of(b'card')}
+FILES = {'classifier.skops': b'model', 'README.md': b'card'}
 
 
-def _tree(files: dict[str, Digest]) -> dict[str, Digest]:
-    return {n: Digest(sha256=d.sha256, blob_id='pointer') if n.endswith(LFS) else d for n, d in files.items()}
+def _plan(tmp_path: Path, fake: FakeHub):
+    plan = Planner(HfHubApi(api=fake), REPO, 'main').plan(_bundle(tmp_path, FILES))  # ty: ignore[invalid-argument-type]
+    assert fake.writes == []
+    return plan
 
 
-def test_the_plan_publishes_a_release_main_does_not_hold():
-    assert make_plan('26.12', _state({}), FILES) == Plan('publish', '26.12', ())
+def _kinds(ops) -> list[str]:
+    return [type(op).__name__ for op in ops]
 
 
-def test_the_plan_takes_the_next_patch_after_the_release_s_tags():
-    plan = make_plan('26.12', _state({}, tags={'26.12': 'a', '26.12.3': 'b'}), FILES)
-    assert plan == Plan('publish', '26.12.4', ())
+PUBLISH = ['CreateBranch', 'Commit', 'Verify', 'Commit', 'Verify', 'Tag']
 
 
-def test_the_plan_tags_main_when_it_holds_the_files_untagged():
-    assert make_plan('26.12', _state(_tree(FILES)), FILES) == Plan('tag', '26.12', ())
+def test_the_plan_publishes_a_release_main_does_not_hold(tmp_path):
+    fake = FakeHub()
+    plan = _plan(tmp_path, fake)
+    assert (plan.version, plan.base) == ('26.12', fake.branches['main'])
+    assert _kinds(plan.ops) == PUBLISH
+    create, to_branch, _, to_main, _, tag = plan.ops
+    assert create == CreateBranch(REPO, '26.12', plan.base)
+    assert isinstance(to_branch, Commit) and (to_branch.branch, to_branch.parent) == ('26.12', plan.base)
+    assert isinstance(to_main, Commit) and (to_main.branch, to_main.parent) == ('main', plan.base)
+    assert isinstance(tag, Tag) and tag.revision is None  # the commit onto main, known once it is made
+    assert plan.teardown == (DeleteBranch(REPO, '26.12'),)
 
 
-def test_the_plan_does_nothing_when_a_release_tag_points_at_main():
-    plan = make_plan('26.12', _state(_tree(FILES), tags={'26.12': 'old', '26.12.1': 'base'}), FILES)
-    assert plan == Plan('noop', '26.12.1', ())
+def test_the_plan_takes_the_next_patch_after_the_release_s_tags(tmp_path):
+    fake = FakeHub()
+    fake.tags = {'26.12': fake.branches['main'], '26.12.3': fake.branches['main']}
+    assert _plan(tmp_path, fake).version == '26.12.4'
 
 
-def test_the_plan_purges_the_release_s_leftover_branches_on_every_action():
-    branches = {'26.12': 'x', '26.12.4': 'y', '26.1': 'z', '26.120': 'w', 'dev': 'v'}
-    for tree, action in (({}, 'publish'), (_tree(FILES), 'tag')):
-        plan = make_plan('26.12', _state(tree, branches), FILES)
-        assert (plan.action, plan.purge) == (action, ('26.12', '26.12.4'))
+def test_the_plan_tags_main_when_it_holds_the_files_untagged(tmp_path):
+    fake = FakeHub(FILES)
+    plan = _plan(tmp_path, fake)
+    assert plan.ops == (Tag(REPO, '26.12', '26.12: L2G model from do/platform-2612-3', fake.branches['main']),)
+    assert plan.teardown == ()
+
+
+def test_the_plan_does_nothing_when_a_release_tag_points_at_main(tmp_path):
+    fake = FakeHub(FILES)
+    fake.tags = {'26.12': fake.new_commit(None, {}), '26.12.1': fake.branches['main']}
+    plan = _plan(tmp_path, fake)
+    assert (plan.version, plan.ops, plan.teardown) == ('26.12.1', (), ())
+
+
+def test_the_plan_purges_the_release_s_leftover_branches_first_on_every_plan(tmp_path):
+    for fake, rest in ((FakeHub(), PUBLISH), (FakeHub(FILES), ['Tag'])):
+        for branch in ('26.12', '26.12.4', '26.1', '26.120', 'dev'):
+            fake.branches[branch] = fake.branches['main']
+        plan = _plan(tmp_path, fake)
+        assert plan.ops[:2] == (DeleteBranch(REPO, '26.12'), DeleteBranch(REPO, '26.12.4'))
+        assert _kinds(plan.ops[2:]) == rest
 
 
 def test_other_files_on_main_pass_through_the_comparison():
-    assert holds({**_tree(FILES), 'LICENSE': Digest.of(b'mit'), '.gitattributes': None}, FILES)
-    assert not holds({'README.md': Digest.of(b'old card')}, FILES)
+    expected = RepoTree({'classifier.skops': Digest.of(b'model'), 'README.md': Digest.of(b'card')})
+    assert RepoTree({**expected.files, 'LICENSE': Digest.of(b'mit')}).holds(expected)
+    assert not RepoTree({'README.md': Digest.of(b'old card')}).holds(expected)
+
+
+def test_the_plan_reads_as_its_operations(tmp_path):
+    plan = _plan(tmp_path, FakeHub())
+    base = plan.base[:8]
+    assert str(plan) == (
+        f'26.12 from {base}: create branch 26.12 at {base}, commit 2 files to 26.12 on {base}, '
+        f'verify the last commit, commit 2 files to main on {base}, verify the last commit, '
+        'tag 26.12 on the last commit; then delete branch 26.12'
+    )
 
 
 def test_versions_count_only_the_release_s_own_tags():
@@ -501,17 +534,17 @@ def test_the_rendered_card_and_config_carry_no_template_leftovers(run, tmp_path)
 
 @pytest.mark.parametrize('status', [408, 429, 500, 502, 503, 504])
 def test_the_hub_classifier_retries_rate_limits_and_server_errors(status: int):
-    assert hub_transient(_error(status)) == Transient()
+    assert transient(_error(status)) == Transient()
 
 
 @pytest.mark.parametrize('status', [400, 401, 403, 404, 409, 412])
 def test_the_hub_classifier_never_retries_client_errors(status: int):
-    assert hub_transient(_error(status)) is None
+    assert transient(_error(status)) is None
 
 
 def test_the_hub_classifier_reads_a_retry_after_in_seconds():
-    assert hub_transient(_error(429, {'Retry-After': '30'})) == Transient(wait=30)
-    assert hub_transient(_error(503, {'Retry-After': 'Wed, 02 Dec 2026 15:00:00 GMT'})) == Transient()
+    assert transient(_error(429, {'Retry-After': '30'})) == Transient(wait=30)
+    assert transient(_error(503, {'Retry-After': 'Wed, 02 Dec 2026 15:00:00 GMT'})) == Transient()
 
 
 @pytest.mark.parametrize(
@@ -519,7 +552,7 @@ def test_the_hub_classifier_reads_a_retry_after_in_seconds():
     [httpx2.ConnectError('reset'), httpx2.ReadTimeout('slow'), httpx2.RemoteProtocolError('closed')],
 )
 def test_the_hub_classifier_retries_dropped_connections_and_timeouts(error: Exception):
-    assert hub_transient(error) == Transient()
+    assert transient(error) == Transient()
 
 
 # writes whose reply is lost, and calls that fail first

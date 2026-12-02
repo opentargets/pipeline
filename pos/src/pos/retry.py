@@ -4,6 +4,8 @@ A policy says how long to keep trying. A classifier, owned by the module that ta
 says which errors are transient and whether the server asked for a particular wait.
 """
 
+from __future__ import annotations
+
 import random
 import time
 from collections.abc import Callable
@@ -42,7 +44,12 @@ class RetryPolicy(BaseModel):
         return self
 
     def delay(self, attempt: int, rng: Callable[[], float] = random.random) -> float:
-        """The wait after failed attempt `attempt` (1-based), jittered and capped at `max_delay`."""
+        """The wait after failed attempt `attempt` (1-based), jittered and capped at `max_delay`.
+
+        >>> policy = RetryPolicy(jitter=0)
+        >>> [policy.delay(attempt) for attempt in (1, 2, 3, 10)]
+        [2.0, 4.0, 8.0, 60.0]
+        """
         base = min(self.max_delay, self.initial_delay * self.multiplier ** (attempt - 1))
         return min(self.max_delay, base * (1 + self.jitter * (2 * rng() - 1)))
 
