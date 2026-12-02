@@ -2059,7 +2059,7 @@ steps:
           - transPQtlColocH4MaximumNeighbourhood
         # 26.09 values (gentropy 300/5/0.05), restored from the #123 pin (200/4/0.025). Must match
         # DEFAULT_HYPERPARAMETERS.
-        hyperparameters:
+        hyperparameters: &l2g_hyperparameters
           objective: binary:logistic
           eval_metric: aucpr
           random_state: 777
@@ -2079,8 +2079,8 @@ steps:
         shap_background_seed: 42
         # Repeated credible sets of one association unit (lead variant + positive genes) weighted
         # min(1, sqrt(k / n)): units of up to k credible sets keep full weight.
-        weight_by_association_unit: true
-        association_unit_weight_k: 5
+        weight_by_association_unit: &l2g_weight_by_unit true
+        association_unit_weight_k: &l2g_unit_weight_k 5
     - name: transform l2g_predict
       requires:
         - transform l2g_train
@@ -2096,6 +2096,31 @@ steps:
         l2g_threshold: &l2g_threshold 0.05
         explain_predictions: true
         # shap_background_size is set on l2g_train only
+
+  #: L2G_MODEL_TUNING STEP :########################################################################
+  # not in the unified pipeline; run on demand after l2g
+  l2g_model_tuning:
+    - name: transform l2g_model_tuning
+      transformer: l2g_model_tuning
+      source:
+        train_split: intermediate/l2g_train_split
+        test_split: intermediate/l2g_test_split
+      destination:
+        results: etc/l2g_model_tuning/cv_results.json
+        folds: etc/l2g_model_tuning/cv_folds.csv
+      settings:
+        features_list: *l2g_features
+        hyperparameters: *l2g_hyperparameters
+        # each combination overrides hyperparameters; empty runs hyperparameters only
+        hyperparameter_grid:
+          n_estimators: [200, 300]
+          max_depth: [3, 4, 5]
+          eta: [0.025, 0.05]
+        n_splits: 5
+        seed: 42
+        holdout_only: false
+        weight_by_association_unit: *l2g_weight_by_unit
+        association_unit_weight_k: *l2g_unit_weight_k
 
   #: EVIDENCE_GWAS_CREDIBLE_SETS STEP :#############################################################
   evidence_gwas_credible_sets:
