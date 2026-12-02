@@ -111,15 +111,14 @@ steps:
   # after gcs_sync and aws_sync: a version branch, checked, then the base branch and a tag
   huggingface:
     - name: huggingface_publish l2g model
+      products: [platform]
       product: ${product}
       release: ${release}
       source: ${data_source}
       repos:
         platform: opentargets/locus_to_gene
-        ppp: opentargets/locus_to_gene_ppp
       scratch_repos:
         platform: opentargets/locus_to_gene_scratch
-        ppp: opentargets/locus_to_gene_ppp_scratch
       base_branch: main
       # each Hub call: waits of 2, 4, 8 s ... (±25 %, at most 60 s), 6 calls, none starting past 10 min
       retry:

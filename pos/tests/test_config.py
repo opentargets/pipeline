@@ -83,7 +83,7 @@ def test_no_disk_or_snapshot_fields():
 
 
 def test_platform_only_steps():
-    for step in ('bigquery', 'aws_sync', 'ftp_sync'):
+    for step in ('bigquery', 'aws_sync', 'ftp_sync', 'huggingface'):
         assert all(s.get('products') == ['platform'] for s in CONFIG['steps'][step]), step
     for step in ('backend_clickhouse', 'backend_opensearch', 'tarballs', 'gcs_sync'):
         assert not any('products' in s and 'ppp' not in s['products'] for s in CONFIG['steps'][step]), step

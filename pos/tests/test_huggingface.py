@@ -412,8 +412,21 @@ def test_scratch_mode_publishes_to_the_scratch_repo(run, tmp_path, monkeypatch):
     assert _task(run, tmp_path, FakeHub()).spec.repo_id() == 'opentargets/locus_to_gene_scratch'
 
 
-def test_ppp_publishes_to_the_ppp_repo(run, tmp_path):
-    assert _task(run, tmp_path, FakeHub(), product='ppp').spec.repo_id() == 'opentargets/locus_to_gene_ppp'
+def test_ppp_has_no_repo(run, tmp_path):
+    with pytest.raises(HuggingfaceError, match='no repo for product ppp'):
+        _task(run, tmp_path, FakeHub(), product='ppp').spec.repo_id()
+
+
+def test_the_step_does_not_run_for_ppp():
+    from otter.task.model import Spec
+
+    from pos.run import for_product
+
+    step = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())['steps']['huggingface']
+    specs = [Spec.model_validate(s) for s in step]
+    assert [s.name for s in for_product(specs, 'platform', 'huggingface')] == ['huggingface_publish l2g model']
+    with pytest.raises(ValueError, match='does not run for ppp'):
+        for_product(specs, 'ppp', 'huggingface')
 
 
 def test_hub_calls_retry_server_errors_only():

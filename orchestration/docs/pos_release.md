@@ -89,49 +89,24 @@ gcloud secrets add-iam-policy-binding pos-aws-credentials --project open-targets
   --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
 ```
 
-### Hugging Face bot and tokens (prod, apply when publishing is approved)
+### Hugging Face bot token (prod, apply when publishing is approved)
 
-The pos `huggingface` step writes with a bot account, one token per product. The `release` DAG does
-not run the step yet; until it does, run it by hand (`pos/AGENTS.md`, Hugging Face).
-
-Until the bot exists, the step uses the existing secret `hfhub-key` (the token the gentropy cluster
-mounts as `HF_TOKEN`) for both products. It needs write access to the four `locus_to_gene` repos
-below, and `pos-release` needs `roles/secretmanager.secretAccessor` on it to mount it:
+The pos `huggingface` step publishes the Platform L2G model as the Hub user `OpenTargetsBot`, a member
+of the `opentargets` organisation with the write role. Its fine-grained token has write access to
+`opentargets/locus_to_gene` and `opentargets/locus_to_gene_scratch` only, and lives in the secret
+`pos-huggingface`, which the release account reads to mount it:
 
 ```sh
-gcloud secrets add-iam-policy-binding hfhub-key --project open-targets-eu-dev \
+gcloud secrets create pos-huggingface --project open-targets-eu-dev \
+  --replication-policy automatic --labels=owner=pos,tool=pos,purpose=huggingface
+printf %s "<token>" | gcloud secrets versions add pos-huggingface --project open-targets-eu-dev \
+  --data-file=-
+gcloud secrets add-iam-policy-binding pos-huggingface --project open-targets-eu-dev \
   --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
 ```
 
-The steps below replace it with per-product bot tokens.
-
-On the Hub, by hand (no API creates accounts or tokens):
-
-1. Create the user `opentargets-bot` and add it to the `opentargets` org with the write role.
-   The org is on the free plan, which has no service accounts: register the user with a shared
-   team mailbox and keep its login in the team password store, so access does not depend on one
-   person.
-2. Create the private repos `opentargets/locus_to_gene_scratch` and
-   `opentargets/locus_to_gene_ppp_scratch`.
-3. As `opentargets-bot`, create two fine-grained tokens, each with write access to its repos only:
-   - `pos-platform`: `opentargets/locus_to_gene`, `opentargets/locus_to_gene_scratch`;
-   - `pos-ppp`: `opentargets/locus_to_gene_ppp`, `opentargets/locus_to_gene_ppp_scratch`.
-
-Then store each token in Secret Manager and let the release account read it:
-
-```sh
-for product in platform ppp; do
-  gcloud secrets create pos-huggingface-$product --project open-targets-eu-dev \
-    --replication-policy automatic
-  gcloud secrets versions add pos-huggingface-$product --project open-targets-eu-dev \
-    --data-file <path-to-$product-token>
-  gcloud secrets add-iam-policy-binding pos-huggingface-$product --project open-targets-eu-dev \
-    --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
-done
-```
-
-The step reads the token from the file `HF_TOKEN_PATH` names; mount `pos-huggingface-<product>`
-there. Rotate a token by creating a new one on the Hub and adding a secret version.
+Rotate the token on the Hub, then add it as a new secret version. Accounts and tokens are created in
+the Hub web interface.
 
 ### Pipeline-runs writes (prod, apply when publishing is approved)
 

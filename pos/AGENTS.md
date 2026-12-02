@@ -37,7 +37,7 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 | `gcs_sync` | `rclone sync` of `<release_uri>` to `<release_gcs_bucket>/<release>/`, except `view/` and `*.partial`: the release folder ends up holding the run, so the files an earlier publish of the release left that the run lacks are deleted (`max_delete` 5000, then it fails). Nothing else writes there but `publish_manifest`'s `manifest.json`, which every run also holds | |
 | `aws_sync` | `rclone sync` to S3 of only what `config/aws_sync.txt` lists: `croissant.json`, `output/`, `manifest.json` and `release_data_integrity*`; no `view/`, `search/`, `disk_images/` or anything else (Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `ftp_sync` | manual, from a workstation: `uv run pos -s ftp_sync -r <release_uri>`; over SSH to the EBI cluster, where `gcloud` runs; leaves out `view/` and `excluded/` (Platform only) | SSH key for `$USER` (unset in a container, so paramiko would log in as root) |
-| `huggingface` | after `gcs_sync` and `aws_sync`: publishes the run's L2G model to the product's Hugging Face repo: a version branch, checked, then `main` and a release tag (see Hugging Face) | `HF_TOKEN` or `HF_TOKEN_PATH`: the bot token with write access to the product's repo |
+| `huggingface` | after `gcs_sync` and `aws_sync`: publishes the run's L2G model to `opentargets/locus_to_gene`: a version branch, checked, then `main` and a release tag (Platform only; see Hugging Face) | `HF_TOKEN` or `HF_TOKEN_PATH`: the bot token with write access to the repo |
 | `publish_manifest` | last, after every other step: copies `<release_uri>/manifest.json` to the release bucket and S3 (S3 Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `scratch_cleanup` | scratch mode only: drops the scratch BigQuery datasets (Platform only; for PPP it does nothing and exits 0) | BigQuery access |
 
@@ -129,9 +129,9 @@ cd pos && uv run pos-ddl --all --product ppp
 
 ## Hugging Face
 
-The `huggingface` step publishes the L2G model of a run to the Hub repo of its product
-(`repos:` in the step; `scratch_repos:` in scratch mode). Its one task, `huggingface_publish`, works
-in phases:
+The `huggingface` step publishes the L2G model of a Platform run to the Hub repo in `repos:`
+(`scratch_repos:` in scratch mode); PPP models are not published. Its one task,
+`huggingface_publish`, works in phases:
 
 1. **Gather** reads the repo: the `main` commit and its files, the branches, and the release's tags.
 2. **Build** copies the run files named in `files:` (a path without a suffix is a directory holding
@@ -189,8 +189,7 @@ any other value fails), for test runs that must not touch the public release:
 - `release_gcs_bucket` becomes `gs://open-targets-pos-scratch/<product>`; BigQuery
   goes to `open-targets-eu-dev`, datasets `platform_scratch` and
   `platform_scratch_staging` (`SCRATCH_PRODUCTS` in `src/pos/run.py`).
-- `huggingface` publishes to the private `opentargets/locus_to_gene_scratch` (Platform) or
-  `opentargets/locus_to_gene_ppp_scratch` (PPP).
+- `huggingface` publishes to the private `opentargets/locus_to_gene_scratch`.
 - There is no FTP or AWS address: `aws_sync`, `ftp_sync` and the S3 copy in
   `publish_manifest` are `scratch: skip`, and `aws_sync` and `ftp_sync` refuse to run.
 - `scratch_cleanup` (`scratch: only`) drops the scratch datasets; it refuses any
@@ -218,7 +217,7 @@ any other value fails), for test runs that must not touch the public release:
   has the `readonly` profile (`readonly` 2: no writes or DDL, per-query settings allowed, as the API's client
   sends them; `tests/test_clickhouse_users.py`). The Platform deployment mounts its own `users.xml`.
 - **Secrets:** `AWS_SHARED_CREDENTIALS_FILE` for `aws_sync` and `publish_manifest`, and
-  `HF_TOKEN_PATH` (the product's Hugging Face bot token) for `huggingface`, each as a file mount
+  `HF_TOKEN_PATH` (the Hugging Face bot token) for `huggingface`, each as a file mount
   from Secret Manager; the service account reads the secret for the mount.
 - **Exit code:** non-zero on failure.
 - **Outputs:**
@@ -227,7 +226,7 @@ any other value fails), for test runs that must not touch the public release:
   - `tarballs`: `<release_uri>/disk_images/`.
   - `gcs_sync`: the release bucket.
   - `aws_sync`: S3.
-  - `huggingface`: the product's Hugging Face repo: `main` and a release tag.
+  - `huggingface`: `opentargets/locus_to_gene`: `main` and a release tag.
   - `bigquery`: BigQuery.
   - `publish_manifest`: the manifest in the release bucket and S3; in scratch mode, the
     scratch bucket only.
