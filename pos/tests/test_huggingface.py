@@ -46,9 +46,11 @@ class FakeHub:
     """The HfApi calls publishing makes, on one repo held in memory.
 
     Answers like the Hub: 409 on an existing branch or tag, 412 when a commit's parent is not the
-    branch head, 404 on a missing branch; commits are listed newest first. `before[name]` runs
-    ahead of a call (and `before['after commit <branch>']` right after a commit), to change the
-    repo under the step. Every write is recorded.
+    branch head, 404 on a missing branch, and honours `exist_ok`; commits are listed newest first.
+    `before[name]` runs ahead of a call (and `before['after commit <branch>']` right after a commit),
+    to change the repo under the step. `faults[name]` makes the next calls fail with a 502: `fail`
+    before the call takes effect, `lost` after it (a reply lost on the way back). Every write is
+    recorded.
     """
 
     def __init__(self, files: dict[str, bytes] | None = None) -> None:
@@ -57,6 +59,7 @@ class FakeHub:
         self.tags: dict[str, str] = {}
         self.writes: list[str] = []
         self.before: dict[str, Callable[[], None]] = {}
+        self.faults: dict[str, list[str]] = {}
         self.branches['main'] = self.new_commit(None, {'.gitattributes': b'*.skops lfs\n', **(files or {})})
 
     def new_commit(self, parent: str | None, files: dict[str, bytes]) -> str:
@@ -67,6 +70,17 @@ class FakeHub:
     def _hook(self, name: str) -> None:
         if hook := self.before.pop(name, None):
             hook()
+
+    def _fault(self, name: str) -> str | None:
+        pending = self.faults.get(name)
+        mode = pending.pop(0) if pending else None
+        if mode == 'fail':
+            raise _error(502)
+        return mode
+
+    def _reply(self, mode: str | None) -> None:
+        if mode == 'lost':
+            raise _error(502)
 
     def resolve(self, revision: str) -> str:
         sha = self.branches.get(revision) or self.tags.get(revision) or revision
@@ -81,6 +95,8 @@ class FakeHub:
         return {'name': 'OpenTargetsBot'}
 
     def list_repo_refs(self, repo_id: str) -> SimpleNamespace:
+        self._fault('list_repo_refs')
+
         def refs(named: dict[str, str]) -> list[SimpleNamespace]:
             return [SimpleNamespace(name=n, target_commit=c) for n, c in named.items()]
 
@@ -101,22 +117,29 @@ class FakeHub:
             out.append(RepoFile(path=path, size=len(data), oid=d.blob_id if lfs is None else 'pointer', lfs=lfs))
         return out
 
-    def create_branch(self, repo_id: str, branch: str, revision: str) -> None:
+    def create_branch(self, repo_id: str, branch: str, revision: str, exist_ok: bool = False) -> None:
         self._hook('create_branch')
+        mode = self._fault('create_branch')
         if branch in self.branches:
+            if exist_ok:
+                return
             raise _error(409)
         self.writes.append(f'branch {branch}')
         self.branches[branch] = self.resolve(revision)
+        self._reply(mode)
 
     def delete_branch(self, repo_id: str, branch: str) -> None:
         self._hook('delete_branch')
+        mode = self._fault('delete_branch')
         if branch not in self.branches:
             raise _error(404)
         self.writes.append(f'delete {branch}')
         del self.branches[branch]
+        self._reply(mode)
 
     def create_commit(self, repo_id, operations, commit_message, commit_description, revision, parent_commit):
         self._hook(f'commit {revision}')
+        mode = self._fault(f'commit {revision}')
         if self.branches.get(revision) != parent_commit:
             raise _error(412)
         files = dict(self.files(revision))
@@ -125,14 +148,19 @@ class FakeHub:
         self.writes.append(f'commit {revision}')
         self.branches[revision] = self.new_commit(parent_commit, files)
         self._hook(f'after commit {revision}')
+        self._reply(mode)
         return SimpleNamespace(oid=self.branches[revision])
 
-    def create_tag(self, repo_id: str, tag: str, revision: str, tag_message: str) -> None:
+    def create_tag(self, repo_id: str, tag: str, revision: str, tag_message: str, exist_ok: bool = False) -> None:
         self._hook('create_tag')
+        mode = self._fault('create_tag')
         if tag in self.tags:
+            if exist_ok:
+                return
             raise _error(409)
         self.writes.append(f'tag {tag}')
         self.tags[tag] = self.resolve(revision)
+        self._reply(mode)
 
 
 @pytest.fixture
@@ -322,7 +350,7 @@ def test_main_moving_before_the_replay_fails_and_tears_the_branch_down(run, tmp_
     fake.before['commit main'] = lambda: fake.branches.__setitem__(
         'main', fake.new_commit(fake.branches['main'], {'README.md': b'someone else'})
     )
-    with pytest.raises(HfHubHTTPError):
+    with pytest.raises(HuggingfaceError, match='not this commit'):
         _do(_task(run, tmp_path, fake), 'run')
     assert set(fake.branches) == {'main'}
     assert fake.tags == {}
@@ -446,3 +474,55 @@ def test_the_hub_classifier_retries_dropped_connections_and_timeouts(error: Exce
 
 def test_the_step_s_retry_policy_loads():
     assert RetryPolicy(**_step()['retry']) == RetryPolicy()
+
+
+# writes whose reply is lost, and calls that fail first
+
+
+EXPECTED_WRITES = ['branch 26.12', 'commit 26.12', 'commit main', 'tag 26.12', 'delete 26.12']
+
+
+@pytest.mark.parametrize('call', ['create_branch', 'commit 26.12', 'commit main', 'create_tag', 'delete_branch'])
+def test_a_write_whose_reply_is_lost_counts_once(run, tmp_path, call: str):
+    fake = FakeHub()
+    fake.faults[call] = ['lost']
+    task = _publish(run, tmp_path, fake)
+    assert fake.writes == EXPECTED_WRITES
+    assert set(fake.branches) == {'main'}
+    assert fake.tags == {'26.12': fake.branches['main']} == {'26.12': task.tagged_commit}
+
+
+@pytest.mark.parametrize('call', ['list_repo_refs', 'create_branch', 'commit main', 'create_tag', 'delete_branch'])
+def test_a_call_that_fails_first_is_retried(run, tmp_path, call: str):
+    fake = FakeHub()
+    fake.faults[call] = ['fail', 'fail']
+    _publish(run, tmp_path, fake)
+    assert fake.writes == EXPECTED_WRITES
+
+
+def test_a_tag_someone_else_created_first_fails_validation(run, tmp_path):
+    fake = FakeHub()
+    stranger = fake.branches['main']
+    fake.before['create_tag'] = lambda: fake.tags.__setitem__('26.12', stranger)
+    task = _task(run, tmp_path, fake)
+    _do(task, 'run')
+    with pytest.raises(TaskValidationError, match='points at'):
+        _do(task, 'validate')
+
+
+def test_a_branch_someone_else_created_first_is_refused(run, tmp_path):
+    fake = FakeHub()
+    stranger = fake.new_commit(fake.branches['main'], {'README.md': b'not ours'})
+    fake.before['create_branch'] = lambda: fake.branches.__setitem__('26.12', stranger)
+    with pytest.raises(HuggingfaceError, match='not this commit'):
+        _do(_task(run, tmp_path, fake), 'run')
+    assert fake.tags == {}
+
+
+def test_a_purge_whose_reply_is_lost_carries_on(run, tmp_path):
+    fake = FakeHub()
+    fake.branches['26.12'] = fake.branches['main']  # leftover from a crashed run
+    fake.faults['delete_branch'] = ['lost']  # the purge deletes it, the reply is lost, the retry gets 404
+    _publish(run, tmp_path, fake)
+    assert set(fake.branches) == {'main'}
+    assert '26.12' in fake.tags

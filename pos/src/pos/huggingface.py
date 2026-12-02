@@ -197,27 +197,64 @@ class Hub:
         }
 
     def create_branch(self, repo_id: str, branch: str, revision: str) -> None:
-        self._call(f'create branch {branch}', lambda: self.api.create_branch(repo_id, branch=branch, revision=revision))
+        # exist_ok: a retry after a lost reply finds the branch; the branch check catches a stranger's
+        self._call(
+            f'create branch {branch}',
+            lambda: self.api.create_branch(repo_id, branch=branch, revision=revision, exist_ok=True),
+        )
 
     def delete_branch(self, repo_id: str, branch: str) -> None:
-        self._call(f'delete branch {branch}', lambda: self.api.delete_branch(repo_id, branch=branch))
+        """Delete a branch; one already gone (a retry after a lost reply, or never created) is done."""
+        try:
+            self._call(f'delete branch {branch}', lambda: self.api.delete_branch(repo_id, branch=branch))
+        except HfHubHTTPError as e:
+            if _status(e) != 404:
+                raise
 
     def commit(
         self, repo_id: str, revision: str, parent: str, files: Mapping[str, Path], message: str, description: str
     ) -> str:
         """One commit on `revision` that adds or overwrites `files`; fails if `revision` moved off `parent`."""
         ops = [CommitOperationAdd(path_in_repo=n, path_or_fileobj=str(p)) for n, p in sorted(files.items())]
-        info = self._call(
-            f'commit to {revision}',
-            lambda: self.api.create_commit(
-                repo_id, operations=ops, commit_message=message, commit_description=description,
-                revision=revision, parent_commit=parent,
-            ),
-        )
+        try:
+            info = self._call(
+                f'commit to {revision}',
+                lambda: self.api.create_commit(
+                    repo_id, operations=ops, commit_message=message, commit_description=description,
+                    revision=revision, parent_commit=parent,
+                ),
+            )
+        except HfHubHTTPError as e:
+            if _status(e) != 412:
+                raise
+            return self._reconcile_commit(repo_id, revision, parent, files, e)
         return info.oid
 
+    def _reconcile_commit(
+        self, repo_id: str, revision: str, parent: str, files: Mapping[str, Path], error: HfHubHTTPError
+    ) -> str:
+        """After a 412, accept the head as ours when it sits on `parent` and holds exactly `files`.
+
+        That is a commit whose reply was lost; anything else is someone else's change.
+        """
+        history = self._call(f'resolve {revision}', lambda: self.api.list_repo_commits(repo_id, revision=revision))
+        head = history[0].commit_id
+        on_parent = len(history) > 1 and history[1].commit_id == parent
+        if on_parent and holds(self.tree(repo_id, head), digests(files)):
+            logger.warning(f'commit to {revision}: reply lost, {head[:8]} on {parent[:8]} holds the files')
+            return head
+        raise HuggingfaceError(f'{revision} moved off {parent[:8]} to {head[:8]}: not this commit') from error
+
     def tag(self, repo_id: str, tag: str, revision: str, message: str) -> None:
-        self._call(f'tag {tag}', lambda: self.api.create_tag(repo_id, tag=tag, revision=revision, tag_message=message))
+        # exist_ok: a retry after a lost reply finds the tag; validate checks it points at `revision`
+        self._call(
+            f'tag {tag}',
+            lambda: self.api.create_tag(repo_id, tag=tag, revision=revision, tag_message=message, exist_ok=True),
+        )
+
+
+def _status(error: HfHubHTTPError) -> int | None:
+    return error.response.status_code if error.response is not None else None
 
 
 def gather(hub: Hub, repo_id: str, base_branch: str, release: str) -> RepoState:

@@ -154,6 +154,11 @@ dropped connections, 408, 429 and 5xx answers are retried with jittered exponent
 `Retry-After`; other errors fail at once. `pos.retry` is generic: a classifier next to a service's
 code decides what is transient for it.
 
+A write that reached the Hub before its reply was lost counts once: branches and tags are created
+with `exist_ok`, deleting a branch that is already gone is done, and a commit refused because the
+branch moved is accepted when the branch head sits on the expected parent and holds exactly the
+release's files. Anyone else's change fails the step.
+
 The asset directory (`config/huggingface/locus_to_gene/`) holds `model.yaml`, the facts the card
 and `config.json` state (`pos.huggingface.ModelAsset`), and the Jinja card template. The card
 states only what the run's files show; the exact values live in `config.json` and `metrics.json`.
