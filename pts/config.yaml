@@ -2006,6 +2006,50 @@ steps:
         target: view/association_otf_target_view
   ##################################################################################################
 
+  #: L2G_TRAINING_SET STEP :########################################################################
+  l2g_training_set:
+    - name: transform l2g_effector_gene_list
+      transformer: l2g.effector_gene_list
+      source:
+        # rare-variant evidence, one dataset per datasource
+        rare_variant_evidence:
+          - output/evidence_eva
+          - output/evidence_genomics_england
+          - output/evidence_clingen
+          - output/evidence_gene2phenotype
+          - output/evidence_orphanet
+          - output/evidence_uniprot_variants
+          - output/evidence_uniprot_literature
+        clinical_precedence: output/evidence_clinical_precedence
+        # legacy OTG gold standard curation with remapped disease ids; pis_l2g stages it
+        gold_standard: input/l2g/otg_gold_standard.json
+      destination: intermediate/l2g_effector_gene_list
+      settings:
+        # keeps the top tier of every curated source and ClinVar pathogenic calls with stated criteria
+        rare_variant_score_threshold: 0.91
+        # approved stages only; see #333
+        approved_clinical_phases:
+          - APPROVAL
+          - PREAPPROVAL
+    - name: transform l2g_training_set
+      requires:
+        - transform l2g_effector_gene_list
+      transformer: l2g.training_set
+      source:
+        feature_matrix: intermediate/l2g_feature_matrix
+        # carries the REPLICATED flag
+        credible_set: output/credible_set
+        study: output/study
+        effector_gene_list: intermediate/l2g_effector_gene_list
+        interaction: output/interaction
+      destination: intermediate/l2g_training_set
+      settings:
+        # keep only credible sets flagged REPLICATED; required for production
+        apply_replication_filter: true
+        # matches the old training set
+        interaction_score_threshold: 0.8
+  ##################################################################################################
+
   #: L2G STEP :#####################################################################################
   l2g:
     - name: transform l2g_train
@@ -2013,7 +2057,7 @@ steps:
       source:
         feature_matrix: intermediate/l2g_feature_matrix
         credible_set: output/credible_set
-        # built by gentropy_l2g_training_set from the effector gene list
+        # built by l2g_training_set from the effector gene list
         gold_standard: intermediate/l2g_training_set
         predefined_test: input/l2g/predefined_test_for_split
       destination:
