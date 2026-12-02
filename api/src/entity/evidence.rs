@@ -28,7 +28,7 @@ use crate::{
 /// Assays used in the study.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
-struct Assay {
+pub struct Assay {
     /// Description of the assay.
     description: Option<String>,
     /// Indicates if the assay was positive or negative for the target.
@@ -184,7 +184,7 @@ pub struct LabelledUri {
 /// An element with name and description.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
-struct NameDescription {
+pub struct NameDescription {
     /// Name of the element.
     name: String,
     /// Description of the element.

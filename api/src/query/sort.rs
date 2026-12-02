@@ -2,6 +2,12 @@ use std::{cmp::Ordering, collections::HashSet, hash::Hash};
 
 use async_graphql::{CustomValidator, Enum, InputObject, InputType, InputValueError};
 
+#[cfg(feature = "product-ppp")]
+use crate::view::evidence::{
+    encore::SortField as EvidenceEncoreSortField,
+    ot_crispr::SortField as EvidenceOtCrisprSortField,
+    ot_crispr_validation::SortField as EvidenceOtCrisprValidationSortField,
+};
 use crate::{
     entity::{
         clinical_indication::{
@@ -107,6 +113,21 @@ impl SortDirection {
 #[graphql(concrete(name = "EvidenceReactomeSort", params(EvidenceReactomeSortField)))]
 #[graphql(concrete(name = "EvidenceCrisprSort", params(EvidenceCrisprSortField)))]
 #[graphql(concrete(name = "EvidenceCrisprScreenSort", params(EvidenceCrisprScreenSortField)))]
+#[cfg_attr(
+    feature = "product-ppp",
+    graphql(concrete(name = "EvidenceOtCrisprSort", params(EvidenceOtCrisprSortField)))
+)]
+#[cfg_attr(
+    feature = "product-ppp",
+    graphql(concrete(
+        name = "EvidenceOtCrisprValidationSort",
+        params(EvidenceOtCrisprValidationSortField)
+    ))
+)]
+#[cfg_attr(
+    feature = "product-ppp",
+    graphql(concrete(name = "EvidenceEncoreSort", params(EvidenceEncoreSortField)))
+)]
 #[graphql(concrete(name = "EvidenceIntogenSort", params(EvidenceIntogenSortField)))]
 #[graphql(concrete(name = "EvidenceClinGenSort", params(EvidenceClinGenSortField)))]
 #[graphql(concrete(

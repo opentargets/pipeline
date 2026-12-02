@@ -1,6 +1,11 @@
 use async_graphql::{InputObject, OutputType, SimpleObject};
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "product-ppp")]
+use crate::view::evidence::{
+    encore::EvidenceEncore, ot_crispr::EvidenceOtCrispr,
+    ot_crispr_validation::EvidenceOtCrisprValidation,
+};
 use crate::{
     entity::{
         adverse_event::AdverseEvent,
@@ -151,6 +156,21 @@ pub fn capped_page_complexity(page: Page, max_rows: usize, child_complexity: usi
 #[graphql(concrete(name = "EvidenceReactomePage", params(EvidenceReactome)))]
 #[graphql(concrete(name = "EvidenceCrisprPage", params(EvidenceCrispr)))]
 #[graphql(concrete(name = "EvidenceCrisprScreenPage", params(EvidenceCrisprScreen)))]
+#[cfg_attr(
+    feature = "product-ppp",
+    graphql(concrete(name = "EvidenceOtCrisprPage", params(EvidenceOtCrispr)))
+)]
+#[cfg_attr(
+    feature = "product-ppp",
+    graphql(concrete(
+        name = "EvidenceOtCrisprValidationPage",
+        params(EvidenceOtCrisprValidation)
+    ))
+)]
+#[cfg_attr(
+    feature = "product-ppp",
+    graphql(concrete(name = "EvidenceEncorePage", params(EvidenceEncore)))
+)]
 #[graphql(concrete(name = "EvidenceIntogenPage", params(EvidenceIntogen)))]
 #[graphql(concrete(name = "EvidenceCancerBiomarkersPage", params(EvidenceCancerBiomarkers)))]
 #[graphql(concrete(name = "EvidenceClinGenPage", params(EvidenceClinGen)))]

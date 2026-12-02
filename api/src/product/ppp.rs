@@ -58,13 +58,15 @@ use crate::{
             cancer_biomarkers::EvidenceCancerBiomarkersLoader,
             cancer_gene_census::EvidenceCancerGeneCensusLoader, clingen::EvidenceClinGenLoader,
             clinical_precedence::EvidenceClinicalPrecedenceLoader, crispr::EvidenceCrisprLoader,
-            crispr_screen::EvidenceCrisprScreenLoader, europe_pmc::EvidenceEuropePmcLoader,
-            eva::EvidenceEvaLoader, eva_somatic::EvidenceEvaSomaticLoader,
-            expression_atlas::EvidenceExpressionAtlasLoader, gene_burden::EvidenceGeneBurdenLoader,
-            gene2phenotype::EvidenceGene2PhenotypeLoader,
+            crispr_screen::EvidenceCrisprScreenLoader, encore::EvidenceEncoreLoader,
+            europe_pmc::EvidenceEuropePmcLoader, eva::EvidenceEvaLoader,
+            eva_somatic::EvidenceEvaSomaticLoader, expression_atlas::EvidenceExpressionAtlasLoader,
+            gene_burden::EvidenceGeneBurdenLoader, gene2phenotype::EvidenceGene2PhenotypeLoader,
             genomics_england_panel_app::EvidenceGenomicsEnglandPanelAppLoader,
             gwas_credible_sets::EvidenceGwasCredibleSetsLoader, impc::EvidenceImpcLoader,
             intogen::EvidenceIntogenLoader, orphanet::EvidenceOrphanetLoader,
+            ot_crispr::EvidenceOtCrisprLoader,
+            ot_crispr_validation::EvidenceOtCrisprValidationLoader,
             reactome::EvidenceReactomeLoader, uniprot_literature::EvidenceUniprotLiteratureLoader,
             uniprot_variants::EvidenceUniprotVariantsLoader,
         },
@@ -150,6 +152,9 @@ impl Product for Ppp {
             .data(loader::<EvidenceReactomeLoader>(ch))
             .data(loader::<EvidenceCrisprLoader>(ch))
             .data(loader::<EvidenceCrisprScreenLoader>(ch))
+            .data(loader::<EvidenceOtCrisprLoader>(ch))
+            .data(loader::<EvidenceOtCrisprValidationLoader>(ch))
+            .data(loader::<EvidenceEncoreLoader>(ch))
             .data(loader::<EvidenceIntogenLoader>(ch))
             .data(loader::<EvidenceCancerBiomarkersLoader>(ch))
             .data(loader::<EvidenceImpcLoader>(ch))

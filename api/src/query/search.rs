@@ -4,6 +4,12 @@
 use async_graphql::{Error, InputObject, InputType, Result};
 use strum::IntoEnumIterator;
 
+#[cfg(feature = "product-ppp")]
+use crate::view::evidence::{
+    encore::SearchField as EvidenceEncoreSearchField,
+    ot_crispr::SearchField as EvidenceOtCrisprSearchField,
+    ot_crispr_validation::SearchField as EvidenceOtCrisprValidationSearchField,
+};
 use crate::{
     entity::{
         clinical_indication::{
@@ -99,6 +105,21 @@ pub fn contains(haystack: &str, needle: &str) -> bool { haystack.to_lowercase().
 #[graphql(concrete(name = "EvidenceReactomeSearch", params(EvidenceReactomeSearchField)))]
 #[graphql(concrete(name = "EvidenceCrisprSearch", params(EvidenceCrisprSearchField)))]
 #[graphql(concrete(name = "EvidenceCrisprScreenSearch", params(EvidenceCrisprScreenSearchField)))]
+#[cfg_attr(
+    feature = "product-ppp",
+    graphql(concrete(name = "EvidenceOtCrisprSearch", params(EvidenceOtCrisprSearchField)))
+)]
+#[cfg_attr(
+    feature = "product-ppp",
+    graphql(concrete(
+        name = "EvidenceOtCrisprValidationSearch",
+        params(EvidenceOtCrisprValidationSearchField)
+    ))
+)]
+#[cfg_attr(
+    feature = "product-ppp",
+    graphql(concrete(name = "EvidenceEncoreSearch", params(EvidenceEncoreSearchField)))
+)]
 #[graphql(concrete(name = "EvidenceIntogenSearch", params(EvidenceIntogenSearchField)))]
 #[graphql(concrete(
     name = "EvidenceCancerBiomarkersSearch",

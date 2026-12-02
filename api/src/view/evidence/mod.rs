@@ -20,6 +20,8 @@ pub mod clingen;
 pub mod clinical_precedence;
 pub mod crispr;
 pub mod crispr_screen;
+#[cfg(feature = "product-ppp")]
+pub mod encore;
 pub mod europe_pmc;
 pub mod eva;
 pub mod eva_somatic;
@@ -31,6 +33,10 @@ pub mod gwas_credible_sets;
 pub mod impc;
 pub mod intogen;
 pub mod orphanet;
+#[cfg(feature = "product-ppp")]
+pub mod ot_crispr;
+#[cfg(feature = "product-ppp")]
+pub mod ot_crispr_validation;
 pub mod reactome;
 pub mod uniprot_literature;
 pub mod uniprot_variants;
@@ -594,6 +600,78 @@ impl EvidenceViews {
     ) -> Result<Paged<impc::EvidenceImpc>> {
         let key = impc::QueryParams::new(self.scope.clone(), page.index, page.size);
         impc::load_evidence_impc(ctx, key).await
+    }
+
+    /// OT CRISPR evidence (PPP only): pre-publication evidence from Open Targets CRISPR screens.
+    #[cfg(feature = "product-ppp")]
+    #[graphql(complexity = "page_complexity(page, child_complexity)")]
+    async fn ot_crispr(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(
+            default_with = "ot_crispr::SortField::default_sort()",
+            validator(custom = "UniqueSortKeys"),
+            desc = "List of sort statements. Each field can be used at most once."
+        )]
+        sort: Vec<Sort<ot_crispr::SortField>>,
+        #[graphql(desc = "Case-insensitive text search across the evidences' text fields. \
+                          Searches all fields unless `fields` is given.")]
+        search: Option<ot_crispr::Search>,
+        #[graphql(default, desc = "Pagination for the evidence.")] page: Page,
+    ) -> Result<Paged<ot_crispr::EvidenceOtCrispr>> {
+        let key =
+            ot_crispr::QueryParams::new(self.scope.clone(), sort, search, page.index, page.size);
+        ot_crispr::load_evidence_ot_crispr(ctx, key).await
+    }
+
+    /// OT CRISPR validation evidence (PPP only): targets from OTAR primary projects validated by
+    /// the Open Targets validation lab in cancer cell lines.
+    #[cfg(feature = "product-ppp")]
+    #[graphql(complexity = "page_complexity(page, child_complexity)")]
+    async fn ot_crispr_validation(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(
+            default_with = "ot_crispr_validation::SortField::default_sort()",
+            validator(custom = "UniqueSortKeys"),
+            desc = "List of sort statements. Each field can be used at most once."
+        )]
+        sort: Vec<Sort<ot_crispr_validation::SortField>>,
+        #[graphql(desc = "Case-insensitive text search across the evidences' text fields. \
+                          Searches all fields unless `fields` is given.")]
+        search: Option<ot_crispr_validation::Search>,
+        #[graphql(default, desc = "Pagination for the evidence.")] page: Page,
+    ) -> Result<Paged<ot_crispr_validation::EvidenceOtCrisprValidation>> {
+        let key = ot_crispr_validation::QueryParams::new(
+            self.scope.clone(),
+            sort,
+            search,
+            page.index,
+            page.size,
+        );
+        ot_crispr_validation::load_evidence_ot_crispr_validation(ctx, key).await
+    }
+
+    /// ENCORE evidence (PPP only): genetic interactions between gene pairs from dual CRISPR
+    /// screens in cancer cell lines.
+    #[cfg(feature = "product-ppp")]
+    #[graphql(complexity = "page_complexity(page, child_complexity)")]
+    async fn encore(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(
+            default_with = "encore::SortField::default_sort()",
+            validator(custom = "UniqueSortKeys"),
+            desc = "List of sort statements. Each field can be used at most once."
+        )]
+        sort: Vec<Sort<encore::SortField>>,
+        #[graphql(desc = "Case-insensitive text search across the evidences' text fields. \
+                          Searches all fields unless `fields` is given.")]
+        search: Option<encore::Search>,
+        #[graphql(default, desc = "Pagination for the evidence.")] page: Page,
+    ) -> Result<Paged<encore::EvidenceEncore>> {
+        let key = encore::QueryParams::new(self.scope.clone(), sort, search, page.index, page.size);
+        encore::load_evidence_encore(ctx, key).await
     }
 }
 
