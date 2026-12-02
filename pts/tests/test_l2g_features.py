@@ -40,8 +40,8 @@ def test_features_has_31_names_in_fitted_order() -> None:
         'vepMeanNeighbourhood',
         'e2gMean',
         'e2gMeanNeighbourhood',
-        'geneCount500kb',
-        'proteinGeneCount500kb',
+        'geneCount',
+        'proteinGeneCount',
         'credibleSetConfidence',
         'transPQtlColocH4Maximum',
         'transPQtlColocH4MaximumNeighbourhood',
@@ -54,23 +54,23 @@ def test_impute_and_cast_fills_gene_counts_with_the_locus_mean() -> None:
     frame = pl.LazyFrame({
         'credibleSetId': ['a', 'a', 'a'],
         'geneId': ['g1', 'g2', 'g3'],
-        'geneCount500kb': [2.0, 4.0, None],
-        'proteinGeneCount500kb': [1.0, 1.0, 1.0],
+        'geneCount': [2.0, 4.0, None],
+        'proteinGeneCount': [1.0, 1.0, 1.0],
     })
-    out = impute_and_cast(frame, ['geneCount500kb', 'proteinGeneCount500kb']).collect()
-    assert out['geneCount500kb'].to_list() == [2.0, 4.0, 3.0]
+    out = impute_and_cast(frame, ['geneCount', 'proteinGeneCount']).collect()
+    assert out['geneCount'].to_list() == [2.0, 4.0, 3.0]
 
 
 def test_impute_and_cast_does_not_borrow_the_mean_across_loci() -> None:
     frame = pl.LazyFrame({
         'credibleSetId': ['a', 'b'],
         'geneId': ['g1', 'g2'],
-        'geneCount500kb': [8.0, None],
-        'proteinGeneCount500kb': [1.0, 1.0],
+        'geneCount': [8.0, None],
+        'proteinGeneCount': [1.0, 1.0],
     })
-    out = impute_and_cast(frame, ['geneCount500kb', 'proteinGeneCount500kb']).collect()
+    out = impute_and_cast(frame, ['geneCount', 'proteinGeneCount']).collect()
     # locus 'b' has no non-null value of its own, so the mean is null and the 0.0 fill applies
-    assert out['geneCount500kb'].to_list() == [8.0, 0.0]
+    assert out['geneCount'].to_list() == [8.0, 0.0]
 
 
 def test_impute_and_cast_fills_every_other_feature_with_zero() -> None:

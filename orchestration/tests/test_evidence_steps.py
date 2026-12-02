@@ -22,7 +22,7 @@ DIRECT_ONLY_STEPS = [
     'pts_association',
     'pts_target_view',
     'pts_credible_set_annotation',
-    'gentropy_l2g_feature_matrix',
+    'pts_l2g_feature_matrix',
 ]
 
 

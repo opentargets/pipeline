@@ -9,8 +9,8 @@ def test_colocalisation_runs_in_pts():
     assert 'pts_colocalisation' in config.steps('pts_')
     assert 'gentropy_colocalisation' not in config.steps()
     assert config.step_definition('pts_colocalisation')['depends_on'] == ['pts_credible_set_annotation']
-    assert 'pts_colocalisation' in config.step_definition('gentropy_l2g_feature_matrix')['depends_on']
-    assert 'gentropy_colocalisation' not in config.step_definition('gentropy_l2g_feature_matrix')['depends_on']
+    assert 'pts_colocalisation' in config.step_definition('pts_l2g_feature_matrix')['depends_on']
+    assert 'gentropy_colocalisation' not in config.step_definition('pts_l2g_feature_matrix')['depends_on']
     assert 'colocalisation' not in config.gentropy.config['steps']
 
 
