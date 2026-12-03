@@ -19,6 +19,7 @@ from typing import Any
 import polars as pl
 
 from pts.schemas.dataset.conform import without_enums
+from pts.schemas.surfaceome import SURFACE_CALL
 from pts.transformers.target_prioritisation import find_parent_child_cousins, search_terms
 
 DATA_PACKAGE = 'pts.transformers.surfaceome.data'
@@ -34,9 +35,6 @@ TARGET_COLUMNS = [
     'go',
 ]
 """Columns read from the target dataset."""
-
-SURFACE_CALL = pl.Struct({'source': pl.String, 'isoform': pl.String, 'location': pl.String})
-"""One source's surface call: ``uniprot``, ``hpa`` or ``go``; the isoform it is limited to, if any; the location."""
 
 UNIPROT_ISOFORM = r'^[A-Z0-9]+-\d+$'
 """A UniProt isoform accession, as a GO gene product names it."""

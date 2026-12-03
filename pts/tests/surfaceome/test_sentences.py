@@ -1,0 +1,133 @@
+"""Keyword filter, prioritisation and cap of each gene's sentences."""
+
+from __future__ import annotations
+
+import polars as pl
+
+from pts.transformers.surfaceome import keywords as kw
+from pts.transformers.surfaceome import sentences as s
+
+FLOW = 'GENE1 was detected by flow cytometry on the surface of intact cells.'
+IHC = 'GENE1 showed membranous staining in the tumour.'
+SHED = 'The soluble form of GENE1 was measured in serum.'
+PLAIN = 'GENE1 was cloned from a cDNA library in 1999.'
+
+SCHEMA = {
+    'pmid': pl.String,
+    'pmcid': pl.String,
+    'section': pl.String,
+    'year': pl.Int32,
+    'type': pl.String,
+    'mappedId': pl.String,
+    'label': pl.String,
+    'text': pl.String,
+    'isValid': pl.Boolean,
+}
+
+
+def _row(pmid: str | None, text: str, section: str = 'results', year: int | None = 2020, **kw_: object) -> dict:
+    row = {
+        'pmid': pmid,
+        'pmcid': None if pmid else 'PMC1',
+        'section': section,
+        'year': year,
+        'type': 'GP',
+        'mappedId': 'ENSG1',
+        'label': 'GENE1',
+        'text': text,
+        'isValid': True,
+    }
+    return {**row, **kw_}
+
+
+def _match(rows: list[dict]) -> pl.DataFrame:
+    return pl.DataFrame(rows, schema=SCHEMA)
+
+
+def test_keep_sentences_needs_a_valid_candidate_gene_match_and_a_keyword() -> None:
+    match = _match([
+        _row('1', FLOW),
+        _row('2', PLAIN),
+        _row('3', IHC, isValid=False),
+        _row('4', IHC, type='CD'),
+        _row('5', IHC, mappedId='ENSG9'),
+    ])
+
+    kept = s.keep_sentences(match, ['ENSG1'], kw.load_keywords())
+
+    assert kept['pub'].to_list() == ['1']
+    assert kept.columns == s.ROW_COLUMNS
+    assert kept.row(0, named=True)['score'] == 3.0
+
+
+def test_keep_sentences_scores_by_the_best_category_weight() -> None:
+    kept = s.keep_sentences(_match([_row('1', SHED)]), ['ENSG1'], kw.load_keywords())
+
+    assert kept.row(0, named=True)['categories'] == ['shedding']
+    assert kept.row(0, named=True)['score'] == 1.0
+
+
+def test_select_takes_each_papers_best_sentence_before_any_second_one() -> None:
+    rows = [
+        _row('1', FLOW, section='abstract'),
+        _row('1', IHC + ' Again.', section='results'),
+        _row('2', SHED, section='abstract'),
+    ]
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
+
+    picked = s.select_sentences(kept, per_gene=2)
+
+    assert picked['doc'].to_list() == ['pmid1', 'pmid2']
+    assert picked['nth_in_pub'].to_list() == [0, 0]
+
+
+def test_select_caps_sentences_per_publication() -> None:
+    rows = [_row('1', f'{IHC} Variant {i}.') for i in range(5)]
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
+
+    assert s.select_sentences(kept, per_pub=3).height == 3
+
+
+def test_select_ranks_section_then_newer_year() -> None:
+    rows = [
+        _row('1', IHC + ' A.', section='methods', year=2024),
+        _row('2', IHC + ' B.', section='abstract', year=2001),
+        _row('3', IHC + ' C.', section='abstract', year=2019),
+        _row('4', IHC + ' D.', section='abstract', year=None),
+    ]
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
+
+    assert s.select_sentences(kept)['doc'].to_list() == ['pmid3', 'pmid2', 'pmid4', 'pmid1']
+
+
+def test_a_repeated_text_keeps_one_row() -> None:
+    rows = [_row('1', FLOW, section='methods'), _row('2', FLOW, section='abstract')]
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
+
+    picked = s.select_sentences(kept)
+
+    assert picked['doc'].to_list() == ['pmid2']
+
+
+def test_a_sentence_without_pmid_is_keyed_by_its_pmc_id() -> None:
+    kept = s.keep_sentences(_match([_row(None, FLOW)]), ['ENSG1'], kw.load_keywords())
+
+    assert s.select_sentences(kept)['doc'].to_list() == ['pmc1']
+
+
+def test_selection_does_not_depend_on_row_order() -> None:
+    rows = [_row(str(i), f'{IHC} Variant {i}.', year=2000 + i) for i in range(10)]
+    keywords = kw.load_keywords()
+
+    forward = s.select_sentences(s.keep_sentences(_match(rows), ['ENSG1'], keywords), per_gene=4)
+    backward = s.select_sentences(s.keep_sentences(_match(rows[::-1]), ['ENSG1'], keywords), per_gene=4)
+
+    assert forward.equals(backward)
+
+
+def test_the_content_key_ignores_sentence_order() -> None:
+    a = [{'doc': 'pmid1', 'sha256': 'x'}, {'doc': 'pmid2', 'sha256': 'y'}]
+
+    assert s.content_key('ENSG1', a) == s.content_key('ENSG1', a[::-1])
+    assert s.content_key('ENSG1', a).startswith('ENSG1|')
+    assert s.content_key('ENSG1', a) != s.content_key('ENSG1', a[:1])

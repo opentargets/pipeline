@@ -11,7 +11,7 @@
   "categories": {
     "ihc": {
       "origin": "surfaceome",
-      "weight": 1.0,
+      "weight": 3.0,
       "note": "Membranous or cell surface staining by immunohistochemistry.",
       "patterns": [
         "(membranous|plasma\\s*membran(?:e|ous)|cell\\s*surface|surface)\\s+(staining|expression|localizat|immunoreactiv|signal|positive|labeling)",
@@ -20,7 +20,7 @@
     },
     "if": {
       "origin": "surfaceome",
-      "weight": 1.0,
+      "weight": 3.0,
       "note": "Non-permeabilised or live-cell immunofluorescence, or colocalisation with a plasma membrane marker.",
       "patterns": [
         "(non[-\\s]?permeabili[sz]ed|unpermeabili[sz]ed|intact|live)\\s+(cells|t\\s*cells|lymphocytes|leukocytes|tumou?r\\s*cells)",
@@ -31,7 +31,7 @@
     },
     "flow_cytometry": {
       "origin": "surfaceome",
-      "weight": 1.0,
+      "weight": 3.0,
       "note": "Flow cytometry of surface or intact cells.",
       "patterns": [
         "(flow\\s*cytometr|FACS)[^.]{0,200}?\\b(surface|non[-\\s]?permeabili[sz]ed|intact|live|extracellular)\\b",
@@ -40,7 +40,7 @@
     },
     "surface_biotinylation": {
       "origin": "surfaceome",
-      "weight": 1.0,
+      "weight": 3.0,
       "note": "Cell surface biotinylation and streptavidin capture.",
       "patterns": [
         "(sulfo[-\\s]?NHS[-\\s]?biotin|sulfo[-\\s]?NHS[-\\s]?SS[-\\s]?biotin|surface\\s*biotinylat|cell\\s*surface\\s*biotinylat|biotin\\s*label)",
@@ -49,7 +49,7 @@
     },
     "mass_spec_surfaceome": {
       "origin": "surfaceome",
-      "weight": 1.0,
+      "weight": 3.0,
       "note": "Surface proteomics by mass spectrometry or cell surface capture.",
       "patterns": [
         "(LC[-\\s]?MS/?MS?|mass\\s*spectrometr|cell[-\\s]?surface\\s*capture|CSC|surfaceome|surface\\s*proteom)",
@@ -67,7 +67,7 @@
     },
     "surface_expression": {
       "origin": "surfaceome",
-      "weight": 1.0,
+      "weight": 2.0,
       "note": "Surface or membrane expression stated with a tissue, cell type or level.",
       "patterns": [
         "(express|present|localiz|detect|display|found|abundant)\\w*\\s+(?:on|at|to)\\s+(?:the\\s+)?(cell[-\\s]?surface|plasma\\s*membrane|surface)(?:\\s+of\\b|\\s+in\\b)",
@@ -78,7 +78,7 @@
     },
     "overexpression": {
       "origin": "surfaceome",
-      "weight": 1.0,
+      "weight": 2.0,
       "note": "Surface localisation of an over-expressed or heterologously expressed protein.",
       "patterns": [
         "(transfect|ectopic\\w*|heterolog\\w*|over[-\\s]?express\\w*|stably\\s+express\\w*)[^.]{0,200}?(cell[-\\s]?surface|plasma\\s*membrane|surface\\s+(?:express|localiz)|membrane\\s+localiz)",
@@ -87,7 +87,7 @@
     },
     "western_blot_paired": {
       "origin": "surfaceome",
-      "weight": 1.0,
+      "weight": 3.0,
       "note": "Western blot of a surface-biotinylated or plasma membrane fraction.",
       "patterns": [
         "(western\\s*blot|immunoblot)[^.]{0,200}?(surface|plasma\\s*membrane\\s*fraction|biotinylat|streptavidin)",
@@ -96,7 +96,7 @@
     },
     "structure_with_ecd": {
       "origin": "surfaceome",
-      "weight": 1.0,
+      "weight": 2.0,
       "note": "Structures of the ectodomain or extracellular region.",
       "patterns": [
         "(crystal\\s*structure|cryo[-\\s]?EM|cryo[-\\s]?electron)[^.]{0,200}?(ectodomain|extracellular\\s*(domain|region)|ECD)",
@@ -115,7 +115,7 @@
     },
     "intracellular": {
       "origin": "open_targets",
-      "weight": 1.0,
+      "weight": 2.0,
       "note": "Counter-evidence: the protein is absent from the surface or placed inside the cell. Not in Surfaceome.",
       "patterns": [
         "\\bnot\\s+(detected|expressed|present|found|locali[sz]ed)\\s+(on|at)\\s+(the\\s+)?(cell[-\\s]?surface|plasma\\s*membrane|surface)",
