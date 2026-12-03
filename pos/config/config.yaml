@@ -106,6 +106,22 @@ steps:
       source_data: ${data_source}
       release_id: ${release}
       gcs_credentials_file_remote: ${ftp_sync_path_gcs_credentials_file}
+  # after gcs_sync and aws_sync: a version branch, checked, then the base branch and a tag
+  huggingface:
+    - name: huggingface_publish l2g model
+      products: [platform]
+      release: ${release}
+      source: ${data_source}
+      repo: ${huggingface_repo}
+      base_branch: ${huggingface_base_branch}
+      asset: config/huggingface/locus_to_gene
+      # repo file: path under the run; a directory holds one parquet file
+      files:
+        classifier.skops: etc/model/locus_to_gene_model/classifier.skops
+        metrics.json: etc/model/locus_to_gene_model/metrics.json
+        shap_background.parquet: etc/model/locus_to_gene_model/shap_background.parquet
+        train.parquet: intermediate/l2g_train_split
+        test.parquet: intermediate/l2g_test_split
   # last, after every other step
   publish_manifest:
     - name: rclone_copyto manifest to gcs

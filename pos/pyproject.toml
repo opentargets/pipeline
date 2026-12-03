@@ -7,6 +7,9 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "clickhouse-connect>=0.8.17",
     "google-cloud-bigquery>=3.34.0",
+    "httpx2>=2.17.0",
+    "huggingface-hub>=2.2.0",
+    "jinja2>=3.1.6",
     "loguru>=0.7.3",
     "mlcroissant>=1.0.17",
     "ot-datamodels",
@@ -15,6 +18,7 @@ dependencies = [
     "paramiko>=4.0.0",
     "pyarrow>=25.0.1",
     "pydantic>=2.0",
+    "pyyaml>=6.0.2",
 ]
 
 [dependency-groups]
@@ -37,7 +41,16 @@ build-backend = "uv_build"
 module-name = "pos"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "src"]
+addopts = "--doctest-modules"
 
 [tool.ruff]
 extend = "../ruff.toml"
+
+[tool.ruff.lint]
+# a model card's usage snippet imports xgboost first, for its side effect (macOS segfaults otherwise)
+extend-per-file-ignores = { "config/huggingface/*/usage.py" = ["I001", "F401"] }
+
+[tool.ty.src]
+# usage snippets run in pts's test environment, which has the model's libraries
+exclude = ["config/huggingface/*/usage.py"]

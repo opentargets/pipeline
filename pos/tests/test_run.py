@@ -42,6 +42,8 @@ def test_products():
         'bigquery_dataset': 'platform',
         'bigquery_staging_dataset': 'platform_staging',
         'bigquery_location': 'eu',
+        'huggingface_repo': 'opentargets/locus_to_gene',
+        'huggingface_base_branch': 'main',
     }
     assert PRODUCTS['ppp'] == {'release_gcs_bucket': 'gs://open-targets-ppp-data-releases'}
 

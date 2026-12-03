@@ -89,6 +89,24 @@ gcloud secrets add-iam-policy-binding pos-aws-credentials --project open-targets
   --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
 ```
 
+### Hugging Face bot token (prod)
+
+The pos `huggingface` step publishes the Platform L2G model as the Hub user `OpenTargetsBot`, an
+administrator of the `opentargets` organisation. Its fine-grained token has write access to the
+organisation's repositories and lives in the secret `pos-huggingface`, which the release account reads to mount it:
+
+```sh
+gcloud secrets create pos-huggingface --project open-targets-eu-dev \
+  --replication-policy automatic --labels=owner=pos,tool=pos,purpose=huggingface
+printf %s "<token>" | gcloud secrets versions add pos-huggingface --project open-targets-eu-dev \
+  --data-file=-
+gcloud secrets add-iam-policy-binding pos-huggingface --project open-targets-eu-dev \
+  --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
+```
+
+Rotate the token on the Hub, then add it as a new secret version. Accounts and tokens are created in
+the Hub web interface.
+
 ### Pipeline-runs writes (prod, apply when publishing is approved)
 
 A release writes `disk_images/` and overwrites `manifest.json` under `release_uri`, so
