@@ -44,6 +44,9 @@ scratchpad:
   moa_tag: claude-opus-5-5-p4e6708cf
   moa_literature_tag: claude-opus-5-5-p15139b69
   moa_literature_input_release: '26.09'
+  # TODO: the latest published release, and the pipeline run that built it
+  surfaceome_input_release: '<latest published release>'
+  surfaceome_input_run: '<run of surfaceome_input_release>'
   gpn_star_revision: 204d08a92bdf07117f5d869db667c45f9029ed48
   literature_lut_version: '2026.08'
   atlas_version: '2025-07-14'
@@ -335,6 +338,28 @@ steps:
       settings:
         billing_project: open-targets-eu-dev
       destination: input/literature/${moa_literature_input_release}/drug_molecule
+  ##################################################################################################
+
+  #: SURFACEOME_LITERATURE STEP :##################################################################
+  # Copies the literature match and targets of the published release surfaceome_literature reads, and the
+  # UniProt location vocabulary of the run that built it. The surfaceome_staging DAG runs this with
+  # release_uri at gs://surfaceome_staging/<staging_version>.
+  surfaceome_literature:
+    - name: copy_many surfaceome literature match
+      sources: gs://open-targets-data-releases/${surfaceome_input_release}/intermediate/literature/match/*.parquet
+      settings:
+        billing_project: open-targets-eu-dev
+      destination: input/surfaceome/${surfaceome_input_release}/match
+
+    - name: copy_many surfaceome target
+      sources: gs://open-targets-data-releases/${surfaceome_input_release}/output/target/*.parquet
+      settings:
+        billing_project: open-targets-eu-dev
+      destination: input/surfaceome/${surfaceome_input_release}/target
+
+    - name: copy surfaceome uniprot locations
+      source: gs://open-targets-pipeline-runs/${surfaceome_input_run}/input/target_prioritisation/uniprot_locations.tsv.gz
+      destination: input/surfaceome/${surfaceome_input_release}/uniprot_locations.tsv.gz
   ##################################################################################################
 
   #: CLINICAL_REPORT STEP :#########################################################################

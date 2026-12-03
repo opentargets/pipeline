@@ -1,0 +1,9 @@
+{
+  "uniprot_root": "Cell membrane",
+  "hpa_sources": ["HPA_main", "HPA_additional"],
+  "go_terms": {
+    "GO:0005886": "plasma membrane",
+    "GO:0009986": "cell surface",
+    "GO:0009897": "external side of plasma membrane"
+  }
+}
