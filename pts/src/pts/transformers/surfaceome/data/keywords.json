@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "case_insensitive": true,
+  "source": {
+    "repository": "https://github.com/Deliverome-Project/accessible-surfaceome",
+    "commit": "e7a1497",
+    "file": "src/accessible_surfaceome/tools/_evidence_retrieval_catalog.py",
+    "object": "_CATEGORY_SPECS[*].hallmark_patterns",
+    "licence": "MIT"
+  },
+  "categories": {
+    "ihc": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Membranous or cell surface staining by immunohistochemistry.",
+      "patterns": [
+        "(membranous|plasma\\s*membran(?:e|ous)|cell\\s*surface|surface)\\s+(staining|expression|localizat|immunoreactiv|signal|positive|labeling)",
+        "\\bIHC\\b.*\\b(surface|membrane|membranous)\\b"
+      ]
+    },
+    "if": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Non-permeabilised or live-cell immunofluorescence, or colocalisation with a plasma membrane marker.",
+      "patterns": [
+        "(non[-\\s]?permeabili[sz]ed|unpermeabili[sz]ed|intact|live)\\s+(cells|t\\s*cells|lymphocytes|leukocytes|tumou?r\\s*cells)",
+        "surface\\s+(staining|expression|labeling|fluorescen|signal)",
+        "(colocali[sz]|co[-\\s]?localizat|merge[ds]?\\s+with|co[-\\s]?staining\\s+with)[^.]{0,150}?(Na\\+?[/,]?K\\+?[-\\s]?ATPase|E[-\\s]?cadherin|β1[-\\s]?integrin|beta[-\\s]?1[-\\s]?integrin|pan[-\\s]?cadherin|ZO[-\\s]?1|GM1\\s+ganglioside|plasma\\s+membrane\\s+marker|cell[-\\s]?surface\\s+marker)",
+        "(Na\\+?[/,]?K\\+?[-\\s]?ATPase|E[-\\s]?cadherin|β1[-\\s]?integrin|beta[-\\s]?1[-\\s]?integrin|pan[-\\s]?cadherin|ZO[-\\s]?1)[^.]{0,150}?(colocali[sz]|co[-\\s]?localizat|merge[ds]?|co[-\\s]?staining)"
+      ]
+    },
+    "flow_cytometry": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Flow cytometry of surface or intact cells.",
+      "patterns": [
+        "(flow\\s*cytometr|FACS)[^.]{0,200}?\\b(surface|non[-\\s]?permeabili[sz]ed|intact|live|extracellular)\\b",
+        "\\b(surface|extracellular)\\b[^.]{0,80}?(flow\\s*cytometr|FACS)"
+      ]
+    },
+    "surface_biotinylation": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Cell surface biotinylation and streptavidin capture.",
+      "patterns": [
+        "(sulfo[-\\s]?NHS[-\\s]?biotin|sulfo[-\\s]?NHS[-\\s]?SS[-\\s]?biotin|surface\\s*biotinylat|cell\\s*surface\\s*biotinylat|biotin\\s*label)",
+        "streptavidin\\s+(pull[-\\s]?down|enrichment|capture|bead)"
+      ]
+    },
+    "mass_spec_surfaceome": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Surface proteomics by mass spectrometry or cell surface capture.",
+      "patterns": [
+        "(LC[-\\s]?MS/?MS?|mass\\s*spectrometr|cell[-\\s]?surface\\s*capture|CSC|surfaceome|surface\\s*proteom)",
+        "(periodate|sialic[-\\s]?acid|hydrazide|biocytin\\s*hydrazide).*?(biotin|enrichment|capture|labeling)"
+      ]
+    },
+    "shedding": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Ectodomain shedding and soluble forms in circulation.",
+      "patterns": [
+        "(ectodomain\\s+shedding|ectodomain\\s+release|shedding\\s+of|sheddase|ADAM[-\\s]?17|ADAM[-\\s]?10|BACE[-\\s]?1|MMP[-\\s]?\\d+|γ[-\\s]?secretase|gamma[-\\s]?secretase|regulated\\s+intramembrane)",
+        "(soluble|shed|cleaved)\\s+(form|ectodomain|fragment|protein)[^.]{0,200}?(serum|plasma|circulat|supernatant|detect|measur|elevat)"
+      ]
+    },
+    "surface_expression": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Surface or membrane expression stated with a tissue, cell type or level.",
+      "patterns": [
+        "(express|present|localiz|detect|display|found|abundant)\\w*\\s+(?:on|at|to)\\s+(?:the\\s+)?(cell[-\\s]?surface|plasma\\s*membrane|surface)(?:\\s+of\\b|\\s+in\\b)",
+        "surface[-\\s]?expressed\\s+(?:on|in|by|of)\\b",
+        "(cell[-\\s]?surface|plasma\\s*membrane|membranous)\\s+(express|level|abundance|density|positiv|stain|present)\\w*",
+        "(cell[-\\s]?surface|plasma\\s*membrane|surface\\s+level)[^.]{0,80}?(elevat|upregulat|up[-\\s]?regulat|increas|reduc|downregulat|down[-\\s]?regulat|high(?:ly|er)?|enrich|abundan)"
+      ]
+    },
+    "overexpression": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Surface localisation of an over-expressed or heterologously expressed protein.",
+      "patterns": [
+        "(transfect|ectopic\\w*|heterolog\\w*|over[-\\s]?express\\w*|stably\\s+express\\w*)[^.]{0,200}?(cell[-\\s]?surface|plasma\\s*membrane|surface\\s+(?:express|localiz)|membrane\\s+localiz)",
+        "(cell[-\\s]?surface|plasma\\s*membrane|surface\\s+(?:express|localiz)|membrane\\s+localiz)[^.]{0,200}?(transfect|ectopic\\w*|heterolog\\w*|over[-\\s]?express\\w*|stably\\s+express\\w*)"
+      ]
+    },
+    "western_blot_paired": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Western blot of a surface-biotinylated or plasma membrane fraction.",
+      "patterns": [
+        "(western\\s*blot|immunoblot)[^.]{0,200}?(surface|plasma\\s*membrane\\s*fraction|biotinylat|streptavidin)",
+        "(streptavidin|biotinylat|membrane\\s*fraction|surface\\s*biotinylat)[^.]{0,200}?(immunoblot|western)"
+      ]
+    },
+    "structure_with_ecd": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Structures of the ectodomain or extracellular region.",
+      "patterns": [
+        "(crystal\\s*structure|cryo[-\\s]?EM|cryo[-\\s]?electron)[^.]{0,200}?(ectodomain|extracellular\\s*(domain|region)|ECD)",
+        "(ectodomain|extracellular\\s*(domain|region)|ECD)[^.]{0,200}?(crystal\\s*structure|cryo[-\\s]?EM|resolution|\\bÅ\\b|angstrom)"
+      ]
+    },
+    "other": {
+      "origin": "surfaceome",
+      "weight": 1.0,
+      "note": "Ligand binding pharmacology, proximity labelling near the membrane, internalisation assays.",
+      "patterns": [
+        "(radioligand|BRET|β[-\\s]?arrestin|beta[-\\s]?arrestin|agonist|antagonist|cAMP|EC50|IC50|\\bKi\\b|\\bKd\\b)[^.]{0,200}?(binding|recruitment|potency|engagement|surface|extracellular)",
+        "(APEX2?|TurboID|BioID|proximity\\s+labeling|proximity\\s+biotinylation)[^.]{0,200}?(surface|membrane|extracellular|plasma\\s+membrane)",
+        "(internalization|endocytosis|recycling)\\s+(rate|kinetics|assay|half[-\\s]?life)"
+      ]
+    },
+    "intracellular": {
+      "origin": "open_targets",
+      "weight": 1.0,
+      "note": "Counter-evidence: the protein is absent from the surface or placed inside the cell. Not in Surfaceome.",
+      "patterns": [
+        "\\bnot\\s+(detected|expressed|present|found|locali[sz]ed)\\s+(on|at)\\s+(the\\s+)?(cell[-\\s]?surface|plasma\\s*membrane|surface)",
+        "(intracellular(ly)?\\s+(retain|retention|accumulat|pool|locali[sz])\\w*|retain\\w*\\s+in\\s+(the\\s+)?(ER\\b|endoplasmic\\s+reticulum|Golgi|cytoplasm))",
+        "(locali[sz]\\w*|found|resid\\w*|confined|restricted)\\s+(to|in)\\s+(the\\s+)?(nucle\\w*|cytoplasm\\w*|cytosol\\w*|mitochondri\\w*|endoplasmic\\s+reticulum|ER\\b|Golgi|lysosom\\w*|endosom\\w*|perinuclear)",
+        "\\b(lacks?|lacking|absence\\s+of|without)\\s+(a\\s+|an\\s+)?(signal\\s+peptide|transmembrane\\s+(domain|helix|segment))"
+      ]
+    }
+  }
+}
