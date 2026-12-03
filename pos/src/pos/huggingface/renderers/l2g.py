@@ -213,7 +213,6 @@ def render(files: Mapping[str, Path], ctx: RenderContext) -> dict[str, bytes]:
     card = ModelCard.from_template(
         card_data,
         template_path=str(ctx.asset_dir / facts.card_template),
-        repo_id=ctx.repo_id,
         release=ctx.release,
         run_uri=ctx.source,
         trained_on=trained_on,
