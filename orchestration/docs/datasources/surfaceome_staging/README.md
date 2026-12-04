@@ -1,0 +1,54 @@
+# Surfaceome staging
+
+This document was written on 2026-12-04. Nothing described here has been run yet.
+
+The `surfaceome_staging` DAG asks Claude whether the literature places each candidate gene's protein at
+the cell surface. The method is adapted from accessible-surfaceome; what changed is listed in
+`pts/src/pts/transformers/surfaceome/AMENDMENTS.md`. The DAG runs outside the release, writes to
+`gs://surfaceome_staging`, and a release copies a pinned snapshot (planned, not yet in `pis/config.yaml`).
+
+| Pinned in | Names |
+| --- | --- |
+| `staging_version` in `surfaceome_staging.yaml` | the run directory: step configs and input copies |
+| `input_release`, `input_run` in `surfaceome_staging.yaml` | the published release read, and the pipeline run that built it; set into the pis and pts scratchpads |
+| `model`, `effort` in the pts `surfaceome_literature` step | the Claude model and effort; with the prompt, schema, keywords and limits they make the tag |
+
+## Layout
+
+```{bash}
+gs://surfaceome_staging/store/surfaceome_literature/runs/<run_id>/          # record store, shared across releases
+gs://surfaceome_staging/store/surfaceome_literature/batches/<input_release>-<tag>.json  # Claude batch ids
+gs://surfaceome_staging/runs/<staging_version>/etc/config/                  # the config each step ran with
+gs://surfaceome_staging/runs/<staging_version>/input/surfaceome/<input_release>/{match,target,uniprot_locations.tsv.gz}
+gs://surfaceome_staging/<input_release>/surfaceome_literature/<tag>/        # data, claims, genes .parquet + metadata.json
+gs://surfaceome_staging/<input_release>/surfaceome_literature/<tag>-n<genes>-<sha8>/  # a run limited by target_ids or sample_size
+```
+
+## The DAG
+
+Each step runs on its own short-lived GCE VM, as in `clinical_staging`.
+
+1. `pis_surfaceome_literature` copies the literature match and target dataset of `input_release`
+   (requester pays, billed to `open-targets-eu-dev`) and `uniprot_locations.tsv.gz` of `input_run`.
+2. `pts_surfaceome_literature` (n2d-highmem-32, service account `clinical-staging-llm`, at most 30 hours):
+   - Candidates: targets UniProt, HPA or GO place at the cell surface.
+   - Sentences: keyword-filtered match sentences, at most 60 per gene and 3 per publication.
+   - Claude: one Message Batches request per gene whose sentences the store does not hold.
+   - Quote check, then publish.
+
+## Record store and tags
+
+- A gene's record is keyed by its id and the hash of its selected sentences.
+- The revision is the tag `<model>-p<sha8>`. The digest covers the effort, prompt, response schema, keyword
+  file, selection limits and a logic version.
+- A gene whose sentences did not change is not sent again.
+- A gene whose new sentences include no direct surface assay (a weight-3 keyword category) keeps its
+  previous answer, if every document that answer cites is still selected.
+- Changing the model, prompt or schema changes the tag, so every gene is sent again.
+
+## Runs
+
+- First runs: Haiku 5.5 on a sample (`sample_size: 50`, `max_compute: 100` in `pts/config.yaml`), to check
+  the pipeline end to end.
+- Then ask before moving to Sonnet 5.5.
+- The final run is Opus 5.5, without `sample_size` and with `max_compute` raised to the candidate count.

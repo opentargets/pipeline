@@ -1,0 +1,40 @@
+---
+# The date of the run. Names the directory the step configs and input copies are written to.
+staging_version: '2026-12-04'
+
+# TODO: the published release whose literature match and target dataset are read, and the pipeline run
+# that built it (for the UniProt location vocabulary). Both are set into the pis and pts scratchpads.
+input_release: '<latest published release>'
+input_run: '<run of input_release>'
+
+# Where the input copies, the record store and the snapshots live
+bucket: 'gs://surfaceome_staging'
+
+# Pipeline package versions
+pis_version: '26.12.0rc17'
+# TODO: a pts-nlp image built from feature/surfaceome-staging
+pts_version: '<pts image with the surfaceome step>'
+
+machine_type: 'n1-standard-8'
+boot_disk_size: 50
+disk_size: 150
+
+# Dependency graph
+# ----------------
+# Follows the same standards as clinical_staging.
+steps:
+  # Copies the literature match and target dataset of input_release, and the UniProt location
+  # vocabulary of input_run.
+  pis_surfaceome_literature:
+
+  # Asks Claude whether each candidate gene's sentences place its protein at the cell surface. Its
+  # snapshot lands under gs://surfaceome_staging/<input_release>/surfaceome_literature/<tag>.
+  pts_surfaceome_literature:
+    depends_on:
+      - pis_surfaceome_literature
+    machine_type: 'n2d-highmem-32'
+    execution_timeout_hours: 30
+    service_account: clinical-staging-llm@open-targets-eu-dev.iam.gserviceaccount.com
+    container_env:
+      ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID: wrkspc_01PEuYsbEifFUZBttcpwP49Q
+      ANTHROPIC_GOOGLE_CLOUD_PROJECT: open-targets-eu-dev
