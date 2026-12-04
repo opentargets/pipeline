@@ -21,7 +21,7 @@ import argparse
 import gzip
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import polars as pl
 from loguru import logger
@@ -54,7 +54,7 @@ def _run_llm(
     args: argparse.Namespace,
     run: Path,
     stage: str,
-    prompt: str,
+    prompt: Literal['extract', 'judge'],
     requests: list[tuple[str, str]],
     response_model: type[BaseModel],
 ) -> tuple[dict[str, Any], dict[str, str]]:
@@ -238,7 +238,7 @@ def cmd_evaluate(run: Path, args: argparse.Namespace) -> None:
     header = {
         'evaluation genes': genes.height,
         'answered in replicate 1': first.height,
-        'replicates': int(answers['replicate'].max() or 0),
+        'replicates': answers['replicate'].n_unique(),
         'judged': judgements.height,
         'usage': json.dumps(usage),
     }

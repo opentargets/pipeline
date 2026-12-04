@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 import polars as pl
@@ -255,7 +255,7 @@ def _rate(comparison: str, subset: str, metric: str, k: int, n: int) -> dict:
     }
 
 
-def cohen_kappa(left: list[str], right: list[str]) -> float | None:
+def cohen_kappa(left: Sequence[str | None], right: Sequence[str | None]) -> float | None:
     """Cohen's kappa of two equally long label lists; ``None`` when empty or when chance agreement is total."""
     n = len(left)
     if n == 0:

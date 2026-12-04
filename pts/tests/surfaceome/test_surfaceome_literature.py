@@ -96,7 +96,7 @@ def _symbol(request: dict) -> str:
 
 def _inputs(root: Path) -> tuple[str, str, str]:
     match = root / 'match'
-    match.mkdir(parents=True)
+    match.mkdir(parents=True, exist_ok=True)
     pl.DataFrame(
         {
             'pmid': ['1', '2'],
@@ -112,7 +112,7 @@ def _inputs(root: Path) -> tuple[str, str, str]:
         schema_overrides={'pmcid': pl.String, 'year': pl.Int32},
     ).write_parquet(match / 'part-0000.parquet')
     target = root / 'target'
-    target.mkdir()
+    target.mkdir(exist_ok=True)
     _targets().write_parquet(target / 'part-0000.parquet')
     slterms = root / 'uniprot_locations.tsv'
     SLTERMS.write_csv(slterms, separator='\t')

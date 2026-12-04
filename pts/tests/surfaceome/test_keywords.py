@@ -23,7 +23,7 @@ SURFACEOME_CATEGORIES = [
 
 
 def _match(*texts: str) -> list[list[str]]:
-    return pl.DataFrame({'text': list(texts)}).select(k.matched_categories(pl.col('text')))['text'].to_list()
+    return pl.DataFrame({'text': list(texts)}).select(hits=k.matched_categories(pl.col('text')))['hits'].to_list()
 
 
 def test_the_file_holds_every_surfaceome_category_and_ours() -> None:

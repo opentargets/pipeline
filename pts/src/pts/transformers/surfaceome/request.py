@@ -8,7 +8,7 @@ this layout, so a change here goes with a change there.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from pts.transformers.surfaceome.schemas import SurfaceExtraction
@@ -26,7 +26,7 @@ def _call(call: Mapping[str, Any]) -> str:
     return f'- {call["source"]}: {call["location"]}{isoform}'
 
 
-def _publications(sentences: list[Mapping[str, Any]]) -> list[str]:
+def _publications(sentences: Sequence[Mapping[str, Any]]) -> list[str]:
     """One block per publication, in the order of each one's first sentence."""
     docs: dict[str, list[Mapping[str, Any]]] = {}
     for sentence in sentences:
@@ -40,7 +40,7 @@ def _publications(sentences: list[Mapping[str, Any]]) -> list[str]:
     return blocks
 
 
-def extract_request(gene: Mapping[str, Any], sentences: list[Mapping[str, Any]]) -> str:
+def extract_request(gene: Mapping[str, Any], sentences: Sequence[Mapping[str, Any]]) -> str:
     """The extractor's input for one gene.
 
     Args:

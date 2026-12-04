@@ -12,7 +12,7 @@ INPUT = 'input/surfaceome/${surfaceome_input_release}'
 
 
 def test_surfaceome_literature_copies_the_match_target_and_locations_of_the_input_release() -> None:
-    """Both release datasets, billed to the dev project, and the run's UniProt locations land under the input release."""
+    """The release's match and target, billed to the dev project, and the run's UniProt locations land under it."""
     tasks = yaml.safe_load(CONFIG_PATH.read_text())['steps']['surfaceome_literature']
 
     assert tasks == [

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import get_args
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from pts.transformers.clinical_mira.moa.claude import patch_schema
 from pts.transformers.surfaceome import schemas as s
@@ -58,7 +58,7 @@ def test_reason_fits_verdict() -> None:
 
 
 @pytest.mark.parametrize('model', [s.SurfaceExtraction, s.JudgeVerdict])
-def test_the_schemas_patch_for_structured_output(model: type) -> None:
+def test_the_schemas_patch_for_structured_output(model: type[BaseModel]) -> None:
     schema = patch_schema(model.model_json_schema(by_alias=True))
 
     assert schema['additionalProperties'] is False

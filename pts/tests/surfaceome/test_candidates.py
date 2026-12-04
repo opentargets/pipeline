@@ -15,7 +15,7 @@ SLTERMS = pl.DataFrame(
         'Is part of': [None, None, None],
         'Is a': [None, 'SL-0039; Cell membrane', None],
     },
-    schema={k: pl.String for k in ['Name', 'Subcellular location ID', 'Category', 'Is part of', 'Is a']},
+    schema=dict.fromkeys(['Name', 'Subcellular location ID', 'Category', 'Is part of', 'Is a'], pl.String),
 )
 
 LOC = pl.Struct({

@@ -128,7 +128,7 @@ def requests(picked: pl.DataFrame, candidates: pl.DataFrame, strong_weight: floa
             'content_key': st.content_key(target_id, sentences),
             'sentences': json.dumps(sentences),
         })
-    schema = {k: pl.String for k in ('targetId', 'approvedSymbol', 'request', 'content_key', 'sentences')}
+    schema = dict.fromkeys(('targetId', 'approvedSymbol', 'request', 'content_key', 'sentences'), pl.String)
     return pl.DataFrame(rows, schema=schema)
 
 
