@@ -212,5 +212,18 @@ Run 1, 2026-12-04: Haiku 5.5 extraction (3 replicates on the replicate genes), O
   and two plasma proteins whose sentences named what they are but held no localisation assay.
 - Cost about $3.80 (first-party Batch prices), most of it the judge.
 
-Run 2: the two prompt rules in section 1.6 changed (extraction and the judge's summary of the rules);
-same genes and requests as run 1.
+Run 2, 2026-12-04: the two prompt rules in section 1.6 changed (extraction and the judge's summary of
+the rules); same genes and requests as run 1, code `80ec47a3`, run from a laptop with user credentials.
+Results in `gs://surfaceome_staging/eval/runs/2026-12-04-haiku-80ec47a3/`.
+
+- SurfaceBench: 141/147 answered; verdict 128/141 (90.8%, 84.9-94.5) on answered genes, 87.1% over all
+  genes, surface-or-not 93.6%, reason 78.7%. 18 genes fixed, 4 broken (DLL3 and ALPG now `yes`, C3 now
+  `no`, BRAF now `insufficient_evidence`).
+- Still wrong: 7 true `no` called `contextual` (`dual_localization` on ITPR1, RPN1, ATG9A, LYN, PRAME,
+  AKT2; HNRNPK `cell_state_induced`) and 5 true `no` abstained (JAK1, JAK2, JAK3, HDAC6, BRAF).
+- Agreement with their release rose to kappa 0.78 (0.69); our replicates 0.87, 0.80, 0.94. Our first
+  answer against their published deep dive fell to kappa 0.61 (0.74): their deep dive calls somatic
+  lineage-restricted proteins (LILRA4, CNGB1) `tissue_restricted_surface`, as their prompt says, while
+  SurfaceBench calls them `yes`. We follow SurfaceBench.
+- Judge: `verdictSupported` yes for 127 of 142 (115 of 144 in run 1); 5 refusals.
+- Cost about $3.80 again, most of it the judge.
