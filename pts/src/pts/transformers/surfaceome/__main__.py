@@ -205,9 +205,17 @@ def cmd_evaluate(run: Path, args: argparse.Namespace) -> None:
     first = ev.first_answers(answers)
 
     scored = ev.bench_frame(bench, headers, answers)
-    metrics = ev.bench_metrics(scored) + ev.release_metrics(first, release, 'evaluation_genes')
+    baseline = ev.bench_frame(bench, headers, ev.release_answers(release))
+    published = theirs.filter(pl.col('run') == 'published')
+    metrics = [
+        *ev.bench_metrics(scored),
+        *ev.bench_metrics(baseline, ev.BASELINE_BENCH),
+        *ev.release_metrics(first, release, 'evaluation_genes'),
+        *ev.release_metrics(published, release, 'their_published_replicate'),
+    ]
     confusions = [
         ev.confusion(scored, 'truthVerdict', 'verdict', 'surfacebench'),
+        ev.confusion(baseline, 'truthVerdict', 'verdict', ev.BASELINE_BENCH),
         ev.confusion(first.join(release, on='targetId'), 'releaseVerdict', 'verdict', 'release_evaluation_genes'),
     ]
     snapshot_path = run / 'snapshot.parquet'

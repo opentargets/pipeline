@@ -186,5 +186,9 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
   replicate genes asked 3 times, each replicate with its own cache). Wilson 95% intervals throughout.
 - The Opus judge reads the first answer of the SurfaceBench and disagreement genes. On SurfaceBench its
   `verdictSupported` is tabulated against whether our verdict matches the benchmark, as in MoA.
+- Baselines in the same report, scored by the same code: their release against SurfaceBench (on their
+  files it scores 136/147 verdicts, 142/147 surface-or-not, 128/147 reasons), their release against their
+  own published replicate run (33/49, kappa 0.48), and their published run against their full rerun
+  (kappa 0.80) and fixed-evidence replay (kappa 0.84).
 - Theirs scores triage against SurfaceBench with Sonnet replicates and reports deep-dive replicate kappa on
   several fields; we score the one answer we publish, on the verdict.

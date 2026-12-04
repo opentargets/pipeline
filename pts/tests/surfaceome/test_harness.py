@@ -137,7 +137,19 @@ def test_the_harness_runs_every_stage(tmp_path: Path) -> None:
         (pl.col('comparison') == 'surfacebench') & (pl.col('subset') == 'all') & (pl.col('metric') == 'coverage')
     )
     assert coverage.select('k', 'n').rows() == [(1, 3)]
-    assert set(metrics.filter(pl.col('comparison') == 'release')['subset']) == {'evaluation_genes', 'snapshot'}
+    assert set(metrics.filter(pl.col('comparison') == 'release')['subset']) == {
+        'evaluation_genes',
+        'snapshot',
+        'their_published_replicate',
+    }
+    baseline = metrics.filter(
+        (pl.col('comparison') == 'surfacebench_their_release')
+        & (pl.col('subset') == 'all')
+        & pl.col('metric').is_in(['coverage', 'verdict_accuracy_answered'])
+    ).sort('metric')
+    assert baseline.select('metric', 'k', 'n').rows() == [('coverage', 3, 3), ('verdict_accuracy_answered', 2, 3)]
+    own = metrics.filter((pl.col('subset') == 'their_published_replicate') & (pl.col('metric') == 'verdict_agreement'))
+    assert own.select('k', 'n').rows() == [(1, 1)]
     pairs = pl.read_csv(run / 'pairs.tsv', separator='\t')
     published = pairs.filter((pl.col('left') == 'ours_r1') & (pl.col('right') == 'theirs_published'))
     assert published.select('n', 'agree').rows() == [(1, 1)]

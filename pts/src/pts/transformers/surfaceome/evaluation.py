@@ -8,6 +8,10 @@ read from their ``surface_call_reason``, which names one verdict for every reaso
 
 ``insufficient_evidence``, a failed request and a gene without sentences are abstentions. They count against
 coverage and against accuracy over all genes, never against accuracy over the answered genes.
+
+Baselines are their own numbers, scored the same way: their release verdicts against SurfaceBench
+(``surfacebench_their_release``), their release against their published replicate run (subset
+``their_published_replicate``) and their published run against their two other runs (in the pairs table).
 """
 
 from __future__ import annotations
@@ -268,6 +272,17 @@ def cohen_kappa(left: Sequence[str | None], right: Sequence[str | None]) -> floa
     return (observed - expected) / (1 - expected)
 
 
+BASELINE_BENCH = 'surfacebench_their_release'
+"""The ``comparison`` of their release scored against SurfaceBench."""
+
+
+def release_answers(release: pl.DataFrame) -> pl.DataFrame:
+    """Their release verdicts in the shape of our first answers, so they are scored as a baseline."""
+    return release.select(
+        'targetId', verdict='releaseVerdict', reason='releaseReason', replicate=pl.lit(1, dtype=pl.UInt8)
+    )
+
+
 def first_answers(answers: pl.DataFrame) -> pl.DataFrame:
     """Replicate 1, the answer every evaluated gene has."""
     return answers.filter(pl.col('replicate') == 1)
@@ -286,11 +301,12 @@ def bench_frame(bench: pl.DataFrame, headers: pl.DataFrame, answers: pl.DataFram
     )
 
 
-def bench_metrics(scored: pl.DataFrame) -> list[dict]:
+def bench_metrics(scored: pl.DataFrame, comparison: str = 'surfacebench') -> list[dict]:
     """Coverage and accuracy against SurfaceBench, over all its genes and over the candidates only.
 
     Args:
         scored: Output of :py:func:`bench_frame`.
+        comparison: The ``comparison`` column: ``surfacebench`` for ours, :py:data:`BASELINE_BENCH` for theirs.
     """
     rows = []
     for subset, frame in (('all', scored), ('candidates', scored.filter(pl.col('candidate')))):
@@ -301,11 +317,11 @@ def bench_metrics(scored: pl.DataFrame) -> list[dict]:
         ).height
         reason = answered.filter(pl.col('reason') == pl.col('truthReason')).height
         rows += [
-            _rate('surfacebench', subset, 'coverage', answered.height, frame.height),
-            _rate('surfacebench', subset, 'verdict_accuracy_answered', correct, answered.height),
-            _rate('surfacebench', subset, 'verdict_accuracy_all', correct, frame.height),
-            _rate('surfacebench', subset, 'surface_accuracy_answered', surface, answered.height),
-            _rate('surfacebench', subset, 'reason_accuracy_answered', reason, answered.height),
+            _rate(comparison, subset, 'coverage', answered.height, frame.height),
+            _rate(comparison, subset, 'verdict_accuracy_answered', correct, answered.height),
+            _rate(comparison, subset, 'verdict_accuracy_all', correct, frame.height),
+            _rate(comparison, subset, 'surface_accuracy_answered', surface, answered.height),
+            _rate(comparison, subset, 'reason_accuracy_answered', reason, answered.height),
         ]
     return rows
 
@@ -466,9 +482,15 @@ def render_report(
     lines = ['# Surfaceome evaluation', '']
     lines += [f'- {key}: {value}' for key, value in header.items()]
     sections = [
-        ('SurfaceBench', metrics.filter(pl.col('comparison') == 'surfacebench')),
-        ('Their release', metrics.filter(pl.col('comparison') == 'release')),
-        ('Replicates (verdict agreement over genes both runs answered)', pairs),
+        (
+            f'SurfaceBench (ours; their release as the baseline, {BASELINE_BENCH})',
+            metrics.filter(pl.col('comparison').str.starts_with('surfacebench')).sort('subset', 'metric', 'comparison'),
+        ),
+        (
+            'Their release (their own baseline: subset their_published_replicate)',
+            metrics.filter(pl.col('comparison') == 'release'),
+        ),
+        ('Replicates (verdict agreement over genes both runs answered; theirs against theirs is the baseline)', pairs),
         ('Confusion', confusions),
         ('Judge answers', summary),
         ('Judge against SurfaceBench', calibration),

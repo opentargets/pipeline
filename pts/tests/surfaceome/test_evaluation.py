@@ -186,6 +186,22 @@ def test_bench_metrics_keep_abstentions_out_of_answered_accuracy() -> None:
     pl.DataFrame(ev.bench_metrics(scored), schema=ev.METRIC_SCHEMA)
 
 
+def test_their_release_is_scored_as_a_baseline_like_our_answers() -> None:
+    release = pl.DataFrame({
+        'targetId': ['ENSG1', 'ENSG2', 'ENSG3'],
+        'releaseVerdict': ['yes', 'no', 'no'],
+        'releaseReason': ['gpi_anchored', 'cytoplasmic', 'cytoplasmic'],
+    })
+    scored = ev.bench_frame(BENCH, HEADERS, ev.release_answers(release))
+
+    rows = ev.bench_metrics(scored, ev.BASELINE_BENCH)
+
+    assert {r['comparison'] for r in rows} == {ev.BASELINE_BENCH}
+    by_metric = {(r['subset'], r['metric']): (r['k'], r['n']) for r in rows}
+    assert by_metric['all', 'coverage'] == (3, 4)
+    assert by_metric['all', 'verdict_accuracy_answered'] == (2, 3)
+
+
 def test_release_metrics_count_genes_both_answered() -> None:
     ours = pl.DataFrame({'targetId': ['ENSG1', 'ENSG2', 'ENSG3'], 'verdict': ['yes', 'no', 'insufficient_evidence']})
     release = pl.DataFrame({

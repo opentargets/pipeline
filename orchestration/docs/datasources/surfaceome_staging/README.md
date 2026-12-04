@@ -82,3 +82,6 @@ uv run python -m pts.transformers.surfaceome evaluate --run-dir <run>     # metr
 - `extract` and `judge` need `ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID` and the Claude credentials, like the
   staging step; `--limit` sends only the first genes, and `--cached-only` calls no model.
 - `insufficient_evidence` counts as an abstention: it lowers coverage, not accuracy over answered genes.
+- The report puts their own numbers beside ours as baselines: their release scored against SurfaceBench
+  (`surfacebench_their_release`), their release against their published replicate run, and their published
+  run against their other two runs.
