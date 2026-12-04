@@ -232,3 +232,17 @@ Results in `gs://surfaceome_staging/eval/runs/2026-12-04-haiku-80ec47a3/`.
   SurfaceBench calls them `yes`. We follow SurfaceBench.
 - Judge: `verdictSupported` yes for 127 of 142 (115 of 144 in run 1); 5 refusals.
 - Cost about $3.80 again, most of it the judge.
+
+Run 3, 2026-12-04: the contextual evidence bar in section 1.6 added; same genes and requests, code
+`1470eaaf`. Results in `gs://surfaceome_staging/eval/runs/2026-12-04-haiku-1470eaaf/`.
+
+- SurfaceBench: 134/147 answered; verdict 122/134 (91.0%, 85.0-94.8) on answered genes, 83.0% over all
+  genes, surface-or-not 94.0%, reason 74.6%. No better than run 2 on answered genes and worse over all.
+- Fixed: AKT2, RPN1, BRAF, C3. Broken: the three `stable_surface_attachment` genes (TGFB1, FN1, CRISP1,
+  now insufficient_evidence: the bar asks for the protein "from its own gene", which a protein made by
+  another cell fails), TGOLN2 and TMED10 (now `no`), HMGB1, GFRA1, and LGR5, FZD10 and LRRK2 now
+  abstaining. The genes the bar was aimed at with real surface assays (ATG9A, LYN, PRAME, HNRNPK) did
+  not move.
+- Their release kappa 0.75 (run 2: 0.78); our replicates 0.93, 1.00, 0.93. Judge `verdictSupported` yes
+  for 122 of 140; 7 refusals. Cost about $3.70.
+
