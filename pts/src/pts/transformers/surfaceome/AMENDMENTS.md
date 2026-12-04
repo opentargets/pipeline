@@ -16,7 +16,7 @@ checkpoint but has not been written yet. Nothing has been run.
 | Source of text | Europe PMC and PubTator searches per evidence category; full-text paper bodies split into clips | Sentences from Open Targets literature match (`intermediate/literature/match`), one input release |
 | Which gene a sentence is about | Their gene gazetteer and subject check (`sentence_subject`) drops sentences about a different gene | Open Targets NER grounding: `type == 'GP'`, `isValid`, `mappedId` is the target |
 | Unit of quote | A clip, up to 600 characters (about 3 sentences) | One sentence (30 to 1,200 characters) |
-| Background knowledge | The triage agent reaches a verdict "from trained knowledge"; synthesis uses the gathered ledger | The verdict must rest on the sentences given (prompt wording is checkpoint 8, planned) |
+| Background knowledge | The triage agent reaches a verdict "from trained knowledge"; synthesis uses the gathered ledger | Sentences only: knowledge may help read a sentence, never supply a fact; the UniProt, HPA and GO calls are context and cannot alone give `yes` or `contextual` |
 | Agents | Planner → Haiku trim → Sonnet select (A1 surface, A2 biological context) → block builders → synthesizer | One structured-output call per gene, then a judge call |
 
 The A2 biological-context ledger (tissue panels, expression levels) is not reproduced.
@@ -65,7 +65,29 @@ Changes:
   model writes the quote, and the step checks that it is a substring of one given sentence. The step
   then fills `section`, `pmid` and `year` from the match data (planned, checkpoint 9).
 
-### 1.6 Judge (done: schema; planned: prompt and runs)
+### 1.6 Prompts (done, `prompts/extract.txt`, `prompts/judge.txt`, `request.py`)
+
+- Their triage (860 words), A1 select (2,690) and synthesizer (5,550) prompts are condensed into one
+  extraction prompt of about 2,000 words. A header names the source of each part; `load_prompt` strips it.
+- Kept: verdict and reason definitions; the rule before `no` ("no" is the costliest error, check each
+  contextual reason, an antibody on intact cells means at least `contextual`, a shed TM precursor is
+  surface accessible, "contextual beats no"); claim types, directions and evidence types with the
+  method-word rule; topology and headline-risk definitions, including "EV cargo is not `secreted_form`";
+  the overexpression signal-peptide rule; one claim per distinct finding.
+- Changed:
+  - Absence of surface sentences gives `insufficient_evidence`, not `no`.
+  - Their "name each contextual reason in `verdict_reasoning`" becomes an instruction only, since there
+    is no reasoning field.
+  - A foreign signal peptide makes a claim `ambiguous` (theirs caps `evidence_tier`, which we dropped).
+  - The claim budget is about 20, at most 30 (theirs: 20 to 30, past 35 cut).
+- Dropped: everything about clips, ledgers, block builders, A2, `llm_family`, `has_known_ligand`,
+  `evidence_tier`, antibody clones and pairing rules for downstream builders.
+- Request text: gene symbol and id, other names, UniProt accession, the names the NER matched, the
+  database surface calls (labelled "context, not evidence"), then one block per publication (`Doc: <id>
+  (year)`, sentences prefixed with their section). The layout follows the MoA literature input. UniProt
+  function descriptions are not sent, so they cannot leak into a sentences-only verdict.
+
+### 1.7 Judge (done: schema and prompt; planned: runs)
 
 - A second call (Opus) checks each extraction against the same sentences. It answers yes/no/unclear on
   four points (verdict, topology, restrictions, claims faithful), plus `missed_evidence` and a rationale
@@ -121,6 +143,5 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
 
 ## 3. Not yet decided
 
-- How their prompts are adapted for sentence input, and where the prompts live (checkpoint 8).
 - Output dataset name, schema and Croissant entry (checkpoint 10).
 - The evaluation harness against SurfaceBench (checkpoint 11).

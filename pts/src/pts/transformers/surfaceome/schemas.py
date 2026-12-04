@@ -193,8 +193,9 @@ RESPONSE_MODELS: dict[str, type[BaseModel]] = {'extract': SurfaceExtraction, 'ju
 
 
 def load_prompt(name: Literal['extract', 'judge']) -> str:
-    """Return the packaged system prompt of the extractor or the judge."""
-    return (resources.files(PROMPTS_PACKAGE) / f'{name}.txt').read_text(encoding='utf-8')
+    """Return the packaged system prompt of the extractor or the judge, without its ``# `` header lines."""
+    text = (resources.files(PROMPTS_PACKAGE) / f'{name}.txt').read_text(encoding='utf-8')
+    return ''.join(line for line in text.splitlines(keepends=True) if not line.startswith('# '))
 
 
 def ruleset_sha256(name: Literal['extract', 'judge']) -> str:

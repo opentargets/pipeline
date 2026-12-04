@@ -66,6 +66,27 @@ def test_the_schemas_patch_for_structured_output(model: type) -> None:
 
 
 @pytest.mark.parametrize('name', ['extract', 'judge'])
-def test_prompts_are_packaged(name: str) -> None:
-    assert s.load_prompt(name).strip()
+def test_prompts_are_packaged_without_their_header(name: str) -> None:
+    prompt = s.load_prompt(name)
+
+    assert prompt.strip()
+    assert not any(line.startswith('# ') for line in prompt.splitlines())
     assert len(s.ruleset_sha256(name)) == 64
+
+
+def test_the_extract_prompt_names_every_fixed_value() -> None:
+    prompt = s.load_prompt('extract')
+    values = [
+        *get_args(s.Verdict),
+        *get_args(s.TriageReason),
+        *get_args(s.Topology),
+        *get_args(s.HeadlineRisk),
+        *get_args(s.ClaimType),
+        *get_args(s.Direction),
+        *get_args(s.EvidenceType),
+        *get_args(s.RestrictionKind),
+        *get_args(s.CellStateTrigger),
+        *get_args(s.Confidence),
+    ]
+
+    assert [v for v in values if v not in prompt] == []
