@@ -2,7 +2,8 @@
 
 Input is the literature match dataset of the input release, whose gene ids can lag the release being
 built by one release. A sentence is kept for a gene when Europe PMC tagged the gene in it (a valid
-``GP`` match mapped to the gene) and it matches at least one keyword category. Each gene's sentences are
+``GP`` match mapped to the gene), it has a PubMed or PMC id (preprint-only matches are left out, as in the
+MoA literature step) and it matches at least one keyword category. Each gene's sentences are
 ranked by their best category weight, then section, then year (newest first), spread across papers
 (each paper's best sentence first, at most ``per_pub`` from one paper) and capped at ``per_gene``.
 """
@@ -35,13 +36,15 @@ SECTION_RANK = {
     'title': 0,
     'abstract': 1,
     'results': 2,
-    'fig': 3,
-    'discuss': 4,
-    'concl': 5,
-    'intro': 6,
-    'methods': 7,
+    'figure': 3,
+    'table': 4,
+    'discuss': 5,
+    'concl': 6,
+    'intro': 7,
+    'methods': 8,
 }
-"""Rank of a match's first section label; any other label ranks 9."""
+"""Rank of a match's first section label; any other label ranks 9. The labels are Europe PMC's, as the
+``EuropePmcSection`` vocabulary of ``ot_datamodels`` lists them; ``methods`` is not in it but may occur."""
 
 MATCH_COLUMNS = ['pmid', 'pmcid', 'section', 'year', 'type', 'mappedId', 'label', 'text', 'isValid']
 """Columns read from the literature match."""
@@ -105,6 +108,7 @@ def keep_sentences(
             .list.first()
             .replace_strict(SECTION_RANK, default=9, return_dtype=pl.Int8),
         )
+        .filter(pl.col('pub').is_not_null())
         .sort(
             ['targetId', 'pub', 'text', *by, 'section'],
             descending=[False, False, False, *descending, False],

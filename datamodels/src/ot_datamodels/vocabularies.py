@@ -74,6 +74,9 @@ __all__ = [
     'SpeciesMnemonic',
     'SpeciesScientificName',
     'StudyType',
+    'SurfaceConfidence',
+    'SurfaceTopology',
+    'SurfaceVerdict',
     'TractabilityModality',
     'TranscriptBiotype',
     'TranscriptFlagLabel',
@@ -580,3 +583,20 @@ PgxEffectType = Literal['drug', 'functional', 'phenotype']
 
 # Open Targets tractability: small molecule, antibody, PROTAC, other clinical modalities
 TractabilityModality = Literal['SM', 'AB', 'PR', 'OC']
+
+# The cell surface answer of target_surface_accessibility, as pts writes it
+# (pts/src/pts/transformers/surfaceome/schemas.py; adapted from accessible-surfaceome e7a1497)
+SurfaceVerdict = Literal['yes', 'contextual', 'no', 'insufficient_evidence']
+SurfaceTopology = Literal[
+    'single_pass_T1',
+    'single_pass_T2',
+    'multi_pass',
+    'GPCR',
+    'GPI_anchored',
+    'tetraspanin',
+    'peripheral_outer',
+    'secreted_form',
+    'other',
+    'unknown',
+]
+SurfaceConfidence = Literal['high', 'moderate', 'low']

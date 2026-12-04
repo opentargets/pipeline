@@ -8,6 +8,17 @@ SURFACE_CALL = pl.Struct({'source': pl.String, 'isoform': pl.String, 'location':
 RESTRICTION = pl.Struct({'kind': pl.String, 'context': pl.String, 'trigger': pl.String})
 """A cell type, tissue or cell state the surface form is limited to; ``trigger`` only for a cell state."""
 
+RELEASE_CLAIM = pl.Struct({
+    'pmid': pl.String,
+    'pmcid': pl.String,
+    'section': pl.String,
+    'year': pl.Int32,
+    'claimType': pl.String,
+    'direction': pl.String,
+    'evidenceType': pl.String,
+})
+"""A valid claim as the release publishes it: where it is from and what it says, without the quote (D7)."""
+
 CLAIM_SCHEMA = pl.Schema({
     'targetId': pl.String,
     'claimIdx': pl.UInt32,
@@ -38,6 +49,7 @@ GENE_SCHEMA = pl.Schema({
     'restrictions': pl.List(RESTRICTION),
     'risks': pl.List(pl.String),
     'confidence': pl.String,
+    'claims': pl.List(RELEASE_CLAIM),
     'validClaims': pl.UInt32,
     'droppedClaims': pl.UInt32,
     'docIds': pl.List(pl.String),

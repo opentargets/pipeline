@@ -44,9 +44,15 @@ scratchpad:
   moa_tag: claude-opus-5-5-p4e6708cf
   moa_literature_tag: claude-opus-5-5-p15139b69
   moa_literature_input_release: '26.09'
-  # TODO: the latest published release, and the pipeline run that built it
+  # TODO: the latest published release, and the pipeline run that built it; the surfaceome_staging DAG
+  # sets both from its own yaml when it stages
   surfaceome_input_release: '<latest published release>'
   surfaceome_input_run: '<run of surfaceome_input_release>'
+  # TODO: the staged surfaceome snapshot the release copies,
+  # gs://surfaceome_staging/<surfaceome_release>/surfaceome_literature/<surfaceome_tag>; the tag must be the one
+  # pts computes for the model and effort of its target_surface_accessibility step
+  surfaceome_release: '<input release of the pinned snapshot>'
+  surfaceome_tag: '<tag of the pinned snapshot>'
   gpn_star_revision: 204d08a92bdf07117f5d869db667c45f9029ed48
   literature_lut_version: '2026.08'
   atlas_version: '2025-07-14'
@@ -343,7 +349,7 @@ steps:
   #: SURFACEOME_LITERATURE STEP :##################################################################
   # Copies the literature match and targets of the published release surfaceome_literature reads, and the
   # UniProt location vocabulary of the run that built it. The surfaceome_staging DAG runs this with
-  # release_uri at gs://surfaceome_staging/<staging_version>.
+  # release_uri at gs://surfaceome_staging/runs/<staging_version>.
   surfaceome_literature:
     - name: copy_many surfaceome literature match
       sources: gs://open-targets-data-releases/${surfaceome_input_release}/intermediate/literature/match/*.parquet
@@ -360,6 +366,17 @@ steps:
     - name: copy surfaceome uniprot locations
       source: gs://open-targets-pipeline-runs/${surfaceome_input_run}/input/target_prioritisation/uniprot_locations.tsv.gz
       destination: input/surfaceome/${surfaceome_input_release}/uniprot_locations.tsv.gz
+  ##################################################################################################
+
+  #: TARGET_SURFACE_ACCESSIBILITY STEP :###########################################################
+  # Copies the pinned surfaceome snapshot from gs://surfaceome_staging for the release. Not yet in the
+  # unified_pipeline DAG: add it once an Opus snapshot is staged and pinned.
+  target_surface_accessibility:
+    - name: copy_many surfaceome snapshot
+      sources:
+        - gs://surfaceome_staging/${surfaceome_release}/surfaceome_literature/${surfaceome_tag}/data.parquet
+        - gs://surfaceome_staging/${surfaceome_release}/surfaceome_literature/${surfaceome_tag}/metadata.json
+      destination: input/target_surface_accessibility/surfaceome
   ##################################################################################################
 
   #: CLINICAL_REPORT STEP :#########################################################################

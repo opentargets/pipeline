@@ -1,4 +1,4 @@
-"""The published release inputs the `surfaceome_literature` step copies."""
+"""The inputs the `surfaceome_literature` step copies, and the snapshot the release copies."""
 
 from pathlib import Path
 
@@ -42,4 +42,19 @@ def test_surfaceome_literature_copies_the_match_target_and_locations_of_the_inpu
 def test_surfaceome_scratchpad_names_the_input_release_and_run() -> None:
     scratchpad = yaml.safe_load(CONFIG_PATH.read_text())['scratchpad']
 
-    assert {'surfaceome_input_release', 'surfaceome_input_run'} <= scratchpad.keys()
+    assert {'surfaceome_input_release', 'surfaceome_input_run', 'surfaceome_release', 'surfaceome_tag'} <= (
+        scratchpad.keys()
+    )
+
+
+def test_the_release_copies_the_pinned_snapshot() -> None:
+    tasks = yaml.safe_load(CONFIG_PATH.read_text())['steps']['target_surface_accessibility']
+    snapshot = 'gs://surfaceome_staging/${surfaceome_release}/surfaceome_literature/${surfaceome_tag}'
+
+    assert tasks == [
+        {
+            'name': 'copy_many surfaceome snapshot',
+            'sources': [f'{snapshot}/data.parquet', f'{snapshot}/metadata.json'],
+            'destination': 'input/target_surface_accessibility/surfaceome',
+        }
+    ]

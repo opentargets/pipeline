@@ -109,6 +109,12 @@ def test_a_repeated_text_keeps_one_row() -> None:
     assert picked['doc'].to_list() == ['pmid2']
 
 
+def test_a_sentence_without_pubmed_or_pmc_id_is_left_out() -> None:
+    kept = s.keep_sentences(_match([_row(None, FLOW, pmcid=None)]), ['ENSG1'], kw.load_keywords())
+
+    assert kept.height == 0
+
+
 def test_a_sentence_without_pmid_is_keyed_by_its_pmc_id() -> None:
     kept = s.keep_sentences(_match([_row(None, FLOW)]), ['ENSG1'], kw.load_keywords())
 

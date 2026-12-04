@@ -120,11 +120,12 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
 - Score: the highest category weight in the sentence. Weight 3 for the direct surface assays (IF, flow
   cytometry, surface biotinylation, IHC, surfaceome MS, paired western blot). Weight 2 for surface
   expression, overexpression, structure with ECD and intracellular. Weight 1 for shedding and other.
-- Ties: section (title, abstract, results, figure, discussion, conclusion, introduction, methods, then the
-  rest), then the newer year, then a fixed hash.
+- Ties: section (title, abstract, results, figure, table, discussion, conclusion, introduction, methods,
+  then the rest), then the newer year, then a fixed hash.
 - Cap: 60 sentences per gene and 3 per publication. Each publication's best sentence is taken before any
   publication's second one (round-robin).
 - A repeated sentence text is kept once per gene.
+- A sentence with neither a PubMed nor a PMC id (a preprint-only match) is left out, as in the MoA step.
 
 ### 2.3 Running the model (done, `staging.py`, `surfaceome_literature.py`)
 
@@ -150,9 +151,13 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
   release pipeline.
 - Inputs are copied by pis from the latest published release (`surfaceome_literature` step):
   literature match, target, and `uniprot_locations.tsv.gz` from that release's pipeline run.
-- A release-time PTS transformer turns the staging snapshot into an Open Targets dataset (checkpoint 10).
+- Release (written; not yet in the `unified_pipeline` DAG): pis copies the pinned snapshot
+  (`surfaceome_release`, `surfaceome_tag`), and `surfaceome.target_surface_accessibility` checks its tag
+  and writes `output/target_surface_accessibility`. One row per target, with valid claims nested (PubMed or
+  PMC id, section, year, claim type, direction, evidence type) and no quotes (D7). Every answered gene
+  is in it, `insufficient_evidence` included; targets not in the release's target dataset are dropped.
+  It is loaded for the Platform and PPP, with its own Croissant record set.
 
 ## 3. Not yet decided
 
-- Output dataset name, schema and Croissant entry (checkpoint 10).
 - The evaluation harness against SurfaceBench (checkpoint 11).

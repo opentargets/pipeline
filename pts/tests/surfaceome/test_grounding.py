@@ -71,6 +71,17 @@ def test_a_grounded_verdict_stands() -> None:
     row = g.gene_row(GENE, extraction, claims, n_sentences=2, carried=True)
 
     assert (row['verdict'], row['reason'], row['docIds'], row['carried']) == ('no', 'cytoplasmic', ['pmc7'], True)
+    assert row['claims'] == [
+        {
+            'pmid': None,
+            'pmcid': 'PMC7',
+            'section': 'abstract',
+            'year': None,
+            'claimType': 'surface_expression',
+            'direction': 'supports',
+            'evidenceType': 'flow_cytometry',
+        }
+    ]
     assert g.gene_frame([row]).height == 1
     assert g.claim_frame(claims).height == 1
 

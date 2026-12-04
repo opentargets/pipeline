@@ -14,9 +14,11 @@ from typing import Any
 
 import polars as pl
 
-from pts.schemas.surfaceome import CLAIM_SCHEMA, GENE_SCHEMA
+from pts.schemas.surfaceome import CLAIM_SCHEMA, GENE_SCHEMA, RELEASE_CLAIM
 from pts.transformers.clinical_mira.moa.quotes import clean_quote
 from pts.transformers.surfaceome.schemas import SurfaceExtraction, reason_fits_verdict
+
+RELEASE_CLAIM_FIELDS = [field.name for field in RELEASE_CLAIM.fields]
 
 DEMOTED_VERDICT = 'insufficient_evidence'
 DEMOTED_REASON = 'other'
@@ -90,6 +92,7 @@ def gene_row(
         'restrictions': [r.model_dump(mode='json') for r in extraction.restrictions],
         'risks': list(extraction.risks),
         'confidence': extraction.confidence,
+        'claims': [{k: c[k] for k in RELEASE_CLAIM_FIELDS} for c in valid],
         'validClaims': len(valid),
         'droppedClaims': len(claims) - len(valid),
         'docIds': sorted({c['doc'] for c in valid}),

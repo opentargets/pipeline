@@ -670,6 +670,21 @@ steps:
       destination: output/target_tractability
   ##################################################################################################
 
+  #: TARGET_SURFACE_ACCESSIBILITY STEP :##############################################################
+  # The staged surfaceome snapshot pis copies, as a release dataset. model and effort must give the tag
+  # pinned as surfaceome_tag in pis/config.yaml. Not yet in the unified_pipeline DAG.
+  target_surface_accessibility:
+    - name: transform target_surface_accessibility
+      transformer: surfaceome.target_surface_accessibility
+      source:
+        surfaceome: input/target_surface_accessibility/surfaceome
+        target: output/target
+      destination: output/target_surface_accessibility
+      settings:
+        model: claude-opus-5-5
+        effort: medium
+  ##################################################################################################
+
   #: HOMOLOGY STEP :#####################################################################################
   homology:
     - name: transform homology
