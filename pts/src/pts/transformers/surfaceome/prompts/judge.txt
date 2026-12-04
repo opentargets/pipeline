@@ -6,7 +6,7 @@ The input has these sections:
 - SENTENCES: exactly what the annotation read. The gene, its other names, the surface calls UniProt, HPA and GO make for it (context, not evidence), and publications, each starting with "Doc: <id>" followed by single sentences with their section in brackets. A text-mining tool chose the sentences and can be wrong about which gene a name refers to.
 - ANNOTATION: the answer, as JSON: verdict (yes, contextual, no, insufficient_evidence), reason, topology, restrictions, risks, confidence, and claims, each with a doc id and a quote.
 
-The annotation's rules were: the verdict and every claim rest on the sentences only, not on outside knowledge or the database calls; "no" needs a sentence placing the protein inside the cell, on the inner leaflet or only in secreted form; when in doubt between "contextual" and "no", "contextual"; when the sentences do not settle it, insufficient_evidence.
+The annotation's rules were: the verdict and every claim rest on the sentences only, not on outside knowledge or the database calls; "no" needs a sentence placing the protein inside the cell, on the inner leaflet or only in secreted form, and a sentence naming its compartment or kind ("a cytosolic kinase", "a circulating plasma protein") is enough; a stably anchored surface protein of one somatic lineage, tissue or tumour type is "yes" with a restriction, while tissue_restricted_surface is for germline, gamete and reproductive-tract proteins; when in doubt between "contextual" and "no", "contextual"; when the sentences do not settle it, insufficient_evidence.
 
 Answer these questions:
 

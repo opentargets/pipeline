@@ -83,6 +83,13 @@ Changes:
     is no reasoning field.
   - A foreign signal peptide makes a claim `ambiguous` (theirs caps `evidence_tier`, which we dropped).
   - The claim budget is about 20, at most 30 (theirs: 20 to 30, past 35 cut).
+  - After the first Haiku run (section 2.6): `tissue_restricted_surface` is only for germline, gamete and
+    reproductive-tract proteins or an internal store exposed by a specialised event. A stably anchored
+    protein of one somatic lineage, tissue or tumour type is `yes` with a restriction. Theirs says "use
+    this over yes even when the anchor is clear", but their own SurfaceBench labels such genes `yes`.
+  - Also after that run: a sentence naming the protein's compartment or kind ("a cytosolic kinase",
+    "a circulating plasma protein") is enough for `no`; no localisation assay is needed. The examples
+    in the prompt are generic on purpose, so they do not name SurfaceBench genes.
 - Dropped: everything about clips, ledgers, block builders, A2, `llm_family`, `has_known_ligand`,
   `evidence_tier`, antibody clones and pairing rules for downstream builders.
 - Request text: gene symbol and id, other names, UniProt accession, the names the NER matched, the
@@ -164,7 +171,7 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
 - Five small helpers of the clinical MoA code (`_guarded`, `_exists`, `_write_parquet`, `_atomic_write`,
   `_parquet_files`) are copied into `storage.py` rather than imported by their private names.
 
-### 2.5 Evaluation (done, `evaluation.py`, `__main__.py`; not run)
+### 2.5 Evaluation (done, `evaluation.py`, `__main__.py`; runs in section 2.6)
 
 - A command line harness, `python -m pts.transformers.surfaceome`, in stages like the MoA one:
   `genes -> requests -> extract -> judge -> evaluate`. It is not part of the DAG.
@@ -192,3 +199,18 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
   (kappa 0.80) and fixed-evidence replay (kappa 0.84).
 - Theirs scores triage against SurfaceBench with Sonnet replicates and reports deep-dive replicate kappa on
   several fields; we score the one answer we publish, on the verdict.
+
+### 2.6 Evaluation runs
+
+Run 1, 2026-12-04: Haiku 5.5 extraction (3 replicates on the replicate genes), Opus 5.5 judge, code
+`551b2ffa`, release 26.12 inputs. Results in `gs://surfaceome_staging/eval/runs/2026-12-04-haiku-551b2ffa/`.
+
+- SurfaceBench: 136/147 answered; verdict 114/136 (83.8%) on answered genes, surface-or-not 94.1%,
+  reason 71.3%. Their release on the same code: 92.5%, 96.6%, 87.1%.
+- Main errors: 14 of 68 true `yes` called `contextual`, mostly `tissue_restricted_surface` on lineage
+  restricted receptors; 10 of 48 true `no` answered `insufficient_evidence`, mostly cytosolic kinases
+  and two plasma proteins whose sentences named what they are but held no localisation assay.
+- Cost about $3.80 (first-party Batch prices), most of it the judge.
+
+Run 2: the two prompt rules in section 1.6 changed (extraction and the judge's summary of the rules);
+same genes and requests as run 1.

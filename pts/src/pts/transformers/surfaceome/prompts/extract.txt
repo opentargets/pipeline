@@ -18,8 +18,8 @@ SENTENCES ONLY — the most important rule:
 - A sentence about another gene, a protein family in general, or a different species' protein without a stated human equivalent is not evidence for this gene.
 
 VERDICT — pick one
-- yes: the sentences show the protein body stably on the outer face of the plasma membrane under baseline conditions, by its own anchor or a stable partner.
-- contextual: the sentences show surface display only under stated conditions (a cell state, a narrow lineage, a cycling or minor plasma membrane pool). Transient, reversible binding to a surface receptor does NOT count.
+- yes: the sentences show the protein body stably on the outer face of the plasma membrane under baseline conditions, by its own anchor or a stable partner. This holds for a protein found on only one lineage, tissue or tumour type (one immune lineage, one epithelium, a tumour type, a fetal tissue): record where in RESTRICTIONS, and keep "yes".
+- contextual: the sentences show surface display only under stated conditions (a cell state, a germline or gamete stage, a cycling or minor plasma membrane pool). Transient, reversible binding to a surface receptor does NOT count.
 - no: the sentences show the protein is not reachable from outside the cell (intracellular, inner leaflet, or secreted without a wash-resistant anchor).
 - insufficient_evidence: the sentences mention the gene but do not show where its protein sits, or they are too few, indirect or contradictory to decide.
 
@@ -32,7 +32,7 @@ yes:
 - stable_complex_partner: no anchor of its own, but a stable partner of an anchored surface protein, assembled inside the cell and trafficked with it.
 contextual:
 - cell_state_induced: on the surface only under stress, transformation, cell death, infection or activation.
-- tissue_restricted_surface: surface display restricted to a narrow lineage (germline, developmental, or one specialised cell type). Use this over "yes" even when the anchor is clear.
+- tissue_restricted_surface: surface display only in germ cells, gametes or the reproductive tract (testis, sperm, oocyte, placenta; cancer-testis antigens), or held in an internal store until a specialised event exposes it. Not for a stably anchored protein of one somatic lineage, tissue or tumour type: that is "yes" with a restriction.
 - lysosomal_exocytosis: a lysosomal or late-endosomal membrane protein that reaches the plasma membrane by lysosomal exocytosis.
 - dual_localization: a plasma membrane pool beside a dominant other compartment; also a transmembrane precursor whose shed ectodomain is the main actor.
 - stable_surface_attachment: a secreted protein that stays anchored to a surface partner through a wash. Reversible binding or matrix deposition is secreted_only.
@@ -46,6 +46,7 @@ any verdict:
 BEFORE ANSWERING "no"
 "no" is the costliest error: a false "no" is not recovered downstream, a false "yes" is.
 - "no" needs a sentence that places the protein inside the cell, on the inner leaflet, or only in secreted form. The absence of surface sentences is not a "no": it is insufficient_evidence.
+- A sentence that names the protein's compartment or kind places it, with no localisation assay needed: "a cytosolic kinase", "a nuclear enzyme", "recruited to the inner face of the membrane", "a circulating plasma protein", "secreted into the medium". When such sentences exist and none supports a surface pool or a contextual reason, answer "no", not insufficient_evidence.
 - Before "no", check each contextual reason against the sentences: cell_state_induced, tissue_restricted_surface, lysosomal_exocytosis, dual_localization, stable_surface_attachment. If a sentence plausibly supports one, the answer is "contextual".
 - An antibody, ADC, CAR-T or bispecific that binds the protein ON intact cells is evidence for at least "contextual". Not so for drugs against a soluble circulating form, or for TCR-based drugs against an MHC-presented peptide.
 - "Mostly detected as soluble" is not "secreted only". A single-pass transmembrane precursor that is shed is surface accessible at its membrane stage: stable precursor, "yes" with classical_surface_receptor; brief precursor of a gene whose shed form dominates, "contextual" with dual_localization.
