@@ -158,6 +158,27 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
   is in it, `insufficient_evidence` included; targets not in the release's target dataset are dropped.
   It is loaded for the Platform and PPP, with its own Croissant record set.
 
-## 3. Not yet decided
+### 2.5 Evaluation (done, `evaluation.py`, `__main__.py`; not run)
 
-- The evaluation harness against SurfaceBench (checkpoint 11).
+- A command line harness, `python -m pts.transformers.surfaceome`, in stages like the MoA one:
+  `genes -> requests -> extract -> judge -> evaluate`. It is not part of the DAG.
+- Reference files are theirs at e7a1497, pinned in `gs://surfaceome_staging/eval/e7a1497` (CC0):
+  SurfaceBench `triage_benchmark_v1.tsv` (147 genes), the release verdicts `whole_proteome_catalog.tsv`
+  (it has the Ensembl ids `triage_verdicts.tsv` lacks) and the three 50-gene record sets of
+  `deep_dive_concordance_v1` (published, full rerun, fixed-evidence replay).
+- Their record sets have no yes/contextual/no field. We read the verdict from `surface_call_reason`,
+  which belongs to one verdict for every reason except `other`; `other` gives no verdict.
+- Genes: SurfaceBench, the 50 replicate genes, and 100 genes (hash sample) where our snapshot and their
+  release give different answered verdicts. Requests are built exactly as in staging, including for
+  SurfaceBench genes that are not candidates (`candidates(..., all_targets=True)`), so the extractor is
+  scored on all 147 and on the candidates alone.
+- Abstentions (`insufficient_evidence`, a failed request, no sentences) are reported apart: coverage,
+  accuracy over answered genes, and accuracy over all genes with abstentions counted wrong.
+- Comparisons: SurfaceBench (verdict, surface-or-not, reason), their release (agreement and Cohen's kappa
+  over genes both answered, for the evaluation genes and the whole snapshot), their replicates (our first
+  answer against each of their runs, beside their own run-to-run agreement) and our own stability (the
+  replicate genes asked 3 times, each replicate with its own cache). Wilson 95% intervals throughout.
+- The Opus judge reads the first answer of the SurfaceBench and disagreement genes. On SurfaceBench its
+  `verdictSupported` is tabulated against whether our verdict matches the benchmark, as in MoA.
+- Theirs scores triage against SurfaceBench with Sonnet replicates and reports deep-dive replicate kappa on
+  several fields; we score the one answer we publish, on the verdict.

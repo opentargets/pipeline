@@ -141,3 +141,10 @@ def test_candidates_do_not_depend_on_row_order() -> None:
     targets = _targets()
 
     assert c.candidates(targets.reverse(), SLTERMS).equals(c.candidates(targets, SLTERMS))
+
+
+def test_candidates_can_keep_every_target_for_the_evaluation() -> None:
+    out = c.candidates(_targets(), SLTERMS, all_targets=True)
+
+    assert out['targetId'].to_list() == ['ENSG01', 'ENSG02', 'ENSG03']
+    assert out.filter(pl.col('targetId') == 'ENSG03')['surfaceCalls'].to_list() == [None]

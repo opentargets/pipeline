@@ -5,7 +5,8 @@ This document was written on 2026-12-04. Nothing described here has been run yet
 The `surfaceome_staging` DAG asks Claude whether the literature places each candidate gene's protein at
 the cell surface. The method is adapted from accessible-surfaceome; what changed is listed in
 `pts/src/pts/transformers/surfaceome/AMENDMENTS.md`. The DAG runs outside the release, writes to
-`gs://surfaceome_staging`, and a release copies a pinned snapshot (planned, not yet in `pis/config.yaml`).
+`gs://surfaceome_staging`, and a release copies a pinned snapshot (the `target_surface_accessibility` steps
+of `pis/config.yaml` and `pts/config.yaml`, not yet in the `unified_pipeline` DAG).
 
 | Pinned in | Names |
 | --- | --- |
@@ -52,3 +53,32 @@ Each step runs on its own short-lived GCE VM, as in `clinical_staging`.
   the pipeline end to end.
 - Then ask before moving to Sonnet 5.5.
 - The final run is Opus 5.5, without `sample_size` and with `max_compute` raised to the candidate count.
+
+## Evaluation
+
+A command line harness, not part of the DAG, scores a model and prompt against accessible-surfaceome's
+reference files (`pts/src/pts/transformers/surfaceome/evaluation.py`). The files are theirs at e7a1497
+(CC0), pinned once in the bucket:
+
+```{bash}
+gs://surfaceome_staging/eval/e7a1497/triage_benchmark_v1.tsv          # SurfaceBench, 147 genes
+gs://surfaceome_staging/eval/e7a1497/whole_proteome_catalog.tsv       # their release verdicts
+gs://surfaceome_staging/eval/e7a1497/deep_dive_concordance_v1/        # 50 genes x 3 record sets
+```
+
+Copy that directory to a local `<ref>`, and the input release's `match`, `target` and
+`uniprot_locations.tsv.gz` to local paths, then run the stages in order with one `--run-dir`:
+
+```{bash}
+uv run python -m pts.transformers.surfaceome genes --run-dir <run> --reference <ref> --snapshot <snapshot uri>
+uv run python -m pts.transformers.surfaceome requests --run-dir <run> --match <match> --target <target> --uniprot-slterms <tsv>
+uv run python -m pts.transformers.surfaceome extract --run-dir <run> --model claude-haiku-5-5 --replicates 3
+uv run python -m pts.transformers.surfaceome judge --run-dir <run>        # Opus 5.5
+uv run python -m pts.transformers.surfaceome evaluate --run-dir <run>     # metrics.tsv, pairs.tsv, report.md
+```
+
+- Genes: SurfaceBench, their 50 replicate genes, and 100 genes where the snapshot and their release
+  disagree (only with `--snapshot`).
+- `extract` and `judge` need `ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID` and the Claude credentials, like the
+  staging step; `--limit` sends only the first genes, and `--cached-only` calls no model.
+- `insufficient_evidence` counts as an abstention: it lowers coverage, not accuracy over answered genes.

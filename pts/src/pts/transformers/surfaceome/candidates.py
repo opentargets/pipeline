@@ -100,7 +100,10 @@ def go_calls(targets: pl.DataFrame, go_terms: dict[str, str]) -> pl.DataFrame:
 
 
 def candidates(
-    targets: pl.DataFrame, uniprot_slterms: pl.DataFrame, terms: dict[str, Any] | None = None
+    targets: pl.DataFrame,
+    uniprot_slterms: pl.DataFrame,
+    terms: dict[str, Any] | None = None,
+    all_targets: bool = False,
 ) -> pl.DataFrame:
     """One row per target that at least one source places at the cell surface.
 
@@ -108,6 +111,8 @@ def candidates(
         targets: The target dataset, at least ``TARGET_COLUMNS``; Enums are read as strings.
         uniprot_slterms: The UniProt location vocabulary.
         terms: The surface terms, :py:func:`load_surface_terms` when ``None``.
+        all_targets: Keep every target, with null ``sources`` and ``surfaceCalls`` when no source places it
+            at the surface. The evaluation harness uses it for benchmark genes that are not candidates.
 
     Returns:
         pl.DataFrame: ``targetId``, ``approvedSymbol``, ``symbols`` (synonyms and obsolete symbols,
@@ -151,7 +156,7 @@ def candidates(
     )
     return (
         labels
-        .join(calls, on='targetId', how='inner')
+        .join(calls, on='targetId', how='left' if all_targets else 'inner')
         .select(
             'targetId', 'approvedSymbol', 'symbols', 'uniprotIds', 'functionDescriptions', 'sources', 'surfaceCalls'
         )
