@@ -90,6 +90,11 @@ Changes:
   - Also after that run: a sentence naming the protein's compartment or kind ("a cytosolic kinase",
     "a circulating plasma protein") is enough for `no`; no localisation assay is needed. The examples
     in the prompt are generic on purpose, so they do not name SurfaceBench genes.
+  - After the second run: a contextual verdict needs a surface assay on intact, non-permeabilised cells
+    expressing the human protein from its own gene. A review statement, a title, membrane staining, a
+    membrane fraction, a proteomics list, a fusion construct or another species' protein do not meet it
+    alone. Theirs: "if a sentence plausibly supports one, contextual". "Contextual beats no" now applies
+    once the bar is met.
 - Dropped: everything about clips, ledgers, block builders, A2, `llm_family`, `has_known_ligand`,
   `evidence_tier`, antibody clones and pairing rules for downstream builders.
 - Request text: gene symbol and id, other names, UniProt accession, the names the NER matched, the
