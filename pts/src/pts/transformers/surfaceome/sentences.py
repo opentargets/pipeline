@@ -20,8 +20,8 @@ from typing import Any
 import polars as pl
 from loguru import logger
 
-from pts.transformers.clinical_mira.moa.literature import _atomic_write, _parquet_files
 from pts.transformers.surfaceome import keywords as kw
+from pts.transformers.surfaceome.storage import atomic_write, parquet_files
 
 PER_GENE = 60
 """Sentences per gene sent to the model."""
@@ -149,7 +149,7 @@ def sentence_pass(
     Raises:
         ValueError: If ``match_uri`` holds no parquet files.
     """
-    files = _parquet_files(match_uri)
+    files = parquet_files(match_uri)
     out_dir = scratch / 'sentences'
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -160,7 +160,7 @@ def sentence_pass(
         started = time.time()
         match = pl.read_parquet(path, columns=MATCH_COLUMNS)
         kept = keep_sentences(match, targets, keywords, per_gene, per_pub)
-        _atomic_write(kept, out)
+        atomic_write(kept, out)
         logger.info(f'{out.stem}: {match.height} rows, {kept.height} kept in {time.time() - started:.0f}s')
 
     with ThreadPoolExecutor(workers) as pool:

@@ -157,6 +157,12 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
   PMC id, section, year, claim type, direction, evidence type) and no quotes (D7). Every answered gene
   is in it, `insufficient_evidence` included; targets not in the release's target dataset are dropped.
   It is loaded for the Platform and PPP, with its own Croissant record set.
+- The release steps go into the `unified_pipeline` DAG in a follow-up PR, once an Opus snapshot is staged
+  and pinned, so no release fails on a placeholder.
+- The pts step runs as the existing `clinical-staging-llm@open-targets-eu-dev` service account, which needs
+  write access to `gs://surfaceome_staging`.
+- Five small helpers of the clinical MoA code (`_guarded`, `_exists`, `_write_parquet`, `_atomic_write`,
+  `_parquet_files`) are copied into `storage.py` rather than imported by their private names.
 
 ### 2.5 Evaluation (done, `evaluation.py`, `__main__.py`; not run)
 

@@ -20,12 +20,11 @@ from loguru import logger
 from pydantic import BaseModel, ConfigDict
 
 from pts.schemas.surfaceome import STATUS_SCHEMA
-from pts.transformers.clinical_mira.aact_moa import _exists, _guarded, _write_parquet
 from pts.transformers.clinical_mira.moa.literature import read_parquet_dir
 from pts.transformers.clinical_mira.record_store import map_texts, new_run_id, publish_snapshot, read_records, write_run
 from pts.transformers.clinical_mira.staging_errors import ComputeTooLarge
 from pts.transformers.surfaceome import candidates as cand
-from pts.transformers.surfaceome import grounding, staging
+from pts.transformers.surfaceome import grounding, staging, storage
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome import sentences as st
 from pts.transformers.surfaceome.schemas import SurfaceExtraction
@@ -167,7 +166,7 @@ def stage_surfaceome_literature(
     )
     mapped = map_texts(
         requests['content_key'],
-        compute if client is not None else _guarded(compute, settings.workspace_id_env),
+        compute if client is not None else storage.guarded(compute, settings.workspace_id_env),
         store_uri,
         staging.NAME,
         tag,
@@ -204,9 +203,9 @@ def stage_surfaceome_literature(
     claims_df = grounding.claim_frame(claim_rows)
     uri = f'{destination.rstrip("/")}/{settings.input_release}/{staging.NAME}/{tag}{_scope_suffix(settings, ids)}'
     published = publish_snapshot(data, uri, _metadata(output, settings.input_release, data.height), config)
-    if published or not _exists(f'{uri}/genes.parquet', config):
-        _write_parquet(claims_df, f'{uri}/claims.parquet', config)
-        _write_parquet(pl.DataFrame(status_rows, schema=STATUS_SCHEMA), f'{uri}/genes.parquet', config)
+    if published or not storage.exists(f'{uri}/genes.parquet', config):
+        storage.write_parquet(claims_df, f'{uri}/claims.parquet', config)
+        storage.write_parquet(pl.DataFrame(status_rows, schema=STATUS_SCHEMA), f'{uri}/genes.parquet', config)
 
     return {
         'candidates': candidates.height,
