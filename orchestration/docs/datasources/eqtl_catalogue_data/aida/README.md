@@ -15,34 +15,28 @@ The eQTL Catalogue team (OTAR2077) reprocessed AIDA with their [qtlmap](https://
 
 ## Inputs
 
-The qtlmap output was synced from `gs://eqtl_catalogue_processed_otar_internal_data/otar2077/<QTS>/` to `gs://eqtl_catalogue_data/aida/source/<QTS>/`, with the dataset metadata:
+The DAG reads the qtlmap output in place, in the eQTL Catalogue bucket; nothing is copied:
 
 ```sh
-gs://eqtl_catalogue_data/aida/source/<QTS>/susie/QTD*/QTD*.credible_sets.parquet
-gs://eqtl_catalogue_data/aida/source/<QTS>/susie/QTD*/QTD*.lbf_variable.parquet
-gs://eqtl_catalogue_data/aida/source/<QTS>/susie_batches/QTD*/full/QTD*.<n>_100.full_susie.parquet   # 100 batches per dataset
-gs://eqtl_catalogue_data/aida/source/<QTS>/sumstats/QTD*/
-gs://eqtl_catalogue_data/aida/source/dataset_metadata.tsv
+gs://eqtl_catalogue_processed_otar_internal_data/otar2077/<QTS>/susie/QTD*/QTD*.credible_sets.parquet
+gs://eqtl_catalogue_processed_otar_internal_data/otar2077/<QTS>/susie/QTD*/QTD*.lbf_variable.parquet
+gs://eqtl_catalogue_processed_otar_internal_data/otar2077/<QTS>/susie_batches/QTD*/full/QTD*.<n>_100.full_susie.parquet   # 100 batches per dataset
+gs://eqtl_catalogue_processed_otar_internal_data/otar2077/<QTS>/sumstats/QTD*/   # not read
 ```
 
-Unlike r8, there is no `QTS*/` level under `susie/` and `susie_batches/`.
+Unlike r8, there is no `QTS*/` level under `susie/` and `susie_batches/`. The globs name the two studies, `{QTS000069,QTS000070}`, since `otar2077/` holds other studies too.
 
 | Study | `susie` | `susie_batches` | `sumstats` |
 |---|---:|---:|---:|
 | `QTS000069` | 3.6 GB | 22.3 GB | 62.4 GB |
 | `QTS000070` | 2.9 GB | 18.1 GB | 42.9 GB |
 
-`dataset_metadata.tsv` is [`dataset_metadata_upcoming.tsv`](https://raw.githubusercontent.com/eQTL-Catalogue/eQTL-Catalogue-resources/db4ae125d83878fb2e7e714423a21dc1543107d4/data_tables/dataset_metadata_upcoming.tsv) of eQTL-Catalogue-resources commit `db4ae125`, with one change: the `pmid` of the 36 AIDA rows is ` 39627432`, with a leading space, which the step would copy into `pubmedId`. The copy has the space removed:
-
-```sh
-curl -sSf https://raw.githubusercontent.com/eQTL-Catalogue/eQTL-Catalogue-resources/db4ae125d83878fb2e7e714423a21dc1543107d4/data_tables/dataset_metadata_upcoming.tsv \
-  | awk 'BEGIN {FS = OFS = "\t"} {sub(/^ +/, "", $10); print}' \
-  | gcloud storage cp - gs://eqtl_catalogue_data/aida/source/dataset_metadata.tsv
-```
+The dataset metadata is [`dataset_metadata_upcoming.tsv`](https://raw.githubusercontent.com/eQTL-Catalogue/eQTL-Catalogue-resources/db4ae125d83878fb2e7e714423a21dc1543107d4/data_tables/dataset_metadata_upcoming.tsv) of eQTL-Catalogue-resources commit `db4ae125`, read from GitHub as is.
 
 - Every AIDA dataset has a row, and every row has a file. Every dataset is `quant_method` `ge` and `study_type` `single-cell`, so the studies are `sceqtl`.
 - The file has a 12th column, `ingest_type`, which the step does not read.
 - It also lists other upcoming studies. They have no files under the input globs, and the step drops datasets without files.
+- The `pmid` of the 36 AIDA rows is ` 39627432`, with a leading space. The step copies it into `pubmedId` unchanged.
 
 ## v4 ingestion
 
@@ -59,7 +53,7 @@ gs://eqtl_catalogue_data/aida/prod/20261204T112250/
 ![aida_ingestion](aida_ingestion.svg)
 
 - gentropy [`v4.0.0-dev.15`](https://github.com/opentargets/gentropy/releases/tag/v4.0.0-dev.15), as for r8. One cluster of 16 `n2d-highmem-16` workers.
-- Inputs: `QTS*/susie/QTD*/QTD*.credible_sets.parquet`, `QTS*/susie/QTD*/QTD*.lbf_variable.parquet`, `QTS*/susie_batches/QTD*/full/QTD*.full_susie.parquet` and `dataset_metadata.tsv` of `source/` (see [Inputs](#inputs)).
+- Inputs: `{QTS000069,QTS000070}/susie/QTD*/QTD*.credible_sets.parquet`, `.../susie/QTD*/QTD*.lbf_variable.parquet` and `.../susie_batches/QTD*/full/QTD*.full_susie.parquet` of `otar2077/`, and the pinned metadata (see [Inputs](#inputs)).
 - `lead_pvalue_threshold` 1e-3 and no quantification method blacklisted, as for r8. `summary_statistics_location` is null: the summary statistics are not on the eQTL Catalogue FTP, so the studies have no `summarystatsLocation` and `hasSumstats` is false.
 
 ## Checks
@@ -70,7 +64,7 @@ Not run yet. To fill in after the run:
 - the posterior probabilities of each credible set sum to 0.95–1, none above 1. The step recomputes alpha from the log Bayes factors when a study reports the PIP; on `QTD001404` the reported `pip` already equals the exact alpha;
 - `effectAlleleFrequency` within [0, 1] (`ac / (2 × sample_size)` on chr1–22);
 - `conditionalBeta` and `conditionalStandardError` filled from the full SuSiE output;
-- `pubmedId` is `39627432`;
+- `pubmedId` (` 39627432` with the leading space, see [Inputs](#inputs));
 - schema validation of `study_index`, `credible_set` and `credible_set_variant`.
 
 ## Changelog

@@ -5,14 +5,14 @@ env: prod
 environments:
   prod:
     input:
-      # the eQTL Catalogue qtlmap output of AIDA, QTS000069 (22 datasets) and QTS000070
-      # (14 datasets, the same donors reannotated), synced from
-      # gs://eqtl_catalogue_processed_otar_internal_data/otar2077/QTS00007{69,70}, with
-      # dataset_metadata.tsv: the datasets are not in eQTL Catalogue r8
-      aida: gs://eqtl_catalogue_data/aida/source
+      # the eQTL Catalogue qtlmap output of AIDA, read in place: QTS000069 (22 datasets) and
+      # QTS000070 (14 datasets, the same donors reannotated). Not in eQTL Catalogue r8.
+      otar2077: gs://eqtl_catalogue_processed_otar_internal_data/otar2077
     output: gs://eqtl_catalogue_data/aida/prod/20261204T112250
     scratchpad:
       gentropy_ref: v4.0.0-dev.15
+      studies: '{QTS000069,QTS000070}'
+      metadata_uri: https://raw.githubusercontent.com/eQTL-Catalogue/eQTL-Catalogue-resources/db4ae125d83878fb2e7e714423a21dc1543107d4/data_tables/dataset_metadata_upcoming.tsv
 
 setup:
   - from: https://raw.githubusercontent.com/opentargets/gentropy/{{gentropy_ref}}/utils/install_dependencies_on_cluster.sh
@@ -50,12 +50,13 @@ steps:
       cluster: otg-aida
       main: '{{output}}/bin/cli.py'
       # The summary statistics are not on the eQTL Catalogue FTP: no location, and hasSumstats is false.
+      # The globs are quoted for Hydra: the comma of the brace glob would start a sweep.
       args: |
         step=eqtl_catalogue \
-          step.eqtl_catalogue_dataset_metadata_path={{input.aida}}/dataset_metadata.tsv \
-          "step.credible_set_input_glob={{input.aida}}/QTS*/susie/QTD*/QTD*.credible_sets.parquet" \
-          "step.lbf_variable_input_glob={{input.aida}}/QTS*/susie/QTD*/QTD*.lbf_variable.parquet" \
-          "step.full_susie_input_glob={{input.aida}}/QTS*/susie_batches/QTD*/full/QTD*.full_susie.parquet" \
+          step.eqtl_catalogue_dataset_metadata_path={{metadata_uri}} \
+          "step.credible_set_input_glob='{{input.otar2077}}/{{studies}}/susie/QTD*/QTD*.credible_sets.parquet'" \
+          "step.lbf_variable_input_glob='{{input.otar2077}}/{{studies}}/susie/QTD*/QTD*.lbf_variable.parquet'" \
+          "step.full_susie_input_glob='{{input.otar2077}}/{{studies}}/susie_batches/QTD*/full/QTD*.full_susie.parquet'" \
           step.study_index_output_path={{output}}/output/study_index \
           step.credible_set_output_path={{output}}/output/credible_set \
           step.credible_set_variant_output_path={{output}}/output/credible_set_variant \
