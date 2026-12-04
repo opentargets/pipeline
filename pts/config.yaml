@@ -8,6 +8,11 @@ scratchpad:
   # the bucket the clinical staging steps keep their record stores and snapshots in;
   # the `clinical_staging` DAG sets it from its own `bucket`
   clinical_staging: gs://clinical_staging
+  # the bucket the surfaceome staging step keeps its record store and snapshots in;
+  # the `surfaceome_staging` DAG sets it from its own `bucket`
+  surfaceome_staging: gs://surfaceome_staging
+  # TODO: the latest published release; must equal surfaceome_input_release in pis/config.yaml
+  surfaceome_input_release: '<latest published release>'
 
 steps:
   #: VARIANT PPP STEP :############################################################################
@@ -1423,6 +1428,29 @@ steps:
         min_seeded_share: 0.60
         max_compute: 4500
         shard_size: 5000
+  ##################################################################################################
+
+  #: SURFACEOME_LITERATURE STEP :##################################################################
+  # Not part of a release. Runs in the `surfaceome_staging` DAG; reads the copies pis makes of the
+  # literature match, target and UniProt location vocabulary of the input release and publishes a snapshot
+  # under gs://surfaceome_staging/<input release>/surfaceome_literature/<tag>. The first runs are Haiku on a
+  # sample; ask before moving to Sonnet; the final run is Opus.
+  surfaceome_literature:
+    - name: transform surfaceome_literature
+      transformer: surfaceome.surfaceome_literature
+      source:
+        match: input/surfaceome/${surfaceome_input_release}/match
+        target: input/surfaceome/${surfaceome_input_release}/target
+        uniprot_slterms: input/surfaceome/${surfaceome_input_release}/uniprot_locations.tsv.gz
+      destination:
+        surfaceome: ${surfaceome_staging}
+      settings:
+        store_uri: ${surfaceome_staging}/store
+        input_release: ${surfaceome_input_release}
+        model: claude-haiku-5-5
+        effort: medium
+        sample_size: 50
+        max_compute: 100
   ##################################################################################################
 
   #: CLINICAL_MINING_MODELS STEP :#################################################################

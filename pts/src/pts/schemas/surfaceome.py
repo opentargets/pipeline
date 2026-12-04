@@ -4,3 +4,54 @@ import polars as pl
 
 SURFACE_CALL = pl.Struct({'source': pl.String, 'isoform': pl.String, 'location': pl.String})
 """One source's surface call: ``uniprot``, ``hpa`` or ``go``; the isoform it is limited to, if any; the location."""
+
+RESTRICTION = pl.Struct({'kind': pl.String, 'context': pl.String, 'trigger': pl.String})
+"""A cell type, tissue or cell state the surface form is limited to; ``trigger`` only for a cell state."""
+
+CLAIM_SCHEMA = pl.Schema({
+    'targetId': pl.String,
+    'claimIdx': pl.UInt32,
+    'doc': pl.String,
+    'pmid': pl.String,
+    'pmcid': pl.String,
+    'section': pl.String,
+    'year': pl.Int32,
+    'claimType': pl.String,
+    'direction': pl.String,
+    'evidenceType': pl.String,
+    'quote': pl.String,
+    'sentence': pl.String,
+    'valid': pl.Boolean,
+    'dropReason': pl.String,
+})
+"""One claim of one gene's extraction; ``pmid`` to ``sentence`` come from the sentence the quote was found in."""
+
+GENE_SCHEMA = pl.Schema({
+    'targetId': pl.String,
+    'approvedSymbol': pl.String,
+    'verdict': pl.String,
+    'reason': pl.String,
+    'modelVerdict': pl.String,
+    'modelReason': pl.String,
+    'reasonFitsVerdict': pl.Boolean,
+    'topology': pl.String,
+    'restrictions': pl.List(RESTRICTION),
+    'risks': pl.List(pl.String),
+    'confidence': pl.String,
+    'validClaims': pl.UInt32,
+    'droppedClaims': pl.UInt32,
+    'docIds': pl.List(pl.String),
+    'sentences': pl.UInt32,
+    'carried': pl.Boolean,
+})
+"""One gene's published answer. ``verdict`` and ``reason`` are the model's unless no claim survived the quote
+check, when they are ``insufficient_evidence`` and ``other``; ``modelVerdict`` and ``modelReason`` are the model's."""
+
+STATUS_SCHEMA = pl.Schema({
+    'targetId': pl.String,
+    'approvedSymbol': pl.String,
+    'sentences': pl.UInt32,
+    'status': pl.String,
+    'carried': pl.Boolean,
+})
+"""One row per gene sent to the model: ``extracted`` or ``failed``, and whether its answer was carried forward."""

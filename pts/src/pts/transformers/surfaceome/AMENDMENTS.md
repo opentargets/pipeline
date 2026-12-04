@@ -62,8 +62,11 @@ Changes:
 - Dropped: `evidence_id`, `claim` (prose), `evidence_tier`, per-claim `confidence`, `assay_context`,
   `section` and `figure_or_table_id`.
 - In theirs, the orchestrator copies the quote from the clip, so it matches by construction. In ours, the
-  model writes the quote, and the step checks that it is a substring of one given sentence. The step
-  then fills `section`, `pmid` and `year` from the match data (planned, checkpoint 9).
+  model writes the quote, and the step checks that it is part of one given sentence of the cited document
+  (up to whitespace). The step then fills `pmid`, `pmcid`, `section` and `year` from that sentence
+  (`grounding.py`).
+- A failing claim is dropped and counted. A `yes`, `contextual` or `no` verdict with no valid claim left is
+  published as `insufficient_evidence` (reason `other`); the model's verdict and reason are kept beside it.
 
 ### 1.6 Prompts (done, `prompts/extract.txt`, `prompts/judge.txt`, `request.py`)
 
@@ -87,9 +90,10 @@ Changes:
   (year)`, sentences prefixed with their section). The layout follows the MoA literature input. UniProt
   function descriptions are not sent, so they cannot leak into a sentences-only verdict.
 
-### 1.7 Judge (done: schema and prompt; planned: runs)
+### 1.7 Judge (done: schema and prompt; runs only in the evaluation harness)
 
-- A second call (Opus) checks each extraction against the same sentences. It answers yes/no/unclear on
+- A second call (Opus) checks an extraction against the same sentences. It runs when a model or prompt is
+  evaluated (checkpoint 11), not in the release staging run, as in the MoA step. It answers yes/no/unclear on
   four points (verdict, topology, restrictions, claims faithful), plus `missed_evidence` and a rationale
   (`JudgeVerdict`).
 - This is ours. Theirs evaluates against SurfaceBench and has no per-gene judge.
@@ -122,7 +126,7 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
   publication's second one (round-robin).
 - A repeated sentence text is kept once per gene.
 
-### 2.3 Running the model (done: decisions; planned: code, checkpoint 9)
+### 2.3 Running the model (done, `staging.py`, `surfaceome_literature.py`)
 
 - One request per gene through the Message Batches API, reusing `run_batch_cached` from the clinical MoA
   step (Vertex AI, the `clinical-staging-llm` service account and workspace).
@@ -130,10 +134,17 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
 - Model plan: Haiku 5.5 first, to test the pipeline. Then ask Polina before trying Sonnet 5.5. Final run
   on Opus 5.5. Judge: Opus 5.5.
 - Incremental cache: a gene is sent again only when its sentence set changes (`content_key` = target id +
-  hash of the sorted sentence hashes) or when the model, prompt, schema or keywords change (the output
-  tag).
+  hash of the sorted sentence hashes) or when the model, effort, prompt, schema, keywords or selection
+  limits change (the output tag, `<model>-p<sha8>`).
+- Carry-forward: a changed selection keeps the gene's previous answer when none of its new sentences has
+  a weight-3 category and every document the answer cites is still selected (the MoA rule, with
+  "strong keyword" in place of the MoA mechanism cue).
+- Test runs: `target_ids` and `sample_size` limit the genes; `max_compute` aborts before any batch. A
+  limited run publishes under its own suffixed snapshot path.
+- Output: `data.parquet` (one row per gene), `claims.parquet` (every claim, valid or not, with its
+  source sentence) and `genes.parquet` (every gene sent, extracted or failed, carried or not).
 
-### 2.4 Where it runs (done: decisions; planned: code)
+### 2.4 Where it runs (done: pis and pts config; planned: DAG)
 
 - Its own staging DAG, `surfaceome_staging`, and its own bucket, `gs://surfaceome_staging`. Not in the
   release pipeline.

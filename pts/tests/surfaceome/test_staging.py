@@ -1,0 +1,135 @@
+"""Requests, tags, scope and carry-forward of the surfaceome staging step."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+
+import polars as pl
+import pytest
+
+from pts.transformers.clinical_mira.record_store import record_schema
+from pts.transformers.surfaceome import staging as s
+
+PICKED_SCHEMA = {
+    'targetId': pl.String,
+    'doc': pl.String,
+    'pmid': pl.String,
+    'pmcid': pl.String,
+    'section': pl.String,
+    'year': pl.Int32,
+    'label': pl.String,
+    'text': pl.String,
+    'score': pl.Float64,
+}
+CANDIDATES = pl.DataFrame(
+    {
+        'targetId': ['ENSG01', 'ENSG02'],
+        'approvedSymbol': ['AAA', 'BBB'],
+        'symbols': [[], []],
+        'uniprotIds': [['P00001'], []],
+        'surfaceCalls': [[{'source': 'uniprot', 'isoform': None, 'location': 'Cell membrane'}], []],
+    },
+    schema_overrides={'symbols': pl.List(pl.String)},
+)
+OUTPUT = s.surfaceome_output('claude-haiku-5-5', 'medium')
+
+
+def _picked(rows: list[tuple[str, str, str, float]]) -> pl.DataFrame:
+    """Rows as ``(targetId, pmid, text, score)``."""
+    return pl.DataFrame(
+        [
+            {
+                'targetId': t,
+                'doc': f'pmid{p}',
+                'pmid': p,
+                'pmcid': None,
+                'section': 'results',
+                'year': 2020,
+                'label': 'AAA',
+                'text': x,
+                'score': w,
+            }
+            for t, p, x, w in rows
+        ],
+        schema=PICKED_SCHEMA,
+    )
+
+
+def test_the_tag_names_the_model_and_changes_with_effort() -> None:
+    assert OUTPUT.tag().startswith('claude-haiku-5-5-p')
+    assert OUTPUT.tag() != s.surfaceome_output('claude-haiku-5-5', 'high').tag()
+    with pytest.raises(ValueError, match='not one of'):
+        s.surfaceome_output('claude-haiku-4-5', 'medium')
+
+
+def test_scope_by_ids_then_a_stable_sample() -> None:
+    many = pl.DataFrame({'targetId': [f'ENSG{i:02d}' for i in range(20)], 'approvedSymbol': ['X'] * 20})
+
+    assert s.scope(many, ['ENSG03', 'ENSG01', 'ENSG99'], None)['targetId'].to_list() == ['ENSG01', 'ENSG03']
+    sample = s.scope(many, None, 5)['targetId'].to_list()
+    assert len(sample) == 5
+    assert s.scope(many.reverse(), None, 5)['targetId'].to_list() == sample
+    assert s.scope(many, None, None).height == 20
+
+
+def test_requests_hold_the_text_key_and_strong_flags() -> None:
+    picked = _picked([('ENSG01', '1', 'AAA flow.', 3.0), ('ENSG01', '2', 'AAA shed.', 1.0), ('ENSG09', '3', 'x', 3.0)])
+
+    req = s.requests(picked, CANDIDATES, strong_weight=3.0)
+
+    assert req['targetId'].to_list() == ['ENSG01']
+    row = req.row(0, named=True)
+    assert row['request'].startswith('Gene: AAA (ENSG01)\n')
+    assert [x['strong'] for x in json.loads(row['sentences'])] == [True, False]
+    assert row['content_key'].startswith('ENSG01|')
+
+
+def _record(content_key: str, sentences: list[dict], claims_doc: str, run_id: str = 'r1') -> dict:
+    extraction = {'verdict': 'yes', 'claims': [{'doc': claims_doc}]}
+    return {
+        'text_sha256': 'x',
+        'text': content_key,
+        'model': s.NAME,
+        'model_revision': OUTPUT.tag(),
+        'output': s.record_output('ENSG01', sentences, extraction, None, None, 'p'),
+        'status': 'ok',
+        'error': None,
+        'computed_at': datetime(2026, 1, 1, tzinfo=UTC),
+        'run_id': run_id,
+    }
+
+
+@pytest.mark.parametrize(
+    ('new_score', 'cited', 'carried'),
+    [(1.0, 'pmid1', True), (3.0, 'pmid1', False), (1.0, 'pmid7', False)],
+)
+def test_carry_forward_needs_no_new_strong_sentence_and_the_cited_docs(
+    new_score: float, cited: str, carried: bool
+) -> None:
+    before = s.requests(_picked([('ENSG01', '1', 'AAA flow.', 3.0)]), CANDIDATES, 3.0)
+    old = before.row(0, named=True)
+    records = pl.DataFrame(
+        [_record(old['content_key'], json.loads(old['sentences']), cited)], schema=record_schema(pl.String())
+    )
+    after = s.requests(
+        _picked([('ENSG01', '1', 'AAA flow.', 3.0), ('ENSG01', '2', 'AAA new.', new_score)]), CANDIDATES, 3.0
+    )
+
+    out = s.carry_forward(after, records, OUTPUT, 'r2-carry')
+
+    assert out.height == int(carried)
+    if carried:
+        parsed = s.parse_output(out['output'][0])
+        assert parsed['carried_from'] == old['content_key']
+        assert len(parsed['sentences']) == 2
+
+
+def test_an_unchanged_selection_is_not_carried() -> None:
+    req = s.requests(_picked([('ENSG01', '1', 'AAA flow.', 3.0)]), CANDIDATES, 3.0)
+    row = req.row(0, named=True)
+    records = pl.DataFrame(
+        [_record(row['content_key'], json.loads(row['sentences']), 'pmid1')], schema=record_schema(pl.String())
+    )
+
+    assert s.carry_forward(req, records, OUTPUT, 'r2-carry').height == 0
