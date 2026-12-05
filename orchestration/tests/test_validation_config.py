@@ -11,6 +11,7 @@ PPP_ONLY = [
     'gwas/pgc',
     'molqtl/sle_map',
     'molqtl/otar2077/microglia',
+    'molqtl/otar2077/aida',
     'molqtl/eQTLGen/single_cell_eqtl',
     'molqtl/eQTLGen/coeqtl',
     'molqtl/deCODE_proteomics',
