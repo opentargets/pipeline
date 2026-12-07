@@ -8,6 +8,10 @@ category's gate. The gate is their discovery, also copied verbatim: they run the
 Europe PMC search (the gene AND every ``query_clauses`` clause) or a PubTator search (the gene and the
 ``pubtator_terms``) found. We have no search, so a paper passes when every clause matches one of its matched
 sentences, or every PubTator term does. ``intracellular`` has no gate.
+
+Three more categories are their topic-search anchors (``topology``, ``structure``, ``ptm``): a sentence matches
+when it contains one of their terms. Within a category, a sentence is ranked by their snippet score
+(:py:func:`category_scores`).
 """
 
 from __future__ import annotations
@@ -32,7 +36,11 @@ def _raw() -> bytes:
 
 
 def load_keywords() -> dict[str, Any]:
-    """The packaged keyword file: ``version``, ``case_insensitive``, ``source``, ``paper_gate`` and ``categories``."""
+    """The packaged keyword file.
+
+    It holds ``version``, ``case_insensitive``, ``source``, the notes, the ranking constants
+    (``default_section_weight``, ``hallmark_cap``, ``section_names``) and ``categories``.
+    """
     return json.loads(_raw().decode('utf-8'))
 
 
@@ -45,6 +53,11 @@ def category_pattern(patterns: list[str], case_insensitive: bool) -> str:
     """One regex that matches when any of ``patterns`` does."""
     joined = '|'.join(f'(?:{pattern})' for pattern in patterns)
     return f'(?i){joined}' if case_insensitive else joined
+
+
+def category_patterns(spec: dict[str, Any]) -> list[str]:
+    """A category's regexes: its ``patterns``, or one per term of a topic anchor's ``topic_terms``."""
+    return spec['patterns'] if 'patterns' in spec else [phrase_pattern(term) for term in spec['topic_terms']]
 
 
 def matched_categories(
@@ -63,11 +76,39 @@ def matched_categories(
     gates = gates or {}
     hits = []
     for name, spec in keywords['categories'].items():
-        hit = text.str.contains(category_pattern(spec['patterns'], flags))
+        hit = text.str.contains(category_pattern(category_patterns(spec), flags))
         if name in gates:
             hit &= gates[name]
         hits.append(pl.when(hit).then(pl.lit(name)))
     return pl.concat_list(hits).list.drop_nulls()
+
+
+def category_scores(section: pl.Expr, text: pl.Expr, keywords: dict[str, Any] | None = None) -> dict[str, pl.Expr]:
+    """Their snippet score of a sentence in each category: section weight plus patterns matched, capped.
+
+    Args:
+        section: The sentence's Europe PMC section label (the first, when several).
+        text: The sentence.
+        keywords: The keyword file.
+
+    Returns:
+        dict[str, pl.Expr]: Per category, the weight of the section in that category (``section_names`` maps the
+        label to theirs; an unlisted section weighs ``default_section_weight``) plus how many of the category's
+        patterns match, at most ``hallmark_cap``. Their bonus for naming the target is left out: every sentence
+        here names it.
+    """
+    keywords = keywords or load_keywords()
+    flags = '(?i)' if keywords['case_insensitive'] else ''
+    named = section.replace_strict(keywords['section_names'], default=None, return_dtype=pl.String)
+    scores = {}
+    for name, spec in keywords['categories'].items():
+        weights = spec.get('section_weights') or {}
+        weight = named.replace_strict(weights, default=keywords['default_section_weight'], return_dtype=pl.Float64)
+        hits = pl.sum_horizontal([text.str.contains(flags + p).cast(pl.Float64) for p in category_patterns(spec)])
+        scores[name] = weight.fill_null(keywords['default_section_weight']) + pl.min_horizontal(
+            hits, pl.lit(keywords['hallmark_cap'])
+        )
+    return scores
 
 
 def phrase_pattern(phrase: str) -> str:

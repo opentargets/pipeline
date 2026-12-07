@@ -143,29 +143,41 @@ Changes:
   order with any punctuation between, as Europe PMC matches phrases. Ours `intracellular` has no gate.
 - Differences that remain: the match holds only sentences where the NER tagged something, so the gate sees
   less of a paper than Europe PMC's full-text index and is stricter; PubTator's relevance search is read as
-  "every term appears"; their per-category paper budget (`max_papers`) is replaced by our per-gene cap.
+  "every term appears".
 - Why: without the gate, their patterns ran over every sentence naming the gene. 40% of the run 2 sentences
   matched mass spectrometry alone ("LC-MS/MS" in drug assays, "CSC" for cancer stem cells), most others
   shedding alone (gene lists naming an MMP). In theirs, "CSC" can only fire in a paper the search found on
   "surfaceome" or "cell-surface capture". A first fix after run 2 used word lists of ours; it was replaced
   by their own queries before any run.
-- Dropped from theirs: `section_weights`,
-  `accepts_paper_level_evidence`, and the "target mentioned" score boost.
+- Topic anchors (theirs, copied verbatim from `_TOPIC_TERMS` in `_gene_literature_topics.py`): three more
+  categories, `topology`, `structure` and `ptm`, each a list of phrases matched like a quoted Europe PMC
+  phrase. Theirs uses them as extra searches (`topic_search`) for papers on the gene's topology, structure
+  and modifications, which reach the model through the same trim. They have no gate, as theirs runs them as
+  plain gene AND term searches. Their six standing axes (expression, regulation, disease, ...) are left out:
+  terms such as "liver" or "activated" match most sentences, and theirs relies on the Haiku trim to drop the
+  noise, which we do not have.
+- Dropped from theirs: `accepts_paper_level_evidence`, and the "target mentioned" score boost (every match
+  sentence names the target, so it would add 2 to all).
 
-### 2.2 Sentence score and cap (done, `sentences.py`)
+### 2.2 Sentence score and budget (done, `sentences.py`)
 
-Ours replaces their score (section weight + hallmark count, capped at 2, + target boost):
+Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per category:
 
-- Score: the highest category weight in the sentence. Weight 3 for the direct surface assays (IF, flow
-  cytometry, surface biotinylation, IHC, surfaceome MS, paired western blot). Weight 2 for surface
-  expression, overexpression, structure with ECD and intracellular. Weight 1 for shedding and other.
-- Ties: section (abstract, results, figure, table, title, discussion, conclusion, introduction, methods,
-  then the rest), then the newer year, then a fixed hash. Titles ranked first until after the second run;
-  a title states a paper's topic (often a drug assay), which is not the gene's location. Theirs scores a
-  snippet by a per-category section weight, and sections it does not list, title and abstract among them,
-  get the lowest default (0.5).
-- Cap: 60 sentences per gene and 3 per publication. Each publication's best sentence is taken before any
-  publication's second one (round-robin).
+- Score: the category's section weight + its pattern hits, capped at 2. The weights are theirs, copied
+  verbatim per category (for example IHC: figure legend 3, methods 2, results 1.5, discussion 0.5,
+  introduction 0.25). Europe PMC section labels map onto their names (`discuss` and `concl` to discussion,
+  `figure` to figure legends). Sections theirs does not list, title, abstract and table among them, get
+  their default 0.5. The topic categories and `intracellular` have no section weights, so every section
+  gets 0.5.
+- Our category weights (3 for the direct surface assays, 2 for surface expression, overexpression, structure
+  with ECD, topology, structure and intracellular, 1 for shedding, other and ptm) now serve only to mark a
+  sentence as strong for the carry-forward rule (section 2.3).
+- Ties: the newer year, then a fixed hash.
+- Budget: per gene and category, the 5 best papers (`max_papers`) and 3 sentences per paper
+  (`max_snippets_per_paper`), their defaults. A paper's rank is its best sentence. A sentence kept for two
+  categories is sent once, under the first in file order. Replaced our cap of 60 sentences per gene and our
+  section ranks (abstract first, methods last) after run 2; the new limit is up to about 15 categories x 5
+  papers x 3 sentences, to be measured on the full match before any run.
 - A repeated sentence text is kept once per gene.
 - A sentence with neither a PubMed nor a PMC id is left out. The match stores a Europe PMC preprint's `PPR`
   id as its `pmid`; that is not a PubMed id, and the release's `pmid` must be digits, so it is treated as
@@ -181,7 +193,7 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
   on Opus 5.5. Judge: Opus 5.5.
 - Incremental cache: a gene is sent again only when its sentence set changes (`content_key` = target id +
   hash of the sorted sentence and UniProt line hashes) or when the model, effort, prompt, schema,
-  keywords, selection limits or section ranks change (the output tag, `<model>-p<sha8>`).
+  keywords or selection limits change (the output tag, `<model>-p<sha8>`).
 - Carry-forward: a changed selection keeps the gene's previous answer when none of its new sentences has
   a weight-3 category (UniProt lines never do, so a changed UniProt annotation alone is carried) and every document the answer cites is still selected (the MoA rule, with
   "strong keyword" in place of the MoA mechanism cue).

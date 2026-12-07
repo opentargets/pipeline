@@ -20,6 +20,7 @@ SURFACEOME_CATEGORIES = [
     'structure_with_ecd',
     'other',
 ]
+TOPICS = ['topology', 'structure', 'ptm']
 
 
 def _match(*texts: str) -> list[list[str]]:
@@ -29,18 +30,17 @@ def _match(*texts: str) -> list[list[str]]:
 def test_the_file_holds_every_surfaceome_category_and_ours() -> None:
     keywords = k.load_keywords()
 
-    assert list(keywords['categories']) == [*SURFACEOME_CATEGORIES, 'intracellular']
-    assert {spec['origin'] for name, spec in keywords['categories'].items() if name != 'intracellular'} == {
-        'surfaceome'
-    }
+    assert list(keywords['categories']) == [*SURFACEOME_CATEGORIES, *TOPICS, 'intracellular']
+    assert {keywords['categories'][name]['origin'] for name in SURFACEOME_CATEGORIES} == {'surfaceome'}
+    assert {keywords['categories'][name]['origin'] for name in TOPICS} == {'surfaceome_topic'}
     assert keywords['categories']['intracellular']['origin'] == 'open_targets'
     assert keywords['source']['commit'] == 'e7a1497'
 
 
-@pytest.mark.parametrize('name', [*SURFACEOME_CATEGORIES, 'intracellular'])
+@pytest.mark.parametrize('name', [*SURFACEOME_CATEGORIES, *TOPICS, 'intracellular'])
 def test_every_pattern_compiles_in_polars(name: str) -> None:
     spec = k.load_keywords()['categories'][name]
-    for pattern in spec['patterns']:
+    for pattern in k.category_patterns(spec):
         pl.Series(['x']).str.contains(f'(?i){pattern}')
 
 
@@ -54,7 +54,7 @@ def test_a_sentence_matches_its_categories_in_file_order() -> None:
         ['ihc', 'if', 'flow_cytometry', 'surface_expression'],
         [],
         ['intracellular'],
-        ['structure_with_ecd'],
+        ['structure_with_ecd', 'structure'],
     ]
 
 
@@ -67,7 +67,7 @@ def test_the_sha256_changes_with_the_file_bytes() -> None:
 
 
 def test_category_weights_cover_every_category() -> None:
-    assert set(k.category_weights()) == {*SURFACEOME_CATEGORIES, 'intracellular'}
+    assert set(k.category_weights()) == {*SURFACEOME_CATEGORIES, *TOPICS, 'intracellular'}
 
 
 def test_every_surfaceome_category_has_their_query_clauses_and_pubtator_terms() -> None:
@@ -130,3 +130,21 @@ def test_gates_without_a_gate_column_match_as_before() -> None:
 
     assert gated['hits'].to_list() == [[]]
     assert _match('GENE1 by LC-MS/MS.') == [['mass_spec_surfaceome']]
+
+
+def test_topic_terms_match_as_phrases() -> None:
+    assert _match('GENE1 carries a GPI-anchor.', 'GENE1 is glycosylated.') == [['topology'], []]
+
+
+def _scores(section: str, text: str) -> dict:
+    frame = pl.DataFrame({'section': [section], 'text': [text]})
+    return frame.select(**k.category_scores(pl.col('section'), pl.col('text'))).row(0, named=True)
+
+
+def test_their_snippet_score_is_section_weight_plus_capped_pattern_hits() -> None:
+    text = 'IHC showed membranous staining at the cell surface.'
+
+    assert _scores('figure', text)['ihc'] == 3.0 + 2.0
+    assert _scores('results', text)['mass_spec_surfaceome'] == 2.0
+    assert _scores('abstract', text)['ihc'] == 0.5 + 2.0
+    assert _scores('discuss', text)['topology'] == 0.5

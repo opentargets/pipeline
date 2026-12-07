@@ -67,18 +67,14 @@ def test_keep_sentences_scores_by_the_best_category_weight() -> None:
     assert kept.row(0, named=True)['score'] == 1.0
 
 
-def test_select_takes_each_papers_best_sentence_before_any_second_one() -> None:
-    rows = [
-        _row('1', FLOW, section='abstract'),
-        _row('1', IHC + ' Again.', section='results'),
-        _row('2', SHED, section='abstract'),
-    ]
-    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
+def test_each_category_has_its_own_paper_budget() -> None:
+    rows = [_row(str(i), f'{IHC} Variant {i}.', year=2000 + i) for i in range(6)] + [_row('9', SHED)]
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords(), papers_per_category=5)
 
-    picked = s.select_sentences(kept, per_gene=2)
+    picked = s.select_sentences(kept, papers_per_category=5)
 
-    assert picked['doc'].to_list() == ['pmid1', 'pmid2']
-    assert picked['nth_in_pub'].to_list() == [0, 0]
+    assert picked['doc'].to_list() == ['pmid5', 'pmid4', 'pmid3', 'pmid2', 'pmid1', 'pmid9']
+    assert picked['category'].to_list() == ['ihc'] * 5 + ['shedding']
 
 
 def test_select_caps_sentences_per_publication() -> None:
@@ -88,16 +84,30 @@ def test_select_caps_sentences_per_publication() -> None:
     assert s.select_sentences(kept, per_pub=3).height == 3
 
 
-def test_select_ranks_section_then_newer_year() -> None:
+def test_select_ranks_by_their_section_weight_then_newer_year() -> None:
     rows = [
         _row('1', IHC + ' A.', section='methods', year=2024),
         _row('2', IHC + ' B.', section='abstract', year=2001),
         _row('3', IHC + ' C.', section='abstract', year=2019),
-        _row('4', IHC + ' D.', section='abstract', year=None),
+        _row('4', IHC + ' D.', section='figure', year=None),
     ]
     kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
 
-    assert s.select_sentences(kept)['doc'].to_list() == ['pmid3', 'pmid2', 'pmid4', 'pmid1']
+    picked = s.select_sentences(kept)
+
+    assert picked['doc'].to_list() == ['pmid4', 'pmid1', 'pmid3', 'pmid2']
+    assert picked['cscore'].to_list() == [4.0, 3.0, 1.5, 1.5]
+
+
+def test_title_and_abstract_take_their_default_weight() -> None:
+    rows = [
+        _row('1', IHC + ' A.', section='title', year=2024),
+        _row('2', IHC + ' B.', section='results', year=2001),
+        _row('3', IHC + ' C.', section='abstract', year=2020),
+    ]
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
+
+    assert s.select_sentences(kept)['doc'].to_list() == ['pmid2', 'pmid1', 'pmid3']
 
 
 def test_a_repeated_text_keeps_one_row() -> None:
@@ -106,7 +116,25 @@ def test_a_repeated_text_keeps_one_row() -> None:
 
     picked = s.select_sentences(kept)
 
-    assert picked['doc'].to_list() == ['pmid2']
+    assert picked['doc'].to_list() == ['pmid1']
+
+
+def test_a_sentence_kept_for_two_categories_is_sent_once() -> None:
+    text = 'GENE1, a transmembrane protein, showed membranous staining by immunohistochemistry.'
+    kept = s.keep_sentences(_match([_row('1', text)]), ['ENSG1'], kw.load_keywords())
+
+    picked = s.select_sentences(kept)
+
+    assert kept['category'].to_list() == ['ihc', 'topology']
+    assert picked['category'].to_list() == ['ihc']
+
+
+def test_a_topology_sentence_needs_no_gate() -> None:
+    text = 'GENE1 is a single-pass transmembrane protein with a signal peptide.'
+
+    kept = s.keep_sentences(_match([_row('1', text)]), ['ENSG1'], kw.load_keywords())
+
+    assert kept['categories'].to_list() == [['topology']]
 
 
 def test_a_sentence_without_pubmed_or_pmc_id_is_left_out() -> None:
@@ -125,8 +153,8 @@ def test_selection_does_not_depend_on_row_order() -> None:
     rows = [_row(str(i), f'{IHC} Variant {i}.', year=2000 + i) for i in range(10)]
     keywords = kw.load_keywords()
 
-    forward = s.select_sentences(s.keep_sentences(_match(rows), ['ENSG1'], keywords), per_gene=4)
-    backward = s.select_sentences(s.keep_sentences(_match(rows[::-1]), ['ENSG1'], keywords), per_gene=4)
+    forward = s.select_sentences(s.keep_sentences(_match(rows), ['ENSG1'], keywords), papers_per_category=4)
+    backward = s.select_sentences(s.keep_sentences(_match(rows[::-1]), ['ENSG1'], keywords), papers_per_category=4)
 
     assert forward.equals(backward)
 
@@ -139,16 +167,18 @@ def test_the_content_key_ignores_sentence_order() -> None:
     assert s.content_key('ENSG1', a) != s.content_key('ENSG1', a[:1])
 
 
-def test_a_title_ranks_after_results_figures_and_tables() -> None:
+def test_europe_pmc_section_labels_map_onto_their_section_names() -> None:
     rows = [
-        _row('1', IHC + ' A.', section='title'),
-        _row('2', IHC + ' B.', section='results'),
-        _row('3', IHC + ' C.', section='table'),
-        _row('4', IHC + ' D.', section='discuss'),
+        _row('1', IHC + ' A.', section='intro'),
+        _row('3', IHC + ' C.', section='figure'),
+        _row('4', IHC + ' D.', section='concl'),
     ]
     kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
 
-    assert s.select_sentences(kept)['doc'].to_list() == ['pmid2', 'pmid3', 'pmid1', 'pmid4']
+    picked = s.select_sentences(kept)
+
+    assert picked['doc'].to_list() == ['pmid3', 'pmid4', 'pmid1']
+    assert picked['cscore'].to_list() == [4.0, 1.5, 1.25]
 
 
 def test_a_preprint_id_is_not_a_pubmed_id() -> None:

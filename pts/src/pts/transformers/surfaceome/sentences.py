@@ -5,8 +5,12 @@ built by one release. A sentence is kept for a gene when Europe PMC tagged the g
 ``GP`` match mapped to the gene), it has a PubMed or PMC id (a Europe PMC preprint's ``PPR`` id, which the
 match keeps as its ``pmid``, is not one: the release's ``pmid`` is digits, and their discovery skips preprints
 too) and it matches at least one keyword category, its paper passing that category's gate (``keywords``).
-Each gene's sentences are ranked by their best category weight, then section, then year (newest first),
-spread across papers (each paper's best sentence first, at most ``per_pub`` from one paper) and capped at ``per_gene``.
+
+The budget is theirs, per category (``evidence_retrieval`` defaults): for each gene and category, the
+``papers_per_category`` papers whose best sentence in that category scores highest, and from each the
+``per_pub`` best sentences in that category. A sentence ranks by their snippet score in the category
+(``keywords.category_scores``), then year (newest first), then a fixed hash. A sentence picked for several
+categories is sent once.
 """
 
 from __future__ import annotations
@@ -24,11 +28,11 @@ from loguru import logger
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome.storage import atomic_write, parquet_files
 
-PER_GENE = 60
-"""Sentences per gene sent to the model."""
+PAPERS_PER_CATEGORY = 5
+"""Papers per gene and category: their ``evidence_retrieval`` ``max_papers`` default."""
 
 PER_PUB = 3
-"""Sentences from one publication, at most."""
+"""Sentences per paper and category: their ``max_snippets_per_paper`` default."""
 
 MIN_CHARS = 30
 MAX_CHARS = 1200
@@ -36,63 +40,49 @@ MAX_CHARS = 1200
 PMID = r'^\d+$'
 """A PubMed id; any other ``pmid`` of the match is treated as missing."""
 
-SECTION_RANK = {
-    'abstract': 0,
-    'results': 1,
-    'figure': 2,
-    'table': 3,
-    'title': 4,
-    'discuss': 5,
-    'concl': 6,
-    'intro': 7,
-    'methods': 8,
-}
-"""Rank of a match's first section label; any other label ranks 9. The labels are Europe PMC's, as the
-``EuropePmcSection`` vocabulary of ``ot_datamodels`` lists them; ``methods`` is not in it but may occur. A title
-ranks after results, figures and tables: it states a paper's topic, which is often not the gene's location."""
-
 MATCH_COLUMNS = ['pmid', 'pmcid', 'section', 'year', 'type', 'mappedId', 'label', 'text', 'isValid']
 """Columns read from the literature match."""
 
 HASH_SEED = 7
 
 ROW_COLUMNS = [
-    'targetId', 'pub', 'pmid', 'pmcid', 'section', 'year', 'label', 'text', 'h', 'categories', 'score', 'srank',
+    'targetId', 'category', 'pub', 'pmid', 'pmcid', 'section', 'year', 'label', 'text', 'h', 'categories', 'score',
+    'cscore',
 ]
-"""Columns of a kept sentence."""
+"""Columns of a kept sentence, one row per category it is kept for. ``categories`` lists every category it
+matches; ``score`` is their best weight (ours, for carry-forward); ``cscore`` is their snippet score in
+``category``."""
 
-
-def _rank_keys() -> tuple[list[str], list[bool]]:
-    """The ranking of a gene's sentences: best score, section, newest year, hash, then text for full determinism."""
-    return ['score', 'srank', 'year', 'h', 'text'], [True, False, True, False, False]
+RANK = (['cscore', 'year', 'h', 'text'], [True, True, False, False])
+"""The ranking within a category: snippet score, newest year, hash, then text for full determinism."""
 
 
 def keep_sentences(
     match: pl.DataFrame,
     targets: list[str],
     keywords: dict[str, Any],
-    per_gene: int = PER_GENE,
+    papers_per_category: int = PAPERS_PER_CATEGORY,
     per_pub: int = PER_PUB,
 ) -> pl.DataFrame:
     """Reduce one match file to the keyword sentences of the candidate genes.
 
-    Keeps, per gene, the best ``per_pub`` sentences of each publication and only the publications whose
-    best sentence ranks in the gene's top ``per_gene`` publications in this file. Across files this keeps
-    every sentence :py:func:`select_sentences` can pick, as long as a publication's matches sit in one file.
-    A paper's gates are read from every sentence of the file that has the paper's id, whatever it tagged.
+    Keeps, per gene and category, the best ``per_pub`` sentences of each paper and only the papers whose best
+    sentence ranks in the top ``papers_per_category`` in this file. Across files this keeps every sentence
+    :py:func:`select_sentences` can pick, as long as a paper's matches sit in one file. A paper's gates are read
+    from every sentence of the file that has the paper's id, whatever it tagged.
 
     Args:
         match: Rows of one match file with the ``MATCH_COLUMNS`` columns.
         targets: The candidate gene ids.
         keywords: The keyword file.
-        per_gene: Sentences per gene that will be selected.
-        per_pub: Sentences per publication that will be selected.
+        papers_per_category: Papers per gene and category that will be selected.
+        per_pub: Sentences per paper and category that will be selected.
 
     Returns:
         pl.DataFrame: The ``ROW_COLUMNS`` of the kept sentences.
     """
     weights = kw.category_weights(keywords)
-    by, descending = _rank_keys()
+    by, descending = RANK
     papers = (
         match
         .with_columns(
@@ -113,6 +103,7 @@ def keep_sentences(
         papers.join(rows.select('pub').unique(), on='pub', how='semi').select('pub', 'text').unique(), keywords
     )
     gate_of = {name: pl.col(f'gate_{name}').fill_null(value=False) for name in kw.gated(keywords)}
+    scores = kw.category_scores(pl.col('section').str.split(',').list.first(), pl.col('text'), keywords)
     rows = (
         rows
         .join(gates, on='pub', how='left')
@@ -125,30 +116,34 @@ def keep_sentences(
             .col('categories')
             .list.eval(pl.element().replace_strict(weights, return_dtype=pl.Float64))
             .list.max(),
-            srank=pl
-            .col('section')
-            .str.split(',')
-            .list.first()
-            .replace_strict(SECTION_RANK, default=9, return_dtype=pl.Int8),
+            **{f'_s_{name}': score for name, score in scores.items()},
         )
+        .with_columns(category=pl.col('categories'))
+        .explode('category')
+        .with_columns(cscore=pl.coalesce([pl.when(pl.col('category') == n).then(f'_s_{n}') for n in scores]))
         .sort(
-            ['targetId', 'pub', 'text', *by, 'section'],
-            descending=[False, False, False, *descending, False],
+            ['targetId', 'category', 'pub', 'text', *by, 'section'],
+            descending=[False, False, False, False, *descending, False],
             nulls_last=True,
         )
-        .unique(['targetId', 'pub', 'text'], keep='first', maintain_order=True)
-        .sort(['targetId', 'pub', *by], descending=[False, False, *descending], nulls_last=True, maintain_order=True)
-        .filter(pl.int_range(pl.len()).over('targetId', 'pub') < per_pub)
+        .unique(['targetId', 'category', 'pub', 'text'], keep='first', maintain_order=True)
+        .sort(
+            ['targetId', 'category', 'pub', *by],
+            descending=[False, False, False, *descending],
+            nulls_last=True,
+            maintain_order=True,
+        )
+        .filter(pl.int_range(pl.len()).over('targetId', 'category', 'pub') < per_pub)
     )
     best = (
         rows
-        .group_by('targetId', 'pub', maintain_order=True)
+        .group_by('targetId', 'category', 'pub', maintain_order=True)
         .first()
-        .sort(['targetId', *by, 'pub'], descending=[False, *descending, False], nulls_last=True)
-        .filter(pl.int_range(pl.len()).over('targetId') < per_gene)
-        .select('targetId', 'pub')
+        .sort(['targetId', 'category', *by, 'pub'], descending=[False, False, *descending, False], nulls_last=True)
+        .filter(pl.int_range(pl.len()).over('targetId', 'category') < papers_per_category)
+        .select('targetId', 'category', 'pub')
     )
-    return rows.join(best, on=['targetId', 'pub'], how='semi').select(ROW_COLUMNS)
+    return rows.join(best, on=['targetId', 'category', 'pub'], how='semi').select(ROW_COLUMNS)
 
 
 def sentence_pass(
@@ -157,7 +152,7 @@ def sentence_pass(
     keywords: dict[str, Any],
     workers: int,
     scratch: Path,
-    per_gene: int = PER_GENE,
+    papers_per_category: int = PAPERS_PER_CATEGORY,
     per_pub: int = PER_PUB,
 ) -> Path:
     """Run :py:func:`keep_sentences` over every parquet file of a literature match directory.
@@ -181,7 +176,7 @@ def sentence_pass(
             return
         started = time.time()
         match = pl.read_parquet(path, columns=MATCH_COLUMNS)
-        kept = keep_sentences(match, targets, keywords, per_gene, per_pub)
+        kept = keep_sentences(match, targets, keywords, papers_per_category, per_pub)
         atomic_write(kept, out)
         logger.info(f'{out.stem}: {match.height} rows, {kept.height} kept in {time.time() - started:.0f}s')
 
@@ -190,39 +185,59 @@ def sentence_pass(
     return out_dir
 
 
-def select_sentences(sentences: pl.DataFrame, per_gene: int = PER_GENE, per_pub: int = PER_PUB) -> pl.DataFrame:
+def select_sentences(
+    sentences: pl.DataFrame,
+    papers_per_category: int = PAPERS_PER_CATEGORY,
+    per_pub: int = PER_PUB,
+    keywords: dict[str, Any] | None = None,
+) -> pl.DataFrame:
     """Pick the sentences each gene sends to the model, deterministically.
 
-    A text repeated within a gene keeps its best row. Each publication's sentences are numbered by rank
-    (``nth_in_pub``) and the first ``per_pub`` kept; the gene's sentences are then taken by ``nth_in_pub``
-    and rank, so every publication's best sentence comes before any second one, up to ``per_gene``.
+    Per gene and category: a text repeated across papers keeps its best row; each paper's sentences are
+    numbered by rank (``nth_in_pub``) and the first ``per_pub`` kept; papers are ranked by their best sentence
+    (``paper_rank``) and the first ``papers_per_category`` kept. A sentence picked for several categories is
+    kept once, under the first of them in file order.
 
     Args:
         sentences: Rows with the ``ROW_COLUMNS`` columns, from every file.
-        per_gene: Sentences per gene.
-        per_pub: Sentences per publication.
+        papers_per_category: Papers per gene and category.
+        per_pub: Sentences per paper and category.
+        keywords: The keyword file, for the category order.
 
     Returns:
-        pl.DataFrame: The input columns plus ``nth_in_pub`` and ``doc`` (``pmid<id>``, else the lowercased
-        PMC id), ordered by gene and selection rank.
+        pl.DataFrame: The input columns plus ``nth_in_pub``, ``paper_rank`` and ``doc`` (``pmid<id>``, else the
+        lowercased PMC id), one row per gene and text, ordered by gene, category, paper rank and ``nth_in_pub``.
     """
-    by, descending = _rank_keys()
-    deduped = (
+    keywords = keywords or kw.load_keywords()
+    order = {name: i for i, name in enumerate(keywords['categories'])}
+    by, descending = RANK
+    ranked = (
         sentences
         .sort(
-            ['targetId', 'text', *by, 'pub', 'section'],
-            descending=[False, False, *descending, False, False],
+            ['targetId', 'category', 'text', *by, 'pub', 'section'],
+            descending=[False, False, False, *descending, False, False],
             nulls_last=True,
         )
-        .unique(['targetId', 'text'], keep='first', maintain_order=True)
+        .unique(['targetId', 'category', 'text'], keep='first', maintain_order=True)
+        .sort(['targetId', 'category', 'pub', *by], descending=[False, False, False, *descending], nulls_last=True)
+        .with_columns(nth_in_pub=pl.int_range(pl.len()).over('targetId', 'category', 'pub'))
+        .filter(pl.col('nth_in_pub') < per_pub)
+    )
+    papers = (
+        ranked
+        .filter(pl.col('nth_in_pub') == 0)
+        .sort(['targetId', 'category', *by, 'pub'], descending=[False, False, *descending, False], nulls_last=True)
+        .with_columns(paper_rank=pl.int_range(pl.len()).over('targetId', 'category'))
+        .filter(pl.col('paper_rank') < papers_per_category)
+        .select('targetId', 'category', 'pub', 'paper_rank')
     )
     return (
-        deduped
-        .sort(['targetId', 'pub', *by], descending=[False, False, *descending], nulls_last=True)
-        .with_columns(nth_in_pub=pl.int_range(pl.len()).over('targetId', 'pub'))
-        .filter(pl.col('nth_in_pub') < per_pub)
-        .sort(['targetId', 'nth_in_pub', *by, 'pub'], descending=[False, False, *descending, False], nulls_last=True)
-        .filter(pl.int_range(pl.len()).over('targetId') < per_gene)
+        ranked
+        .join(papers, on=['targetId', 'category', 'pub'], how='inner')
+        .with_columns(corder=pl.col('category').replace_strict(order, return_dtype=pl.Int32))
+        .sort(['targetId', 'corder', 'paper_rank', 'nth_in_pub', 'text'])
+        .unique(['targetId', 'text'], keep='first', maintain_order=True)
+        .drop('corder')
         .with_columns(
             doc=pl
             .when(pl.col('pmid').is_not_null())

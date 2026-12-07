@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "case_insensitive": true,
   "source": {
     "repository": "https://github.com/Deliverome-Project/accessible-surfaceome",
@@ -8,9 +8,24 @@
     "object": "_CATEGORY_SPECS[*].hallmark_patterns",
     "licence": "MIT",
     "paper_gate_file": "src/accessible_surfaceome/tools/_evidence_retrieval_catalog.py",
-    "paper_gate_object": "_CATEGORY_SPECS[*].query_clauses and _CATEGORY_SPECS[*].pubtator_terms"
+    "paper_gate_object": "_CATEGORY_SPECS[*].query_clauses and _CATEGORY_SPECS[*].pubtator_terms",
+    "topic_file": "src/accessible_surfaceome/tools/_gene_literature_topics.py",
+    "topic_object": "_TOPIC_TERMS",
+    "section_weights_object": "_CATEGORY_SPECS[*].section_weights; default 0.5 and hallmark cap 2.0 from _evidence_retrieval_snippets.py"
   },
   "paper_gate": "Theirs, applied to a paper's matched sentences instead of a search: a sentence counts for a category only if its paper is one their discovery would find for the gene, that is, every one of the category's query_clauses (Europe PMC, AND of quoted phrases joined by OR) matches some sentence of the paper, or every word of its pubtator_terms does. A category without query_clauses (ours) has no gate.",
+  "topics": "Their topic-search anchors (topology, structure, ptm), terms copied verbatim; a sentence matches when it contains one of the terms. A topic search finds a paper on the gene AND any term, so a matching sentence already passes it: topics have no paper gate.",
+  "ranking": "Theirs: within a category a sentence scores the category's section weight plus the number of its patterns the sentence matches, at most hallmark_cap. Sections their weights do not list, title and abstract among them, weigh default_section_weight. section_names (ours) maps Europe PMC section labels to their section names.",
+  "default_section_weight": 0.5,
+  "hallmark_cap": 2.0,
+  "section_names": {
+    "intro": "intro",
+    "methods": "methods",
+    "results": "results",
+    "discuss": "discussion",
+    "concl": "discussion",
+    "figure": "figure_legends"
+  },
   "categories": {
     "ihc": {
       "origin": "surfaceome",
@@ -21,6 +36,13 @@
         "(\"surface\" OR \"plasma membrane\" OR \"membranous staining\" OR \"cell membrane\")"
       ],
       "pubtator_terms": "immunohistochemistry",
+      "section_weights": {
+        "figure_legends": 3.0,
+        "methods": 2.0,
+        "results": 1.5,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(membranous|plasma\\s*membran(?:e|ous)|cell\\s*surface|surface)\\s+(staining|expression|localizat|immunoreactiv|signal|positive|labeling)",
         "\\bIHC\\b.*\\b(surface|membrane|membranous)\\b"
@@ -35,6 +57,13 @@
         "(\"non-permeabilized\" OR \"non permeabilized\" OR \"unpermeabilized\" OR \"live cells\" OR \"intact cells\" OR \"surface staining\" OR \"Na/K-ATPase\" OR \"Na+/K+-ATPase\" OR \"Na,K-ATPase\" OR \"E-cadherin\" OR \"β1-integrin\" OR \"beta-1 integrin\" OR \"pan-cadherin\" OR \"ZO-1\" OR \"GM1\" OR \"membrane colocalization\" OR \"plasma membrane marker\" OR \"transfected\" OR \"ectopic expression\" OR \"heterologous expression\" OR \"overexpressing\" OR \"stably expressing\")"
       ],
       "pubtator_terms": "immunofluorescence",
+      "section_weights": {
+        "figure_legends": 3.0,
+        "methods": 2.0,
+        "results": 1.5,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(non[-\\s]?permeabili[sz]ed|unpermeabili[sz]ed|intact|live)\\s+(cells|t\\s*cells|lymphocytes|leukocytes|tumou?r\\s*cells)",
         "surface\\s+(staining|expression|labeling|fluorescen|signal)",
@@ -51,6 +80,13 @@
         "(\"surface\" OR \"non-permeabilized\" OR \"live cells\" OR \"intact cells\" OR \"transfected\" OR \"ectopic expression\" OR \"heterologous expression\" OR \"overexpressing\" OR \"stably expressing\")"
       ],
       "pubtator_terms": "flow cytometry",
+      "section_weights": {
+        "figure_legends": 3.0,
+        "methods": 2.0,
+        "results": 1.5,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(flow\\s*cytometr|FACS)[^.]{0,200}?\\b(surface|non[-\\s]?permeabili[sz]ed|intact|live|extracellular)\\b",
         "\\b(surface|extracellular)\\b[^.]{0,80}?(flow\\s*cytometr|FACS)"
@@ -65,6 +101,13 @@
         "(\"plasma membrane\" OR \"cell surface\" OR \"streptavidin\" OR \"transfected\" OR \"ectopic expression\" OR \"heterologous expression\" OR \"overexpressing\" OR \"stably expressing\")"
       ],
       "pubtator_terms": "surface biotinylation",
+      "section_weights": {
+        "methods": 3.0,
+        "results": 2.0,
+        "figure_legends": 1.5,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(sulfo[-\\s]?NHS[-\\s]?biotin|sulfo[-\\s]?NHS[-\\s]?SS[-\\s]?biotin|surface\\s*biotinylat|cell\\s*surface\\s*biotinylat|biotin\\s*label)",
         "streptavidin\\s+(pull[-\\s]?down|enrichment|capture|bead)"
@@ -79,6 +122,13 @@
         "(\"LC-MS/MS\" OR \"LC-MS\" OR \"mass spectrometry\" OR \"proteomic\" OR \"proteomics\")"
       ],
       "pubtator_terms": "surfaceome mass spectrometry",
+      "section_weights": {
+        "methods": 3.0,
+        "results": 2.0,
+        "figure_legends": 1.0,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(LC[-\\s]?MS/?MS?|mass\\s*spectrometr|cell[-\\s]?surface\\s*capture|CSC|surfaceome|surface\\s*proteom)",
         "(periodate|sialic[-\\s]?acid|hydrazide|biocytin\\s*hydrazide).*?(biotin|enrichment|capture|labeling)"
@@ -93,6 +143,13 @@
         "(\"ADAM17\" OR \"ADAM10\" OR \"BACE1\" OR \"γ-secretase\" OR \"gamma-secretase\" OR \"MMP\" OR \"sheddase\" OR \"soluble form\" OR \"soluble ectodomain\" OR \"shed form\" OR \"serum level\" OR \"plasma level\" OR \"circulating\")"
       ],
       "pubtator_terms": "ectodomain shedding soluble",
+      "section_weights": {
+        "figure_legends": 3.0,
+        "methods": 2.0,
+        "results": 1.5,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(ectodomain\\s+shedding|ectodomain\\s+release|shedding\\s+of|sheddase|ADAM[-\\s]?17|ADAM[-\\s]?10|BACE[-\\s]?1|MMP[-\\s]?\\d+|γ[-\\s]?secretase|gamma[-\\s]?secretase|regulated\\s+intramembrane)",
         "(soluble|shed|cleaved)\\s+(form|ectodomain|fragment|protein)[^.]{0,200}?(serum|plasma|circulat|supernatant|detect|measur|elevat)"
@@ -107,6 +164,13 @@
         "(\"expressed\" OR \"expression\" OR \"express\" OR \"levels\" OR \"positive\" OR \"detected\" OR \"present on\")"
       ],
       "pubtator_terms": "cell surface expression",
+      "section_weights": {
+        "figure_legends": 3.0,
+        "methods": 2.0,
+        "results": 1.5,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(express|present|localiz|detect|display|found|abundant)\\w*\\s+(?:on|at|to)\\s+(?:the\\s+)?(cell[-\\s]?surface|plasma\\s*membrane|surface)(?:\\s+of\\b|\\s+in\\b)",
         "surface[-\\s]?expressed\\s+(?:on|in|by|of)\\b",
@@ -123,6 +187,13 @@
         "(\"cell surface\" OR \"plasma membrane\" OR \"surface expression\" OR \"membrane localization\" OR \"surface localization\" OR \"cell-surface\")"
       ],
       "pubtator_terms": "ectopic expression cell surface",
+      "section_weights": {
+        "figure_legends": 3.0,
+        "methods": 2.0,
+        "results": 1.5,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(transfect|ectopic\\w*|heterolog\\w*|over[-\\s]?express\\w*|stably\\s+express\\w*)[^.]{0,200}?(cell[-\\s]?surface|plasma\\s*membrane|surface\\s+(?:express|localiz)|membrane\\s+localiz)",
         "(cell[-\\s]?surface|plasma\\s*membrane|surface\\s+(?:express|localiz)|membrane\\s+localiz)[^.]{0,200}?(transfect|ectopic\\w*|heterolog\\w*|over[-\\s]?express\\w*|stably\\s+express\\w*)"
@@ -137,6 +208,13 @@
         "(\"surface biotinylation\" OR \"cell surface biotinylation\" OR \"streptavidin pull\" OR \"streptavidin enrichment\" OR \"plasma membrane fraction\" OR \"cell surface fraction\" OR \"membrane preparation\")"
       ],
       "pubtator_terms": "surface biotinylation western blot",
+      "section_weights": {
+        "methods": 3.0,
+        "results": 2.0,
+        "figure_legends": 1.5,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(western\\s*blot|immunoblot)[^.]{0,200}?(surface|plasma\\s*membrane\\s*fraction|biotinylat|streptavidin)",
         "(streptavidin|biotinylat|membrane\\s*fraction|surface\\s*biotinylat)[^.]{0,200}?(immunoblot|western)"
@@ -151,6 +229,13 @@
         "(\"ectodomain\" OR \"extracellular domain\" OR \"ECD\" OR \"extracellular region\")"
       ],
       "pubtator_terms": "crystal structure ectodomain",
+      "section_weights": {
+        "results": 3.0,
+        "figure_legends": 2.0,
+        "methods": 1.0,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(crystal\\s*structure|cryo[-\\s]?EM|cryo[-\\s]?electron)[^.]{0,200}?(ectodomain|extracellular\\s*(domain|region)|ECD)",
         "(ectodomain|extracellular\\s*(domain|region)|ECD)[^.]{0,200}?(crystal\\s*structure|cryo[-\\s]?EM|resolution|\\bÅ\\b|angstrom)"
@@ -165,10 +250,51 @@
         "(\"radioligand\" OR \"BRET\" OR \"β-arrestin\" OR \"beta-arrestin\" OR \"agonist potency\" OR \"EC50\" OR \"IC50\" OR \"proximity labeling\" OR \"proximity biotinylation\" OR \"APEX2\" OR \"TurboID\" OR \"BioID\" OR \"internalization\" OR \"endocytosis rate\")"
       ],
       "pubtator_terms": "cell surface ligand binding",
+      "section_weights": {
+        "figure_legends": 3.0,
+        "methods": 2.0,
+        "results": 1.5,
+        "discussion": 0.5,
+        "intro": 0.25
+      },
       "patterns": [
         "(radioligand|BRET|β[-\\s]?arrestin|beta[-\\s]?arrestin|agonist|antagonist|cAMP|EC50|IC50|\\bKi\\b|\\bKd\\b)[^.]{0,200}?(binding|recruitment|potency|engagement|surface|extracellular)",
         "(APEX2?|TurboID|BioID|proximity\\s+labeling|proximity\\s+biotinylation)[^.]{0,200}?(surface|membrane|extracellular|plasma\\s+membrane)",
         "(internalization|endocytosis|recycling)\\s+(rate|kinetics|assay|half[-\\s]?life)"
+      ]
+    },
+    "topology": {
+      "origin": "surfaceome_topic",
+      "weight": 2.0,
+      "note": "Membrane topology: transmembrane, GPI anchor, signal peptide.",
+      "topic_terms": [
+        "transmembrane",
+        "membrane topology",
+        "GPI anchor",
+        "GPI-anchor",
+        "signal peptide"
+      ]
+    },
+    "structure": {
+      "origin": "surfaceome_topic",
+      "weight": 2.0,
+      "note": "Experimental structures.",
+      "topic_terms": [
+        "crystal structure",
+        "cryo-EM",
+        "cryo-electron",
+        "cryoEM"
+      ]
+    },
+    "ptm": {
+      "origin": "surfaceome_topic",
+      "weight": 1.0,
+      "note": "Glycosylation, phosphorylation and lipidation.",
+      "topic_terms": [
+        "glycosylation",
+        "phosphorylation",
+        "lipidation",
+        "palmitoylation"
       ]
     },
     "intracellular": {

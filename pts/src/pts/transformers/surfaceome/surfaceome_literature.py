@@ -83,9 +83,8 @@ def _scratch_digest(target_ids: list[str]) -> str:
         {
             'targets': target_ids,
             'keywords': kw.keywords_sha256(),
-            'per_gene': st.PER_GENE,
+            'papers_per_category': st.PAPERS_PER_CATEGORY,
             'per_pub': st.PER_PUB,
-            'section_rank': st.SECTION_RANK,
         },
         sort_keys=True,
     )
