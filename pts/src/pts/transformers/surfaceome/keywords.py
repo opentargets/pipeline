@@ -136,41 +136,64 @@ def gated(keywords: dict[str, Any] | None = None) -> list[str]:
     return [name for name, spec in keywords['categories'].items() if spec.get('query_clauses')]
 
 
-def paper_gates(texts: pl.DataFrame, keywords: dict[str, Any] | None = None) -> pl.DataFrame:
-    """Which gated categories each paper passes, from its sentences.
+def _gate_checks(keywords: dict[str, Any]) -> tuple[dict[str, str], dict[str, tuple[list[str], list[str]]]]:
+    """Each gate column's regex, and each gated category's query clause and PubTator term columns."""
+    flags = '(?i)' if keywords['case_insensitive'] else ''
+    patterns: dict[str, str] = {}
+    columns: dict[str, tuple[list[str], list[str]]] = {}
+    for name in gated(keywords):
+        spec = keywords['categories'][name]
+        clauses = [clause_pattern(c) for c in spec['query_clauses']]
+        terms = [phrase_pattern(t) for t in spec['pubtator_terms'].split()]
+        names = []
+        for kind, found in (('q', clauses), ('t', terms)):
+            kind_names = [f'_{name}_{kind}{i}' for i in range(len(found))]
+            patterns.update({column: flags + pattern for column, pattern in zip(kind_names, found, strict=True)})
+            names.append(kind_names)
+        columns[name] = (names[0], names[1])
+    return patterns, columns
+
+
+def gate_evidence(texts: pl.DataFrame, keywords: dict[str, Any] | None = None) -> pl.DataFrame:
+    """Which query clauses and PubTator terms each paper's sentences hold, for one part of the match.
 
     Args:
-        texts: ``pub`` and ``text``, every sentence of the papers to check.
+        texts: ``pub`` and ``text``, sentences of the papers to check.
         keywords: The keyword file.
+
+    Returns:
+        pl.DataFrame: ``pub`` and one boolean column per clause and term. The parts of one paper found in
+        several match files are combined by :py:func:`combine_gates`.
+    """
+    keywords = keywords or load_keywords()
+    patterns, _ = _gate_checks(keywords)
+    return texts.group_by('pub').agg(
+        pl.col('text').str.contains(pattern).any().alias(column) for column, pattern in patterns.items()
+    )
+
+
+def combine_gates(evidence: pl.DataFrame, keywords: dict[str, Any] | None = None) -> pl.DataFrame:
+    """Which gated categories each paper passes, from its :py:func:`gate_evidence` rows in every file.
 
     Returns:
         pl.DataFrame: ``pub`` and one boolean ``gate_<category>`` column per gated category: true when every
         query clause matches some sentence of the paper, or every PubTator term does.
     """
     keywords = keywords or load_keywords()
-    flags = '(?i)' if keywords['case_insensitive'] else ''
-    columns: dict[str, list[str]] = {}
-    checks = []
-    for name in gated(keywords):
-        spec = keywords['categories'][name]
-        clauses = [clause_pattern(c) for c in spec['query_clauses']]
-        terms = [phrase_pattern(t) for t in spec['pubtator_terms'].split()]
-        columns[name] = []
-        for kind, patterns in (('q', clauses), ('t', terms)):
-            for i, pattern in enumerate(patterns):
-                column = f'_{name}_{kind}{i}'
-                columns[name].append(column)
-                checks.append(pl.col('text').str.contains(flags + pattern).any().alias(column))
-    found = texts.group_by('pub').agg(checks)
+    patterns, columns = _gate_checks(keywords)
     gates = []
-    for name in gated(keywords):
-        clause_cols = [c for c in columns[name] if c.startswith(f'_{name}_q')]
-        term_cols = [c for c in columns[name] if c.startswith(f'_{name}_t')]
+    for name, (clause_cols, term_cols) in columns.items():
         gate = pl.all_horizontal(clause_cols)
         if term_cols:
             gate |= pl.all_horizontal(term_cols)
         gates.append(gate.alias(f'gate_{name}'))
-    return found.select('pub', *gates)
+    return evidence.group_by('pub').agg(pl.col(list(patterns)).any()).select('pub', *gates)
+
+
+def paper_gates(texts: pl.DataFrame, keywords: dict[str, Any] | None = None) -> pl.DataFrame:
+    """Which gated categories each paper passes, from all of its sentences (:py:func:`combine_gates`)."""
+    keywords = keywords or load_keywords()
+    return combine_gates(gate_evidence(texts, keywords), keywords)
 
 
 def category_weights(keywords: dict[str, Any] | None = None) -> dict[str, float]:

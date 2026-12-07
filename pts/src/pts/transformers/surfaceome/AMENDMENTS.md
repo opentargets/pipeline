@@ -139,7 +139,10 @@ Changes:
   Europe PMC with the gene AND every query clause, or PubTator with the gene as an entity and the terms
   (`_evidence_retrieval_discovery.py`). We have no search, so a sentence counts for a category only when its
   paper passes: every clause matches one of the paper's sentences in the match file (any sentence with the
-  paper's id, whatever it tagged), or every PubTator term does. A quoted phrase matches its word tokens in
+  paper's id, whatever it tagged), or every PubTator term does. A paper's sentences are spread over many
+  match files (the match step shuffles rows by label), so the gate is built in three passes: candidate
+  sentences from every file, then each candidate paper's clause and term hits from every file, combined, then
+  the gated selection. A quoted phrase matches its word tokens in
   order with any punctuation between, as Europe PMC matches phrases. Ours `intracellular` has no gate.
 - Differences that remain: the match holds only sentences where the NER tagged something, so the gate sees
   less of a paper than Europe PMC's full-text index and is stricter; PubTator's relevance search is read as
@@ -155,7 +158,10 @@ Changes:
   and modifications, which reach the model through the same trim. They have no gate, as theirs runs them as
   plain gene AND term searches. Their six standing axes (expression, regulation, disease, ...) are left out:
   terms such as "liver" or "activated" match most sentences, and theirs relies on the Haiku trim to drop the
-  noise, which we do not have.
+  noise, which we do not have. For the same reason their other two always-run topic searches are left out:
+  surface expression with the surface methods ("cell surface", "plasma membrane", "IHC", "FACS") and
+  shedding ("circulating", "serum level"). Their topic searches return 25 papers each before the trim; our
+  topic categories keep 5 (the per-category budget, section 2.2).
 - Dropped from theirs: `accepts_paper_level_evidence`, and the "target mentioned" score boost (every match
   sentence names the target, so it would add 2 to all).
 

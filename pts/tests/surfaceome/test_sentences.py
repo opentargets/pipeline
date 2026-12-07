@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import polars as pl
 
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome import sentences as s
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 FLOW = 'GENE1 was detected by flow cytometry on the surface of intact cells.'
 IHC = 'GENE1 showed membranous staining by immunohistochemistry in the tumour.'
@@ -69,7 +74,7 @@ def test_keep_sentences_scores_by_the_best_category_weight() -> None:
 
 def test_each_category_has_its_own_paper_budget() -> None:
     rows = [_row(str(i), f'{IHC} Variant {i}.', year=2000 + i) for i in range(6)] + [_row('9', SHED)]
-    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords(), papers_per_category=5)
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
 
     picked = s.select_sentences(kept, papers_per_category=5)
 
@@ -218,3 +223,18 @@ def test_our_intracellular_category_has_no_gate() -> None:
     )
 
     assert kept['categories'].to_list() == [['intracellular']]
+
+
+def test_a_paper_split_across_match_files_passes_its_gate(tmp_path: Path) -> None:
+    match = tmp_path / 'match'
+    match.mkdir()
+    _match([_row('2', 'GENE1 levels were measured by LC-MS/MS.')]).write_parquet(match / 'part-0.parquet')
+    screen = 'A surfaceome screen of tumour cells.'
+    _match([_row('2', screen, mappedId='ENSG9')]).write_parquet(match / 'part-1.parquet')
+    _match([_row('3', screen, mappedId='ENSG9')]).write_parquet(match / 'part-2.parquet')
+
+    kept_dir = s.sentence_pass(str(match), ['ENSG1'], kw.load_keywords(), workers=2, scratch=tmp_path / 'scratch')
+    kept = pl.read_parquet(kept_dir / '*.parquet')
+
+    assert kept['pub'].to_list() == ['2']
+    assert kept['categories'].to_list() == [['mass_spec_surfaceome']]

@@ -20,13 +20,16 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import polars as pl
 from loguru import logger
 
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome.storage import atomic_write, parquet_files
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 PAPERS_PER_CATEGORY = 5
 """Papers per gene and category: their ``evidence_retrieval`` ``max_papers`` default."""
@@ -57,33 +60,9 @@ RANK = (['cscore', 'year', 'h', 'text'], [True, True, False, False])
 """The ranking within a category: snippet score, newest year, hash, then text for full determinism."""
 
 
-def keep_sentences(
-    match: pl.DataFrame,
-    targets: list[str],
-    keywords: dict[str, Any],
-    papers_per_category: int = PAPERS_PER_CATEGORY,
-    per_pub: int = PER_PUB,
-) -> pl.DataFrame:
-    """Reduce one match file to the keyword sentences of the candidate genes.
-
-    Keeps, per gene and category, the best ``per_pub`` sentences of each paper and only the papers whose best
-    sentence ranks in the top ``papers_per_category`` in this file. Across files this keeps every sentence
-    :py:func:`select_sentences` can pick, as long as a paper's matches sit in one file. A paper's gates are read
-    from every sentence of the file that has the paper's id, whatever it tagged.
-
-    Args:
-        match: Rows of one match file with the ``MATCH_COLUMNS`` columns.
-        targets: The candidate gene ids.
-        keywords: The keyword file.
-        papers_per_category: Papers per gene and category that will be selected.
-        per_pub: Sentences per paper and category that will be selected.
-
-    Returns:
-        pl.DataFrame: The ``ROW_COLUMNS`` of the kept sentences.
-    """
-    weights = kw.category_weights(keywords)
-    by, descending = RANK
-    papers = (
+def _papers(match: pl.DataFrame) -> pl.DataFrame:
+    """The match rows with a PubMed or PMC id, keyed by ``pub`` (the PubMed id, else the PMC id)."""
+    return (
         match
         .with_columns(
             text=pl.col('text').str.strip_chars(),
@@ -92,19 +71,54 @@ def keep_sentences(
         .with_columns(pub=pl.coalesce('pmid', 'pmcid'))
         .filter(pl.col('pub').is_not_null())
     )
-    rows = (
-        papers
+
+
+def candidate_rows(match: pl.DataFrame, targets: list[str], keywords: dict[str, Any]) -> pl.DataFrame:
+    """The sentences of one match file that tag a candidate gene and match a category, before the gates.
+
+    Returns:
+        pl.DataFrame: The match columns plus ``pub`` and ``categories`` (every category the text matches).
+    """
+    return (
+        _papers(match)
         .filter(pl.col('isValid') & (pl.col('type') == 'GP') & pl.col('mappedId').is_in(targets))
         .filter(pl.col('text').str.len_chars().is_between(MIN_CHARS, MAX_CHARS))
         .with_columns(categories=kw.matched_categories(pl.col('text'), keywords))
         .filter(pl.col('categories').list.len() > 0)
     )
-    gates = kw.paper_gates(
-        papers.join(rows.select('pub').unique(), on='pub', how='semi').select('pub', 'text').unique(), keywords
-    )
+
+
+def gate_evidence(match: pl.DataFrame, pubs: pl.DataFrame, keywords: dict[str, Any]) -> pl.DataFrame:
+    """:py:func:`keywords.gate_evidence` of one match file for the papers in ``pubs``.
+
+    Every sentence of the file with the paper's id is read, whatever it tagged.
+    """
+    texts = _papers(match).join(pubs, on='pub', how='semi').select('pub', 'text').unique()
+    return kw.gate_evidence(texts, keywords)
+
+
+def keep_rows(
+    rows: pl.DataFrame, gates: pl.DataFrame, keywords: dict[str, Any], per_pub: int = PER_PUB
+) -> pl.DataFrame:
+    """Apply the paper gates to :py:func:`candidate_rows`, score each category and keep each paper's best.
+
+    Keeps, per gene, category and paper, the ``per_pub`` best sentences of these rows; across files that is
+    every sentence :py:func:`select_sentences` can pick.
+
+    Args:
+        rows: :py:func:`candidate_rows` of one or more match files.
+        gates: :py:func:`keywords.combine_gates` over every match file.
+        keywords: The keyword file.
+        per_pub: Sentences per paper and category that will be selected.
+
+    Returns:
+        pl.DataFrame: The ``ROW_COLUMNS`` of the kept sentences.
+    """
+    weights = kw.category_weights(keywords)
+    by, descending = RANK
     gate_of = {name: pl.col(f'gate_{name}').fill_null(value=False) for name in kw.gated(keywords)}
     scores = kw.category_scores(pl.col('section').str.split(',').list.first(), pl.col('text'), keywords)
-    rows = (
+    return (
         rows
         .join(gates, on='pub', how='left')
         .with_columns(categories=kw.matched_categories(pl.col('text'), keywords, gate_of))
@@ -134,16 +148,17 @@ def keep_sentences(
             maintain_order=True,
         )
         .filter(pl.int_range(pl.len()).over('targetId', 'category', 'pub') < per_pub)
+        .select(ROW_COLUMNS)
     )
-    best = (
-        rows
-        .group_by('targetId', 'category', 'pub', maintain_order=True)
-        .first()
-        .sort(['targetId', 'category', *by, 'pub'], descending=[False, False, *descending, False], nulls_last=True)
-        .filter(pl.int_range(pl.len()).over('targetId', 'category') < papers_per_category)
-        .select('targetId', 'category', 'pub')
-    )
-    return rows.join(best, on=['targetId', 'category', 'pub'], how='semi').select(ROW_COLUMNS)
+
+
+def keep_sentences(
+    match: pl.DataFrame, targets: list[str], keywords: dict[str, Any], per_pub: int = PER_PUB
+) -> pl.DataFrame:
+    """:py:func:`keep_rows` of a match held whole in one frame, its gates read from every row."""
+    rows = candidate_rows(match, targets, keywords)
+    evidence = gate_evidence(match, rows.select('pub').unique(), keywords)
+    return keep_rows(rows, kw.combine_gates(evidence, keywords), keywords, per_pub)
 
 
 def sentence_pass(
@@ -152,37 +167,58 @@ def sentence_pass(
     keywords: dict[str, Any],
     workers: int,
     scratch: Path,
-    papers_per_category: int = PAPERS_PER_CATEGORY,
     per_pub: int = PER_PUB,
 ) -> Path:
-    """Run :py:func:`keep_sentences` over every parquet file of a literature match directory.
+    """Run the selection over every parquet file of a literature match directory, in three passes.
 
-    Each file is written to ``<scratch>/sentences/<name>.parquet``; a file whose output exists is skipped,
-    so a scratch directory belongs to one set of candidates, keywords and limits.
+    A paper's sentences are spread over many match files, so its gates need all of them:
+
+    1. :py:func:`candidate_rows` of each file, to ``<scratch>/candidates``.
+    2. :py:func:`gate_evidence` of each file for every candidate paper, to ``<scratch>/gate_evidence``,
+       then :py:func:`keywords.combine_gates` over all files.
+    3. :py:func:`keep_rows` of each candidate file with those gates, to ``<scratch>/kept``.
+
+    A file whose output exists is skipped, so a scratch directory belongs to one set of candidates, keywords
+    and limits.
 
     Returns:
-        The directory of the per-file outputs.
+        The directory of the per-file outputs of pass 3.
 
     Raises:
         ValueError: If ``match_uri`` holds no parquet files.
     """
     files = parquet_files(match_uri)
-    out_dir = scratch / 'sentences'
-    out_dir.mkdir(parents=True, exist_ok=True)
+    dirs = {name: scratch / name for name in ('candidates', 'gate_evidence', 'kept')}
+    for path in dirs.values():
+        path.mkdir(parents=True, exist_ok=True)
 
-    def one(path: str) -> None:
-        out = out_dir / f'{Path(path).stem}.parquet'
-        if out.exists():
-            return
-        started = time.time()
-        match = pl.read_parquet(path, columns=MATCH_COLUMNS)
-        kept = keep_sentences(match, targets, keywords, papers_per_category, per_pub)
-        atomic_write(kept, out)
-        logger.info(f'{out.stem}: {match.height} rows, {kept.height} kept in {time.time() - started:.0f}s')
+    def each(name: str, paths: list[str], compute: Callable[[str], pl.DataFrame]) -> list[Path]:
+        def one(path: str) -> Path:
+            out = dirs[name] / f'{Path(path).stem}.parquet'
+            if not out.exists():
+                started = time.time()
+                frame = compute(path)
+                atomic_write(frame, out)
+                logger.info(f'{name} {out.stem}: {frame.height} rows in {time.time() - started:.0f}s')
+            return out
 
-    with ThreadPoolExecutor(workers) as pool:
-        list(pool.map(one, files))
-    return out_dir
+        with ThreadPoolExecutor(workers) as pool:
+            return list(pool.map(one, paths))
+
+    def read_match(path: str) -> pl.DataFrame:
+        return pl.read_parquet(path, columns=MATCH_COLUMNS)
+
+    candidates = each('candidates', files, lambda path: candidate_rows(read_match(path), targets, keywords))
+    pubs = pl.scan_parquet(candidates).select('pub').unique().collect()
+    logger.info(f'{pubs.height} candidate papers')
+    evidence = each('gate_evidence', files, lambda path: gate_evidence(read_match(path), pubs, keywords))
+    gates = kw.combine_gates(pl.scan_parquet(evidence).collect(), keywords)
+    each(
+        'kept',
+        [str(path) for path in candidates],
+        lambda path: keep_rows(pl.read_parquet(path), gates, keywords, per_pub),
+    )
+    return dirs['kept']
 
 
 def select_sentences(
