@@ -27,6 +27,7 @@ from loguru import logger
 
 from pts.transformers.clinical_mira.moa.benchmark import wilson
 from pts.transformers.surfaceome import grounding
+from pts.transformers.surfaceome.request import literature_count
 from pts.transformers.surfaceome.schemas import REASONS_BY_VERDICT, JudgeVerdict, SurfaceExtraction
 
 ANSWERED = ('yes', 'contextual', 'no')
@@ -217,7 +218,7 @@ def answer_row(request: Mapping[str, Any], replicate: int, extraction: SurfaceEx
     """
     sentences = json.loads(request['sentences'])
     claims = grounding.check_claims(request['targetId'], extraction, sentences)
-    gene = grounding.gene_row(request, extraction, claims, len(sentences), False)
+    gene = grounding.gene_row(request, extraction, claims, literature_count(sentences), False)
     row = {
         'targetId': gene['targetId'],
         'approvedSymbol': gene['approvedSymbol'],

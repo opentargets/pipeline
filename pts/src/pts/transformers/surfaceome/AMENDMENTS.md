@@ -16,7 +16,8 @@ checkpoint but has not been written yet. Nothing has been run.
 | Source of text | Europe PMC and PubTator searches per evidence category; full-text paper bodies split into clips | Sentences from Open Targets literature match (`intermediate/literature/match`), one input release |
 | Which gene a sentence is about | Their gene gazetteer and subject check (`sentence_subject`) drops sentences about a different gene | Open Targets NER grounding: `type == 'GP'`, `isValid`, `mappedId` is the target |
 | Unit of quote | A clip, up to 600 characters (about 3 sentences) | One sentence (30 to 1,200 characters) |
-| Background knowledge | The triage agent reaches a verdict "from trained knowledge"; synthesis uses the gathered ledger | Sentences only: knowledge may help read a sentence, never supply a fact; the UniProt, HPA and GO calls are context and cannot alone give `yes` or `contextual` |
+| Background knowledge | The triage agent reaches a verdict "from trained knowledge"; synthesis uses the gathered ledger | Sentences only: knowledge may help read a sentence, never supply a fact; the HPA and GO calls are context and cannot alone give `yes` or `contextual` |
+| Database annotation | Triage gets HGNC names, gene groups, CD designation and the NCBI summary, and deliberately no UniProt location | The gene's UniProt locations (all, inside the cell included) and function text, as a citable block `Doc: uniprot:<accession>`; weaker than a direct assay, and a `yes` from it alone has low confidence |
 | Agents | Planner → Haiku trim → Sonnet select (A1 surface, A2 biological context) → block builders → synthesizer | One structured-output call per gene, then a judge call |
 
 The A2 biological-context ledger (tissue panels, expression levels) is not reproduced.
@@ -29,7 +30,8 @@ Only candidate genes: a target that UniProt, HPA or GO already places at the cel
 - UniProt and HPA: a location at or below "Cell membrane" in the UniProt location vocabulary (the rule
   `target_prioritisation` uses). HPA counts only from `HPA_main` and `HPA_additional`.
 - GO: a direct cellular component annotation to GO:0005886, GO:0009986 or GO:0009897, any evidence code.
-- The calls (source, isoform, location) are passed to the model as context.
+- The HPA and GO calls (source, isoform, location) are passed to the model as context. UniProt's are in the
+  UniProt block instead (section 1.6), with every other UniProt location of the gene.
 - Ids come from the input release's target dataset, so they can lag the release being built by one.
 
 ### 1.3 Verdict (done)
@@ -65,6 +67,8 @@ Changes:
   model writes the quote, and the step checks that it is part of one given sentence of the cited document
   (up to whitespace). The step then fills `pmid`, `pmcid`, `section` and `year` from that sentence
   (`grounding.py`).
+- A claim may quote a line of the UniProt block (`evidenceType` `db_annotation`). Its `pmid`, `pmcid` and
+  `year` are null and its `section` is `uniprot_location` or `uniprot_function`.
 - A failing claim is dropped and counted. A `yes`, `contextual` or `no` verdict with no valid claim left is
   published as `insufficient_evidence` (reason `other`); the model's verdict and reason are kept beside it.
 
@@ -90,12 +94,25 @@ Changes:
   - Also after that run: a sentence naming the protein's compartment or kind ("a cytosolic kinase",
     "a circulating plasma protein") is enough for `no`; no localisation assay is needed. The examples
     in the prompt are generic on purpose, so they do not name SurfaceBench genes.
+  - Tried after the second run and reverted: a contextual verdict needing a surface assay on intact,
+    non-permeabilised cells expressing the human protein from its own gene. It cost more answers than
+    it fixed (run 3 in section 2.6), mostly by excluding stable_surface_attachment proteins.
 - Dropped: everything about clips, ledgers, block builders, A2, `llm_family`, `has_known_ligand`,
   `evidence_tier`, antibody clones and pairing rules for downstream builders.
-- Request text: gene symbol and id, other names, UniProt accession, the names the NER matched, the
-  database surface calls (labelled "context, not evidence"), then one block per publication (`Doc: <id>
-  (year)`, sentences prefixed with their section). The layout follows the MoA literature input. UniProt
-  function descriptions are not sent, so they cannot leak into a sentences-only verdict.
+- Request text: gene symbol and id, other names, UniProt accession, the names the NER matched, the HPA and
+  GO surface calls (labelled "context, not evidence"), then the UniProt block and one block per publication
+  (`Doc: <id> (year)`, sentences prefixed with their section). The layout follows the MoA literature input.
+- After the second run, the UniProt block was added (`request.uniprot_lines`): `Doc: uniprot:<first
+  Swiss-Prot accession> (UniProt annotation)`, one `[uniprot_location]` line per UniProt location of the
+  target dataset (with its isoform) and one `[uniprot_function]` line per function text, PubMed and ECO
+  references removed. Its lines can be quoted. Rules in the prompt: a direct assay outranks them; "Cell
+  membrane" or "Membrane" does not say which face, so it gives `yes` only with an extracellular part shown;
+  a verdict resting on UniProt alone has confidence `low`; a UniProt location or function line naming a
+  compartment or kind is enough for `no`, like a sentence. Before, UniProt function text was not sent and
+  most `no` errors were kinases and ER proteins with no sentence naming their compartment. Membrane
+  topology (transmembrane spans, "Single-pass type I") is not in the target dataset, so it is not shown.
+- Only genes with at least one selected sentence get a request, so the block never answers alone for a gene
+  the literature is silent on. The release's `sentences` count is of publication sentences only.
 
 ### 1.7 Judge (done: schema and prompt; runs only in the evaluation harness)
 
@@ -117,6 +134,16 @@ Changes:
   are kept too.
 - The patterns are stored as JSON package data with their source and licence, not as Python.
 - Each category's patterns are joined into one case-insensitive Polars (Rust) regex.
+- After the second run, four categories got a `requires` list (ours): the sentence must also match one of
+  those patterns. Their patterns were written for papers already retrieved on a surface query; on the whole
+  literature, 40% of the run 2 sentences matched mass spectrometry alone ("LC-MS/MS" in drug assays, "CSC"
+  for cancer stem cells), and most others shedding alone (gene lists naming an MMP or ADAM). The gates:
+  `mass_spec_surfaceome` needs a cell surface, plasma membrane, surfaceome or glycoproteome word;
+  `shedding` needs shed, cleave, ectodomain, soluble, secretase or "released from"; `other` needs a
+  receptor, agonist, arrestin, BRET, ligand, cell surface, extracellular or internalisation word; `if`
+  needs a surface, membrane, permeabilisation, antibody, stain, label, colocalisation, marker or trypsin
+  word ("intact cells" alone matched kinase assays). Of the 9,756 sentences run 2 sent, 4,846 fail the
+  gates; a sample of the dropped ones were all off-topic, and the freed places go to other sentences.
 - Dropped from theirs: the per-category Europe PMC and PubTator queries, `section_weights`,
   `accepts_paper_level_evidence`, and the "target mentioned" score boost.
 
@@ -127,12 +154,17 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
 - Score: the highest category weight in the sentence. Weight 3 for the direct surface assays (IF, flow
   cytometry, surface biotinylation, IHC, surfaceome MS, paired western blot). Weight 2 for surface
   expression, overexpression, structure with ECD and intracellular. Weight 1 for shedding and other.
-- Ties: section (title, abstract, results, figure, table, discussion, conclusion, introduction, methods,
-  then the rest), then the newer year, then a fixed hash.
+- Ties: section (abstract, results, figure, table, title, discussion, conclusion, introduction, methods,
+  then the rest), then the newer year, then a fixed hash. Titles ranked first until after the second run;
+  a title states a paper's topic (often a drug assay), which is not the gene's location.
 - Cap: 60 sentences per gene and 3 per publication. Each publication's best sentence is taken before any
   publication's second one (round-robin).
 - A repeated sentence text is kept once per gene.
-- A sentence with neither a PubMed nor a PMC id (a preprint-only match) is left out, as in the MoA step.
+- A sentence with neither a PubMed nor a PMC id is left out. The match stores a Europe PMC preprint's `PPR`
+  id as its `pmid`; that is not a PubMed id, and the release's `pmid` must be digits, so it is treated as
+  missing and a preprint-only sentence is left out (304 of the run 2 sentences were). The MoA step keeps them.
+- A sentence in which Europe PMC tagged more than 5 distinct genes (any gene, counted per publication) is a
+  gene list and is left out (ours, after the second run).
 
 ### 2.3 Running the model (done, `staging.py`, `surfaceome_literature.py`)
 
@@ -142,10 +174,10 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
 - Model plan: Haiku 5.5 first, to test the pipeline. Then ask Polina before trying Sonnet 5.5. Final run
   on Opus 5.5. Judge: Opus 5.5.
 - Incremental cache: a gene is sent again only when its sentence set changes (`content_key` = target id +
-  hash of the sorted sentence hashes) or when the model, effort, prompt, schema, keywords or selection
-  limits change (the output tag, `<model>-p<sha8>`).
+  hash of the sorted sentence and UniProt line hashes) or when the model, effort, prompt, schema,
+  keywords, selection limits or section ranks change (the output tag, `<model>-p<sha8>`).
 - Carry-forward: a changed selection keeps the gene's previous answer when none of its new sentences has
-  a weight-3 category and every document the answer cites is still selected (the MoA rule, with
+  a weight-3 category (UniProt lines never do, so a changed UniProt annotation alone is carried) and every document the answer cites is still selected (the MoA rule, with
   "strong keyword" in place of the MoA mechanism cue).
 - Test runs: `target_ids` and `sample_size` limit the genes; `max_compute` aborts before any batch. A
   limited run publishes under its own suffixed snapshot path.

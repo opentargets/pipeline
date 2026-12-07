@@ -3,7 +3,9 @@
 The keywords are data (``data/keywords.json``), so they can be tuned without a code change; the file's
 sha256 is part of the staging tag. Every category but ``intracellular`` is a Surfaceome hallmark list
 copied verbatim (MIT, see ``SURFACEOME_LICENSE``); ``intracellular`` is ours and finds counter-evidence.
-A sentence matches a category when any of its patterns matches the sentence alone.
+A sentence matches a category when any of its patterns matches the sentence alone and, for a category with
+``requires`` (ours: their patterns were written for papers already retrieved on a surface query, and on the
+whole literature they also match any mass spectrometry, gene list or inhibitor assay), any of those too.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ def _raw() -> bytes:
 
 
 def load_keywords() -> dict[str, Any]:
-    """The packaged keyword file: ``version``, ``case_insensitive``, ``source`` and ``categories``."""
+    """The packaged keyword file: ``version``, ``case_insensitive``, ``source``, ``requires`` and ``categories``."""
     return json.loads(_raw().decode('utf-8'))
 
 
@@ -48,10 +50,12 @@ def matched_categories(text: pl.Expr, keywords: dict[str, Any] | None = None) ->
     """
     keywords = keywords or load_keywords()
     flags = keywords['case_insensitive']
-    hits = [
-        pl.when(text.str.contains(category_pattern(spec['patterns'], flags))).then(pl.lit(name))
-        for name, spec in keywords['categories'].items()
-    ]
+    hits = []
+    for name, spec in keywords['categories'].items():
+        hit = text.str.contains(category_pattern(spec['patterns'], flags))
+        if spec.get('requires'):
+            hit &= text.str.contains(category_pattern(spec['requires'], flags))
+        hits.append(pl.when(hit).then(pl.lit(name)))
     return pl.concat_list(hits).list.drop_nulls()
 
 

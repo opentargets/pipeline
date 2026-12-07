@@ -93,3 +93,20 @@ def test_insufficient_evidence_without_claims_is_not_a_demotion() -> None:
 
     assert row['verdict'] == row['modelVerdict'] == 'insufficient_evidence'
     assert row['reasonFitsVerdict']
+
+
+def test_a_uniprot_line_can_be_quoted() -> None:
+    uniprot = {
+        'doc': 'uniprot:P00001',
+        'pmid': None,
+        'pmcid': None,
+        'section': 'uniprot_location',
+        'year': None,
+        'text': 'Cytoplasm',
+    }
+    claim = {**_claim('uniprot:P00001', 'Cytoplasm'), 'direction': 'refutes', 'evidenceType': 'db_annotation'}
+
+    rows = g.check_claims('ENSG01', _extraction([claim], 'no', 'cytoplasmic'), [*SENTENCES, uniprot])
+
+    assert rows[0]['valid']
+    assert (rows[0]['pmid'], rows[0]['pmcid'], rows[0]['section']) == (None, None, 'uniprot_location')

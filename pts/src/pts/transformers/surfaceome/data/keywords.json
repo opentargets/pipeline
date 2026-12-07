@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "case_insensitive": true,
   "source": {
     "repository": "https://github.com/Deliverome-Project/accessible-surfaceome",
@@ -8,6 +8,7 @@
     "object": "_CATEGORY_SPECS[*].hallmark_patterns",
     "licence": "MIT"
   },
+  "requires": "A category with \"requires\" (ours, not Surfaceome) matches only when one of its patterns and one of its \"requires\" patterns match the sentence.",
   "categories": {
     "ihc": {
       "origin": "surfaceome",
@@ -22,6 +23,10 @@
       "origin": "surfaceome",
       "weight": 3.0,
       "note": "Non-permeabilised or live-cell immunofluorescence, or colocalisation with a plasma membrane marker.",
+      "requires": [
+        "surface|membrane|permeabili[sz]|antibod|stain|immuno|fluoresc|label|colocali[sz]|co[-\\s]?locali[sz]|marker|merge|trypsin"
+      ],
+      "requires_note": "Ours: \"intact cells\" or \"live cells\" alone also matches kinase assays and interactomes.",
       "patterns": [
         "(non[-\\s]?permeabili[sz]ed|unpermeabili[sz]ed|intact|live)\\s+(cells|t\\s*cells|lymphocytes|leukocytes|tumou?r\\s*cells)",
         "surface\\s+(staining|expression|labeling|fluorescen|signal)",
@@ -51,6 +56,10 @@
       "origin": "surfaceome",
       "weight": 3.0,
       "note": "Surface proteomics by mass spectrometry or cell surface capture.",
+      "requires": [
+        "cell[-\\s]?surface|plasma\\s*membrane|surfaceome|surface\\s*(proteom|protein|glyco|capture|label|biotin|express|marker|antigen)|glycoproteom|membrane\\s+proteom"
+      ],
+      "requires_note": "Ours: the patterns alone match any LC-MS/MS or mass spectrometry, and \"CSC\" matches cancer stem cells.",
       "patterns": [
         "(LC[-\\s]?MS/?MS?|mass\\s*spectrometr|cell[-\\s]?surface\\s*capture|CSC|surfaceome|surface\\s*proteom)",
         "(periodate|sialic[-\\s]?acid|hydrazide|biocytin\\s*hydrazide).*?(biotin|enrichment|capture|labeling)"
@@ -60,6 +69,10 @@
       "origin": "surfaceome",
       "weight": 1.0,
       "note": "Ectodomain shedding and soluble forms in circulation.",
+      "requires": [
+        "\\bshed|sheddase|cleav|ectodomain|soluble|secretase|release[ds]?\\s+(from|into)"
+      ],
+      "requires_note": "Ours: the patterns alone match any sentence naming an ADAM or MMP gene, such as gene lists.",
       "patterns": [
         "(ectodomain\\s+shedding|ectodomain\\s+release|shedding\\s+of|sheddase|ADAM[-\\s]?17|ADAM[-\\s]?10|BACE[-\\s]?1|MMP[-\\s]?\\d+|γ[-\\s]?secretase|gamma[-\\s]?secretase|regulated\\s+intramembrane)",
         "(soluble|shed|cleaved)\\s+(form|ectodomain|fragment|protein)[^.]{0,200}?(serum|plasma|circulat|supernatant|detect|measur|elevat)"
@@ -107,6 +120,10 @@
       "origin": "surfaceome",
       "weight": 1.0,
       "note": "Ligand binding pharmacology, proximity labelling near the membrane, internalisation assays.",
+      "requires": [
+        "receptor|agonist|arrestin|BRET|radioligand|cell[-\\s]?surface|extracellular|plasma\\s*membrane|ligand|internali[sz]|endocyt"
+      ],
+      "requires_note": "Ours: the patterns alone match enzyme inhibitor potency (IC50, Ki, Kd) and cAMP readouts of intracellular targets.",
       "patterns": [
         "(radioligand|BRET|β[-\\s]?arrestin|beta[-\\s]?arrestin|agonist|antagonist|cAMP|EC50|IC50|\\bKi\\b|\\bKd\\b)[^.]{0,200}?(binding|recruitment|potency|engagement|surface|extracellular)",
         "(APEX2?|TurboID|BioID|proximity\\s+labeling|proximity\\s+biotinylation)[^.]{0,200}?(surface|membrane|extracellular|plasma\\s+membrane)",

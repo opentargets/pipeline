@@ -133,7 +133,13 @@ class Claim(StructModel):
     pmcid: str | None = Field(
         min_length=1, description='PubMed Central identifier of the publication; null if it has none'
     )
-    section: str | None = Field(min_length=1, description='Europe PMC section label of the sentence, e.g. results')
+    section: str | None = Field(
+        min_length=1,
+        description=(
+            'Europe PMC section label of the sentence, e.g. results; uniprot_location or uniprot_function for a '
+            'line of the UniProt annotation, which has no pmid, pmcid or year'
+        ),
+    )
     year: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(ge=0, description='Publication year')
     claimType: ClaimType = Field(description='What the sentence says about the protein (e.g. surface_expression)')
     direction: ClaimDirection = Field(description='Whether the sentence supports or refutes surface accessibility')
@@ -148,7 +154,8 @@ class TargetSurfaceAccessibility(DatasetModel):
     dataset_description: ClassVar[str] = (
         'Whether the literature places each candidate target protein at the cell surface, where a binder can '
         'reach it from outside the cell, read by a language model from Europe PMC sentences that name the '
-        'target. Candidates are targets UniProt, HPA or GO already locate at the cell surface'
+        'target and from its UniProt annotation. Candidates are targets UniProt, HPA or GO already locate at '
+        'the cell surface'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Target',)
     example: ClassVar[dict] = {

@@ -27,6 +27,7 @@ from pts.transformers.surfaceome import candidates as cand
 from pts.transformers.surfaceome import grounding, staging, storage
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome import sentences as st
+from pts.transformers.surfaceome.request import literature_count
 from pts.transformers.surfaceome.schemas import SurfaceExtraction
 from pts.transformers.utils.dataset import scan_dataset
 
@@ -79,7 +80,14 @@ def _metadata(output: Any, input_release: str, genes: int) -> dict[str, Any]:
 def _scratch_digest(target_ids: list[str]) -> str:
     """The first 8 hex of the sha256 of the genes and the selection limits, so a scratch belongs to one set."""
     document = json.dumps(
-        {'targets': target_ids, 'keywords': kw.keywords_sha256(), 'per_gene': st.PER_GENE, 'per_pub': st.PER_PUB},
+        {
+            'targets': target_ids,
+            'keywords': kw.keywords_sha256(),
+            'per_gene': st.PER_GENE,
+            'per_pub': st.PER_PUB,
+            'max_genes': st.MAX_GENES,
+            'section_rank': st.SECTION_RANK,
+        },
         sort_keys=True,
     )
     return hashlib.sha256(document.encode('utf-8')).hexdigest()[:8]
@@ -197,7 +205,9 @@ def stage_surfaceome_literature(
         extraction = SurfaceExtraction.model_validate(found['extraction'])
         claims = grounding.check_claims(row['targetId'], extraction, sentences)
         claim_rows += claims
-        gene_rows.append(grounding.gene_row(genes[row['targetId']], extraction, claims, len(sentences), carried))
+        gene_rows.append(
+            grounding.gene_row(genes[row['targetId']], extraction, claims, literature_count(sentences), carried)
+        )
 
     data = grounding.gene_frame(gene_rows)
     claims_df = grounding.claim_frame(claim_rows)

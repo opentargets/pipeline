@@ -23,7 +23,7 @@ from pts.transformers.clinical_mira.record_store import record_schema, text_sha2
 from pts.transformers.clinical_mira.staged_outputs import MoaOutput, schema_digest
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome import sentences as st
-from pts.transformers.surfaceome.request import extract_request
+from pts.transformers.surfaceome.request import extract_request, uniprot_lines
 from pts.transformers.surfaceome.schemas import SurfaceExtraction, load_prompt, ruleset_sha256
 
 if TYPE_CHECKING:
@@ -35,7 +35,7 @@ NAME = 'surfaceome_literature'
 MODELS = ('claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5')
 """The models the step may run: Haiku to test the pipeline, then Sonnet, then Opus for the final run."""
 
-LOGIC_VERSION = 1
+LOGIC_VERSION = 2
 """Bump on any change to the request text or the record layout that ``params`` does not cover."""
 
 
@@ -51,6 +51,7 @@ def surfaceome_output(model: str, effort: str) -> MoaOutput:
             'per_pub': st.PER_PUB,
             'min_chars': st.MIN_CHARS,
             'max_chars': st.MAX_CHARS,
+            'max_genes': st.MAX_GENES,
             'section_rank': st.SECTION_RANK,
             'keywords_sha256': kw.keywords_sha256(),
             'carry_forward': True,
@@ -87,7 +88,7 @@ def scope(candidates: pl.DataFrame, target_ids: list[str] | None, sample_size: i
 
 
 def requests(picked: pl.DataFrame, candidates: pl.DataFrame, strong_weight: float) -> pl.DataFrame:
-    """Build the extraction request of each gene from its selected sentences.
+    """Build the extraction request of each gene from its UniProt annotation and selected sentences.
 
     Args:
         picked: Output of ``sentences.select_sentences``, in selection order.
@@ -96,8 +97,9 @@ def requests(picked: pl.DataFrame, candidates: pl.DataFrame, strong_weight: floa
 
     Returns:
         pl.DataFrame: ``targetId``, ``approvedSymbol``, ``request``, ``content_key`` and ``sentences`` (a JSON
-        list of ``{doc, sha256, strong, pmid, pmcid, section, year, text}`` in selection order), one row per
-        candidate with at least one sentence, ordered by ``targetId``.
+        list of ``{doc, sha256, strong, pmid, pmcid, section, year, text}``: the UniProt lines, never strong,
+        then the sentences in selection order), one row per candidate with at least one selected sentence,
+        ordered by ``targetId``.
     """
     genes = {row['targetId']: row for row in candidates.to_dicts()}
     by_gene: dict[str, list[dict]] = {}
@@ -107,7 +109,7 @@ def requests(picked: pl.DataFrame, candidates: pl.DataFrame, strong_weight: floa
             by_gene.setdefault(row['targetId'], []).append(row)
     rows = []
     for target_id in sorted(by_gene):
-        shown = by_gene[target_id]
+        shown = uniprot_lines(genes[target_id]) + by_gene[target_id]
         sentences = [
             {
                 'doc': s['doc'],

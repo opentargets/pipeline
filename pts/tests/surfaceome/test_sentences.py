@@ -137,3 +137,46 @@ def test_the_content_key_ignores_sentence_order() -> None:
     assert s.content_key('ENSG1', a) == s.content_key('ENSG1', a[::-1])
     assert s.content_key('ENSG1', a).startswith('ENSG1|')
     assert s.content_key('ENSG1', a) != s.content_key('ENSG1', a[:1])
+
+
+def _crowd(n: int, pmid: str) -> list[dict]:
+    text = f'GENE1 and {n - 1} other genes showed membranous staining in the tumour.'
+    return [_row(pmid, text, mappedId=f'ENSG{i}') for i in range(1, n + 1)]
+
+
+def test_a_sentence_naming_more_than_max_genes_is_a_gene_list() -> None:
+    match = _match(_crowd(s.MAX_GENES, '1') + _crowd(s.MAX_GENES + 1, '2'))
+
+    kept = s.keep_sentences(match, ['ENSG1'], kw.load_keywords())
+
+    assert kept['pub'].to_list() == ['1']
+
+
+def test_genes_are_counted_per_publication() -> None:
+    crowded = _crowd(s.MAX_GENES + 1, '1')
+    alone = _row('2', crowded[0]['text'])
+
+    kept = s.keep_sentences(_match([*crowded, alone]), ['ENSG1'], kw.load_keywords())
+
+    assert kept['pub'].to_list() == ['2']
+
+
+def test_a_title_ranks_after_results_figures_and_tables() -> None:
+    rows = [
+        _row('1', IHC + ' A.', section='title'),
+        _row('2', IHC + ' B.', section='results'),
+        _row('3', IHC + ' C.', section='table'),
+        _row('4', IHC + ' D.', section='discuss'),
+    ]
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
+
+    assert s.select_sentences(kept)['doc'].to_list() == ['pmid2', 'pmid3', 'pmid1', 'pmid4']
+
+
+def test_a_preprint_id_is_not_a_pubmed_id() -> None:
+    match = _match([_row('PPR123', FLOW), _row('PPR456', IHC, pmcid='PMC7')])
+
+    picked = s.select_sentences(s.keep_sentences(match, ['ENSG1'], kw.load_keywords()))
+
+    assert picked['doc'].to_list() == ['pmc7']
+    assert picked['pmid'].to_list() == [None]

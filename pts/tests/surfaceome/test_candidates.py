@@ -148,3 +148,14 @@ def test_candidates_can_keep_every_target_for_the_evaluation() -> None:
 
     assert out['targetId'].to_list() == ['ENSG01', 'ENSG02', 'ENSG03']
     assert out.filter(pl.col('targetId') == 'ENSG03')['surfaceCalls'].to_list() == [None]
+
+
+def test_candidates_carry_every_uniprot_location_inside_the_cell_included() -> None:
+    out = c.candidates(_targets(), SLTERMS)
+
+    first, second = out.to_dicts()
+    assert first['uniprotLocations'] == [
+        {'source': 'uniprot', 'isoform': None, 'location': 'Nucleus'},
+        {'source': 'uniprot', 'isoform': 'Isoform 2', 'location': 'Apical cell membrane'},
+    ]
+    assert second['uniprotLocations'] is None

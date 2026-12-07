@@ -79,6 +79,27 @@ def location_calls(targets: pl.DataFrame, sl_terms: list[str], hpa_sources: list
     )
 
 
+def uniprot_locations(targets: pl.DataFrame) -> pl.DataFrame:
+    """Every UniProt location of each target, surface or not: ``targetId`` and ``uniprotLocations``.
+
+    ``uniprotLocations`` is a distinct, sorted list of ``SURFACE_CALL`` with source ``uniprot``; the request
+    shows it so the model can cite where UniProt places the protein, inside the cell included.
+    """
+    return (
+        targets
+        .select(targetId='id', loc='subcellularLocations')
+        .explode('loc', empty_as_null=False, keep_nulls=False)
+        .unnest('loc')
+        .filter(pl.col('source') == 'uniprot')
+        .select('targetId', source=pl.lit('uniprot'), isoform=pl.col('targetModifier'), location=pl.col('location'))
+        .unique()
+        .sort('targetId', 'isoform', 'location', nulls_last=False)
+        .group_by('targetId', maintain_order=True)
+        .agg(uniprotLocations=pl.struct('source', 'isoform', 'location'))
+        .with_columns(pl.col('uniprotLocations').cast(pl.List(SURFACE_CALL)))
+    )
+
+
 def go_calls(targets: pl.DataFrame, go_terms: dict[str, str]) -> pl.DataFrame:
     """The GO surface calls: ``targetId`` and the ``SURFACE_CALL`` fields, one row per annotation.
 
@@ -117,8 +138,8 @@ def candidates(
     Returns:
         pl.DataFrame: ``targetId``, ``approvedSymbol``, ``symbols`` (synonyms and obsolete symbols,
         sorted, without the approved symbol), ``uniprotIds`` (Swiss-Prot, sorted),
-        ``functionDescriptions``, ``sources`` (sorted) and ``surfaceCalls`` (distinct, sorted), sorted
-        by ``targetId``.
+        ``functionDescriptions``, ``uniprotLocations`` (every UniProt location, distinct, sorted; null when
+        none), ``sources`` (sorted) and ``surfaceCalls`` (distinct, sorted), sorted by ``targetId``.
     """
     terms = terms or load_surface_terms()
     targets = without_enums(targets.select(TARGET_COLUMNS))
@@ -157,8 +178,16 @@ def candidates(
     return (
         labels
         .join(calls, on='targetId', how='left' if all_targets else 'inner')
+        .join(uniprot_locations(targets), on='targetId', how='left')
         .select(
-            'targetId', 'approvedSymbol', 'symbols', 'uniprotIds', 'functionDescriptions', 'sources', 'surfaceCalls'
+            'targetId',
+            'approvedSymbol',
+            'symbols',
+            'uniprotIds',
+            'functionDescriptions',
+            'uniprotLocations',
+            'sources',
+            'surfaceCalls',
         )
         .sort('targetId')
     )

@@ -34,7 +34,7 @@ from pts.transformers.surfaceome import evaluation as ev
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome import sentences as st
 from pts.transformers.surfaceome import staging
-from pts.transformers.surfaceome.request import judge_request
+from pts.transformers.surfaceome.request import judge_request, literature_count
 from pts.transformers.surfaceome.schemas import JudgeVerdict, SurfaceExtraction, load_prompt
 from pts.transformers.utils.dataset import scan_dataset
 
@@ -131,7 +131,7 @@ def cmd_requests(run: Path, args: argparse.Namespace) -> None:
     shown = pl.DataFrame(
         {
             'targetId': requests['targetId'],
-            'sentences': [len(json.loads(text)) for text in requests['sentences']],
+            'sentences': [literature_count(json.loads(text)) for text in requests['sentences']],
         },
         schema={'targetId': pl.String, 'sentences': pl.UInt32},
     )

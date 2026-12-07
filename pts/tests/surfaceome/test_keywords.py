@@ -68,3 +68,34 @@ def test_the_sha256_changes_with_the_file_bytes() -> None:
 
 def test_category_weights_cover_every_category() -> None:
     assert set(k.category_weights()) == {*SURFACEOME_CATEGORIES, 'intracellular'}
+
+
+GATED = ['if', 'mass_spec_surfaceome', 'shedding', 'other']
+
+
+def test_only_the_noisy_categories_have_our_requires_patterns() -> None:
+    keywords = k.load_keywords()
+
+    assert [name for name, spec in keywords['categories'].items() if spec.get('requires')] == GATED
+    for name in GATED:
+        assert keywords['categories'][name]['origin'] == 'surfaceome'
+        for pattern in keywords['categories'][name]['requires']:
+            pl.Series(['x']).str.contains(f'(?i){pattern}')
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('Quantification of the GENE1 inhibitor drugx in human plasma by LC-MS/MS.', []),
+        ('GENE1 sustains CSC properties in breast cancer.', []),
+        ('Cell surface capture and mass spectrometry identified GENE1.', ['mass_spec_surfaceome']),
+        ('Hub genes included CXCL8, MMP1, GENE1 and LCN2.', []),
+        ('ADAM17 releases soluble GENE1 into the serum.', ['shedding']),
+        ('Drugx inhibited GENE1 kinase with an IC50 of 3 nM and high potency.', []),
+        ('A GENE1 antagonist showed nanomolar binding potency.', ['other']),
+        ('GENE1 kinase activity rose in intact cells.', []),
+        ('Antibody staining of intact cells showed GENE1.', ['if']),
+    ],
+)
+def test_a_gated_category_needs_its_requires_pattern_too(text: str, expected: list[str]) -> None:
+    assert _match(text) == [expected]

@@ -85,6 +85,29 @@ def test_requests_hold_the_text_key_and_strong_flags() -> None:
     assert row['content_key'].startswith('ENSG01|')
 
 
+def test_requests_put_the_uniprot_lines_first_and_never_strong() -> None:
+    annotated = CANDIDATES.with_columns(
+        uniprotLocations=pl.Series([[{'source': 'uniprot', 'isoform': None, 'location': 'Cytoplasm'}], None]),
+        functionDescriptions=pl.Series([['A kinase.'], None]),
+    )
+
+    req = s.requests(_picked([('ENSG01', '1', 'AAA flow.', 3.0)]), annotated, strong_weight=3.0)
+
+    sentences = json.loads(req.row(0, named=True)['sentences'])
+    assert [(x['doc'], x['section'], x['strong']) for x in sentences] == [
+        ('uniprot:P00001', 'uniprot_location', False),
+        ('uniprot:P00001', 'uniprot_function', False),
+        ('pmid1', 'results', True),
+    ]
+    assert 'Doc: uniprot:P00001 (UniProt annotation)' in req.row(0, named=True)['request']
+
+
+def test_a_gene_with_uniprot_lines_but_no_sentences_has_no_request() -> None:
+    annotated = CANDIDATES.with_columns(functionDescriptions=pl.Series([['A kinase.'], None]))
+
+    assert s.requests(_picked([]), annotated, strong_weight=3.0).height == 0
+
+
 def _record(content_key: str, sentences: list[dict], claims_doc: str, run_id: str = 'r1') -> dict:
     extraction = {'verdict': 'yes', 'claims': [{'doc': claims_doc}]}
     return {
