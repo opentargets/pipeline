@@ -302,3 +302,19 @@ Run 3, 2026-12-04: the contextual evidence bar in section 1.6 added; same genes 
 - Their release kappa 0.75 (run 2: 0.78); our replicates 0.93, 1.00, 0.93. Judge `verdictSupported` yes
   for 122 of 140; 7 refusals. Cost about $3.70.
 
+
+Request scan, 2026-12-07: every candidate's request built with code `79f76075` (their paper gate across all
+match files, per-category budget, topic anchors, title filter), no model call. Results in
+`gs://surfaceome_staging/eval/runs/2026-12-07-scan-79f76075/`, with the evaluation genes' requests in
+`run-haiku-4/`.
+
+- 6,553 candidates; 5,836 have sentences. Sentences per gene: median 26, 90th percentile 68, max 152.
+  Request text 60.3 million characters in all (mean 10,300 per gene; run 2's evaluation genes: 15,400).
+- Evaluation genes: 189 of 196 have sentences, median 54; 3.3 million characters (run 2: 3.0 million).
+- 4,788 gene-paper pairs dropped by the title filter.
+- Sentences by category: ptm 36,113, topology 27,816, structure 21,025, intracellular 19,272, then the
+  surface categories (surface_expression 16,698 down to western_blot_paired 991). 1,140 of 5,870 genes
+  have no sentence in a surface category.
+- The ptm topic adds noise: 32,401 of the 183,824 sentences mention phosphorylation, mostly signalling
+  (for example "phosphorylation of components in the EGFR-ERK1/2 pathway"). Theirs reads these papers
+  through the Haiku trim; we do not.
