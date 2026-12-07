@@ -8,8 +8,8 @@ from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome import sentences as s
 
 FLOW = 'GENE1 was detected by flow cytometry on the surface of intact cells.'
-IHC = 'GENE1 showed membranous staining in the tumour.'
-SHED = 'The soluble form of GENE1 was measured in serum.'
+IHC = 'GENE1 showed membranous staining by immunohistochemistry in the tumour.'
+SHED = 'The soluble form of GENE1 released by shedding was measured in serum.'
 PLAIN = 'GENE1 was cloned from a cDNA library in 1999.'
 
 SCHEMA = {
@@ -139,28 +139,6 @@ def test_the_content_key_ignores_sentence_order() -> None:
     assert s.content_key('ENSG1', a) != s.content_key('ENSG1', a[:1])
 
 
-def _crowd(n: int, pmid: str) -> list[dict]:
-    text = f'GENE1 and {n - 1} other genes showed membranous staining in the tumour.'
-    return [_row(pmid, text, mappedId=f'ENSG{i}') for i in range(1, n + 1)]
-
-
-def test_a_sentence_naming_more_than_max_genes_is_a_gene_list() -> None:
-    match = _match(_crowd(s.MAX_GENES, '1') + _crowd(s.MAX_GENES + 1, '2'))
-
-    kept = s.keep_sentences(match, ['ENSG1'], kw.load_keywords())
-
-    assert kept['pub'].to_list() == ['1']
-
-
-def test_genes_are_counted_per_publication() -> None:
-    crowded = _crowd(s.MAX_GENES + 1, '1')
-    alone = _row('2', crowded[0]['text'])
-
-    kept = s.keep_sentences(_match([*crowded, alone]), ['ENSG1'], kw.load_keywords())
-
-    assert kept['pub'].to_list() == ['2']
-
-
 def test_a_title_ranks_after_results_figures_and_tables() -> None:
     rows = [
         _row('1', IHC + ' A.', section='title'),
@@ -180,3 +158,33 @@ def test_a_preprint_id_is_not_a_pubmed_id() -> None:
 
     assert picked['doc'].to_list() == ['pmc7']
     assert picked['pmid'].to_list() == [None]
+
+
+def test_a_sentence_counts_for_a_category_only_if_its_paper_passes_the_gate() -> None:
+    lone = 'GENE1 levels were measured by LC-MS/MS.'
+    rows = [
+        _row('1', lone),
+        _row('2', lone),
+        _row('2', 'A surfaceome screen of tumour cells.', mappedId='ENSG9'),
+    ]
+
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
+
+    assert kept['pub'].to_list() == ['2']
+    assert kept['categories'].to_list() == [['mass_spec_surfaceome']]
+
+
+def test_the_gate_reads_every_sentence_of_the_paper_whatever_it_tagged() -> None:
+    rows = [_row('1', 'GENE1 levels were measured by LC-MS/MS.'), _row('1', 'Cell surface proteomics.', type='DS')]
+
+    kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
+
+    assert kept['pub'].to_list() == ['1']
+
+
+def test_our_intracellular_category_has_no_gate() -> None:
+    kept = s.keep_sentences(
+        _match([_row('1', 'GENE1 was retained in the ER of HeLa cells.')]), ['ENSG1'], kw.load_keywords()
+    )
+
+    assert kept['categories'].to_list() == [['intracellular']]

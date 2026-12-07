@@ -21,7 +21,7 @@ from pts.transformers.surfaceome.surfaceome_literature import (
 from tests.surfaceome.test_candidates import SLTERMS, _targets
 
 FLOW = 'AAA was detected by flow cytometry on the surface of intact cells.'
-IHC = 'BBB showed membranous staining in the tumour.'
+IHC = 'BBB showed membranous staining by immunohistochemistry in the tumour.'
 TAG = staging.surfaceome_output('claude-haiku-5-5', 'medium').tag()
 
 

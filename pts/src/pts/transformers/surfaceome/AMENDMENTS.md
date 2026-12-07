@@ -134,17 +134,22 @@ Changes:
   are kept too.
 - The patterns are stored as JSON package data with their source and licence, not as Python.
 - Each category's patterns are joined into one case-insensitive Polars (Rust) regex.
-- After the second run, four categories got a `requires` list (ours): the sentence must also match one of
-  those patterns. Their patterns were written for papers already retrieved on a surface query; on the whole
-  literature, 40% of the run 2 sentences matched mass spectrometry alone ("LC-MS/MS" in drug assays, "CSC"
-  for cancer stem cells), and most others shedding alone (gene lists naming an MMP or ADAM). The gates:
-  `mass_spec_surfaceome` needs a cell surface, plasma membrane, surfaceome or glycoproteome word;
-  `shedding` needs shed, cleave, ectodomain, soluble, secretase or "released from"; `other` needs a
-  receptor, agonist, arrestin, BRET, ligand, cell surface, extracellular or internalisation word; `if`
-  needs a surface, membrane, permeabilisation, antibody, stain, label, colocalisation, marker or trypsin
-  word ("intact cells" alone matched kinase assays). Of the 9,756 sentences run 2 sent, 4,846 fail the
-  gates; a sample of the dropped ones were all off-topic, and the freed places go to other sentences.
-- Dropped from theirs: the per-category Europe PMC and PubTator queries, `section_weights`,
+- Their discovery is kept as a paper gate (theirs, copied verbatim: `query_clauses` and `pubtator_terms`
+  of each category). They run the patterns only on papers a search found for the gene and the category:
+  Europe PMC with the gene AND every query clause, or PubTator with the gene as an entity and the terms
+  (`_evidence_retrieval_discovery.py`). We have no search, so a sentence counts for a category only when its
+  paper passes: every clause matches one of the paper's sentences in the match file (any sentence with the
+  paper's id, whatever it tagged), or every PubTator term does. A quoted phrase matches its word tokens in
+  order with any punctuation between, as Europe PMC matches phrases. Ours `intracellular` has no gate.
+- Differences that remain: the match holds only sentences where the NER tagged something, so the gate sees
+  less of a paper than Europe PMC's full-text index and is stricter; PubTator's relevance search is read as
+  "every term appears"; their per-category paper budget (`max_papers`) is replaced by our per-gene cap.
+- Why: without the gate, their patterns ran over every sentence naming the gene. 40% of the run 2 sentences
+  matched mass spectrometry alone ("LC-MS/MS" in drug assays, "CSC" for cancer stem cells), most others
+  shedding alone (gene lists naming an MMP). In theirs, "CSC" can only fire in a paper the search found on
+  "surfaceome" or "cell-surface capture". A first fix after run 2 used word lists of ours; it was replaced
+  by their own queries before any run.
+- Dropped from theirs: `section_weights`,
   `accepts_paper_level_evidence`, and the "target mentioned" score boost.
 
 ### 2.2 Sentence score and cap (done, `sentences.py`)
@@ -156,15 +161,16 @@ Ours replaces their score (section weight + hallmark count, capped at 2, + targe
   expression, overexpression, structure with ECD and intracellular. Weight 1 for shedding and other.
 - Ties: section (abstract, results, figure, table, title, discussion, conclusion, introduction, methods,
   then the rest), then the newer year, then a fixed hash. Titles ranked first until after the second run;
-  a title states a paper's topic (often a drug assay), which is not the gene's location.
+  a title states a paper's topic (often a drug assay), which is not the gene's location. Theirs scores a
+  snippet by a per-category section weight, and sections it does not list, title and abstract among them,
+  get the lowest default (0.5).
 - Cap: 60 sentences per gene and 3 per publication. Each publication's best sentence is taken before any
   publication's second one (round-robin).
 - A repeated sentence text is kept once per gene.
 - A sentence with neither a PubMed nor a PMC id is left out. The match stores a Europe PMC preprint's `PPR`
   id as its `pmid`; that is not a PubMed id, and the release's `pmid` must be digits, so it is treated as
-  missing and a preprint-only sentence is left out (304 of the run 2 sentences were). The MoA step keeps them.
-- A sentence in which Europe PMC tagged more than 5 distinct genes (any gene, counted per publication) is a
-  gene list and is left out (ours, after the second run).
+  missing and a preprint-only sentence is left out (304 of the run 2 sentences were). Their discovery skips
+  preprints too (`PPR records do not carry numeric PMIDs`). The MoA step keeps them.
 
 ### 2.3 Running the model (done, `staging.py`, `surfaceome_literature.py`)
 

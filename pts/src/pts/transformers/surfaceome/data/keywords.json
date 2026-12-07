@@ -1,19 +1,26 @@
 {
-  "version": 2,
+  "version": 3,
   "case_insensitive": true,
   "source": {
     "repository": "https://github.com/Deliverome-Project/accessible-surfaceome",
     "commit": "e7a1497",
     "file": "src/accessible_surfaceome/tools/_evidence_retrieval_catalog.py",
     "object": "_CATEGORY_SPECS[*].hallmark_patterns",
-    "licence": "MIT"
+    "licence": "MIT",
+    "paper_gate_file": "src/accessible_surfaceome/tools/_evidence_retrieval_catalog.py",
+    "paper_gate_object": "_CATEGORY_SPECS[*].query_clauses and _CATEGORY_SPECS[*].pubtator_terms"
   },
-  "requires": "A category with \"requires\" (ours, not Surfaceome) matches only when one of its patterns and one of its \"requires\" patterns match the sentence.",
+  "paper_gate": "Theirs, applied to a paper's matched sentences instead of a search: a sentence counts for a category only if its paper is one their discovery would find for the gene, that is, every one of the category's query_clauses (Europe PMC, AND of quoted phrases joined by OR) matches some sentence of the paper, or every word of its pubtator_terms does. A category without query_clauses (ours) has no gate.",
   "categories": {
     "ihc": {
       "origin": "surfaceome",
       "weight": 3.0,
       "note": "Membranous or cell surface staining by immunohistochemistry.",
+      "query_clauses": [
+        "(\"immunohistochemistry\" OR \"IHC\")",
+        "(\"surface\" OR \"plasma membrane\" OR \"membranous staining\" OR \"cell membrane\")"
+      ],
+      "pubtator_terms": "immunohistochemistry",
       "patterns": [
         "(membranous|plasma\\s*membran(?:e|ous)|cell\\s*surface|surface)\\s+(staining|expression|localizat|immunoreactiv|signal|positive|labeling)",
         "\\bIHC\\b.*\\b(surface|membrane|membranous)\\b"
@@ -23,10 +30,11 @@
       "origin": "surfaceome",
       "weight": 3.0,
       "note": "Non-permeabilised or live-cell immunofluorescence, or colocalisation with a plasma membrane marker.",
-      "requires": [
-        "surface|membrane|permeabili[sz]|antibod|stain|immuno|fluoresc|label|colocali[sz]|co[-\\s]?locali[sz]|marker|merge|trypsin"
+      "query_clauses": [
+        "(\"immunofluorescence\" OR \"confocal\" OR \"live-cell imaging\" OR \"IF microscopy\")",
+        "(\"non-permeabilized\" OR \"non permeabilized\" OR \"unpermeabilized\" OR \"live cells\" OR \"intact cells\" OR \"surface staining\" OR \"Na/K-ATPase\" OR \"Na+/K+-ATPase\" OR \"Na,K-ATPase\" OR \"E-cadherin\" OR \"β1-integrin\" OR \"beta-1 integrin\" OR \"pan-cadherin\" OR \"ZO-1\" OR \"GM1\" OR \"membrane colocalization\" OR \"plasma membrane marker\" OR \"transfected\" OR \"ectopic expression\" OR \"heterologous expression\" OR \"overexpressing\" OR \"stably expressing\")"
       ],
-      "requires_note": "Ours: \"intact cells\" or \"live cells\" alone also matches kinase assays and interactomes.",
+      "pubtator_terms": "immunofluorescence",
       "patterns": [
         "(non[-\\s]?permeabili[sz]ed|unpermeabili[sz]ed|intact|live)\\s+(cells|t\\s*cells|lymphocytes|leukocytes|tumou?r\\s*cells)",
         "surface\\s+(staining|expression|labeling|fluorescen|signal)",
@@ -38,6 +46,11 @@
       "origin": "surfaceome",
       "weight": 3.0,
       "note": "Flow cytometry of surface or intact cells.",
+      "query_clauses": [
+        "(\"flow cytometry\" OR \"FACS\")",
+        "(\"surface\" OR \"non-permeabilized\" OR \"live cells\" OR \"intact cells\" OR \"transfected\" OR \"ectopic expression\" OR \"heterologous expression\" OR \"overexpressing\" OR \"stably expressing\")"
+      ],
+      "pubtator_terms": "flow cytometry",
       "patterns": [
         "(flow\\s*cytometr|FACS)[^.]{0,200}?\\b(surface|non[-\\s]?permeabili[sz]ed|intact|live|extracellular)\\b",
         "\\b(surface|extracellular)\\b[^.]{0,80}?(flow\\s*cytometr|FACS)"
@@ -47,6 +60,11 @@
       "origin": "surfaceome",
       "weight": 3.0,
       "note": "Cell surface biotinylation and streptavidin capture.",
+      "query_clauses": [
+        "(\"surface biotinylation\" OR \"cell surface biotinylation\" OR \"biotin labeling\" OR \"biotinyl\" OR \"sulfo-NHS-biotin\")",
+        "(\"plasma membrane\" OR \"cell surface\" OR \"streptavidin\" OR \"transfected\" OR \"ectopic expression\" OR \"heterologous expression\" OR \"overexpressing\" OR \"stably expressing\")"
+      ],
+      "pubtator_terms": "surface biotinylation",
       "patterns": [
         "(sulfo[-\\s]?NHS[-\\s]?biotin|sulfo[-\\s]?NHS[-\\s]?SS[-\\s]?biotin|surface\\s*biotinylat|cell\\s*surface\\s*biotinylat|biotin\\s*label)",
         "streptavidin\\s+(pull[-\\s]?down|enrichment|capture|bead)"
@@ -56,10 +74,11 @@
       "origin": "surfaceome",
       "weight": 3.0,
       "note": "Surface proteomics by mass spectrometry or cell surface capture.",
-      "requires": [
-        "cell[-\\s]?surface|plasma\\s*membrane|surfaceome|surface\\s*(proteom|protein|glyco|capture|label|biotin|express|marker|antigen)|glycoproteom|membrane\\s+proteom"
+      "query_clauses": [
+        "(\"surfaceome\" OR \"surface proteome\" OR \"cell surface proteomics\" OR \"cell-surface capture\")",
+        "(\"LC-MS/MS\" OR \"LC-MS\" OR \"mass spectrometry\" OR \"proteomic\" OR \"proteomics\")"
       ],
-      "requires_note": "Ours: the patterns alone match any LC-MS/MS or mass spectrometry, and \"CSC\" matches cancer stem cells.",
+      "pubtator_terms": "surfaceome mass spectrometry",
       "patterns": [
         "(LC[-\\s]?MS/?MS?|mass\\s*spectrometr|cell[-\\s]?surface\\s*capture|CSC|surfaceome|surface\\s*proteom)",
         "(periodate|sialic[-\\s]?acid|hydrazide|biocytin\\s*hydrazide).*?(biotin|enrichment|capture|labeling)"
@@ -69,10 +88,11 @@
       "origin": "surfaceome",
       "weight": 1.0,
       "note": "Ectodomain shedding and soluble forms in circulation.",
-      "requires": [
-        "\\bshed|sheddase|cleav|ectodomain|soluble|secretase|release[ds]?\\s+(from|into)"
+      "query_clauses": [
+        "(\"ectodomain shedding\" OR \"ectodomain release\" OR \"shedding\" OR \"proteolytic cleavage\" OR \"regulated intramembrane proteolysis\")",
+        "(\"ADAM17\" OR \"ADAM10\" OR \"BACE1\" OR \"γ-secretase\" OR \"gamma-secretase\" OR \"MMP\" OR \"sheddase\" OR \"soluble form\" OR \"soluble ectodomain\" OR \"shed form\" OR \"serum level\" OR \"plasma level\" OR \"circulating\")"
       ],
-      "requires_note": "Ours: the patterns alone match any sentence naming an ADAM or MMP gene, such as gene lists.",
+      "pubtator_terms": "ectodomain shedding soluble",
       "patterns": [
         "(ectodomain\\s+shedding|ectodomain\\s+release|shedding\\s+of|sheddase|ADAM[-\\s]?17|ADAM[-\\s]?10|BACE[-\\s]?1|MMP[-\\s]?\\d+|γ[-\\s]?secretase|gamma[-\\s]?secretase|regulated\\s+intramembrane)",
         "(soluble|shed|cleaved)\\s+(form|ectodomain|fragment|protein)[^.]{0,200}?(serum|plasma|circulat|supernatant|detect|measur|elevat)"
@@ -82,6 +102,11 @@
       "origin": "surfaceome",
       "weight": 2.0,
       "note": "Surface or membrane expression stated with a tissue, cell type or level.",
+      "query_clauses": [
+        "(\"cell surface\" OR \"cell-surface\" OR \"plasma membrane\" OR \"surface expression\" OR \"surface-expressed\" OR \"membranous\" OR \"membrane localization\")",
+        "(\"expressed\" OR \"expression\" OR \"express\" OR \"levels\" OR \"positive\" OR \"detected\" OR \"present on\")"
+      ],
+      "pubtator_terms": "cell surface expression",
       "patterns": [
         "(express|present|localiz|detect|display|found|abundant)\\w*\\s+(?:on|at|to)\\s+(?:the\\s+)?(cell[-\\s]?surface|plasma\\s*membrane|surface)(?:\\s+of\\b|\\s+in\\b)",
         "surface[-\\s]?expressed\\s+(?:on|in|by|of)\\b",
@@ -93,6 +118,11 @@
       "origin": "surfaceome",
       "weight": 2.0,
       "note": "Surface localisation of an over-expressed or heterologously expressed protein.",
+      "query_clauses": [
+        "(\"transfected\" OR \"ectopic expression\" OR \"ectopically expressed\" OR \"heterologous expression\" OR \"heterologously expressed\" OR \"overexpressing\" OR \"overexpressed\" OR \"stably expressing\")",
+        "(\"cell surface\" OR \"plasma membrane\" OR \"surface expression\" OR \"membrane localization\" OR \"surface localization\" OR \"cell-surface\")"
+      ],
+      "pubtator_terms": "ectopic expression cell surface",
       "patterns": [
         "(transfect|ectopic\\w*|heterolog\\w*|over[-\\s]?express\\w*|stably\\s+express\\w*)[^.]{0,200}?(cell[-\\s]?surface|plasma\\s*membrane|surface\\s+(?:express|localiz)|membrane\\s+localiz)",
         "(cell[-\\s]?surface|plasma\\s*membrane|surface\\s+(?:express|localiz)|membrane\\s+localiz)[^.]{0,200}?(transfect|ectopic\\w*|heterolog\\w*|over[-\\s]?express\\w*|stably\\s+express\\w*)"
@@ -102,6 +132,11 @@
       "origin": "surfaceome",
       "weight": 3.0,
       "note": "Western blot of a surface-biotinylated or plasma membrane fraction.",
+      "query_clauses": [
+        "(\"western blot\" OR \"immunoblot\")",
+        "(\"surface biotinylation\" OR \"cell surface biotinylation\" OR \"streptavidin pull\" OR \"streptavidin enrichment\" OR \"plasma membrane fraction\" OR \"cell surface fraction\" OR \"membrane preparation\")"
+      ],
+      "pubtator_terms": "surface biotinylation western blot",
       "patterns": [
         "(western\\s*blot|immunoblot)[^.]{0,200}?(surface|plasma\\s*membrane\\s*fraction|biotinylat|streptavidin)",
         "(streptavidin|biotinylat|membrane\\s*fraction|surface\\s*biotinylat)[^.]{0,200}?(immunoblot|western)"
@@ -111,6 +146,11 @@
       "origin": "surfaceome",
       "weight": 2.0,
       "note": "Structures of the ectodomain or extracellular region.",
+      "query_clauses": [
+        "(\"crystal structure\" OR \"cryo-EM\" OR \"cryo electron microscopy\" OR \"X-ray structure\")",
+        "(\"ectodomain\" OR \"extracellular domain\" OR \"ECD\" OR \"extracellular region\")"
+      ],
+      "pubtator_terms": "crystal structure ectodomain",
       "patterns": [
         "(crystal\\s*structure|cryo[-\\s]?EM|cryo[-\\s]?electron)[^.]{0,200}?(ectodomain|extracellular\\s*(domain|region)|ECD)",
         "(ectodomain|extracellular\\s*(domain|region)|ECD)[^.]{0,200}?(crystal\\s*structure|cryo[-\\s]?EM|resolution|\\bÅ\\b|angstrom)"
@@ -120,10 +160,11 @@
       "origin": "surfaceome",
       "weight": 1.0,
       "note": "Ligand binding pharmacology, proximity labelling near the membrane, internalisation assays.",
-      "requires": [
-        "receptor|agonist|arrestin|BRET|radioligand|cell[-\\s]?surface|extracellular|plasma\\s*membrane|ligand|internali[sz]|endocyt"
+      "query_clauses": [
+        "(\"cell surface\" OR \"plasma membrane\" OR \"surface expression\" OR \"cell-surface\" OR \"membrane localization\")",
+        "(\"radioligand\" OR \"BRET\" OR \"β-arrestin\" OR \"beta-arrestin\" OR \"agonist potency\" OR \"EC50\" OR \"IC50\" OR \"proximity labeling\" OR \"proximity biotinylation\" OR \"APEX2\" OR \"TurboID\" OR \"BioID\" OR \"internalization\" OR \"endocytosis rate\")"
       ],
-      "requires_note": "Ours: the patterns alone match enzyme inhibitor potency (IC50, Ki, Kd) and cAMP readouts of intracellular targets.",
+      "pubtator_terms": "cell surface ligand binding",
       "patterns": [
         "(radioligand|BRET|β[-\\s]?arrestin|beta[-\\s]?arrestin|agonist|antagonist|cAMP|EC50|IC50|\\bKi\\b|\\bKd\\b)[^.]{0,200}?(binding|recruitment|potency|engagement|surface|extracellular)",
         "(APEX2?|TurboID|BioID|proximity\\s+labeling|proximity\\s+biotinylation)[^.]{0,200}?(surface|membrane|extracellular|plasma\\s+membrane)",

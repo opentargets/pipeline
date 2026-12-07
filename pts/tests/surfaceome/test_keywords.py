@@ -70,32 +70,63 @@ def test_category_weights_cover_every_category() -> None:
     assert set(k.category_weights()) == {*SURFACEOME_CATEGORIES, 'intracellular'}
 
 
-GATED = ['if', 'mass_spec_surfaceome', 'shedding', 'other']
-
-
-def test_only_the_noisy_categories_have_our_requires_patterns() -> None:
+def test_every_surfaceome_category_has_their_query_clauses_and_pubtator_terms() -> None:
     keywords = k.load_keywords()
 
-    assert [name for name, spec in keywords['categories'].items() if spec.get('requires')] == GATED
-    for name in GATED:
-        assert keywords['categories'][name]['origin'] == 'surfaceome'
-        for pattern in keywords['categories'][name]['requires']:
-            pl.Series(['x']).str.contains(f'(?i){pattern}')
+    assert k.gated(keywords) == SURFACEOME_CATEGORIES
+    assert 'query_clauses' not in keywords['categories']['intracellular']
+    for name in SURFACEOME_CATEGORIES:
+        spec = keywords['categories'][name]
+        assert len(spec['query_clauses']) == 2
+        assert spec['pubtator_terms']
+        for clause in spec['query_clauses']:
+            pl.Series(['x']).str.contains(f'(?i){k.clause_pattern(clause)}')
 
 
-@pytest.mark.parametrize(
-    ('text', 'expected'),
-    [
-        ('Quantification of the GENE1 inhibitor drugx in human plasma by LC-MS/MS.', []),
-        ('GENE1 sustains CSC properties in breast cancer.', []),
-        ('Cell surface capture and mass spectrometry identified GENE1.', ['mass_spec_surfaceome']),
-        ('Hub genes included CXCL8, MMP1, GENE1 and LCN2.', []),
-        ('ADAM17 releases soluble GENE1 into the serum.', ['shedding']),
-        ('Drugx inhibited GENE1 kinase with an IC50 of 3 nM and high potency.', []),
-        ('A GENE1 antagonist showed nanomolar binding potency.', ['other']),
-        ('GENE1 kinase activity rose in intact cells.', []),
-        ('Antibody staining of intact cells showed GENE1.', ['if']),
-    ],
-)
-def test_a_gated_category_needs_its_requires_pattern_too(text: str, expected: list[str]) -> None:
-    assert _match(text) == [expected]
+def test_a_phrase_matches_its_tokens_whatever_the_punctuation() -> None:
+    pattern = f'(?i){k.phrase_pattern("Na+/K+-ATPase")}'
+
+    assert pl.Series(['Na,K-ATPase', 'na/k atpase', 'NaK ATPase']).str.contains(pattern).to_list() == [
+        True,
+        True,
+        False,
+    ]
+    assert not pl.Series(['MMPs']).str.contains(f'(?i){k.phrase_pattern("MMP")}').item()
+    assert pl.Series(['MMP-9']).str.contains(f'(?i){k.phrase_pattern("MMP")}').item()
+
+
+def test_a_clause_in_another_syntax_is_refused() -> None:
+    with pytest.raises(ValueError, match='quoted phrases'):
+        k.clause_pattern('(surface AND "IHC")')
+
+
+def _gates(*texts: str) -> dict:
+    frame = pl.DataFrame({'pub': ['1'] * len(texts), 'text': list(texts)})
+    return k.paper_gates(frame).row(0, named=True)
+
+
+def test_a_paper_passes_when_every_clause_matches_some_sentence() -> None:
+    gates = _gates('Cells were analysed by mass spectrometry.', 'We mapped the surfaceome of tumours.')
+
+    assert gates['gate_mass_spec_surfaceome']
+    assert not gates['gate_shedding']
+
+
+def test_one_clause_alone_does_not_pass() -> None:
+    assert not _gates('GENE1 levels were measured by LC-MS/MS.')['gate_mass_spec_surfaceome']
+    assert not _gates('Hub genes included CXCL8, MMP1 and GENE1.')['gate_shedding']
+
+
+def test_a_paper_also_passes_on_every_pubtator_term() -> None:
+    gates = _gates('Ectodomain shedding of GENE1.', 'Soluble GENE1 was high.')
+
+    assert gates['gate_shedding']
+
+
+def test_gates_without_a_gate_column_match_as_before() -> None:
+    gated = pl.DataFrame({'text': ['GENE1 by LC-MS/MS.'], 'g': [False]}).select(
+        hits=k.matched_categories(pl.col('text'), gates={'mass_spec_surfaceome': pl.col('g')})
+    )
+
+    assert gated['hits'].to_list() == [[]]
+    assert _match('GENE1 by LC-MS/MS.') == [['mass_spec_surfaceome']]

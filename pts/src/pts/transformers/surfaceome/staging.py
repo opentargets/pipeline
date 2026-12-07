@@ -51,7 +51,6 @@ def surfaceome_output(model: str, effort: str) -> MoaOutput:
             'per_pub': st.PER_PUB,
             'min_chars': st.MIN_CHARS,
             'max_chars': st.MAX_CHARS,
-            'max_genes': st.MAX_GENES,
             'section_rank': st.SECTION_RANK,
             'keywords_sha256': kw.keywords_sha256(),
             'carry_forward': True,

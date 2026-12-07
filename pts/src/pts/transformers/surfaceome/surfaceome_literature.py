@@ -85,7 +85,6 @@ def _scratch_digest(target_ids: list[str]) -> str:
             'keywords': kw.keywords_sha256(),
             'per_gene': st.PER_GENE,
             'per_pub': st.PER_PUB,
-            'max_genes': st.MAX_GENES,
             'section_rank': st.SECTION_RANK,
         },
         sort_keys=True,
