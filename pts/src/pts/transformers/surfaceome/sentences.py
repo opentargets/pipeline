@@ -50,11 +50,11 @@ HASH_SEED = 7
 
 ROW_COLUMNS = [
     'targetId', 'category', 'pub', 'pmid', 'pmcid', 'section', 'year', 'label', 'text', 'h', 'categories', 'score',
-    'cscore',
+    'cscore', 'title_drop',
 ]
 """Columns of a kept sentence, one row per category it is kept for. ``categories`` lists every category it
 matches; ``score`` is their best weight (ours, for carry-forward); ``cscore`` is their snippet score in
-``category``."""
+``category``; ``title_drop`` marks a paper whose title matches their drop patterns."""
 
 RANK = (['cscore', 'year', 'h', 'text'], [True, True, False, False])
 """The ranking within a category: snippet score, newest year, hash, then text for full determinism."""
@@ -93,7 +93,12 @@ def gate_evidence(match: pl.DataFrame, pubs: pl.DataFrame, keywords: dict[str, A
 
     Every sentence of the file with the paper's id is read, whatever it tagged.
     """
-    texts = _papers(match).join(pubs, on='pub', how='semi').select('pub', 'text').unique()
+    texts = (
+        _papers(match)
+        .join(pubs, on='pub', how='semi')
+        .select('pub', pl.col('section').str.split(',').list.first(), 'text')
+        .unique()
+    )
     return kw.gate_evidence(texts, keywords)
 
 
@@ -126,6 +131,7 @@ def keep_rows(
         .with_columns(
             targetId='mappedId',
             h=pl.col('text').hash(seed=HASH_SEED),
+            title_drop=pl.col('title_drop').fill_null(value=False),
             score=pl
             .col('categories')
             .list.eval(pl.element().replace_strict(weights, return_dtype=pl.Float64))
@@ -229,16 +235,17 @@ def select_sentences(
 ) -> pl.DataFrame:
     """Pick the sentences each gene sends to the model, deterministically.
 
-    Per gene and category: a text repeated across papers keeps its best row; each paper's sentences are
-    numbered by rank (``nth_in_pub``) and the first ``per_pub`` kept; papers are ranked by their best sentence
-    (``paper_rank``) and the first ``papers_per_category`` kept. A sentence picked for several categories is
-    kept once, under the first of them in file order.
+    A gene with at least ``title_min_papers`` papers first loses the papers whose title matches their drop
+    patterns (their pretrim filter). Then, per gene and category: a text repeated across papers keeps its best
+    row; each paper's sentences are numbered by rank (``nth_in_pub``) and the first ``per_pub`` kept; papers are
+    ranked by their best sentence (``paper_rank``) and the first ``papers_per_category`` kept. A sentence
+    picked for several categories is kept once, under the first of them in file order.
 
     Args:
         sentences: Rows with the ``ROW_COLUMNS`` columns, from every file.
         papers_per_category: Papers per gene and category.
         per_pub: Sentences per paper and category.
-        keywords: The keyword file, for the category order.
+        keywords: The keyword file, for the category order and the title filter.
 
     Returns:
         pl.DataFrame: The input columns plus ``nth_in_pub``, ``paper_rank`` and ``doc`` (``pmid<id>``, else the
@@ -249,6 +256,10 @@ def select_sentences(
     by, descending = RANK
     ranked = (
         sentences
+        .filter(
+            ~pl.col('title_drop')
+            | (pl.col('pub').n_unique().over('targetId') < keywords['title_min_papers'])
+        )
         .sort(
             ['targetId', 'category', 'text', *by, 'pub', 'section'],
             descending=[False, False, False, *descending, False, False],

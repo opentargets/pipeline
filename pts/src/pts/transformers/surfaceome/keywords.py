@@ -154,21 +154,30 @@ def _gate_checks(keywords: dict[str, Any]) -> tuple[dict[str, str], dict[str, tu
     return patterns, columns
 
 
+def title_dropped(section: pl.Expr, text: pl.Expr, keywords: dict[str, Any] | None = None) -> pl.Expr:
+    """Whether the sentence is a title matching one of their drop patterns (drug review, atlas)."""
+    keywords = keywords or load_keywords()
+    flags = keywords['case_insensitive']
+    return (section == 'title') & text.str.contains(category_pattern(list(keywords['title_patterns'].values()), flags))
+
+
 def gate_evidence(texts: pl.DataFrame, keywords: dict[str, Any] | None = None) -> pl.DataFrame:
     """Which query clauses and PubTator terms each paper's sentences hold, for one part of the match.
 
     Args:
-        texts: ``pub`` and ``text``, sentences of the papers to check.
+        texts: ``pub``, ``section`` (the first Europe PMC label) and ``text``, sentences of the papers to check.
         keywords: The keyword file.
 
     Returns:
-        pl.DataFrame: ``pub`` and one boolean column per clause and term. The parts of one paper found in
-        several match files are combined by :py:func:`combine_gates`.
+        pl.DataFrame: ``pub``, one boolean column per clause and term, and ``title_drop`` (a title matches their
+        drop patterns). The parts of one paper found in several match files are combined by
+        :py:func:`combine_gates`.
     """
     keywords = keywords or load_keywords()
     patterns, _ = _gate_checks(keywords)
     return texts.group_by('pub').agg(
-        pl.col('text').str.contains(pattern).any().alias(column) for column, pattern in patterns.items()
+        *(pl.col('text').str.contains(pattern).any().alias(column) for column, pattern in patterns.items()),
+        title_drop=title_dropped(pl.col('section'), pl.col('text'), keywords).any(),
     )
 
 
@@ -176,8 +185,8 @@ def combine_gates(evidence: pl.DataFrame, keywords: dict[str, Any] | None = None
     """Which gated categories each paper passes, from its :py:func:`gate_evidence` rows in every file.
 
     Returns:
-        pl.DataFrame: ``pub`` and one boolean ``gate_<category>`` column per gated category: true when every
-        query clause matches some sentence of the paper, or every PubTator term does.
+        pl.DataFrame: ``pub``, one boolean ``gate_<category>`` column per gated category (true when every
+        query clause matches some sentence of the paper, or every PubTator term does) and ``title_drop``.
     """
     keywords = keywords or load_keywords()
     patterns, columns = _gate_checks(keywords)
@@ -187,7 +196,7 @@ def combine_gates(evidence: pl.DataFrame, keywords: dict[str, Any] | None = None
         if term_cols:
             gate |= pl.all_horizontal(term_cols)
         gates.append(gate.alias(f'gate_{name}'))
-    return evidence.group_by('pub').agg(pl.col(list(patterns)).any()).select('pub', *gates)
+    return evidence.group_by('pub').agg(pl.col(*patterns, 'title_drop').any()).select('pub', *gates, 'title_drop')
 
 
 def paper_gates(texts: pl.DataFrame, keywords: dict[str, Any] | None = None) -> pl.DataFrame:

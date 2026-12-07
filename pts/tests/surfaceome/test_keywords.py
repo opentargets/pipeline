@@ -101,7 +101,7 @@ def test_a_clause_in_another_syntax_is_refused() -> None:
 
 
 def _gates(*texts: str) -> dict:
-    frame = pl.DataFrame({'pub': ['1'] * len(texts), 'text': list(texts)})
+    frame = pl.DataFrame({'pub': ['1'] * len(texts), 'section': ['results'] * len(texts), 'text': list(texts)})
     return k.paper_gates(frame).row(0, named=True)
 
 
@@ -148,3 +148,31 @@ def test_their_snippet_score_is_section_weight_plus_capped_pattern_hits() -> Non
     assert _scores('results', text)['mass_spec_surfaceome'] == 2.0
     assert _scores('abstract', text)['ihc'] == 0.5 + 2.0
     assert _scores('discuss', text)['topology'] == 0.5
+
+
+@pytest.mark.parametrize(
+    ('section', 'text', 'dropped'),
+    [
+        ('title', 'Antibody-drug conjugates in cancer therapy: recent advances in the clinic', True),
+        ('title', 'A pan-cancer analysis of surface protein expression', True),
+        ('title', 'The landscape of cell surface proteome in leukaemia', True),
+        ('title', 'GENE1 is glycosylated at the plasma membrane', False),
+        ('results', 'A pan-cancer analysis of surface protein expression', False),
+    ],
+)
+def test_their_title_patterns_mark_drug_reviews_and_atlases(section: str, text: str, *, dropped: bool) -> None:
+    frame = pl.DataFrame({'section': [section], 'text': [text]})
+
+    assert frame.select(k.title_dropped(pl.col('section'), pl.col('text'))).item() is dropped
+
+
+def test_a_paper_is_marked_when_any_of_its_titles_matches() -> None:
+    frame = pl.DataFrame({
+        'pub': ['1', '1', '2'],
+        'section': ['title', 'results', 'results'],
+        'text': ['Emerging therapies for solid tumours', 'GENE1 was stained.', 'Emerging therapies.'],
+    })
+
+    gates = k.paper_gates(frame).sort('pub')
+
+    assert gates['title_drop'].to_list() == [True, False]

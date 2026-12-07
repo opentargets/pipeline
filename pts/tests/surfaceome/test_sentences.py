@@ -238,3 +238,26 @@ def test_a_paper_split_across_match_files_passes_its_gate(tmp_path: Path) -> Non
 
     assert kept['pub'].to_list() == ['2']
     assert kept['categories'].to_list() == [['mass_spec_surfaceome']]
+
+
+ATLAS = 'A pan-cancer analysis of surface protein expression in tumours.'
+
+
+def _with_atlas_paper(papers: int) -> list[dict]:
+    rows = [_row(str(i), f'{IHC} Variant {i}.') for i in range(1, papers)]
+    return [*rows, _row('99', IHC, section='figure'), _row('99', ATLAS, section='title', mappedId='ENSG9')]
+
+
+def test_a_gene_with_many_papers_loses_atlas_and_drug_review_titles() -> None:
+    kept = s.keep_sentences(_match(_with_atlas_paper(50)), ['ENSG1'], kw.load_keywords())
+
+    picked = s.select_sentences(kept)
+
+    assert kept.filter(pl.col('pub') == '99')['title_drop'].all()
+    assert '99' not in picked['pub'].to_list()
+
+
+def test_a_gene_with_few_papers_keeps_them() -> None:
+    kept = s.keep_sentences(_match(_with_atlas_paper(49)), ['ENSG1'], kw.load_keywords())
+
+    assert s.select_sentences(kept)['pub'].to_list()[0] == '99'

@@ -184,6 +184,11 @@ Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per catego
   categories is sent once, under the first in file order. Replaced our cap of 60 sentences per gene and our
   section ranks (abstract first, methods last) after run 2; the new limit is up to about 15 categories x 5
   papers x 3 sentences, to be measured on the full match before any run.
+- Title filter (theirs, `pretrim_filter.py`, on by default): a gene with at least 50 papers loses the papers
+  whose title matches their drug-review or atlas patterns (copied verbatim). The title is read from the
+  match's title sentences in the gate pass, so a paper whose title tagged nothing is kept. Their third rule,
+  reviews outside high-quality journals, is left out: the match has no publication type or journal. Their
+  hard cap of 160 papers per gene is left out too; the per-category budget already bounds a gene.
 - A repeated sentence text is kept once per gene.
 - A sentence with neither a PubMed nor a PMC id is left out. The match stores a Europe PMC preprint's `PPR`
   id as its `pmid`; that is not a PubMed id, and the release's `pmid` must be digits, so it is treated as
