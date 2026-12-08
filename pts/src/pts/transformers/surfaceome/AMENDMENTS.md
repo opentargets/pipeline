@@ -97,12 +97,12 @@ Changes:
   - Tried after the second run and reverted: a contextual verdict needing a surface assay on intact,
     non-permeabilised cells expressing the human protein from its own gene. It cost more answers than
     it fixed (run 3 in section 2.6), mostly by excluding stable_surface_attachment proteins.
-  - After the candidate run (section 2.6, dual_localization check): `dual_localization` needs a pool on
-    the outer face, shown by a surface assay on intact cells or by a transmembrane protein with an
-    extracellular part. "At the plasma membrane" alone (a membrane fraction, recruitment or binding to
-    the membrane, staining after permeabilisation) is the inner face: `inner_leaflet_anchored` or the
-    other compartment. Theirs defines it as "a plasma membrane pool" with no face. Unlike the reverted
-    rule above it touches only `dual_localization`. The judge's summary of the rules says the same.
+  - Tried after the candidate run and reverted: `dual_localization` needing a pool on the outer face,
+    shown by a surface assay on intact cells or a transmembrane protein with an extracellular part, and
+    "at the plasma membrane" alone read as the inner face. It moved 165 candidates their release calls
+    `no` from `contextual` to `no`, but turned stable transmembrane surface proteins `contextual` and
+    lowered SurfaceBench (run 6 in section 2.6). The full run uses run 5's prompts; the inner-face
+    misreading stays a known limit.
 - Dropped: everything about clips, ledgers, block builders, A2, `llm_family`, `has_known_ligand`,
   `evidence_tier`, antibody clones and pairing rules for downstream builders.
 - Request text: gene symbol and id, other names, UniProt accession, the names the NER matched, the HPA and
@@ -418,3 +418,4 @@ Opus 5.5 judge on run 5's requests, and one Haiku answer for the 772 candidates 
   protein with an extracellular part" as evidence for `dual_localization` pulls stable transmembrane
   surface proteins (GPNMB, NRROS, MC1R) to `contextual`. The 772 genes cannot show that side effect,
   since they were all `contextual` before. Judge: `verdictSupported` yes for 132 of 139 (run 5: 133).
+- Decision, 2026-12-08: the rule is reverted and prompt tests stop here. The full run uses run 5's prompts.
