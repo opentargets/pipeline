@@ -16,7 +16,7 @@ import pytest
 from opensearchpy.helpers import BulkIndexError
 from ot_datamodels.discovery import discover_datasets
 
-from pos.croissant.crumbs.metadata import PlatformOutputMetadata
+from pos.croissant.descriptor import Release, descriptor, write
 from pos.opensearch_indices import Index, indexed_search_datasets, indices
 from pos.opensearch_load import load_index, refresh_interval
 
@@ -40,16 +40,17 @@ def _croissant(product: str) -> str:
         folders = [Path(tmp) / name for name in sorted(discover_datasets())]
         for folder in folders:
             folder.mkdir()
-        metadata = PlatformOutputMetadata(
-            datasets=[str(f) for f in folders],
-            ftp_location='https://ftp.example.org/output/',
-            gcp_location='gs://bucket/output/',
-            aws_location='s3://bucket/output/',
+        release = Release(
+            product=product,
             version='26.12',
             date_published=datetime(2026, 12, 10),
-            product=product,
+            gcp_address='gs://bucket/output/',
+            ftp_address='https://ftp.example.org/output/',
+            aws_address='s3://bucket/output/',
         )
-        return json.dumps(metadata.to_json(), default=str)
+        ndjson = Path(tmp) / 'croissant.json'
+        write(descriptor(release, folders), ndjson, ndjson=True)
+        return ndjson.read_text()
 
 
 KEYS = ('id', 'label', 'name')
