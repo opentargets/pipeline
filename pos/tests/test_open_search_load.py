@@ -1,108 +1,147 @@
-"""open_search_load reads the JSON files of its index (`pos.opensearch_indices`)."""
+"""load_index creates an index with refresh off, loads its files, then restores refresh; the task finds the files."""
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from opensearchpy import RequestError
+from opensearchpy.helpers import BulkIndexError
+from opensearchpy.serializer import JSONSerializer
 
-from pos.services.opensearch import create_body, refresh_interval
-from pos.tasks import open_search_load
-from pos.tasks.open_search_load import OpenSearchLoad, OpenSearchLoadError, OpenSearchLoadSpec
+from pos.opensearch_indices import CROISSANT, indices
+from pos.opensearch_load import OpenSearchLoadError, create_body, load_index, refresh_interval
+from pos.tasks.open_search_load import OpenSearchLoad, OpenSearchLoadSpec
 
 ROOT = Path(__file__).parents[1]
+SEARCH_DISEASE = indices()['search_disease']
+
+
+class FakeIndices:
+    def __init__(self, requests: list, create_error: Exception | None) -> None:
+        self.requests = requests
+        self.create_error = create_error
+
+    def create(self, index, body):
+        if self.create_error:
+            raise self.create_error
+        self.requests.append(('create', index, body))
+
+    def put_settings(self, index, body):
+        self.requests.append(('put_settings', index, body))
+
+    def refresh(self, index):
+        self.requests.append(('refresh', index))
+
+
+class FakeClient:
+    """Records the requests of a load; `bulk` fails every document when `bulk_status` is not 201."""
+
+    def __init__(self, create_error: Exception | None = None, bulk_status: int = 201) -> None:
+        self.requests: list = []
+        self.indices = FakeIndices(self.requests, create_error)
+        self.transport = SimpleNamespace(serializer=JSONSerializer())
+        self.bulk_status = bulk_status
+
+    def bulk(self, body, index):
+        # a document keeps its file's newline, so the body has blank lines
+        lines = [line for line in body.split('\n') if line]
+        actions, sources = [json.loads(a) for a in lines[::2]], [json.loads(s) for s in lines[1::2]]
+        self.requests.append(('bulk', index, actions, sources))
+        error = {} if self.bulk_status == 201 else {'error': 'x'}
+        items = [{'index': {'status': self.bulk_status, **error}} for _ in actions]
+        return {'errors': self.bulk_status != 201, 'items': items}
+
+
+@pytest.fixture
+def files(tmp_path):
+    (tmp_path / 'part-0.json').write_text('{"id": "a"}\n{"id": "b"}\n')
+    (tmp_path / 'part-1.json').write_text('{"id": "c"}\n')
+    return [tmp_path / 'part-0.json', tmp_path / 'part-1.json']
+
+
+@pytest.fixture(autouse=True)
+def _in_pos(monkeypatch):
+    monkeypatch.chdir(ROOT)
+
+
+def test_load_creates_with_refresh_off_loads_then_restores_and_refreshes(files):
+    client = FakeClient()
+    load_index(client, SEARCH_DISEASE, 'platform2612', files)
+    name = 'platform2612_search_disease'
+    create, bulk, put, refresh = client.requests
+    mappings = json.loads((ROOT / 'config' / 'opensearch' / 'search.json').read_text())
+    assert create[:2] == ('create', name)
+    assert create[2]['settings']['index']['refresh_interval'] == -1
+    assert create[2]['mappings'] == mappings['mappings']
+    assert bulk == ('bulk', name, [{'index': {}}] * 3, [{'id': 'a'}, {'id': 'b'}, {'id': 'c'}])
+    # search.json sets no refresh_interval: null resets it to the server default
+    assert put == ('put_settings', name, {'index': {'refresh_interval': None}})
+    assert refresh == ('refresh', name)
+
+
+def test_croissant_has_one_fixed_document_id(files):
+    client = FakeClient()
+    load_index(client, CROISSANT, 'ppp2612', files)
+    (bulk,) = [r for r in client.requests if r[0] == 'bulk']
+    assert bulk[1] == 'ppp2612_downloads'
+    assert bulk[2] == [{'index': {'_id': 'croissant'}}] * 3
+
+
+def test_an_existing_index_fails_before_any_document(files):
+    # a rerun into used disks would double every auto-id document
+    client = FakeClient(create_error=RequestError(400, 'resource_already_exists_exception'))
+    with pytest.raises(OpenSearchLoadError, match=r'platform2612_search_disease already exists.*wipe'):
+        load_index(client, SEARCH_DISEASE, 'platform2612', files)
+    assert client.requests == []
+
+
+def test_another_create_error_raises(files):
+    client = FakeClient(create_error=RequestError(400, 'mapper_parsing_exception'))
+    with pytest.raises(RequestError, match='mapper_parsing_exception'):
+        load_index(client, SEARCH_DISEASE, 'platform2612', files)
+
+
+def test_failed_documents_leave_refresh_off(files):
+    client = FakeClient(bulk_status=400)
+    with pytest.raises(BulkIndexError):
+        load_index(client, SEARCH_DISEASE, 'platform2612', files)
+    assert [r[0] for r in client.requests] == ['create', 'bulk']
+
+
+def test_no_files_creates_nothing():
+    client = FakeClient()
+    with pytest.raises(OpenSearchLoadError, match=r'no \.json files for index platform2612_search_disease'):
+        load_index(client, SEARCH_DISEASE, 'platform2612', [])
+    assert client.requests == []
+
+
+def _task(dataset: str, work_path: Path | None = None) -> OpenSearchLoad:
+    spec = OpenSearchLoadSpec(
+        name=f'open_search_load dataset {dataset}', dataset=dataset, json_parent='release_data', prefix='platform2612'
+    )
+    return OpenSearchLoad(spec, MagicMock(config=MagicMock(work_path=work_path)))
 
 
 @pytest.mark.parametrize(
     ('dataset', 'folder'), [('search_disease', 'search/search_disease'), ('croissant', 'croissant')]
 )
 def test_json_files_come_from_input_dir(tmp_path, dataset, folder):
-    data = tmp_path / 'release_data' / folder
-    data.mkdir(parents=True)
-    (data / 'part-0.json').write_text('{}\n')
-    (data / 'part-0.json.crc').write_text('')
-    spec = OpenSearchLoadSpec(
-        name=f'open_search_load dataset {dataset}',
-        dataset=dataset,
-        json_parent='release_data',
-        prefix='platform2612',
-    )
-    task = OpenSearchLoad(spec, MagicMock(config=MagicMock(work_path=tmp_path)))
-    assert task._get_json_files() == [data / 'part-0.json']
+    assert _task(dataset, tmp_path)._json_dir() == tmp_path / 'release_data' / folder
 
 
 def test_an_unknown_dataset_is_refused():
-    spec = OpenSearchLoadSpec(name='open_search_load dataset nope', dataset='nope', json_parent='d', prefix='p')
     with pytest.raises(OpenSearchLoadError, match='nope is not an OpenSearch index'):
-        OpenSearchLoad(spec, MagicMock())
+        _task('nope')
 
 
-@pytest.mark.parametrize(('dataset', 'ids'), [('croissant', ['croissant', 'croissant']), ('search_disease', None)])
-def test_croissant_has_one_fixed_document_id_and_search_datasets_none(tmp_path, dataset, ids):
-    spec = OpenSearchLoadSpec(name=f'open_search_load dataset {dataset}', dataset=dataset, json_parent='d', prefix='p')
-    task = OpenSearchLoad(spec, MagicMock())
-    (tmp_path / 'part.json').write_text('{"a": 1}\n{"a": 2}\n')
-    docs = list(task._generate_data(tmp_path / 'part.json'))
-    if ids is None:
-        assert docs == ['{"a": 1}\n', '{"a": 2}\n']
-    else:
-        assert [d['_id'] for d in docs if isinstance(d, dict)] == ids
-
-
-def test_open_search_load_fails_on_no_json(tmp_path, monkeypatch):
-    (tmp_path / 'release_data' / 'search' / 'search_disease').mkdir(parents=True)
-    monkeypatch.setattr(open_search_load, 'connect', lambda host, port: MagicMock())
-    spec = OpenSearchLoadSpec(
-        name='open_search_load dataset search_disease',
-        dataset='search_disease',
-        json_parent='release_data',
-        prefix='platform2612',
-    )
-    task = OpenSearchLoad(spec, MagicMock(config=MagicMock(work_path=tmp_path)))
-    with pytest.raises(OpenSearchLoadError, match=r'no \.json files'):
-        OpenSearchLoad.run.__wrapped__(task)  # ty: ignore[missing-attribute]
-
-
-def test_open_search_load_raises_on_bulk_failures(tmp_path, monkeypatch):
+def test_the_task_fails_on_no_json_before_connecting(tmp_path):
     data = tmp_path / 'release_data' / 'search' / 'search_disease'
     data.mkdir(parents=True)
-    (data / 'part-0.json').write_text('{"id": "a"}\n{"id": "b"}\n{"id": "c"}\n')
-    client = MagicMock()
-    monkeypatch.setattr(open_search_load, 'connect', lambda host, port: client)
-    results = [(True, {}), (False, {'index': {'error': 'x'}}), (False, {'index': {'error': 'y'}})]
-    monkeypatch.setattr(open_search_load.helpers, 'parallel_bulk', lambda *a, **kw: iter(results))
-    spec = OpenSearchLoadSpec(
-        name='open_search_load dataset search_disease',
-        dataset='search_disease',
-        json_parent='release_data',
-        prefix='platform2612',
-    )
-    task = OpenSearchLoad(spec, MagicMock(config=MagicMock(work_path=tmp_path)))
-    with pytest.raises(OpenSearchLoadError, match='2 documents failed to index into platform2612_search_disease'):
-        OpenSearchLoad.run.__wrapped__(task)  # ty: ignore[missing-attribute]
-
-
-def test_load_restores_refresh_interval_then_refreshes(tmp_path, monkeypatch):
-    data = tmp_path / 'release_data' / 'search' / 'search_disease'
-    data.mkdir(parents=True)
-    (data / 'part-0.json').write_text('{"id": "a"}\n')
-    client = MagicMock()
-    monkeypatch.setattr(open_search_load, 'connect', lambda host, port: client)
-    monkeypatch.setattr(open_search_load.helpers, 'parallel_bulk', lambda *a, **kw: iter([(True, {})]))
-    monkeypatch.chdir(ROOT)
-    spec = OpenSearchLoadSpec(
-        name='open_search_load dataset search_disease',
-        dataset='search_disease',
-        json_parent='release_data',
-        prefix='platform2612',
-    )
-    task = OpenSearchLoad(spec, MagicMock(config=MagicMock(work_path=tmp_path)))
-    OpenSearchLoad.run.__wrapped__(task)  # ty: ignore[missing-attribute]
-    assert [c[0] for c in client.indices.method_calls] == ['put_settings', 'refresh']
-    put, refresh = client.indices.method_calls
-    # search.json sets no refresh_interval: null resets it to the server default
-    assert put.kwargs == {'index': 'platform2612_search_disease', 'body': {'index': {'refresh_interval': None}}}
-    assert refresh.kwargs == {'index': 'platform2612_search_disease'}
+    (data / 'part-0.json.crc').write_text('')
+    with pytest.raises(OpenSearchLoadError, match=r'no \.json files for dataset search_disease'):
+        OpenSearchLoad.run.__wrapped__(_task('search_disease', tmp_path))  # ty: ignore[missing-attribute]
 
 
 @pytest.mark.parametrize(
@@ -115,17 +154,17 @@ def test_load_restores_refresh_interval_then_refreshes(tmp_path, monkeypatch):
         ({'refresh_interval': '1s'}, '1s'),
     ],
 )
-def test_refresh_interval_from_mapping_file(tmp_path, settings, expected):
-    mappings = tmp_path / 'm.json'
-    mappings.write_text(json.dumps({'settings': settings, 'mappings': {}}))
+def test_refresh_interval_from_mappings(settings, expected):
+    mappings = {'settings': settings, 'mappings': {}}
     assert refresh_interval(mappings) == expected
     body = create_body(mappings)
     assert body['settings']['index']['refresh_interval'] == -1
     assert 'index.refresh_interval' not in body['settings']
     assert 'refresh_interval' not in body['settings']
+    assert refresh_interval(mappings) == expected
 
 
 @pytest.mark.parametrize('mappings', sorted((ROOT / 'config' / 'opensearch').glob('*.json')), ids=lambda p: p.name)
 def test_mapping_files_leave_refresh_to_the_server(mappings):
     # create_body turns refresh off for the load; the loaded index gets the default back
-    assert refresh_interval(mappings) is None
+    assert refresh_interval(json.loads(mappings.read_text())) is None

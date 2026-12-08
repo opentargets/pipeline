@@ -122,6 +122,5 @@ def test_prepare_runs_before_every_index_and_finish_after_every_load():
     assert prepare['name'] in generate['requires']
     assert not prepare.get('requires')
     assert finish['requires'] == [generate['name']]
-    # every create and load is a child of the generating task, so it completes only after them
-    types = ('open_search_create_index', 'open_search_load')
-    assert not [n for n in _names(BACKEND) if n.split(' ')[0] in types]
+    # every load is a child of the generating task, so it completes only after them
+    assert not [n for n in _names(BACKEND) if n.split(' ')[0] == 'open_search_load']

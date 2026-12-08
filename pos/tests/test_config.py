@@ -16,7 +16,8 @@ from pos.run import PRODUCTS, parse_release_uri
 from pos.tasks.clickhouse_load import ClickhouseLoadSpec
 from pos.tasks.clickhouse_load_views import ClickhouseLoadViewsSpec, load_spec
 from pos.tasks.open_search_load import OpenSearchLoadSpec
-from pos.tasks.open_search_load_indices import OpenSearchLoadIndicesSpec, index_specs
+from pos.tasks.open_search_load_indices import OpenSearchLoadIndicesSpec
+from pos.tasks.open_search_load_indices import load_spec as open_search_load_spec
 
 ROOT = Path(__file__).parents[1]
 CONFIG = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())
@@ -234,11 +235,10 @@ def test_every_index_builds_for_both_products(load):
             if isinstance(s, OpenSearchLoadIndicesSpec)
         ]
         assert top.product == product
-        children = [runner.task_registry.build(s).spec for d in indices(product) for s in index_specs(top, d)]
-        assert sorted(s.name for s in children if isinstance(s, OpenSearchLoadSpec)) == [
-            f'open_search_load dataset {d}' for d in sorted(indices(product))
-        ]
-        assert len(children) == 2 * 8
+        children = [runner.task_registry.build(open_search_load_spec(top, d)).spec for d in indices(product)]
+        assert all(isinstance(s, OpenSearchLoadSpec) for s in children)
+        assert sorted(s.name for s in children) == [f'open_search_load dataset {d}' for d in sorted(indices(product))]
+        assert len(children) == 8
         assert {s.prefix for s in children} == {top.prefix}
 
 

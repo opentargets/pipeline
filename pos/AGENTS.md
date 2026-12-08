@@ -56,8 +56,11 @@ Every model in `ot_datamodels.search` declares `opensearch = Indexed(mappings=..
 `dataset_name`, prefixed with `database_namespace`, loaded from the JSON lines pts writes to
 `search/<dataset_name>` and created from `config/opensearch/<mappings>.json` (`pos.opensearch_indices`).
 Croissant's metadata is pos's own: one document with `_id` `croissant` in the `downloads` index.
-`open_search_load_indices` generates an `open_search_create_index` and an `open_search_load` per index of the
-product; `open_search_prepare` refuses a cluster holding any of them.
+`open_search_load_indices` generates one `open_search_load` per index of the product, between
+`open_search_prepare` (refuses a cluster holding any of them, turns query insights off) and `open_search_finish`.
+`pos.opensearch_load.load_index(client, index, prefix, files)` is the whole load, from one read of the mappings file:
+it creates the index with `refresh_interval` -1 (failing if it exists), bulk-loads the files, puts the file's own
+`refresh_interval` back (none: the server default) and refreshes; the task only finds the files and connects.
 
 ## ClickHouse landing tables
 

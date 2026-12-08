@@ -8,7 +8,6 @@ from ot_datamodels.search.documents import SearchDisease
 
 from pos import opensearch_indices
 from pos.opensearch_indices import CROISSANT, Index, indexed_search_datasets, indices, search_index
-from pos.tasks.open_search_create_index import OpenSearchCreateIndexSpec
 from pos.tasks.open_search_load import OpenSearchLoadSpec
 from pos.tasks.open_search_load_indices import OpenSearchLoadIndices, OpenSearchLoadIndicesSpec
 
@@ -73,15 +72,16 @@ def test_index_prefix():
     assert Index('x', 'search/x', Path('m.json')).prefixed('ppp2612') == 'ppp2612_x'
 
 
-def test_the_load_task_generates_a_create_then_a_load_per_index():
+def test_the_load_task_generates_one_load_per_index():
     spec = OpenSearchLoadIndicesSpec(
         name='open_search_load_indices load indices', json_parent='data', prefix='platform2612', product='platform'
     )
     context = MagicMock()
     OpenSearchLoadIndices.run.__wrapped__(OpenSearchLoadIndices(spec, context))  # ty: ignore[missing-attribute]
     (added,) = context.add_specs.call_args.args
-    creates = [s for s in added if isinstance(s, OpenSearchCreateIndexSpec)]
-    loads = [s for s in added if isinstance(s, OpenSearchLoadSpec)]
-    assert [s.dataset for s in creates] == [s.dataset for s in loads] == list(EXPECTED)
-    assert all(load.requires == [create.name] for create, load in zip(creates, loads, strict=True))
-    assert {(s.prefix, s.json_parent) for s in loads} == {('platform2612', 'data')}
+    assert all(isinstance(s, OpenSearchLoadSpec) for s in added)
+    assert [s.dataset for s in added] == list(EXPECTED)
+    assert [s.name for s in added] == [f'open_search_load dataset {d}' for d in EXPECTED]
+    assert not any(s.requires for s in added)
+    fields = {(s.prefix, s.json_parent, s.es_host, s.es_port) for s in added}
+    assert fields == {('platform2612', 'data', 'localhost', 9200)}
