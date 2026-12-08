@@ -67,11 +67,12 @@
     },
     {
       customType: 'regex',
-      description: 'OpenSearch and ClickHouse servers: deployed, in CI and in the pos docs (pos test_server_images)',
+      description: 'OpenSearch and ClickHouse servers: deployed, in CI, in tests and in the pos docs (pos test_server_images)',
       managerFilePatterns: [
         '/^orchestration/src/orchestration/dags/config/release\\.yaml$/',
         '/^\\.github/workflows/check\\.yaml$/',
         '/^pos/AGENTS\\.md$/',
+        '/^orchestration/tests/test_gce_backend\\.py$/',
       ],
       matchStrings: ['(?<depName>opensearchproject/opensearch|clickhouse/clickhouse-server):(?<currentValue>\\d+(?:\\.\\d+)+)'],
       datasourceTemplate: 'docker',
@@ -202,6 +203,8 @@
     {
       matchPackageNames: ['clickhouse/clickhouse-server'],
       versioning: 'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$',
+      // LTS lines only: ClickHouse's .3 and .8 releases
+      allowedVersions: '/^\\d+\\.(3|8)\\.\\d+\\.\\d+$/',
     },
     // Spark 4.1 on the Dataproc 3.0 image
     {
