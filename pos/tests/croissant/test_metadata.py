@@ -32,7 +32,7 @@ def _metadata(dataset: str, **kwargs) -> PlatformOutputMetadata:
         version='26.12',
         date_published=datetime(2026, 12, 10),
         **LOCATIONS,
-        **kwargs,
+        **({'product': 'platform'} | kwargs),
     )
 
 
@@ -63,3 +63,26 @@ def test_with_hash_is_not_live(dataset: str) -> None:
 
     assert 'isLiveDataset' not in jsonld
     assert {node['sha256'] for node in _locations(jsonld)} == {'ab' * 32}
+
+
+@pytest.mark.parametrize(
+    ('product', 'name', 'license'),
+    [
+        ('platform', 'Open Targets Platform Datasets', 'https://creativecommons.org/publicdomain/zero/1.0/'),
+        (
+            'ppp',
+            'Open Targets pre-publication datasets',
+            'confidential data governed by Open Targets consortium agreement',
+        ),
+    ],
+)
+def test_the_product_names_and_licenses_the_release(dataset: str, product: str, name: str, license: str) -> None:
+    jsonld = _metadata(dataset, product=product).to_json()
+
+    assert jsonld['name'] == name
+    assert jsonld['license'] == license
+
+
+def test_an_unknown_product_fails(dataset: str) -> None:
+    with pytest.raises(ValueError, match="no curation for product 'public'"):
+        _metadata(dataset, product='public')

@@ -52,6 +52,7 @@ steps:
       dataset_path: ${local_data}/output
       output: croissant.json
       prepared_data_parent: ${local_data}
+      product: ${product}
     # opensearch
     - name: open_search_prepare cluster settings
       prefix: ${database_namespace}

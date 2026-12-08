@@ -103,10 +103,10 @@ parser.add_argument(
 )
 
 parser.add_argument(
-    '--instance',
-    type=str,
-    help='Defining the platform instance',
-    required=False,
+    '--product',
+    choices=['platform', 'ppp'],
+    help='The product released, whose curation names and licenses it',
+    required=True,
 )
 
 
@@ -137,7 +137,7 @@ def main():
         gcp_location=args.gcp_location,
         aws_location=args.aws_location,
         data_integrity_hash=args.data_integrity_hash,
-        instance=args.instance,
+        product=args.product,
     )
     with open(args.output, 'w', encoding='utf-8') as f:
         content = metadata.to_json()

@@ -104,6 +104,7 @@ def _metadata(datasets: list[str]) -> PlatformOutputMetadata:
         aws_location=None,
         version='26.12',
         date_published=datetime(2026, 12, 10),
+        product='platform',
     )
 
 

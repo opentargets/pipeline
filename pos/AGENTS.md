@@ -247,8 +247,8 @@ task (`pos/tasks/ot_croissant.py`) runs in `backend_opensearch`.
 - A list is `repeated`, a struct has `subField`s, a list of lists is flattened with a WARNING.
 - A dataset folder with no output model is left out with a WARNING; views are never described.
 - A field with no description fails the build (and pos's tests).
-- `assets/instance.json` (model `InstanceAnnotation`) is the only curation left: the Platform
-  instances (public, ppp).
+- `assets/instance.json` (model `InstanceAnnotation`) is the only curation left: the name, description,
+  url and licence of each product's release (platform, ppp), keyed by the run's `product`.
 
 So a pts change that adds, renames or removes an output column changes croissant through its
 model; there is nothing to edit in pos. A `Reference` to a dataset the release lacks makes the

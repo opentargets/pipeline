@@ -138,6 +138,10 @@ def test_croissant_lands_where_opensearch_loads_it():
     assert croissant['prepared_data_parent'] == load['json_parent']
 
 
+def test_croissant_describes_the_runs_product():
+    assert _task('backend_opensearch', 'ot_croissant')['product'] == '${product}'
+
+
 def test_derived_fields_cover_the_run():
     assert {'release', 'data_source', 'bigquery_project', 'ftp_address', 'croissant_ftp_address'} <= DERIVED
 

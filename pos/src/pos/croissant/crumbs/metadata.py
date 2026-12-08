@@ -24,31 +24,29 @@ class PlatformOutputMetadata(Metadata):
         aws_location: str | None,
         version: str,
         date_published: datetime,
+        product: str,
         data_integrity_hash: str | None = None,
-        instance: str | None = None,
     ) -> None:
         """Initialize the metadata.
 
         Without a `data_integrity_hash`, the dataset is declared live and the
-        location `FileObject`s carry no `sha256`.
+        location `FileObject`s carry no `sha256`. The product's curation names and licenses the release.
         """
-        # Managing instance:
-        if instance != 'ppp':
-            instance = 'public'
-
-        logger.info(f'Generating metadata for the {instance} Platform instance.')
-        ann = InstanceCuration().get(instance)
+        logger.info(f'generating metadata for the {product} release')
+        ann = InstanceCuration().get(product)
+        if ann is None:
+            raise ValueError(f'no curation for product {product!r}')
 
         modelled = dataset_specs(datasets)
         ctx = Context(is_live_dataset=True) if data_integrity_hash is None else Context()
 
         super().__init__(
             ctx=ctx,
-            name=ann.name if ann else '',
-            description=ann.description if ann else '',
+            name=ann.name,
+            description=ann.description,
             cite_as=self.CITE_AS,
-            url=ann.url if ann else None,
-            license=[ann.license] if ann else [],
+            url=ann.url,
+            license=[ann.license],
             version=version,
             date_published=date_published,
             distribution=(

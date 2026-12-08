@@ -33,6 +33,7 @@ class OtCroissantSpec(Spec):
           to store the metadata at.
         - prepared_data_parent (Path): The parent path where the prepared data \
           is stored. This is the path where OpenSearch will load from.
+        - product (str): The run's product (platform or ppp), whose curation names and licenses the release.
     """
 
     ftp_address: str | None = None
@@ -41,6 +42,7 @@ class OtCroissantSpec(Spec):
     dataset_path: Path
     output: str
     prepared_data_parent: Path
+    product: str
 
 
 def datetime_serializer(obj):
@@ -85,6 +87,7 @@ class OtCroissant(Task):
             aws_location=self.spec.aws_address,
             version=release,
             date_published=datetime.today().strftime('%Y-%m-%d'),  # ty: ignore[invalid-argument-type]
+            product=self.spec.product,
         )
         logger.debug(f'Metadata generated: {metadata}')
 
