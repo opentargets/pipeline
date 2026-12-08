@@ -226,6 +226,14 @@ skips). Locally: `docker run -d --rm --name pos-test-clickhouse -p 8123:8123 -e
 CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:26.8.2.7`. It also loads polars-written
 Enum parquet (top level, list, struct) into generated `Enum8` landing tables.
 
+`tests/test_opensearch_live.py` loads every index of each product through `load_index` on a live OpenSearch
+(`POS_TEST_OPENSEARCH`, default `localhost:9200`; CI starts one and sets `POS_REQUIRE_OPENSEARCH=1`; without a
+server it skips), under a prefix unique to the test, deleted afterwards: each search model's `example` under five
+ids, and croissant's descriptor built over every output dataset. It checks the mapping (against an empty index made
+from the same file), the count, the restored `refresh_interval` and that each document is found, and that a document
+the mapping rejects raises `BulkIndexError` naming the index. Locally: `docker run -d --rm --name pos-test-opensearch
+-p 9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true opensearchproject/opensearch:3.5.0`.
+
 ## Schema audit (phase 5)
 
 The phase-5 audit (`scripts/schema_drift.py`, the change register and `scripts/build_register.py`) is in git

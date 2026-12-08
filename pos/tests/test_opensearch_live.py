@@ -1,0 +1,138 @@
+"""Every index a product loads loads on a live OpenSearch, through the step's own load (`opensearch_load.load_index`).
+
+`POS_TEST_OPENSEARCH=<host>:<port>` (default `localhost:9200`) names the server; with no server the test skips,
+unless `POS_REQUIRE_OPENSEARCH=1`. Search documents are each model's `example`, one per id; croissant's is the
+release descriptor pos builds for every output dataset.
+"""
+
+import json
+from datetime import datetime
+from functools import cache
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any
+
+import pytest
+from opensearchpy.helpers import BulkIndexError
+from ot_datamodels.discovery import discover_datasets
+
+from pos.croissant.crumbs.metadata import PlatformOutputMetadata
+from pos.opensearch_indices import Index, indexed_search_datasets, indices
+from pos.opensearch_load import load_index, refresh_interval
+
+ROOT = Path(__file__).parents[1]
+PRODUCTS = ('platform', 'ppp')
+CASES = [(product, dataset) for product in PRODUCTS for dataset in indices(product)]
+#: Documents per search index, over two files.
+DOCUMENTS = 5
+
+
+@pytest.fixture(autouse=True)
+def _in_pos(monkeypatch):
+    # mappings paths are relative to the pos directory
+    monkeypatch.chdir(ROOT)
+
+
+@cache
+def _croissant(product: str) -> str:
+    """The product's release descriptor over a folder per output dataset, as `ot_croissant` writes it for loading."""
+    with TemporaryDirectory() as tmp:
+        folders = [Path(tmp) / name for name in sorted(discover_datasets())]
+        for folder in folders:
+            folder.mkdir()
+        metadata = PlatformOutputMetadata(
+            datasets=[str(f) for f in folders],
+            ftp_location='https://ftp.example.org/output/',
+            gcp_location='gs://bucket/output/',
+            aws_location='s3://bucket/output/',
+            version='26.12',
+            date_published=datetime(2026, 12, 10),
+            product=product,
+        )
+        return json.dumps(metadata.to_json(), default=str)
+
+
+def _key(doc: dict[str, Any]) -> str:
+    """The field that tells a test document from the others of its index."""
+    return 'id' if 'id' in doc else 'label' if 'label' in doc else 'name'
+
+
+def _documents(product: str, dataset: str) -> list[dict[str, Any]]:
+    """The documents of one index: the search model's example under distinct ids, or the croissant descriptor."""
+    if dataset == 'croissant':
+        return [json.loads(_croissant(product))]
+    model = indexed_search_datasets(product)[dataset]
+    key = _key(model.example)
+    docs = [model.example | {key: f'{model.example[key]} {i}'} for i in range(DOCUMENTS)]
+    for doc in docs:
+        model.model_validate(doc)
+    return docs
+
+
+def _write(docs: list[dict[str, Any]], folder: Path) -> list[Path]:
+    """The documents as JSON lines over two files, as pts writes a partitioned dataset."""
+    files = [folder / 'part-00000.json', folder / 'part-00001.json']
+    half = (len(docs) + 1) // 2
+    for file, part in zip(files, (docs[:half], docs[half:]), strict=True):
+        file.write_text(''.join(f'{json.dumps(d)}\n' for d in part))
+    return [f for f in files if f.stat().st_size]
+
+
+def _contains(actual: Any, expected: Any, path: str = '') -> None:
+    """Fail unless `actual` holds everything in `expected`: a load adds dynamic fields."""
+    if isinstance(expected, dict):
+        assert isinstance(actual, dict), f'{path}: {actual!r} is not an object'
+        for k, v in expected.items():
+            assert k in actual, f'{path}.{k} missing from the server mapping'
+            _contains(actual[k], v, f'{path}.{k}')
+    else:
+        assert actual == expected, f'{path}: server has {actual!r}, pos generated {expected!r}'
+
+
+@pytest.mark.parametrize(('product', 'dataset'), CASES, ids=[f'{p}-{d}' for p, d in CASES])
+def test_every_index_loads(opensearch_client, opensearch_prefix, tmp_path, product, dataset):
+    client = opensearch_client
+    index: Index = indices(product)[dataset]
+    name = index.prefixed(opensearch_prefix)
+    docs = _documents(product, dataset)
+    load_index(client, index, opensearch_prefix, _write(docs, tmp_path))
+
+    # the server drops defaults (`"index": true`): compare with an empty index made from the file as it stands
+    mappings = json.loads(index.mappings.read_text())
+    reference = f'{opensearch_prefix}_reference'
+    client.indices.create(index=reference, body=mappings)
+    generated = client.indices.get_mapping(index=reference)[reference]['mappings']
+    assert generated
+    _contains(client.indices.get_mapping(index=name)[name]['mappings'], generated, 'mappings')
+
+    # croissant's one document is indexed under a fixed _id
+    expected = 1 if index.document_id else len(docs)
+    assert client.count(index=name)['count'] == expected
+
+    settings = client.indices.get_settings(index=name)[name]['settings']['index']
+    assert settings.get('refresh_interval') == refresh_interval(mappings)
+
+    # no refresh here: load_index's own makes the documents searchable; each by its key's keyword subfield
+    properties = client.indices.get_mapping(index=name)[name]['mappings']['properties']
+    for doc in docs:
+        key = _key(doc)
+        (keyword,) = properties[key]['fields']
+        query = {'query': {'term': {f'{key}.{keyword}': doc[key]}}}
+        hits = client.search(index=name, body=query)['hits']['hits']
+        assert [h['_source'][key] for h in hits] == [doc[key]], f'{doc[key]!r} not found in {name}'
+    if index.document_id:
+        assert client.get(index=name, id=index.document_id)['_source'] == docs[0]
+
+
+def test_a_document_the_mapping_rejects_fails_naming_the_index(opensearch_client, opensearch_prefix, tmp_path):
+    index = indices()['search_disease']
+    model = indexed_search_datasets()['search_disease']
+    good, bad = dict(model.example), model.example | {'id': 'bad', 'multiplier': 'not a number'}
+    files = _write([good, bad], tmp_path)
+    name = index.prefixed(opensearch_prefix)
+    # parallel_bulk raises on the first failed chunk, so load_index's own OpenSearchLoadError is never reached
+    with pytest.raises(BulkIndexError, match=rf"'_index': '{name}'.*mapper_parsing_exception"):
+        load_index(opensearch_client, index, opensearch_prefix, files)
+    # the failed load leaves the index with refresh off
+    settings = opensearch_client.indices.get_settings(index=name)[name]['settings']['index']
+    assert settings['refresh_interval'] == '-1'
