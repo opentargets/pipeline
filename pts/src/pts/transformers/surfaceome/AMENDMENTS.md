@@ -400,3 +400,21 @@ dual_localization check, 2026-12-08, on the candidate run above, no model call. 
   dual_localization. Counting genes on the candidate run that meet neither condition: 221 of the 369
   their-`no`, 63 of the 234 their-`contextual`, 16 of the 161 their-`yes`.
 - The rule does not reach ITPR1, RPN1, LYN and PRAME: each has a surface assay sentence.
+
+Run 6, 2026-12-08: the dual_localization rule (section 1.6), code `b1baaf82`; Haiku 5.5 extraction and
+Opus 5.5 judge on run 5's requests, and one Haiku answer for the 772 candidates the candidate run called
+`dual_localization`. Results in `gs://surfaceome_staging/eval/runs/2026-12-08-haiku-b1baaf82/` and
+`.../2026-12-08-dual-haiku-b1baaf82/`. Cost about $3.80 and $0.62.
+
+- SurfaceBench: verdict 130/146 (89.0%, 82.9-93.1) on answered genes (run 5: 133/146), reason 75.3%
+  (78.1%), surface-or-not 94.5% (same). Their release on the evaluation genes: kappa 0.72 (0.77).
+- Fixed: EREG, SCAP, BDKRB1, SRC (`contextual`). Broken: GPNMB, NRROS, MC1R (`yes` now `contextual`
+  with `dual_localization`), APOB, TGFB1, IZUMO1, TYK2. ITPR1 and ITPR3 stay `contextual`, now
+  `cell_state_induced`; ATG9A now `dual_localization`. Replicates kappa 0.95, 1.00, 0.95.
+- The 772 candidates: of the 369 their release calls `no`, 165 now `no` (before: 0) and 147 still
+  `dual_localization`; of the 234 their `contextual`, 166 still `contextual`, 31 now `no`; of the 161
+  their `yes`, 32 now `yes`. Agreement with their release on these genes: 363 (before: 234).
+- Reading: the inner-face rule works on the candidates it targets, but naming "a transmembrane
+  protein with an extracellular part" as evidence for `dual_localization` pulls stable transmembrane
+  surface proteins (GPNMB, NRROS, MC1R) to `contextual`. The 772 genes cannot show that side effect,
+  since they were all `contextual` before. Judge: `verdictSupported` yes for 132 of 139 (run 5: 133).
