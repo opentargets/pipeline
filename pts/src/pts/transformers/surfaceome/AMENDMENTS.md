@@ -347,3 +347,17 @@ prompts, the new sentence selection and UniProt block), code `1ef1b24d`, run fro
 - Judge: `claimsFaithful` yes for 71 of 139 (run 2: 51 of 142), `verdictSupported` yes for 133 of 139
   (127 of 142); 8 refusals.
 - Tokens about the same as run 3, so cost about $3.80, most of it the judge.
+
+Request scan, 2026-12-08: every candidate's request rebuilt with code `1ef1b24d` (without
+"phosphorylation"), no model call. Results in `gs://surfaceome_staging/eval/runs/2026-12-08-scan-1ef1b24d/`
+(`requests_candidates.parquet`, `picked.parquet`, `scan_stats.json`).
+
+- 5,761 of 6,553 candidates have sentences (before: 5,836; the 75 lost had only phosphorylation
+  sentences). Sentences per gene: median 22, 90th percentile 66, max 149. Request text 55.6 million
+  characters (before: 60.3 million).
+- ptm sentences 18,067 (before: 36,113); topology is now the largest category. 1,065 of 5,795 genes have
+  no sentence in a surface category (before: 1,140 of 5,870). Some ptm sentences are still gene lists
+  ("defective glycosylation (PGM3)").
+- Estimated cost of one Haiku answer per candidate, from run 5's tokens per character and per gene and
+  Anthropic's list prices with the Batch discount (which give run 5's $3.85): about 24 million input,
+  37 million cached and 13.5 million output tokens, about $5. The same requests on Opus: about $190.
