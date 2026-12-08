@@ -13,7 +13,7 @@ from otter.task.task_reporter import report
 from otter.util.errors import OtterError
 from otter.util.fs import check_destination
 
-from pos.rclone.sync import RCLONE_CONFIG, remote, tail
+from pos import rclone
 
 
 class TarballError(OtterError):
@@ -61,7 +61,7 @@ def tarball_commands(source: Path | str, destination: str, threads: int) -> list
     return [
         ['tar', '-C', str(source), '-cf', '-', '.'],
         ['pigz', '-p', str(threads)],
-        ['rclone', '--config', RCLONE_CONFIG, 'rcat', remote(destination)],
+        rclone.rcat_command(destination),
     ]
 
 
@@ -95,6 +95,6 @@ def run_pipeline(commands: list[list[str]]) -> None:
         for command, code, err in zip(commands, codes, errors, strict=True):
             if code != 0:
                 err.seek(0)
-                failed.append(f'{command[0]} exited {code}:\n{tail(err.read().decode(errors="replace"))}')
+                failed.append(f'{command[0]} exited {code}:\n{rclone.tail(err.read().decode(errors="replace"))}')
         if failed:
             raise TarballError('pipe failed; ' + '\n'.join(failed))

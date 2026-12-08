@@ -96,8 +96,8 @@ steps:
     - name: rclone_sync aws release data
       products: [platform]
       scratch: skip
-      source: gcs:${data_source}/
-      destination: aws:${aws_address}/${release}/
+      source: ${data_source}
+      destination: ${aws_address}/${release}
   # manual
   ftp_sync:
     - name: ftp_sync release data to ftp server
