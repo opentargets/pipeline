@@ -235,8 +235,9 @@ the mapping rejects raises `BulkIndexError` naming the index. Locally: `docker r
 -p 9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true opensearchproject/opensearch:3.5.0`.
 
 The live tests run on the servers the release deploys: `tests/test_server_images.py` fails unless every OpenSearch and
-ClickHouse image in `check.yaml` and this file is the one in orchestration's `release.yaml`. Renovate bumps all of them
-in one draft PR per server (`.github/renovate.json5`), whose CI runs the live tests on the new version.
+ClickHouse image in `check.yaml`, this file and orchestration's `test_gce_backend.py` is the one in its `release.yaml`.
+Renovate bumps all of them in one draft PR per server (`.github/renovate.json5`; ClickHouse only to an LTS, `.3` or
+`.8`), whose CI runs the live tests on the new version.
 
 ## Schema audit (phase 5)
 

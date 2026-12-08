@@ -1,4 +1,5 @@
 import os
+import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Iterator
@@ -13,6 +14,8 @@ CLICKHOUSE_SERVER = os.environ.get('POS_TEST_CLICKHOUSE', 'localhost:8123')
 REQUIRE_CLICKHOUSE = os.environ.get('POS_REQUIRE_CLICKHOUSE') == '1'
 OPENSEARCH_SERVER = os.environ.get('POS_TEST_OPENSEARCH', 'localhost:9200')
 REQUIRE_OPENSEARCH = os.environ.get('POS_REQUIRE_OPENSEARCH') == '1'
+#: Seconds per request: a test load takes well under one; pos's own 7200 s would hold a hung CI job for hours.
+OPENSEARCH_TIMEOUT_S = 60
 
 
 @pytest.fixture(autouse=True)
@@ -62,8 +65,11 @@ def opensearch_server() -> tuple[str, int]:
     host, port = OPENSEARCH_SERVER.rsplit(':', 1)
     health = f'http://{host}:{port}/_cluster/health?wait_for_status=yellow&timeout=2s'
     try:
-        with urllib.request.urlopen(health, timeout=5) as r:
-            reachable = r.status == 200
+        with urllib.request.urlopen(health, timeout=5):
+            reachable = True
+    except urllib.error.HTTPError as e:
+        # it answers, but the cluster is not yet yellow: a server to wait for or fix, not a missing one
+        pytest.fail(f'OpenSearch at {OPENSEARCH_SERVER} is not healthy: HTTP {e.code} from {health}')
     except OSError:
         reachable = False
     if not reachable:
@@ -75,9 +81,9 @@ def opensearch_server() -> tuple[str, int]:
 
 @pytest.fixture
 def opensearch_client(opensearch_server):
-    """A client on the live test OpenSearch, as pos builds it."""
+    """A client on the live test OpenSearch, as pos builds it, with a request timeout that fails a hung server."""
     host, port = opensearch_server
-    client = opensearch.connect(host=host, port=port)
+    client = opensearch.connect(host=host, port=port, timeout=OPENSEARCH_TIMEOUT_S)
     try:
         yield client
     finally:

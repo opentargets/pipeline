@@ -18,16 +18,22 @@ def _repo_root() -> Path:
 ROOT = _repo_root()
 RELEASE = yaml.safe_load((ROOT / 'orchestration/src/orchestration/dags/config/release.yaml').read_text())
 SERVERS = {'opensearch_image': 'opensearchproject/opensearch', 'clickhouse_image': 'clickhouse/clickhouse-server'}
-PINNED_IN = ['.github/workflows/check.yaml', 'pos/AGENTS.md']
+PINNED_IN = ['.github/workflows/check.yaml', 'pos/AGENTS.md', 'orchestration/tests/test_gce_backend.py']
+#: The version Renovate's regex manager reads after the image name (`.github/renovate.json5`).
+VERSION = r'\d+(?:\.\d+)+'
 
 
 @pytest.mark.parametrize('key', sorted(SERVERS))
 def test_release_names_a_pinned_image(key):
-    assert re.fullmatch(rf'{re.escape(SERVERS[key])}:\d+(\.\d+)+', RELEASE[key]), RELEASE[key]
+    assert re.fullmatch(rf'{re.escape(SERVERS[key])}:{VERSION}', RELEASE[key]), RELEASE[key]
 
 
 @pytest.mark.parametrize('path', PINNED_IN)
 @pytest.mark.parametrize('key', sorted(SERVERS))
 def test_every_pin_is_the_deployed_image(key, path):
-    pins = set(re.findall(rf'{re.escape(SERVERS[key])}:[\w.-]+', (ROOT / path).read_text()))
+    text = (ROOT / path).read_text()
+    pins = set(re.findall(rf'{re.escape(SERVERS[key])}:{VERSION}', text))
     assert pins == {RELEASE[key]}, f'{path} names {sorted(pins)}, release.yaml deploys {RELEASE[key]}'
+    # a tag Renovate cannot read (`:latest`, `:3.5.0-alpine`) would stay behind on a bump
+    tags = set(re.findall(rf'{re.escape(SERVERS[key])}:[\w.-]*\w', text))
+    assert tags == pins, f'{path} names {sorted(tags - pins)}, which Renovate does not bump'
