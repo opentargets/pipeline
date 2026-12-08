@@ -64,9 +64,9 @@ Croissant's metadata is pos's own: one document with `_id` `croissant` in the `d
 `pos.opensearch_load.load_index(client, index, prefix, files)` is the whole load, from one read of the mappings file:
 it creates the index with `refresh_interval` -1 (failing if it exists), bulk-loads the files, puts the file's own
 `refresh_interval` back (none: the server default) and refreshes; the task only finds the files and connects.
-A document the server rejects does not stop the load: every file is sent, the first `LOGGED_FAILURES` (10) failures
-are logged with the server's reason, then `OpenSearchLoadError` gives the count, the index and the first reason, and
-the index keeps refresh off. A failed bulk request raises `OpenSearchLoadError` naming the index.
+The first bulk request (`CHUNK_SIZE`, 2000 documents) with a document the server rejects stops the load: its first
+`LOGGED_FAILURES` (10) failures are logged with the server's reason, `OpenSearchLoadError` gives the request's failure
+count, the index and the first reason, and the index keeps refresh off. A failed bulk request raises `OpenSearchLoadError` naming the index.
 
 ## ClickHouse landing tables
 

@@ -105,16 +105,25 @@ def test_another_create_error_raises(files):
         load_index(client, SEARCH_DISEASE, 'platform2612', files)
 
 
-def test_failed_documents_are_counted_then_fail_the_load_with_refresh_off(files):
+def test_failed_documents_fail_the_load_with_refresh_off(files):
     client = FakeClient(bulk_status=400)
-    with pytest.raises(
-        OpenSearchLoadError,
-        match=r'^3 documents failed to index into platform2612_search_disease; the first: .*x \(HTTP 400\)$',
-    ):
+    failed = (
+        r'^3 documents of a bulk request failed to index into platform2612_search_disease; '
+        r'the first: .*x \(HTTP 400\)$'
+    )
+    with pytest.raises(OpenSearchLoadError, match=failed) as raised:
         load_index(client, SEARCH_DISEASE, 'platform2612', files)
-    # every file is still sent, so the count is complete
     assert [r[0] for r in client.requests] == ['create', 'bulk']
-    assert len(client.requests[1][2]) == 3
+    # no BulkIndexError chained: its message holds every failed document
+    assert raised.value.__cause__ is None
+    assert raised.value.__suppress_context__
+
+
+def test_the_first_failed_bulk_request_stops_the_load(files, monkeypatch):
+    # one document per request: only the failed request's document is counted, not all three
+    monkeypatch.setattr(opensearch_load, 'CHUNK_SIZE', 1)
+    with pytest.raises(OpenSearchLoadError, match=r'^1 documents of a bulk request failed'):
+        load_index(FakeClient(bulk_status=400), SEARCH_DISEASE, 'platform2612', files)
 
 
 def test_only_the_first_failures_are_logged(files, monkeypatch):

@@ -12,12 +12,15 @@ from typing import Any
 
 from loguru import logger
 from opensearchpy import OpenSearchException, RequestError, helpers
+from opensearchpy.helpers import BulkIndexError
 from otter.util.errors import OtterError
 
 from pos.opensearch_indices import Index
 from pos.utils import WIPE_DISKS
 
 ALREADY_EXISTS = 'resource_already_exists_exception'
+#: Documents per bulk request.
+CHUNK_SIZE = 2000
 #: Failed documents logged one by one; the rest are only counted.
 LOGGED_FAILURES = 10
 
@@ -67,8 +70,8 @@ def _failure(info: dict[str, Any]) -> str:
 def load_index(client: Any, index: Index, prefix: str, files: Sequence[Path]) -> None:
     """Create `index` in the release namespaced `prefix`, load `files` into it, then restore refresh and refresh.
 
-    `client` is an `opensearchpy.OpenSearch` or a stand-in. Every file is loaded before a failed document fails the
-    load, so the error counts them all; the first `LOGGED_FAILURES` are logged with the server's reason. A failed load
+    `client` is an `opensearchpy.OpenSearch` or a stand-in. The first bulk request with a rejected document stops the
+    load: its failures are counted and the first `LOGGED_FAILURES` logged with the server's reason. A failed load
     leaves the index with refresh off.
 
     Raises:
@@ -87,29 +90,26 @@ def load_index(client: Any, index: Index, prefix: str, files: Sequence[Path]) ->
         raise OpenSearchLoadError(f'index {name} already exists. {WIPE_DISKS}') from e
     logger.info(f'index {name} created')
     logger.debug(f'loading data into index {name}')
-    failed, first = 0, ''
     try:
-        # raise_on_error=False: a failed document comes back with its reason (not its source) to be counted
-        for success, info in helpers.parallel_bulk(
+        for _ in helpers.parallel_bulk(
             client,
             index=name,
             actions=chain.from_iterable(documents(index, f) for f in files),
             thread_count=4,
-            chunk_size=2000,
+            chunk_size=CHUNK_SIZE,
             queue_size=-1,
-            raise_on_error=False,
         ):
-            if success:
-                continue
-            failed += 1
-            reason = _failure(info)
-            first = first or reason
-            if failed <= LOGGED_FAILURES:
-                logger.error(f'failed to index a document into {name}: {reason}')
+            pass
+    except BulkIndexError as e:
+        reasons = [_failure(error) for error in e.errors]
+        for reason in reasons[:LOGGED_FAILURES]:
+            logger.error(f'failed to index a document into {name}: {reason}')
+        # not chained: BulkIndexError's message holds the source of every failed document
+        raise OpenSearchLoadError(
+            f'{len(reasons)} documents of a bulk request failed to index into {name}; the first: {reasons[0]}'
+        ) from None
     except OpenSearchException as e:
         raise OpenSearchLoadError(f'bulk load into {name} failed: {e}') from e
-    if failed:
-        raise OpenSearchLoadError(f'{failed} documents failed to index into {name}; the first: {first}')
     interval = refresh_interval(mappings)
     client.indices.put_settings(index=name, body={'index': {'refresh_interval': interval}})
     client.indices.refresh(index=name)

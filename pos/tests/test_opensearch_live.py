@@ -145,7 +145,9 @@ def test_a_document_the_mapping_rejects_fails_naming_the_index(opensearch_client
     files = _write([good, bad], tmp_path)
     name = index.prefixed(opensearch_prefix)
     with pytest.raises(
-        OpenSearchLoadError, match=rf'^1 documents failed to index into {name}; the first: .*mapper_parsing_exception'
+        OpenSearchLoadError,
+        match=rf'^1 documents of a bulk request failed to index into {name}; '
+        r'the first: .*mapper_parsing_exception',
     ):
         load_index(opensearch_client, index, opensearch_prefix, files)
     # the failed load leaves the index with refresh off, and the good document in it
