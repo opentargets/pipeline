@@ -103,7 +103,7 @@ def l2g_train(
             `split_stats`.
         settings: keys `features_list`, `hyperparameters`, `train_on_full_dataset`,
             `shap_background_size`, `shap_background_seed`, and optionally
-            `weight_by_association_unit` (default true) and `association_unit_weight_k` (default 5).
+            `weight_by_association_unit` (default true) and `association_unit_weight_k` (default 5; null for 1/n).
         config: otter config; unused, accepted for interface compatibility.
     """
     features = list(settings.get('features_list') or FEATURES)
@@ -111,7 +111,7 @@ def l2g_train(
     background_size = int(settings['shap_background_size'])
     background_seed = int(settings['shap_background_seed'])
     weight_by_unit = bool(settings.get('weight_by_association_unit', True))
-    unit_k = float(settings.get('association_unit_weight_k', l2g_model.DEFAULT_UNIT_WEIGHT_K))
+    unit_k = l2g_model.unit_weight_k(settings)
 
     logger.info('annotating the gold standard with feature-matrix rows')
     annotated = gold_standard.annotate(

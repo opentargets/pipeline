@@ -39,6 +39,11 @@ def hierarchical_split(
     rows. Credible sets with no positive are dropped. Ties in the gene count are ordered by `geneId`
     here; gentropy leaves them in pandas sort order, so folds can differ when counts tie.
 
+    This is looser than `split.derive_splits`, which builds the holdout: a fold-train credible set
+    can hold a validation gene, as a negative row or as a second positive, where `derive_splits`
+    drops any training credible set with a test gene. Fold metrics are therefore not on the same
+    footing as the holdout row.
+
     Args:
         frame: rows with `credibleSetId`, `geneId` and integer labels.
         validation_size: share of positive genes for validation.
@@ -74,9 +79,15 @@ def expand_grid(grid: dict[str, Sequence[Any]] | None) -> list[dict[str, Any]]:
 
     Returns:
         One dict per combination, in grid order; `[{}]` for no grid.
+
+    Raises:
+        TypeError: a parameter's values are not a list.
     """
     if not grid:
         return [{}]
+    for name, values in grid.items():
+        if isinstance(values, str) or not isinstance(values, Sequence):
+            raise TypeError(f'hyperparameter_grid.{name} must be a list of values, got {values!r}')
     names = list(grid)
     return [dict(zip(names, values, strict=True)) for values in product(*(grid[name] for name in names))]
 
@@ -107,7 +118,7 @@ def evaluate(
     model: Any,
     frame: pl.DataFrame,
     features: Sequence[str],
-    unit_k: float,
+    unit_k: float | None,
 ) -> dict[str, dict[str, float]]:
     """Score one validation or held-out set, unweighted and with the training weights.
 
@@ -115,7 +126,7 @@ def evaluate(
         model: a fitted classifier.
         frame: rows with features, labels, `credibleSetId` and `associationUnitId`.
         features: feature names, in fitted order.
-        unit_k: `k` of `l2g_model.association_unit_weights`.
+        unit_k: `k` of `l2g_model.association_unit_weights`; None for 1/n.
 
     Returns:
         `heldOut` and `heldOutUnitWeighted`: `l2g_model.evaluate` metrics plus `logLoss` and, in
@@ -142,7 +153,7 @@ def fit_and_evaluate(
     features: Sequence[str],
     hyperparameters: dict[str, Any],
     weight_by_unit: bool,
-    unit_k: float,
+    unit_k: float | None,
 ) -> dict[str, dict[str, float]]:
     """Fit on `train` as `l2g_train` does and evaluate on `validation`.
 
@@ -152,7 +163,7 @@ def fit_and_evaluate(
         features: feature names, in fitted order.
         hyperparameters: passed to `XGBClassifier`.
         weight_by_unit: fit with association-unit weights.
-        unit_k: `k` of `l2g_model.association_unit_weights`.
+        unit_k: `k` of `l2g_model.association_unit_weights`; None for 1/n.
 
     Returns:
         The blocks of `evaluate`.
@@ -193,7 +204,7 @@ def tune(
     seed: int,
     holdout_only: bool,
     weight_by_unit: bool,
-    unit_k: float,
+    unit_k: float | None,
 ) -> list[dict[str, Any]]:
     """Cross-validate every grid config on `train`, then fit it on `train` and score `test`.
 
@@ -207,7 +218,7 @@ def tune(
         seed: fold `i` (from 0) splits with seed `seed + i`.
         holdout_only: skip the CV folds.
         weight_by_unit: fit with association-unit weights.
-        unit_k: `k` of `l2g_model.association_unit_weights`.
+        unit_k: `k` of `l2g_model.association_unit_weights`; None for 1/n.
 
     Returns:
         One summary per config: `configId`, `hyperparameters` (the grid values), `folds`, `mean`,

@@ -6,6 +6,7 @@ import pytest
 
 from pts.transformers.l2g.model import (
     DEFAULT_HYPERPARAMETERS,
+    DEFAULT_UNIT_WEIGHT_K,
     association_unit_weights,
     evaluate,
     fit,
@@ -15,6 +16,7 @@ from pts.transformers.l2g.model import (
     to_labels,
     to_matrix,
     top_one_accuracy,
+    unit_weight_k,
 )
 
 
@@ -277,3 +279,9 @@ def test_load_model_reads_a_cloud_uri_through_storage_handle(
 
     np.testing.assert_array_equal(load_model(uri).predict_proba(x), model.predict_proba(x))
     assert not (tmp_path / 'gs:').exists()
+
+
+def test_unit_weight_k_reads_null_as_one_over_n() -> None:
+    assert unit_weight_k({}) == DEFAULT_UNIT_WEIGHT_K
+    assert unit_weight_k({'association_unit_weight_k': 3}) == 3.0
+    assert unit_weight_k({'association_unit_weight_k': None}) is None

@@ -33,7 +33,7 @@ def l2g_model_tuning(
         settings: keys `features_list`, `hyperparameters`, and optionally `hyperparameter_grid`
             (parameter name to values), `n_splits` (default 5), `seed` (default 42),
             `holdout_only` (default false), `weight_by_association_unit` (default true) and
-            `association_unit_weight_k` (default 5).
+            `association_unit_weight_k` (default 5; null for 1/n).
         config: otter config; unused, accepted for interface compatibility.
     """
     features = list(settings.get('features_list') or FEATURES)
@@ -43,7 +43,7 @@ def l2g_model_tuning(
     seed = int(settings.get('seed', 42))
     holdout_only = bool(settings.get('holdout_only', False))
     weight_by_unit = bool(settings.get('weight_by_association_unit', True))
-    unit_k = float(settings.get('association_unit_weight_k', l2g_model.DEFAULT_UNIT_WEIGHT_K))
+    unit_k = l2g_model.unit_weight_k(settings)
 
     train = scan_dataset(source['train_split']).collect().sort(SORT_KEY)
     test = scan_dataset(source['test_split']).collect().sort(SORT_KEY)

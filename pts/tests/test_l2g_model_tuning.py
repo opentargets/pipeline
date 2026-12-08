@@ -43,6 +43,12 @@ def test_expand_grid_lists_every_combination_in_order() -> None:
     assert expand_grid({'a': [1, 2], 'b': ['x']}) == [{'a': 1, 'b': 'x'}, {'a': 2, 'b': 'x'}]
 
 
+@pytest.mark.parametrize('values', ['binary:logistic', 0.05])
+def test_expand_grid_refuses_values_that_are_not_a_list(values) -> None:
+    with pytest.raises(TypeError, match='must be a list'):
+        expand_grid({'p': values})
+
+
 def test_hierarchical_split_keeps_credible_sets_whole_and_apart() -> None:
     frame = _split(80, 0, 0)
     train, validation = hierarchical_split(frame, seed=1)
@@ -150,3 +156,8 @@ def test_config_tunes_what_l2g_train_fits() -> None:
         'train_split': train['destination']['train_split'],
         'test_split': train['destination']['test_split'],
     }
+
+
+def test_tuning_accepts_null_unit_weight_k(splits: dict[str, str], tmp_path: Path) -> None:
+    results, _ = _run(splits, tmp_path, n_splits=2, association_unit_weight_k=None)
+    assert results['associationUnitWeightK'] is None
