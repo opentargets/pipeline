@@ -681,7 +681,7 @@ steps:
         target: output/target
       destination: output/target_surface_accessibility
       settings:
-        model: claude-opus-5-5
+        model: claude-haiku-5-5
         effort: medium
   ##################################################################################################
 
@@ -1449,7 +1449,7 @@ steps:
   # Not part of a release. Runs in the `surfaceome_staging` DAG; reads the copies pis makes of the
   # literature match, target and UniProt location vocabulary of the input release and publishes a snapshot
   # under gs://surfaceome_staging/<input release>/surfaceome_literature/<tag>. The first runs are Haiku on a
-  # sample; ask before moving to Sonnet; the final run is Opus.
+  # sample; the full run is Haiku too (decided 2026-12-08, AMENDMENTS 2.3).
   surfaceome_literature:
     - name: transform surfaceome_literature
       transformer: surfaceome.surfaceome_literature

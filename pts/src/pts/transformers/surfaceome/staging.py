@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 NAME = 'surfaceome_literature'
 
 MODELS = ('claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5')
-"""The models the step may run: Haiku to test the pipeline, then Sonnet, then Opus for the final run."""
+"""The models the step may run. The full run is Haiku; Sonnet and Opus stay possible."""
 
 LOGIC_VERSION = 2
 """Bump on any change to the request text or the record layout that ``params`` does not cover."""

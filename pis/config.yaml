@@ -370,7 +370,7 @@ steps:
 
   #: TARGET_SURFACE_ACCESSIBILITY STEP :###########################################################
   # Copies the pinned surfaceome snapshot from gs://surfaceome_staging for the release. Not yet in the
-  # unified_pipeline DAG: add it once an Opus snapshot is staged and pinned.
+  # unified_pipeline DAG: add it once the full snapshot is staged and pinned.
   target_surface_accessibility:
     - name: copy_many surfaceome snapshot
       sources:

@@ -210,8 +210,10 @@ Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per catego
 - One request per gene through the Message Batches API, reusing `run_batch_cached` from the clinical MoA
   step (Vertex AI, the `clinical-staging-llm` service account and workspace).
 - Structured output against `SurfaceExtraction` replaces their fenced JSON and validator retries.
-- Model plan: Haiku 5.5 first, to test the pipeline. Then ask Polina before trying Sonnet 5.5. Final run
-  on Opus 5.5. Judge: Opus 5.5.
+- Model: Haiku 5.5, for the tests and the full run (decided 2026-12-08). The plan was a final run on Opus
+  5.5 (about $190 on the candidate requests); it was dropped without an Opus evaluation, as Haiku on all
+  candidates costs about $4 and scores 91% of answered SurfaceBench verdicts (their release: 92.5%).
+  Sonnet and Opus stay allowed by the settings. Judge: Opus 5.5, in the evaluation harness only.
 - Incremental cache: a gene is sent again only when its sentence set changes (`content_key` = target id +
   hash of the sorted sentence and UniProt line hashes) or when the model, effort, prompt, schema,
   keywords or selection limits change (the output tag, `<model>-p<sha8>`).
@@ -235,7 +237,7 @@ Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per catego
   PMC id, section, year, claim type, direction, evidence type) and no quotes (D7). Every answered gene
   is in it, `insufficient_evidence` included; targets not in the release's target dataset are dropped.
   It is loaded for the Platform and PPP, with its own Croissant record set.
-- The release steps go into the `unified_pipeline` DAG in a follow-up PR, once an Opus snapshot is staged
+- The release steps go into the `unified_pipeline` DAG in a follow-up PR, once the full snapshot is staged
   and pinned, so no release fails on a placeholder.
 - The pts step runs as the existing `clinical-staging-llm@open-targets-eu-dev` service account, which needs
   write access to `gs://surfaceome_staging`.

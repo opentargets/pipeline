@@ -47,7 +47,7 @@ class SurfaceomeLiteratureSettings(BaseModel):
     """The release the literature match and target dataset are read from. Prefixes the run ids, names the
         batch state file and the snapshot directory."""
     model: Literal['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'] = 'claude-haiku-5-5'
-    """The extraction model. Haiku tests the pipeline; ask before moving to Sonnet; the final run is Opus."""
+    """The extraction model. Haiku tests the pipeline and makes the full run; Sonnet and Opus stay possible."""
     effort: Literal['low', 'medium', 'high'] = 'medium'
     """The Claude effort level."""
     target_ids: list[str] | None = None
