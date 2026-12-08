@@ -1,40 +1,19 @@
 """CLI for the OT-Croissant metadata exporter."""
 
 import argparse
-import json
 import sys
 from datetime import datetime
 from pathlib import Path
 
 from loguru import logger
 
-from pos.croissant.crumbs.metadata import PlatformOutputMetadata
+from pos.croissant.descriptor import Release, descriptor, write
 
 # Remove default handler
 logger.remove()
 
 # Add a new handler with INFO as minimum level
 logger.add(sys.stderr, level='INFO')
-
-
-def list_folders_in_directory(user_path: str) -> list[str]:
-    """Generate a list of folders within the given directory with absolute paths.
-
-    Args:
-        user_path (str): The absolute or relative path provided by the user.
-
-    Returns:
-        list[str]: The sorted absolute paths to the folders in the directory.
-    """
-    # Resolve the user-provided path to an absolute path
-    directory = Path(user_path).expanduser().resolve()
-
-    # Check if the path exists and is a directory
-    if not directory.is_dir():
-        raise ValueError(f"The provided path '{user_path}' is not a valid directory.")
-
-    # List all folders in the directory and return their absolute paths
-    return sorted(str(folder.resolve()) for folder in directory.iterdir() if folder.is_dir())
 
 
 parser = argparse.ArgumentParser()
@@ -110,13 +89,6 @@ parser.add_argument(
 )
 
 
-def datetime_serializer(obj):
-    """Serialize datetime objects to ISO 8601 strings for JSON output."""
-    if isinstance(obj, datetime):
-        return obj.isoformat()
-    raise TypeError(f'Type {type(obj)} not serializable')
-
-
 def main():
     """CLI for mlcroissant."""
     args = parser.parse_args()
@@ -124,26 +96,17 @@ def main():
     if args.dataset is None and args.dataset_folder is None:
         raise ValueError('At least one dataset of a folder with datasts must be provided.')
 
-    if args.dataset_folder is None:
-        datasets = args.dataset
-    else:
-        datasets = list_folders_in_directory(args.dataset_folder)
-
-    metadata = PlatformOutputMetadata(
-        ftp_location=args.ftp_location,
-        datasets=datasets,
+    datasets = Path(args.dataset_folder) if args.dataset_folder is not None else args.dataset
+    release = Release(
+        product=args.product,
         version=args.version,
         date_published=datetime.fromisoformat(args.date_published),
-        gcp_location=args.gcp_location,
-        aws_location=args.aws_location,
+        gcp_address=args.gcp_location,
+        ftp_address=args.ftp_location,
+        aws_address=args.aws_location,
         data_integrity_hash=args.data_integrity_hash,
-        product=args.product,
     )
-    with open(args.output, 'w', encoding='utf-8') as f:
-        content = metadata.to_json()
-        content = json.dumps(content, indent=2, default=datetime_serializer)
-        f.write(content)
-        f.write('\n')
+    write(descriptor(release, datasets), Path(args.output))
 
 
 if __name__ == '__main__':

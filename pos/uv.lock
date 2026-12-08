@@ -1002,7 +1002,7 @@ wheels = [
 
 [[package]]
 name = "pos"
-version = "27.3.0rc5"
+version = "27.3.0rc6"
 source = { editable = "." }
 dependencies = [
     { name = "clickhouse-connect" },
