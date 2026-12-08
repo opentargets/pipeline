@@ -2006,6 +2006,73 @@ steps:
         target: view/association_otf_target_view
   ##################################################################################################
 
+  #: L2G_FEATURE_MATRIX STEP :######################################################################
+  l2g_feature_matrix:
+    - name: transform l2g_feature_matrix
+      transformer: l2g.feature_matrix
+      source:
+        credible_set: output/credible_set
+        credible_set_variant: output/credible_set_variant
+        target: output/target
+        variant: output/variant
+        colocalisation: output/colocalisation
+        study: output/study
+        interaction: output/interaction
+        enhancer_to_gene: output/enhancer_to_gene
+        go: output/go
+        reactome: output/reactome
+        baseline_expression: output/baseline_expression
+        biosample: output/biosample
+        mouse_phenotype: output/mouse_phenotype
+        target_essentiality: output/target_essentiality
+      destination: intermediate/l2g_feature_matrix
+      settings:
+        # a gene is a candidate when its footprint lies within this many bases of a credible-set variant
+        window: 500000
+        # every feature; l2g_train and l2g_predict pick theirs with their own features_list
+        features_list:
+          - eQtlColocClppMaximum
+          - pQtlColocClppMaximum
+          - sQtlColocClppMaximum
+          - eQtlColocH4Maximum
+          - pQtlColocH4Maximum
+          - sQtlColocH4Maximum
+          - eQtlColocClppMaximumNeighbourhood
+          - pQtlColocClppMaximumNeighbourhood
+          - sQtlColocClppMaximumNeighbourhood
+          - eQtlColocH4MaximumNeighbourhood
+          - pQtlColocH4MaximumNeighbourhood
+          - sQtlColocH4MaximumNeighbourhood
+          - distanceSentinelFootprint
+          - distanceSentinelFootprintNeighbourhood
+          - distanceFootprintMean
+          - distanceFootprintMeanNeighbourhood
+          - distanceTssMean
+          - distanceTssMeanNeighbourhood
+          - distanceSentinelTss
+          - distanceSentinelTssNeighbourhood
+          - vepMaximum
+          - vepMaximumNeighbourhood
+          - vepMean
+          - vepMeanNeighbourhood
+          - e2gMean
+          - e2gMeanNeighbourhood
+          - geneCount
+          - proteinGeneCount
+          - credibleSetConfidence
+          - transPQtlColocH4Maximum
+          - transPQtlColocH4MaximumNeighbourhood
+          - pathwayEnrichment
+          - pathwayEnrichmentNeighbourhood
+          - pathwayCount
+          - eQtlColocH4MaximumEnrichedBiosample
+          - eQtlColocH4MaximumEnrichedBiosampleNeighbourhood
+          - predictedPleiotropyPrior
+          - predictedPleiotropyPriorNeighbourhood
+          - approxPops
+          - approxPopsNeighbourhood
+  ##################################################################################################
+
   #: L2G STEP :#####################################################################################
   l2g:
     - name: transform l2g_train
@@ -2052,8 +2119,8 @@ steps:
           - vepMeanNeighbourhood
           - e2gMean
           - e2gMeanNeighbourhood
-          - geneCount500kb
-          - proteinGeneCount500kb
+          - geneCount
+          - proteinGeneCount
           - credibleSetConfidence
           - transPQtlColocH4Maximum
           - transPQtlColocH4MaximumNeighbourhood

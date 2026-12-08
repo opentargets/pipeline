@@ -36,8 +36,8 @@ FEATURES: tuple[str, ...] = (
     'vepMeanNeighbourhood',
     'e2gMean',
     'e2gMeanNeighbourhood',
-    'geneCount500kb',
-    'proteinGeneCount500kb',
+    'geneCount',
+    'proteinGeneCount',
     'credibleSetConfidence',
     'transPQtlColocH4Maximum',
     'transPQtlColocH4MaximumNeighbourhood',
@@ -47,7 +47,7 @@ FEATURES: tuple[str, ...] = (
 FIXED_COLUMNS: tuple[str, ...] = ('credibleSetId', 'geneId')
 """Identity columns that are never handed to the classifier."""
 
-LOCUS_MEAN_IMPUTED: tuple[str, ...] = ('geneCount500kb', 'proteinGeneCount500kb')
+LOCUS_MEAN_IMPUTED: tuple[str, ...] = ('geneCount', 'proteinGeneCount')
 """Gene attributes imputed with the mean over their credible set before the zero fill."""
 
 

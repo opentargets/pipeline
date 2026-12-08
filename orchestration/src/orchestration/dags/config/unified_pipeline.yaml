@@ -578,11 +578,17 @@ steps:
   pts_colocalisation_view:
     depends_on:
       - pts_colocalisation
-  gentropy_l2g_feature_matrix:
+  pts_l2g_feature_matrix:
+    machine_type: n2d-standard-64
     depends_on:
       - pts_colocalisation
       - pts_enhancer_to_gene
       - pts_interaction
+      - pts_go
+      # brings pts_biosample
+      - pts_baseline_expression
+      - pts_mouse_phenotype
+      - pts_target_gene_essentiality
   gentropy_l2g_effector_gene_list:
     depends_on:
       - pis_l2g
@@ -597,4 +603,4 @@ steps:
   gentropy_l2g_training_set:
     depends_on:
       - gentropy_l2g_effector_gene_list
-      - gentropy_l2g_feature_matrix
+      - pts_l2g_feature_matrix
