@@ -108,13 +108,16 @@ def test_main_reads_the_package_config_without_c(tmp_path, monkeypatch):
     assert seen['steps']
 
 
-def test_croissant_addresses():
-    platform = parse_release_uri('gs://x/do/platform-2612-3').scratchpad()
-    assert platform['croissant_ftp_address'] == 'https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.12/output/'
-    assert platform['croissant_aws_address'] == 's3://open-targets-public-data-releases/platform/26.12/output/'
-    ppp = parse_release_uri('gs://x/vh/ppp-2609-1').scratchpad()
-    assert (ppp['croissant_ftp_address'], ppp['croissant_aws_address']) == ('', '')
-    assert 'aws_address' not in ppp
+def test_output_addresses():
+    platform = parse_release_uri('gs://x/do/platform-2612-3')
+    assert platform.output_addresses() == (
+        'gs://open-targets-data-releases/26.12/output/',
+        'https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.12/output/',
+        's3://open-targets-public-data-releases/platform/26.12/output/',
+    )
+    ppp = parse_release_uri('gs://x/vh/ppp-2609-1')
+    assert ppp.output_addresses() == ('gs://open-targets-ppp-data-releases/26.09/output/', None, None)
+    assert 'aws_address' not in ppp.scratchpad()
 
 
 def test_for_product_drops_other_products_tasks():
@@ -179,8 +182,9 @@ def test_scratch_scratchpad_platform():
     assert 'aws_address' not in pad
     assert 'ftp_address' not in pad
     assert pad['data_source'] == 'gs://open-targets-pipeline-runs/do/platform-2612-3'
-    assert pad['croissant_aws_address'] == 's3://open-targets-public-data-releases/platform/26.12/output/'
-    assert pad['croissant_ftp_address'] == run.scratchpad()['croissant_ftp_address']
+    # no scratch FTP or AWS: the real addresses
+    scratch_gcp = 'gs://open-targets-pos-scratch/platform/26.12/output/'
+    assert run.output_addresses(scratch=True) == run.output_addresses()._replace(gcp=scratch_gcp)
 
 
 def test_scratch_scratchpad_ppp():

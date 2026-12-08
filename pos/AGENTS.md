@@ -238,8 +238,14 @@ history. `docs/api_follow_ups.csv` (`dataset, field, follow_up`) lists the API c
 (`croissant.json`) for a release: one file set per output dataset folder and one record
 set describing its fields. Both come from the dataset's `ot_datamodels` output model
 (`discover_datasets()`, `dataset_spec`); no parquet is read, only the folder names
-(`<column>=<value>` hive partitions set the file set's `includes`). The `ot_croissant`
-task (`pos/tasks/ot_croissant.py`) runs in `backend_opensearch`.
+(`<column>=<value>` hive partitions set the file set's `includes`).
+
+`pos.croissant.descriptor` is the one entry point: `descriptor(release, output_dir)` returns
+the JSON-LD and `write` writes it, indented as `croissant.json` or on one line as the NDJSON
+of the `downloads` index. `Release.of_run` takes the product, version and addresses from the
+run (`Run.output_addresses`: GCS is the scratch bucket in scratch mode, FTP and AWS stay the
+real ones). The `ot_croissant` task (`pos/tasks/ot_croissant.py`, in `backend_opensearch`) and
+the `ot_croissant` CLI only call it.
 
 | Croissant | From the model |
 | --- | --- |

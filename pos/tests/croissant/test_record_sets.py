@@ -16,8 +16,8 @@ from ot_datamodels.spec import dataset_spec, walk
 from pydantic import Field
 
 from pos.croissant import schema
-from pos.croissant.crumbs.metadata import PlatformOutputMetadata
 from pos.croissant.crumbs.record_sets import PlatformOutputRecordSets, data_type
+from pos.croissant.descriptor import Release, descriptor
 
 
 class Location(StructModel):
@@ -96,16 +96,15 @@ def warnings() -> Iterator[list[str]]:
     logger.remove(handler)
 
 
-def _metadata(datasets: list[str]) -> PlatformOutputMetadata:
-    return PlatformOutputMetadata(
-        datasets=datasets,
-        ftp_location='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.12/output/',
-        gcp_location='gs://open-targets-data-releases/26.12/output/',
-        aws_location=None,
+def _metadata(datasets: list[str]) -> dict:
+    release = Release(
+        product='platform',
         version='26.12',
         date_published=datetime(2026, 12, 10),
-        product='platform',
+        gcp_address='gs://open-targets-data-releases/26.12/output/',
+        ftp_address='https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.12/output/',
     )
+    return descriptor(release, [Path(d) for d in datasets])
 
 
 def _fields(record_set: mlc.RecordSet) -> dict[str, mlc.Field]:
@@ -183,7 +182,7 @@ def test_foreign_keys_come_from_references() -> None:
 
 
 def test_file_sets_name_the_model_and_follow_the_partitions(release: list[str]) -> None:
-    jsonld = _metadata(release).to_json()
+    jsonld = _metadata(release)
     filesets = {node['@id']: node for node in jsonld['distribution'] if node['@type'] == 'cr:FileSet'}
     assert filesets['thing-fileset']['name'] == 'Thing'
     assert filesets['thing-fileset']['includes'] == 'thing/*.parquet'
@@ -193,7 +192,7 @@ def test_file_sets_name_the_model_and_follow_the_partitions(release: list[str]) 
 
 
 def test_a_folder_with_no_model_is_skipped_with_a_warning(release: list[str], warnings: list[str]) -> None:
-    jsonld = _metadata(release).to_json()
+    jsonld = _metadata(release)
     assert [rs['@id'] for rs in jsonld['recordSet']] == ['thing', 'other']
     assert 'stray-fileset' not in {node['@id'] for node in jsonld['distribution']}
     assert schema.NO_MODEL_WARNING.format(dataset='stray') in warnings
@@ -201,7 +200,7 @@ def test_a_folder_with_no_model_is_skipped_with_a_warning(release: list[str], wa
 
 def test_the_release_validates_with_mlcroissant(release: list[str], tmp_path: Path) -> None:
     path = tmp_path / 'croissant.json'
-    path.write_text(json.dumps(_metadata(release).to_json(), default=str))
+    path.write_text(json.dumps(_metadata(release), default=str))
     reloaded = mlc.Dataset(str(path)).metadata
     assert not reloaded.ctx.issues.errors
 
@@ -270,7 +269,7 @@ def test_a_full_release_validates_with_mlcroissant(tmp_path: Path) -> None:
         (output / name).mkdir(parents=True)
     path = tmp_path / 'croissant.json'
     datasets = sorted(str(p) for p in output.iterdir())
-    path.write_text(json.dumps(_metadata(datasets).to_json(), default=str))
+    path.write_text(json.dumps(_metadata(datasets), default=str))
     reloaded = mlc.Dataset(str(path)).metadata
     assert not reloaded.ctx.issues.errors
     assert len(reloaded.record_sets) == len(discover_datasets())

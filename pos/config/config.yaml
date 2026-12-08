@@ -46,13 +46,9 @@ steps:
     - name: ot_croissant generate release metadata
       requires:
         - sync_bucket etl output files
-      ftp_address: ${croissant_ftp_address}
-      gcp_address: ${release_gcs_bucket}/${release}/output/
-      aws_address: ${croissant_aws_address}
       dataset_path: ${local_data}/output
       output: croissant.json
       prepared_data_parent: ${local_data}
-      product: ${product}
     # opensearch
     - name: open_search_prepare cluster settings
       prefix: ${database_namespace}
