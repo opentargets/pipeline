@@ -47,6 +47,19 @@ DEDUP_ROUNDED_FEATURES = (
 """Positive features compared rounded to 2 decimals when deduplicating."""
 
 
+def _flag(settings: dict[str, Any], name: str) -> bool:
+    """The boolean setting `name`, true when unset.
+
+    Raises:
+        TypeError: if the setting is not a boolean, such as the string 'false'.
+    """
+    value = settings.get(name, True)
+    if not isinstance(value, bool):
+        msg = f'setting {name} must be true or false, got {value!r}'
+        raise TypeError(msg)
+    return value
+
+
 def loci(credible_set: pl.LazyFrame, study: pl.LazyFrame, *, replicated_only: bool) -> pl.LazyFrame:
     """Each credible set's study, lead variant and study diseases.
 
@@ -192,7 +205,7 @@ def build(
     """
     max_gsp = int(settings.get('max_gsp_per_locus', 2))
     keyed = feature_matrix.join(
-        loci(credible_set, study, replicated_only=bool(settings.get('apply_replication_filter', True))),
+        loci(credible_set, study, replicated_only=_flag(settings, 'apply_replication_filter')),
         on='credibleSetId',
         how='inner',
     )
@@ -207,13 +220,13 @@ def build(
             float(settings.get('interaction_score_threshold', 0.75)),
         )
         labelled = drop_interacting_negatives(labelled, interactions)
-    if settings.get('apply_distance_filter', True):
+    if _flag(settings, 'apply_distance_filter'):
         labelled = labelled.filter(~((pl.col(GSP) == 1) & (pl.col('distanceSentinelFootprint') == 0)))
-    if settings.get('protein_coding_only', True):
+    if _flag(settings, 'protein_coding_only'):
         labelled = labelled.filter(pl.col('isProteinCoding') == 1)
     # the filters above can leave a credible set without a positive
     labelled = cap_positives_per_locus(labelled, max_gsp)
-    if settings.get('apply_deduplication', True):
+    if _flag(settings, 'apply_deduplication'):
         labelled = deduplicate(labelled)
 
     return (

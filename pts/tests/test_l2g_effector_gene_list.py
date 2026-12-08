@@ -97,6 +97,17 @@ def test_source_filters_are_settings(tmp_path: Path, rare_variant_evidence: str,
     assert _run(tmp_path, source, settings).rows() == [('EFO_1', 'ENSG_A'), ('EFO_4', 'ENSG_D')]
 
 
+def test_a_single_phase_is_not_split(tmp_path: Path, clinical_precedence: str) -> None:
+    as_list = _run(
+        tmp_path / 'list', {'clinical_precedence': clinical_precedence}, {'approved_clinical_phases': ['APPROVAL']}
+    )
+    as_str = _run(
+        tmp_path / 'str', {'clinical_precedence': clinical_precedence}, {'approved_clinical_phases': 'APPROVAL'}
+    )
+    assert as_str.height > 0
+    assert as_str.rows() == as_list.rows()
+
+
 def test_no_source_raises(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match='at least one of'):
         _run(tmp_path, {})

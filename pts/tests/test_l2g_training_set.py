@@ -9,6 +9,7 @@ import pytest
 from pts.transformers.credible_set.flags import CredibleSetFlag
 from pts.transformers.l2g.training_set import (
     GSP,
+    _flag,
     cap_positives_per_locus,
     deduplicate,
     drop_interacting_negatives,
@@ -164,3 +165,15 @@ def test_training_set_end_to_end(tmp_path: Path) -> None:
     out = pl.read_parquet(out_path)
     assert out.rows() == [('sl1', 'v1', 's1', 'gA', 'positive'), ('sl1', 'v1', 's1', 'gB', 'negative')]
     assert out.columns == ['credibleSetId', 'variantId', 'studyId', 'geneId', 'goldStandardSet']
+
+
+@pytest.mark.parametrize(
+    'name', ['apply_replication_filter', 'apply_distance_filter', 'protein_coding_only', 'apply_deduplication']
+)
+def test_a_flag_that_is_not_a_boolean_raises(name: str) -> None:
+    with pytest.raises(TypeError, match=name):
+        _flag({name: 'false'}, name)
+
+
+def test_an_unset_flag_is_true() -> None:
+    assert _flag({}, 'apply_deduplication') is True

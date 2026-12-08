@@ -30,24 +30,29 @@ GOLD_STANDARD_CONFIDENCE = ('High', 'Medium')
 """Default confidence levels kept from the legacy OTG gold standard curation, as in gentropy."""
 
 
+def _names(value: str | Sequence[str]) -> list[str]:
+    """A list of names; a single name is a list of one, not a list of characters."""
+    return [value] if isinstance(value, str) else list(value)
+
+
 def rare_variant_pairs(evidence: pl.LazyFrame, threshold: float) -> pl.LazyFrame:
     """The pairs of one rare-variant evidence dataset with `score` at least `threshold`."""
     return evidence.filter(pl.col('score') >= threshold).select('diseaseId', 'targetId')
 
 
-def clinical_pairs(evidence: pl.LazyFrame, phases: Sequence[str]) -> pl.LazyFrame:
+def clinical_pairs(evidence: pl.LazyFrame, phases: str | Sequence[str]) -> pl.LazyFrame:
     """The pairs of the clinical precedence evidence at one of the `phases`."""
     return (
         without_enums(evidence.select('diseaseId', 'targetId', 'clinicalStage'))
-        .filter(pl.col('clinicalStage').is_in(list(phases)))
+        .filter(pl.col('clinicalStage').is_in(_names(phases)))
         .select('diseaseId', 'targetId')
     )
 
 
-def gold_standard_pairs(curation: pl.LazyFrame, confidence: Sequence[str]) -> pl.LazyFrame:
+def gold_standard_pairs(curation: pl.LazyFrame, confidence: str | Sequence[str]) -> pl.LazyFrame:
     """The pairs of the legacy gold standard at one of the `confidence` levels, one per curated disease."""
     pairs = curation.filter(
-        pl.col('gold_standard_info').struct.field('highest_confidence').is_in(list(confidence))
+        pl.col('gold_standard_info').struct.field('highest_confidence').is_in(_names(confidence))
     ).select(
         pl.col('trait_info').struct.field('ontology').alias('diseaseId'),
         pl.col('gold_standard_info').struct.field('gene_id').alias('targetId'),
