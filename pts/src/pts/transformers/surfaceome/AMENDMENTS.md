@@ -374,3 +374,23 @@ The 155 evaluation genes whose request is unchanged reuse run 5's replicate-1 an
   the evaluation genes (85%, kappa 0.77). The largest disagreement is their "no", our contextual: 443
   genes, 369 of them for dual_localization (their reasons: cytoplasmic 175, endomembrane_resident 101,
   inner_leaflet_anchored 96). This is run 5's main error at full scale.
+
+dual_localization check, 2026-12-08, on the candidate run above, no model call. 764 genes are
+`contextual` with `dual_localization`: their release calls 369 of them `no`, 234 `contextual`, 161 `yes`.
+636 of the 764 have confidence `low`.
+
+- 180 of the 369 have no claim that supports a surface pool; their claims are refuting or ambiguous.
+  The model reads "at the plasma membrane" as a surface pool when the sentences place the protein on
+  the inner face: PDK1 binding PIP3 at the membrane, TSG101 near the plasma membrane, FGD1 in a
+  membrane fraction, MYO5B at the apical membrane. The prompt's dual_localization ("a plasma membrane
+  pool beside a dominant other compartment") does not say the pool must face outward; only the UniProt
+  rule says "Cell membrane" can be the inner leaflet.
+- Every SurfaceBench `dual_localization` gene in run 5 (B4GALT1, TYRP1, ATP5F1B, EREG, CD68, TGOLN2,
+  STIM1, TMED10, PMEL, VDAC1) has either a surface assay on intact cells (flow cytometry, surface
+  biotinylation, cell surface capture) or a transmembrane topology.
+- Rule proposed: dual_localization needs a surface assay on intact cells or a transmembrane protein
+  with an extracellular part; a plasma membrane location alone (membrane fraction, recruitment,
+  staining after permeabilisation) is the inner face. Unlike run 3's rule it touches only
+  dual_localization. Counting genes on the candidate run that meet neither condition: 221 of the 369
+  their-`no`, 63 of the 234 their-`contextual`, 16 of the 161 their-`yes`.
+- The rule does not reach ITPR1, RPN1, LYN and PRAME: each has a surface assay sentence.
