@@ -73,6 +73,7 @@ __all__ = [
     'SafetyStudyType',
     'SpeciesMnemonic',
     'SpeciesScientificName',
+    'Strand',
     'StudyType',
     'TractabilityModality',
     'TranscriptBiotype',
@@ -105,6 +106,8 @@ Chromosome = Literal[
 StudyType = Literal['tuqtl', 'pqtl', 'eqtl', 'sqtl', 'sctuqtl', 'scpqtl', 'sceqtl', 'scsqtl', 'gwas']
 InteractionSource = Literal['intact', 'reactome', 'signor', 'string']
 FineMappingMethod = Literal['PICS', 'SuSiE', 'SuSiE-inf']
+#: an integer, served as an `Enum8` labelled by its values
+Strand = Literal[-1, 0, 1]
 
 # B: Open Targets' own vocabularies
 

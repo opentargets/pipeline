@@ -39,11 +39,11 @@ class AssociationOtfTargetView(DatasetModel):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('A', 'B', 'datasourceId'),
-        column_types={
-            'A': 'LowCardinality(String)',
-            'B': 'LowCardinality(String)',
-            'indirect[]': 'LowCardinality(String)',
-        },
+        low_cardinality=frozenset({
+            'A',
+            'B',
+            'indirect[]',
+        }),
     )
     example: ClassVar[dict] = {
         'rowId': '0000155ec8bd9ff7b4e5e3b4e1c9c5f0f1e2d3a4',

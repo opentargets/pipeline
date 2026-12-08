@@ -17,8 +17,8 @@ class PharmacogenomicsView(Pharmacogenomics):
     dataset_description: ClassVar[str] = Pharmacogenomics.dataset_description
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb',
-        column_types={
-            'drugs[]/drugFromSource': 'LowCardinality(String)',
-            'drugs[]/drugId': 'LowCardinality(String)',
-        },
+        low_cardinality=frozenset({
+            'drugs[]/drugFromSource',
+            'drugs[]/drugId',
+        }),
     )

@@ -10,7 +10,7 @@ from pydantic import Field
 
 from ot_datamodels import Bioregistry, DatasetModel, PolarsDtype, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ENSEMBL_PROTEIN_ID, ENSEMBL_TRANSCRIPT_ID
-from ot_datamodels.vocabularies import Chromosome, TranscriptBiotype, TranscriptFlagLabel, TranscriptFlagValue
+from ot_datamodels.vocabularies import Chromosome, Strand, TranscriptBiotype, TranscriptFlagLabel, TranscriptFlagValue
 
 
 class DbXrefs(StructModel):
@@ -42,7 +42,7 @@ class Exons(StructModel):
     )
     start: int = Field(ge=0, le=4294967295, description='Genomic start position of the exon')
     end: int = Field(ge=0, le=4294967295, description='Genomic end position of the exon')
-    strand: Annotated[int, PolarsDtype(pl.Int32)] = Field(
+    strand: Annotated[Strand, PolarsDtype(pl.Int32)] = Field(
         description=('Strand orientation of the exon: 1 for the forward strand, -1 for the reverse strand')
     )
 
@@ -112,7 +112,7 @@ class Transcript(DatasetModel):
     )
     start: int = Field(ge=0, le=4294967295, description='Genomic start position of the transcript')
     end: int = Field(ge=0, le=4294967295, description='Genomic end position of the transcript')
-    strand: Annotated[int, PolarsDtype(pl.Int32)] = Field(
+    strand: Annotated[Strand, PolarsDtype(pl.Int32)] = Field(
         description=('Strand orientation of the transcript: 1 for the forward strand, -1 for the reverse strand')
     )
     transcriptionStartSite: Annotated[int, PolarsDtype(pl.Int32)] = Field(

@@ -81,11 +81,11 @@ only finds the files and connects.
 `clickhouse = Serving(...)` (`ot_datamodels.serving`) is one served table named after its `dataset_name`, built
 from the whole view: `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by`,
 the dictionaries built from the table (`ClickHouseDictionary`, which reads the view's own table) and
-`column_types`, the ClickHouse type of a primitive by `spec.walk` path where it differs from the dtype's
-(`columns()` fails on a path that is not a primitive of the view, or on a numeric type). A primitive's landing
-type is its `column_types` entry, else the dtype's (a `Float32` is served as `Float32`); an integer's comes from its
-bounds: unsigned when `ge >= 0` (or the dtype is unsigned), and the narrowest width holding `ge` and `le`, else the
-dtype's width.
+`low_cardinality`, the string primitives served as `LowCardinality(String)` by `spec.walk` path (`columns()` fails
+on a path that is not a string primitive of the view). pos parses no type string: a primitive's landing type is
+its dtype's (a `Float32` is served as `Float32`, a polars Enum as `Enum8`), LowCardinality where declared; an
+integer `Literal` is an `Enum8` labelled by its values; another integer's type comes from its bounds: unsigned when
+`ge >= 0` (or the dtype is unsigned), and the narrowest width holding `ge` and `le`, else the dtype's width.
 Everything else is derived (`pos.clickhouse_ddl`, `served_views()`): the input folder `view/<dataset_name>`, the
 landing table `<dataset_name>_log`, the RocksDB key (the model's one `PrimaryKey`) and the products (the model's).
 Every view model has a `Serving` (datamodels `tests/test_serving.py`); an output model with `clickhouse` set

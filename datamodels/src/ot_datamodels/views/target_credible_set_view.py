@@ -47,10 +47,10 @@ class TargetCredibleSetView(DatasetModel):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('targetId', 'pValueExponent', 'pValueMantissa', 'credibleSetId'),
-        column_types={
-            'condition': 'LowCardinality(String)',
-            'biosampleName': 'LowCardinality(String)',
-        },
+        low_cardinality=frozenset({
+            'condition',
+            'biosampleName',
+        }),
     )
     example: ClassVar[dict] = {
         'targetId': 'ENSG00000198931',

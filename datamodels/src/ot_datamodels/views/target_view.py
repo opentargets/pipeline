@@ -141,10 +141,6 @@ class TargetView(Target):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb',
         dictionaries=(ClickHouseDictionary('target_symbols', key='id', attributes=('approvedSymbol',)),),
-        column_types={
-            'genomicLocation/strand': "Enum8('-1' = -1, '0' = 0, '1' = 1)",
-            'canonicalTranscript/strand': "Enum8('-1' = -1, '0' = 0, '1' = 1)",
-        },
     )
     example: ClassVar[dict] = Target.example | {
         'homologues': [{k: v for k, v in Homology.example.items() if k != 'targetId'}],

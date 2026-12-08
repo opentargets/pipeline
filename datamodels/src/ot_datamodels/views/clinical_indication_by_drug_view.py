@@ -26,7 +26,7 @@ class ClinicalIndicationByDrugView(DatasetModel):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('drugId', 'id'),
-        column_types={'drugId': 'LowCardinality(String)', 'diseaseId': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'drugId', 'diseaseId'}),
     )
     example: ClassVar[dict] = {
         c: ClinicalIndication.example[c] for c in ('id', 'drugId', 'diseaseId', 'maxClinicalStage', 'clinicalReportIds')

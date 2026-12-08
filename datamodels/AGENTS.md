@@ -40,9 +40,9 @@ Only a strict subset of Pydantic is supported (`spec`); anything outside it rais
   `PolarsDtype` (a narrower dtype such as `Int32`, or `pl.Enum` for a stored Enum
   whose categories are the `Literal`'s values in order, or `pl.Enum([...])` for the Enum of a
   whole vocabulary holding the `Literal`'s values in the same order). A ClickHouse type is not a
-  marker: a served view declares its types in `Serving.column_types` (Views, below), which pos's DDL
-  generation reads and pts does not; `LowCardinality` on a nullable value is emitted as
-  `LowCardinality(Nullable(..))`.
+  marker: pos derives it from the model, and a served view names its `LowCardinality` strings in
+  `Serving.low_cardinality` (Views, below), which pos's DDL generation reads and pts does not;
+  `LowCardinality` on a nullable value is emitted as `LowCardinality(Nullable(..))`.
 - **Row checks:** rules across columns of one row go in `row_checks`, as `RowCheck`s.
   Rules across datasets cannot be in a model, since a model sees only its own dataset.
 - **Closed vocabularies:** a `Literal` only where the list holds by construction (an
@@ -64,7 +64,8 @@ natural limits (`[0, 1]`, `>= 0`), never at the observed min/max.
 `('ppp',)` on a PPP-only dataset so pos keeps it out of the Platform schema. An integer's
 ClickHouse type comes from its bounds (pos `clickhouse_ddl`): unsigned when `ge >= 0`, and the
 narrowest width holding `ge` and `le`, else the dtype's width. A bound is then a type too: `le=2**32 - 1`
-serves `UInt32`, and pts validation fails a value that would not fit.
+serves `UInt32`, and pts validation fails a value that would not fit. An integer `Literal` is served as an
+`Enum8` labelled by its values (`Strand`: `Enum8('-1' = -1, '0' = 0, '1' = 1)`), stored as its integer dtype.
 
 ## Adding a dataset
 
@@ -98,18 +99,18 @@ class TargetView(Target):
 ```
 
 `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by` (required there,
-refused on RocksDB), the dictionaries built from the table and `column_types`: the ClickHouse type of a
-primitive's non-null value where it differs from its dtype's, by `spec.walk` path (`column`,
-`column[]` for a list element, `column/field` for a struct field), such as `therapeuticAreas[]`. A number takes
-no `column_types` entry: an integer's type comes from its bounds (above), a float's is its dtype's. The served table is the whole view,
+refused on RocksDB), the dictionaries built from the table and `low_cardinality`: the string primitives
+served as `LowCardinality(String)`, by `spec.walk` path (`column`, `column[]` for a list element, `column/field`
+for a struct field), such as `therapeuticAreas[]`. Every other type comes from the model: an integer's from its
+bounds or its `Literal` (above), a float's and an Enum's from its dtype. The served table is the whole view,
 named `dataset_name`; pos derives the rest from the model: the RocksDB key is its one `PrimaryKey`, the
 landing table `<dataset_name>_log`, the input `view/<dataset_name>` and the products the model's
 (`pos/AGENTS.md`, ClickHouse landing tables). A column the API does not read is dropped from the view,
 not from the table. Renaming a view renames its ClickHouse table: add the rename to
 `pos/docs/api_follow_ups.csv`. `tests/test_serving.py` checks the declarations against the columns
-(each `column_types` path names a primitive value of the view, and none is a number); output models have
-no `Serving`. A view lists every non-numeric ClickHouse type it serves in `column_types`, those of the columns
-it copies and nested paths included.
+(each `low_cardinality` path names a string primitive of the view); output models have no `Serving`. A view
+lists every `LowCardinality` string it serves in `low_cardinality`, those of the columns it copies and nested
+paths included.
 
 ## Search datasets
 
