@@ -97,6 +97,12 @@ Changes:
   - Tried after the second run and reverted: a contextual verdict needing a surface assay on intact,
     non-permeabilised cells expressing the human protein from its own gene. It cost more answers than
     it fixed (run 3 in section 2.6), mostly by excluding stable_surface_attachment proteins.
+  - After the candidate run (section 2.6, dual_localization check): `dual_localization` needs a pool on
+    the outer face, shown by a surface assay on intact cells or by a transmembrane protein with an
+    extracellular part. "At the plasma membrane" alone (a membrane fraction, recruitment or binding to
+    the membrane, staining after permeabilisation) is the inner face: `inner_leaflet_anchored` or the
+    other compartment. Theirs defines it as "a plasma membrane pool" with no face. Unlike the reverted
+    rule above it touches only `dual_localization`. The judge's summary of the rules says the same.
 - Dropped: everything about clips, ledgers, block builders, A2, `llm_family`, `has_known_ligand`,
   `evidence_tier`, antibody clones and pairing rules for downstream builders.
 - Request text: gene symbol and id, other names, UniProt accession, the names the NER matched, the HPA and
