@@ -361,3 +361,16 @@ Request scan, 2026-12-08: every candidate's request rebuilt with code `1ef1b24d`
 - Estimated cost of one Haiku answer per candidate, from run 5's tokens per character and per gene and
   Anthropic's list prices with the Batch discount (which give run 5's $3.85): about 24 million input,
   37 million cached and 13.5 million output tokens, about $5. The same requests on Opus: about $190.
+
+Candidate run, 2026-12-08: one Haiku 5.5 answer per candidate (`extract --replicates 1`) on the scan's
+requests, from the laptop. Results in `gs://surfaceome_staging/eval/runs/2026-12-08-candidates-haiku-1ef1b24d/`.
+The 155 evaluation genes whose request is unchanged reuse run 5's replicate-1 answers.
+
+- 5,759 of 5,761 answered; 2 refused (ENSG00000134769, ENSG00000185046). Verdicts: yes 2,097, no 2,063,
+  contextual 1,012, insufficient_evidence 587. 428 claims dropped, 27,616 kept.
+- Tokens: 24.6 million input, 37.8 million cached, 10.1 million output; about $3.9 at Batch list
+  prices, inside the $5 estimate.
+- Against their release: both answered 5,107 genes; verdicts agree on 79% (kappa 0.67), lower than on
+  the evaluation genes (85%, kappa 0.77). The largest disagreement is their "no", our contextual: 443
+  genes, 369 of them for dual_localization (their reasons: cytoplasmic 175, endomembrane_resident 101,
+  inner_leaflet_anchored 96). This is run 5's main error at full scale.
