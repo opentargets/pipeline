@@ -13,12 +13,11 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 import pytest
-from opensearchpy.helpers import BulkIndexError
 from ot_datamodels.discovery import discover_datasets
 
 from pos.croissant.descriptor import Release, descriptor, write
 from pos.opensearch_indices import Index, indexed_search_datasets, indices
-from pos.opensearch_load import load_index, refresh_interval
+from pos.opensearch_load import OpenSearchLoadError, load_index, refresh_interval
 
 ROOT = Path(__file__).parents[1]
 PRODUCTS = ('platform', 'ppp')
@@ -145,9 +144,12 @@ def test_a_document_the_mapping_rejects_fails_naming_the_index(opensearch_client
     good, bad = dict(model.example), model.example | {'id': 'bad', 'multiplier': 'not a number'}
     files = _write([good, bad], tmp_path)
     name = index.prefixed(opensearch_prefix)
-    # parallel_bulk raises on the first failed chunk, so load_index's own OpenSearchLoadError is never reached
-    with pytest.raises(BulkIndexError, match=rf"'_index': '{name}'.*mapper_parsing_exception"):
+    with pytest.raises(
+        OpenSearchLoadError, match=rf'^1 documents failed to index into {name}; the first: .*mapper_parsing_exception'
+    ):
         load_index(opensearch_client, index, opensearch_prefix, files)
-    # the failed load leaves the index with refresh off
+    # the failed load leaves the index with refresh off, and the good document in it
     settings = opensearch_client.indices.get_settings(index=name)[name]['settings']['index']
     assert settings['refresh_interval'] == '-1'
+    opensearch_client.indices.refresh(index=name)
+    assert opensearch_client.count(index=name)['count'] == 1

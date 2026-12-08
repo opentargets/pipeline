@@ -64,6 +64,9 @@ Croissant's metadata is pos's own: one document with `_id` `croissant` in the `d
 `pos.opensearch_load.load_index(client, index, prefix, files)` is the whole load, from one read of the mappings file:
 it creates the index with `refresh_interval` -1 (failing if it exists), bulk-loads the files, puts the file's own
 `refresh_interval` back (none: the server default) and refreshes; the task only finds the files and connects.
+A document the server rejects does not stop the load: every file is sent, the first `LOGGED_FAILURES` (10) failures
+are logged with the server's reason, then `OpenSearchLoadError` gives the count, the index and the first reason, and
+the index keeps refresh off. A failed bulk request raises `OpenSearchLoadError` naming the index.
 
 ## ClickHouse landing tables
 
@@ -231,7 +234,7 @@ Enum parquet (top level, list, struct) into generated `Enum8` landing tables.
 server it skips), under a prefix unique to the test, deleted afterwards: each search model's `example` under five
 ids, and croissant's descriptor built over every output dataset. It checks the mapping (against an empty index made
 from the same file), the count, the restored `refresh_interval` and that each document is found, and that a document
-the mapping rejects raises `BulkIndexError` naming the index. Locally: `docker run -d --rm --name pos-test-opensearch
+the mapping rejects fails the load with `OpenSearchLoadError`, the other documents loaded. Locally: `docker run -d --rm --name pos-test-opensearch
 -p 9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true opensearchproject/opensearch:3.5.0`.
 
 The live tests run on the servers the release deploys: `tests/test_server_images.py` fails unless every OpenSearch and

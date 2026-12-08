@@ -6,10 +6,12 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from loguru import logger
+from opensearchpy import ConnectionError as TransportConnectionError
 from opensearchpy import RequestError
-from opensearchpy.helpers import BulkIndexError
 from opensearchpy.serializer import JSONSerializer
 
+from pos import opensearch_load
 from pos.opensearch_indices import CROISSANT, indices
 from pos.opensearch_load import OpenSearchLoadError, create_body, load_index, refresh_interval
 from pos.tasks.open_search_load import OpenSearchLoad, OpenSearchLoadSpec
@@ -103,11 +105,36 @@ def test_another_create_error_raises(files):
         load_index(client, SEARCH_DISEASE, 'platform2612', files)
 
 
-def test_failed_documents_leave_refresh_off(files):
+def test_failed_documents_are_counted_then_fail_the_load_with_refresh_off(files):
     client = FakeClient(bulk_status=400)
-    with pytest.raises(BulkIndexError):
+    with pytest.raises(
+        OpenSearchLoadError,
+        match=r'^3 documents failed to index into platform2612_search_disease; the first: .*x \(HTTP 400\)$',
+    ):
         load_index(client, SEARCH_DISEASE, 'platform2612', files)
+    # every file is still sent, so the count is complete
     assert [r[0] for r in client.requests] == ['create', 'bulk']
+    assert len(client.requests[1][2]) == 3
+
+
+def test_only_the_first_failures_are_logged(files, monkeypatch):
+    monkeypatch.setattr(opensearch_load, 'LOGGED_FAILURES', 2)
+    logged: list[str] = []
+    sink = logger.add(lambda m: logged.append(m.record['message']), level='ERROR')
+    try:
+        with pytest.raises(OpenSearchLoadError, match=r'^3 documents'):
+            load_index(FakeClient(bulk_status=400), SEARCH_DISEASE, 'platform2612', files)
+    finally:
+        logger.remove(sink)
+    assert len(logged) == 2
+    assert all(m.startswith('failed to index a document into platform2612_search_disease: ') for m in logged)
+
+
+def test_a_failed_bulk_request_names_the_index(files):
+    client = FakeClient()
+    client.bulk = MagicMock(side_effect=TransportConnectionError('N/A', 'refused', Exception('refused')))
+    with pytest.raises(OpenSearchLoadError, match=r'bulk load into platform2612_search_disease failed: .*refused'):
+        load_index(client, SEARCH_DISEASE, 'platform2612', files)
 
 
 def test_no_files_creates_nothing():
