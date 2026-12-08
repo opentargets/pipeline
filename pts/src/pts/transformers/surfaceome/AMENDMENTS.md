@@ -331,3 +331,19 @@ Results in `gs://surfaceome_staging/eval/runs/2026-12-08-requests-1ef1b24d/run-h
 - Request text 3.18 million characters (before: 3.28 million).
 - Mentions of phosphorylation in the requests: 474 (before: 1,680). The rest come from sentences picked
   for other categories and from UniProt function text.
+
+Run 5, 2026-12-08: Haiku 5.5 extraction and Opus 5.5 judge on the rebuilt requests above (run 2's
+prompts, the new sentence selection and UniProt block), code `1ef1b24d`, run from a laptop. Results in
+`gs://surfaceome_staging/eval/runs/2026-12-08-haiku-1ef1b24d/`.
+
+- SurfaceBench: 146/147 answered; verdict 133/146 (91.1%, 85.4-94.7) on answered genes, 90.5% over all
+  genes (run 2: 87.1%; their release: 92.5%), surface-or-not 94.5%, reason 78.1%.
+- Fixed against run 2: the abstentions on JAK1, JAK2, JAK3, HDAC6, BRAF and DSG4, and AKT2, C3, ROS1.
+  Broken: CD74 (`yes` called `contextual`), EREG (`contextual` called `yes`), ITPR3 (`no` called
+  `contextual`), SCAP (`no` abstained).
+- Still wrong: 7 true `no` called `contextual`, mostly `dual_localization` (ATG9A, HNRNPK, ITPR1, ITPR3,
+  LYN, PRAME, RPN1).
+- Agreement with their release kappa 0.77 (run 2: 0.78); our replicates 0.95, 1.00, 0.90.
+- Judge: `claimsFaithful` yes for 71 of 139 (run 2: 51 of 142), `verdictSupported` yes for 133 of 139
+  (127 of 142); 8 refusals.
+- Tokens about the same as run 3, so cost about $3.80, most of it the judge.
