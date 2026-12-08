@@ -61,10 +61,26 @@ jobs:
           docker logs clickhouse
           exit 1
 
+      - name: Start OpenSearch
+        if: matrix.package == 'pos'
+        # the deployed version (orchestration release.yaml); single node, no security, small heap
+        run: |
+          docker run -d --name opensearch -p 9200:9200 \
+            -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true -e DISABLE_INSTALL_DEMO_CONFIG=true \
+            -e OPENSEARCH_JAVA_OPTS='-Xms512m -Xmx512m' \
+            opensearchproject/opensearch:3.5.0
+          for _ in $(seq 120); do
+            curl -sf 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s' && exit 0
+            sleep 1
+          done
+          docker logs opensearch
+          exit 1
+
       - name: Run tests
         working-directory: ${{ matrix.package }}
         env:
           POS_REQUIRE_CLICKHOUSE: ${{ matrix.package == 'pos' && '1' || '' }}
+          POS_REQUIRE_OPENSEARCH: ${{ matrix.package == 'pos' && '1' || '' }}
         run: uv run --frozen pytest -rxs
 
       - name: run ty # better to do it here because we have deps installed
