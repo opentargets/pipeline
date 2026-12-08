@@ -52,9 +52,24 @@ def _croissant(product: str) -> str:
         return json.dumps(metadata.to_json(), default=str)
 
 
+KEYS = ('id', 'label', 'name')
+
+
 def _key(doc: dict[str, Any]) -> str:
-    """The field that tells a test document from the others of its index."""
-    return 'id' if 'id' in doc else 'label' if 'label' in doc else 'name'
+    """The field that tells a test document from the others of its index: the first string of `KEYS`."""
+    keys = [k for k in KEYS if isinstance(doc.get(k), str)]
+    assert keys, f'no string {"/".join(KEYS)} in {sorted(doc)}: add the document key to KEYS'
+    return keys[0]
+
+
+def _exact_field(properties: dict[str, Any], key: str) -> str:
+    """The field matching `key` exactly: itself if a keyword, else its keyword subfield."""
+    mapping = properties[key]
+    if mapping.get('type') == 'keyword':
+        return key
+    keywords = [name for name, sub in mapping.get('fields', {}).items() if sub.get('type') == 'keyword']
+    assert keywords, f'{key} is neither a keyword nor has a keyword subfield: {mapping}'
+    return f'{key}.{keywords[0]}'
 
 
 def _documents(product: str, dataset: str) -> list[dict[str, Any]]:
@@ -112,12 +127,11 @@ def test_every_index_loads(opensearch_client, opensearch_prefix, tmp_path, produ
     settings = client.indices.get_settings(index=name)[name]['settings']['index']
     assert settings.get('refresh_interval') == refresh_interval(mappings)
 
-    # no refresh here: load_index's own makes the documents searchable; each by its key's keyword subfield
+    # no refresh here: load_index's own makes the documents searchable; each found by its key exactly
     properties = client.indices.get_mapping(index=name)[name]['mappings']['properties']
     for doc in docs:
         key = _key(doc)
-        (keyword,) = properties[key]['fields']
-        query = {'query': {'term': {f'{key}.{keyword}': doc[key]}}}
+        query = {'query': {'term': {_exact_field(properties, key): doc[key]}}}
         hits = client.search(index=name, body=query)['hits']['hits']
         assert [h['_source'][key] for h in hits] == [doc[key]], f'{doc[key]!r} not found in {name}'
     if index.document_id:
