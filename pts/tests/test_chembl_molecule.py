@@ -537,6 +537,13 @@ class TestStepExtraction:
         chembl_molecule(source, tmp_path / 'out', {}, SimpleNamespace(work_path=tmp_path))
         assert pl.read_parquet(tmp_path / 'out').height == tables()['molecule_dictionary'].height
 
+    @pytest.mark.parametrize('key', ['unii_records', 'unii_names'])
+    def test_one_unii_list_alone_fails(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str) -> None:
+        source = self._source(tmp_path, monkeypatch)
+        source[key] = tmp_path / 'unii.zip'
+        with pytest.raises(ValueError, match='must be given together'):
+            chembl_molecule(source, tmp_path / 'out', {}, SimpleNamespace(work_path=tmp_path))
+
 
 def test_chembl_molecule_refuses_a_v1_extraction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     source = TestStepExtraction._source(tmp_path, monkeypatch)

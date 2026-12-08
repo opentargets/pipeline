@@ -78,7 +78,9 @@ def chembl_molecule(
         aact_batch = EXTRACTION_V2.read(str(source['aact_trial_extraction']))
 
     unii = None
-    if 'unii_records' in source or 'unii_names' in source:
+    if ('unii_records' in source) != ('unii_names' in source):
+        raise ValueError('unii_records and unii_names must be given together')
+    if 'unii_records' in source:
         logger.info(f'Reading UNII lists from {source["unii_records"]} and {source["unii_names"]}')
         unii = (
             read_unii(str(source['unii_records']), RECORDS_MEMBER),

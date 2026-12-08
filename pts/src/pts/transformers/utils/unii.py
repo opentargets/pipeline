@@ -19,7 +19,7 @@ import polars as pl
 from otter.storage.synchronous.handle import StorageHandle
 
 from pts.schemas.unii import unii_annotation_schema, unii_inn_schema
-from pts.transformers.utils.aact_synonyms import AACT_SOURCE
+from pts.transformers.utils.aact_synonyms import AACT_SOURCE, _normalize_name
 
 UNII_SOURCE = 'UNII'
 NCIT_SOURCE = 'NCIt'
@@ -33,7 +33,7 @@ MIN_LABEL_LENGTH = 4
 OFFICIAL, CODE, BRAND = 'of', 'cd', 'bn'
 
 _TAGS = r'(?:\s*\[[^\]]*\])+$'
-_INN_TAG = r'\[INN\]$'
+_INN_TAG = r'\[INN\](?:\s*\[[^\]]*\])*$'
 
 
 def read_unii(path: str, member_prefix: str) -> pl.DataFrame:
@@ -64,8 +64,8 @@ def _strip_tags(name: pl.Expr) -> pl.Expr:
 
 
 def _norm(label: pl.Expr) -> pl.Expr:
-    """Lowercased, whitespace collapsed: the form AACT synonyms are stored in."""
-    return label.str.strip_chars().str.replace_all(r'\s+', ' ').str.to_lowercase()
+    """The form AACT synonyms are stored in."""
+    return _normalize_name(label)
 
 
 def inn_substances(records: pl.DataFrame, names: pl.DataFrame) -> pl.DataFrame:
@@ -207,11 +207,12 @@ def annotate_molecules(molecules: pl.DataFrame, annotations: pl.DataFrame) -> pl
     """Add the UNII annotations of a molecule's InChIKey to it.
 
     A molecule without a ChEMBL name takes the INN, uppercased as ChEMBL names are.
-    UNII labels a molecule already has (any source, case-insensitive) are not repeated;
-    the labels it has are kept as they are. The INN, a synonym or a trade name is not
-    added when that would put the label on two molecule families (the molecule, its
-    parent and the parent's other children): another family already carries it, or two
-    families match the substance; the merge of such duplicates is left to a later step.
+    A UNII label the molecule already has as a synonym or trade name (any source, either
+    list, case-insensitive) is not repeated; the labels it has are kept as they are. The
+    INN, a synonym or a trade name is not added when that would put the label on two
+    molecule families (the molecule, its parent and the parent's other children): another
+    family already carries it, or two families match the substance; the merge of such
+    duplicates is left to a later step.
     The UNII and NCIt cross-references come from the structure match alone. A matched
     molecule's null `synonyms` or `tradeNames` comes back empty; the other molecules
     come back unchanged, after the matched ones.
@@ -245,12 +246,14 @@ def annotate_molecules(molecules: pl.DataFrame, annotations: pl.DataFrame) -> pl
     # only the matched molecules' lists are rebuilt
     is_matched = pl.col('id').is_in(matched['id'].implode())
     out = molecules.filter(is_matched)
+    # a label the molecule has as a synonym or a trade name is not added to either list
+    carried = pl.concat([_labels(out, column).select('id', 'key') for column in ('synonyms', 'tradeNames')])
     for column in ('synonyms', 'tradeNames'):
         existing = _labels(out, column)
         new = (
             candidates
             .filter(pl.col('column') == column)
-            .join(existing.select('id', 'key'), on=['id', 'key'], how='anti')
+            .join(carried, on=['id', 'key'], how='anti')
             .select('id', s=pl.struct('label', pl.lit(UNII_SOURCE).alias('source')))
         )
         out = _with_labels(out, column, pl.concat([existing.select('id', 's'), new]))

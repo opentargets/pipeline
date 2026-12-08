@@ -45,7 +45,7 @@ def names() -> pl.DataFrame:
             ('RM1', 'cd', 'U_DARA'),
             ('(1S,2S)-N-[...]-carboxamide', 'sys', 'U_DARA'),
             ('RASBRAND', 'bn', 'U_DARA'),
-            ('adalimumab [INN]', 'cn', 'U_ADA'),
+            ('adalimumab [INN] [JAN]', 'cn', 'U_ADA'),
             ('ADALIMUMAB', 'of', 'U_ADA'),
             ('HUMIRA', 'bn', 'U_ADA'),
             ('twinol [INN]', 'cn', 'U_TWIN1'),
@@ -155,6 +155,19 @@ class TestAnnotateMolecules:
             ('DARAXONRASIB', 'ChEMBL'), ('Daraxonrasib', 'ChEMBL'), ('RMC-6236', 'UNII')
         )
         assert [x['source'] for x in out['CHEMBL1']['crossReferences']] == ['drugbank', 'UNII', 'NCIt']
+
+    def test_a_label_in_the_molecules_other_list_is_not_added(self) -> None:
+        out = self._annotate([
+            {
+                'id': 'CHEMBL1',
+                'inchiKey': 'KEY-DARA',
+                'tradeNames': _labels(('RMC-6236', 'ChEMBL')),
+                'synonyms': _labels(('Rasbrand®', 'ChEMBL')),
+            }
+        ])
+        # the code is a trade name, the brand a synonym (trademark sign aside)
+        assert out['CHEMBL1']['synonyms'] == _labels(('Rasbrand®', 'ChEMBL'), ('daraxonrasib', 'UNII'))
+        assert out['CHEMBL1']['tradeNames'] == _labels(('RMC-6236', 'ChEMBL'))
 
     def test_a_label_another_family_carries_is_not_added(self) -> None:
         # CHEMBL9 is the named record of the INN; CHEMBL1 an unnamed record UNII matches by structure
