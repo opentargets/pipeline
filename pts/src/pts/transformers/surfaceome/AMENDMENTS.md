@@ -322,5 +322,12 @@ match files, per-category budget, topic anchors, title filter), no model call. R
 - The ptm topic adds noise: 32,401 of the 183,824 sentences mention phosphorylation, mostly signalling
   (for example "phosphorylation of components in the EGFR-ERK1/2 pathway"). Theirs reads these papers
   through the Haiku trim; we do not. Fixed after the scan: "phosphorylation" dropped from the ptm terms
-  (section 2.1). The evaluation genes' requests in `run-haiku-4/` predate the fix and are rebuilt before
-  the run.
+  (section 2.1). The evaluation genes' requests in `run-haiku-4/` predate the fix.
+
+Evaluation requests rebuilt, 2026-12-08, code `1ef1b24d` (without "phosphorylation"), no model call.
+Results in `gs://surfaceome_staging/eval/runs/2026-12-08-requests-1ef1b24d/run-haiku-5/`.
+
+- 189 of 196 evaluation genes have sentences, median 52 (before: 54), max 121.
+- Request text 3.18 million characters (before: 3.28 million).
+- Mentions of phosphorylation in the requests: 474 (before: 1,680). The rest come from sentences picked
+  for other categories and from UniProt function text.
