@@ -156,7 +156,7 @@ class TestAnnotateMolecules:
         )
         assert [x['source'] for x in out['CHEMBL1']['crossReferences']] == ['drugbank', 'UNII', 'NCIt']
 
-    def test_a_label_in_the_molecules_other_list_is_not_added(self) -> None:
+    def test_a_label_in_the_molecules_other_list_is_still_added(self) -> None:
         out = self._annotate([
             {
                 'id': 'CHEMBL1',
@@ -165,9 +165,11 @@ class TestAnnotateMolecules:
                 'synonyms': _labels(('Rasbrand®', 'ChEMBL')),
             }
         ])
-        # the code is a trade name, the brand a synonym (trademark sign aside)
-        assert out['CHEMBL1']['synonyms'] == _labels(('Rasbrand®', 'ChEMBL'), ('daraxonrasib', 'UNII'))
-        assert out['CHEMBL1']['tradeNames'] == _labels(('RMC-6236', 'ChEMBL'))
+        # each list is compared with itself alone: a ChEMBL synonym can be a UNII brand
+        assert out['CHEMBL1']['synonyms'] == _labels(
+            ('RMC-6236', 'UNII'), ('Rasbrand®', 'ChEMBL'), ('daraxonrasib', 'UNII')
+        )
+        assert out['CHEMBL1']['tradeNames'] == _labels(('RASBRAND', 'UNII'), ('RMC-6236', 'ChEMBL'))
 
     def test_a_label_another_family_carries_is_not_added(self) -> None:
         # CHEMBL9 is the named record of the INN; CHEMBL1 an unnamed record UNII matches by structure

@@ -207,12 +207,13 @@ def annotate_molecules(molecules: pl.DataFrame, annotations: pl.DataFrame) -> pl
     """Add the UNII annotations of a molecule's InChIKey to it.
 
     A molecule without a ChEMBL name takes the INN, uppercased as ChEMBL names are.
-    A UNII label the molecule already has as a synonym or trade name (any source, either
-    list, case-insensitive) is not repeated; the labels it has are kept as they are. The
-    INN, a synonym or a trade name is not added when that would put the label on two
-    molecule families (the molecule, its parent and the parent's other children): another
-    family already carries it, or two families match the substance; the merge of such
-    duplicates is left to a later step.
+    A UNII synonym or trade name the molecule already has in the same list (any source,
+    case-insensitive) is not repeated; one in the other list is, as ChEMBL often files a
+    brand as a synonym. The labels it has are kept as they are. The INN, a synonym or a
+    trade name is not added when that would put the label on two molecule families (the
+    molecule, its parent and the parent's other children): another family already
+    carries it, or two families match the substance; the merge of such duplicates is left
+    to a later step.
     The UNII and NCIt cross-references come from the structure match alone. A matched
     molecule's null `synonyms` or `tradeNames` comes back empty; the other molecules
     come back unchanged, after the matched ones.
@@ -246,14 +247,12 @@ def annotate_molecules(molecules: pl.DataFrame, annotations: pl.DataFrame) -> pl
     # only the matched molecules' lists are rebuilt
     is_matched = pl.col('id').is_in(matched['id'].implode())
     out = molecules.filter(is_matched)
-    # a label the molecule has as a synonym or a trade name is not added to either list
-    carried = pl.concat([_labels(out, column).select('id', 'key') for column in ('synonyms', 'tradeNames')])
     for column in ('synonyms', 'tradeNames'):
         existing = _labels(out, column)
         new = (
             candidates
             .filter(pl.col('column') == column)
-            .join(carried, on=['id', 'key'], how='anti')
+            .join(existing.select('id', 'key'), on=['id', 'key'], how='anti')
             .select('id', s=pl.struct('label', pl.lit(UNII_SOURCE).alias('source')))
         )
         out = _with_labels(out, column, pl.concat([existing.select('id', 's'), new]))
