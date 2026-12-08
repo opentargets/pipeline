@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "case_insensitive": true,
   "source": {
     "repository": "https://github.com/Deliverome-Project/accessible-surfaceome",
@@ -16,7 +16,7 @@
     "title_filter_object": "DRUG_REVIEW_RE, ATLAS_RE and HEAVY_THRESHOLD"
   },
   "paper_gate": "Theirs, applied to a paper's matched sentences instead of a search: a sentence counts for a category only if its paper is one their discovery would find for the gene, that is, every one of the category's query_clauses (Europe PMC, AND of quoted phrases joined by OR) matches some sentence of the paper, or every word of its pubtator_terms does. A category without query_clauses (ours) has no gate.",
-  "topics": "Their topic-search anchors (topology, structure, ptm), terms copied verbatim; a sentence matches when it contains one of the terms. A topic search finds a paper on the gene AND any term, so a matching sentence already passes it: topics have no paper gate.",
+  "topics": "Their topic-search anchors (topology, structure, ptm), terms copied verbatim except ptm's \"phosphorylation\"; a sentence matches when it contains one of the terms. A topic search finds a paper on the gene AND any term, so a matching sentence already passes it: topics have no paper gate.",
   "ranking": "Theirs: within a category a sentence scores the category's section weight plus the number of its patterns the sentence matches, at most hallmark_cap. Sections their weights do not list, title and abstract among them, weigh default_section_weight. section_names (ours) maps Europe PMC section labels to their section names.",
   "title_filter": "Theirs (pretrim_filter): for a gene with at least min_papers candidate papers, a paper whose title matches one of the patterns (drug reviews, atlas and pan-cancer papers) is dropped. Their third rule, reviews outside high-quality journals, needs the publication type and journal, which the match lacks. A paper's title is read from the match's title sentences, so a paper whose title tagged nothing is kept.",
   "default_section_weight": 0.5,
@@ -297,10 +297,9 @@
     "ptm": {
       "origin": "surfaceome_topic",
       "weight": 1.0,
-      "note": "Glycosylation, phosphorylation and lipidation.",
+      "note": "Glycosylation and lipidation. Their \"phosphorylation\" is left out: it matches signalling sentences that say nothing about the surface.",
       "topic_terms": [
         "glycosylation",
-        "phosphorylation",
         "lipidation",
         "palmitoylation"
       ]

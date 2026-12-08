@@ -162,6 +162,10 @@ Changes:
   surface expression with the surface methods ("cell surface", "plasma membrane", "IHC", "FACS") and
   shedding ("circulating", "serum level"). Their topic searches return 25 papers each before the trim; our
   topic categories keep 5 (the per-category budget, section 2.2).
+- Their ptm term "phosphorylation" is left out, for the same reason: in the request scan of 2026-12-07 it
+  matched 32,401 of 183,824 sentences, almost all on signalling ("phosphorylation of components in the
+  EGFR-ERK1/2 pathway"), and made ptm the largest category. The other ptm terms (glycosylation,
+  lipidation, palmitoylation) bear on surface proteins and stay.
 - Dropped from theirs: `accepts_paper_level_evidence`, and the "target mentioned" score boost (every match
   sentence names the target, so it would add 2 to all).
 
@@ -317,4 +321,6 @@ match files, per-category budget, topic anchors, title filter), no model call. R
   have no sentence in a surface category.
 - The ptm topic adds noise: 32,401 of the 183,824 sentences mention phosphorylation, mostly signalling
   (for example "phosphorylation of components in the EGFR-ERK1/2 pathway"). Theirs reads these papers
-  through the Haiku trim; we do not.
+  through the Haiku trim; we do not. Fixed after the scan: "phosphorylation" dropped from the ptm terms
+  (section 2.1). The evaluation genes' requests in `run-haiku-4/` predate the fix and are rebuilt before
+  the run.

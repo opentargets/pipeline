@@ -136,6 +136,10 @@ def test_topic_terms_match_as_phrases() -> None:
     assert _match('GENE1 carries a GPI-anchor.', 'GENE1 is glycosylated.') == [['topology'], []]
 
 
+def test_phosphorylation_alone_is_not_a_ptm_sentence() -> None:
+    assert _match('Phosphorylation of GENE1 activates ERK1/2.', 'GENE1 requires palmitoylation.') == [[], ['ptm']]
+
+
 def _scores(section: str, text: str) -> dict:
     frame = pl.DataFrame({'section': [section], 'text': [text]})
     return frame.select(**k.category_scores(pl.col('section'), pl.col('text'))).row(0, named=True)
