@@ -164,13 +164,14 @@ def test_dbxrefs_hold_the_record_s_own_identifiers(output: dict[str, dict[str, A
 
 def test_title_and_abstract_lose_their_markup(output: dict[str, dict[str, Any]]) -> None:
     assert output['MED:38160290']['title'] == 'PopGenAdapt: Domain Adaptation & p < 0.05'
-    assert output['MED:38160290']['abstract'] == 'The lack of diversity here.'
+    assert output['MED:38160290']['abstract'] == 'The lack of diversity here .'
 
 
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
-        ('CO<sub>2</sub> levels', 'CO2 levels'),
+        ('CO<sub>2</sub> levels', 'CO 2 levels'),
+        ('<sec><title>Introduction</title>The postpartum</sec>', 'Introduction The postpartum'),
         ('p<0.05 and q>1', 'p<0.05 and q>1'),
         ('<mml:math><mml:mi>x</mml:mi></mml:math> &#x3b1;', 'x α'),  # noqa: RUF001
         ('   ', None),

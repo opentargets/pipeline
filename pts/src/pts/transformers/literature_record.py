@@ -99,9 +99,12 @@ def _unescape(series: pl.Series) -> pl.Series:
 
 
 def clean_text(expr: pl.Expr) -> pl.Expr:
-    """Title or abstract text without markup: entities decoded, whitelisted tags removed, whitespace collapsed."""
+    """Title or abstract text without markup: entities decoded, tags spaced out, whitespace collapsed.
+
+    A whitelisted tag becomes a space, so a section heading does not run into the text after it.
+    """
     decoded = expr.map_batches(_unescape, return_dtype=pl.String, is_elementwise=True)
-    return nonblank(decoded.str.replace_all(MARKUP_TAG, '').str.replace_all(r'[\s\p{Z}]+', ' '))
+    return nonblank(decoded.str.replace_all(MARKUP_TAG, ' ').str.replace_all(r'[\s\p{Z}]+', ' '))
 
 
 def _mapping(source: LiteratureSource | None, part: int) -> dict[str, list[str]]:
