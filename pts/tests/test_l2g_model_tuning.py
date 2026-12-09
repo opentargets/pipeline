@@ -161,3 +161,26 @@ def test_config_tunes_what_l2g_train_fits() -> None:
 def test_tuning_accepts_null_unit_weight_k(splits: dict[str, str], tmp_path: Path) -> None:
     results, _ = _run(splits, tmp_path, n_splits=2, association_unit_weight_k=None)
     assert results['associationUnitWeightK'] is None
+
+
+@pytest.fixture
+def unit_splits(tmp_path: Path) -> dict[str, str]:
+    """As `splits`, but the first 40 credible sets of each split share one unit, so k=5 down-weights them."""
+    for name, offset, seed, n_loci in (('train', 0, 0, 100), ('test', 100, 1, 60)):
+        frame = _split(n_loci, offset, seed).with_columns(
+            pl.when(pl.col('credibleSetId') < f'cs{offset + 40:03d}')
+            .then(pl.lit('big'))
+            .otherwise(pl.col(UNIT_COLUMN))
+            .alias(UNIT_COLUMN)
+        )
+        (tmp_path / name).mkdir()
+        frame.write_parquet(tmp_path / name / 'part-0.parquet')
+    return {'train_split': str(tmp_path / 'train'), 'test_split': str(tmp_path / 'test')}
+
+
+def test_unit_weights_reach_the_fit_and_the_weighted_metrics(unit_splits: dict[str, str], tmp_path: Path) -> None:
+    weighted, _ = _run(unit_splits, tmp_path / 'w', holdout_only=True)
+    unweighted, _ = _run(unit_splits, tmp_path / 'u', holdout_only=True, weight_by_association_unit=False)
+    holdout = weighted['configs'][0]['holdout']
+    assert holdout['heldOut']['logLoss'] != holdout['heldOutUnitWeighted']['logLoss']
+    assert holdout['heldOut']['logLoss'] != unweighted['configs'][0]['holdout']['heldOut']['logLoss']
