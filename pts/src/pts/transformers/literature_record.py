@@ -81,6 +81,12 @@ ORCID_IN_TEXT = r'(\d{4}-\d{4}-\d{4}-\d{3}[\dX])'
 
 STRINGS = pl.List(pl.String)
 XREF = pl.Struct({'id': pl.String, 'source': pl.String})
+
+#: An arXiv id, with its version, in an arxiv.org URL: `abs/2012.07564v2`, `abs/10.48550/arXiv.2012.07564v2`,
+#: `pdf/hep-th/9901001v1`.
+ARXIV_ID_IN_URL = (
+    r'arxiv\.org/(?:abs|pdf)/(?:10\.48550/arxiv\.)?((?:\d{4}\.\d{4,5}|[a-z\-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?)'
+)
 TYPE_ENUM = pl.Enum(get_args(PublicationType))
 DESIGN_ENUM = pl.Enum(get_args(StudyDesign))
 FLAG_ENUM = pl.Enum(get_args(LiteratureQualityControl))
@@ -174,6 +180,22 @@ def server_xrefs(dois: pl.Expr, server: pl.Expr) -> pl.Expr:
     return pl.when(server.is_not_null()).then(pairs).otherwise(pl.lit([], dtype=pl.List(XREF)))
 
 
+def arxiv_xrefs(urls: pl.Expr, server: pl.Expr) -> pl.Expr:
+    """An `{id, source: arxiv}` cross-reference for each arXiv id in the full-text `urls` of an arXiv preprint.
+
+    Europe PMC lists no DOI for arXiv preprints; their arXiv id is only in the full-text URL. Empty on other records.
+    """
+    ids = (
+        urls.list
+        .eval(nonblank(pl.element().struct.field('url')))
+        .list.eval(pl.element().str.extract(f'(?i){ARXIV_ID_IN_URL}', 1))
+        .list.drop_nulls()
+        .list.unique(maintain_order=True)
+        .list.eval(pl.struct(id=pl.element(), source=pl.lit('arxiv')))
+    )
+    return pl.when(server == 'arxiv').then(ids).otherwise(pl.lit([], dtype=pl.List(XREF)))
+
+
 def records(export: pl.LazyFrame) -> pl.LazyFrame:
     """Every kept record, with every column but `versions` and `qualityControls`."""
     author = pl.element().struct
@@ -202,6 +224,7 @@ def records(export: pl.LazyFrame) -> pl.LazyFrame:
             pl.struct(id=nonblank(pl.col('pmcid')).str.to_uppercase(), source=pl.lit('pmc')),
             dois.list.eval(pl.struct(id=pl.element(), source=pl.lit('doi'))),
             server_xrefs(dois, server),
+            arxiv_xrefs(pl.col('fullTextUrlList').struct.field('fullTextUrl').fill_null([]), server),
             pl.struct(id=nonblank(pl.col('bookid')), source=pl.lit('ncbi_bookshelf')),
             pl.struct(id=nonblank(pl.col('manuscriptId')), source=pl.lit('author_manuscript')),
         )

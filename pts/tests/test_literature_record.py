@@ -125,6 +125,40 @@ PREPRINT = _record(
         ]
     },
 )
+ARXIV = _record(
+    'PPR',
+    'PPR318789',
+    manuscriptId='EMS123717',
+    bookOrReportDetails={'publisher': 'arXiv'},
+    fullTextUrlList={
+        'fullTextUrl': [
+            {
+                'availabilityCode': 'F',
+                'documentStyle': 'arxiv',
+                'site': 'arXiv',
+                'url': 'https://arxiv.org/abs/2012.07564v2',
+            },
+            {
+                'availabilityCode': 'F',
+                'documentStyle': 'arxiv',
+                'site': 'arXiv',
+                'url': 'https://arxiv.org/abs/10.48550/arXiv.2012.07564v2',
+            },
+            {
+                'availabilityCode': 'F',
+                'documentStyle': 'pdf',
+                'site': 'arXiv',
+                'url': 'https://arxiv.org/pdf/hep-th/9901001v1',
+            },
+            {
+                'availabilityCode': 'OA',
+                'documentStyle': 'html',
+                'site': 'Europe_PMC',
+                'url': 'https://europepmc.org/article/PPR/PPR318789',
+            },
+        ]
+    },
+)
 PATENT = _record('PAT', 'EP1234567', pubTypeList={'pubType': ['Patent']})
 
 
@@ -134,7 +168,9 @@ def _export(*rows: dict[str, Any]) -> pl.LazyFrame:
 
 @pytest.fixture(scope='module')
 def output() -> dict[str, dict[str, Any]]:
-    frame = literature_records(_export(PUBLISHED, NOTICE, PMC_CORRECTION, CONCERNED, TRIAL, PREPRINT, PATENT)).collect()
+    frame = literature_records(
+        _export(PUBLISHED, NOTICE, PMC_CORRECTION, CONCERNED, TRIAL, PREPRINT, ARXIV, PATENT)
+    ).collect()
     return {f'{row["source"]}:{row["id"]}': row for row in frame.to_dicts()}
 
 
@@ -145,6 +181,7 @@ def test_keeps_only_the_cited_sources(output: dict[str, dict[str, Any]]) -> None
         'MED:40000002',
         'MED:40000003',
         'PMC:PMC123',
+        'PPR:PPR318789',
         'PPR:PPR739643',
     ]
 
@@ -160,6 +197,12 @@ def test_dbxrefs_hold_the_record_s_own_identifiers(output: dict[str, dict[str, A
         {'id': 'PPR739643', 'source': 'europepmc'},
         {'id': '10.1101/2023.10.10.561715', 'source': 'doi'},
         {'id': '10.1101/2023.10.10.561715', 'source': 'biorxiv'},
+    ]
+    assert output['PPR:PPR318789']['dbXrefs'] == [
+        {'id': 'PPR318789', 'source': 'europepmc'},
+        {'id': '2012.07564v2', 'source': 'arxiv'},
+        {'id': 'hep-th/9901001v1', 'source': 'arxiv'},
+        {'id': 'EMS123717', 'source': 'author_manuscript'},
     ]
 
 
