@@ -10,7 +10,7 @@ license = { text = "Apache-2.0" }
 dependencies = [
   "ot-datamodels",
   "loguru>=0.7.3",
-  "opentargets-otter>=26.9.1",
+  "opentargets-otter>=26.9.2",
   "pyarrow>=22.0.0",
   "polars[connectorx]>=1.41.2",
   "pydantic>=2.13.4",
