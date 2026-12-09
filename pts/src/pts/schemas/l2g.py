@@ -5,6 +5,7 @@ import polars as pl
 otg_gold_standard_schema = {
     'gold_standard_info': pl.Struct({'gene_id': pl.String, 'highest_confidence': pl.String}),
     'trait_info': pl.Struct({'ontology': pl.List(pl.String)}),
+    'metadata': pl.Struct({'set_label': pl.String}),
 }
 """The fields the effector gene list reads from the legacy OTG gold standard curation (JSON lines)."""
 
@@ -12,6 +13,7 @@ effector_gene_list_schema = pl.Schema({
     'diseaseId': pl.String,
     'targetId': pl.String,
 })
+"""The effector gene list, and the plausible effector gene list."""
 
 training_set_schema = pl.Schema({
     'credibleSetId': pl.String,

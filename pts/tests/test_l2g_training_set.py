@@ -13,6 +13,7 @@ from pts.transformers.l2g.training_set import (
     cap_positives_per_locus,
     deduplicate,
     drop_interacting_negatives,
+    drop_plausible_negatives,
     high_confidence_interactions,
     label,
     training_set,
@@ -49,6 +50,35 @@ def test_cap_drops_loci_with_too_many_or_no_positives() -> None:
         GSP: [1, 1, 0, 1, 1, 1, 0],
     })
     assert _sets(cap_positives_per_locus(labelled, 2)) == {'sl1'}
+
+
+def test_only_negatives_plausible_for_a_study_disease_are_dropped() -> None:
+    labelled = pl.LazyFrame(
+        [
+            ('sl1', 'ENSG_A', ['EFO_1'], 1),
+            # plausible for EFO_1: dropped
+            ('sl1', 'ENSG_P', ['EFO_1'], 0),
+            ('sl1', 'ENSG_N', ['EFO_1'], 0),
+            ('sl2', 'ENSG_B', ['EFO_2', 'EFO_9'], 1),
+            # plausible for EFO_1 only: kept
+            ('sl2', 'ENSG_P', ['EFO_2', 'EFO_9'], 0),
+            # a positive: never dropped
+            ('sl3', 'ENSG_P', ['EFO_3', 'EFO_1'], 1),
+            # plausible for EFO_3: dropped
+            ('sl3', 'ENSG_Q', ['EFO_3', 'EFO_1'], 0),
+        ],
+        schema={'credibleSetId': pl.String, 'geneId': pl.String, 'diseaseIds': pl.List(pl.String), GSP: pl.Int32},
+        orient='row',
+    )
+    pegl = pl.LazyFrame({'diseaseId': ['EFO_1', 'EFO_3'], 'targetId': ['ENSG_P', 'ENSG_Q']})
+    out = drop_plausible_negatives(labelled, pegl).select('credibleSetId', 'geneId', GSP).collect()
+    assert set(out.rows()) == {
+        ('sl1', 'ENSG_A', 1),
+        ('sl1', 'ENSG_N', 0),
+        ('sl2', 'ENSG_B', 1),
+        ('sl2', 'ENSG_P', 0),
+        ('sl3', 'ENSG_P', 1),
+    }
 
 
 @pytest.mark.parametrize('positive_is', ['targetA', 'targetB'])
@@ -165,6 +195,13 @@ def test_training_set_end_to_end(tmp_path: Path) -> None:
     out = pl.read_parquet(out_path)
     assert out.rows() == [('sl1', 'v1', 's1', 'gA', 'positive'), ('sl1', 'v1', 's1', 'gB', 'negative')]
     assert out.columns == ['credibleSetId', 'variantId', 'studyId', 'geneId', 'goldStandardSet']
+
+    # with the plausible effector gene list, the plausible effector gB is no longer a negative
+    source['plausible_effector_gene_list'] = _write(
+        pl.DataFrame({'diseaseId': ['EFO_1'], 'targetId': ['gB']}), tmp_path / 'pegl'
+    )
+    training_set(source, str(tmp_path / 'out_pegl'), {'apply_deduplication': False}, None)
+    assert pl.read_parquet(tmp_path / 'out_pegl').rows() == [('sl1', 'v1', 's1', 'gA', 'positive')]
 
 
 @pytest.mark.parametrize(

@@ -2037,7 +2037,9 @@ steps:
         clinical_precedence: output/evidence_clinical_precedence
         # legacy OTG gold standard curation with remapped disease ids; pis_l2g stages it
         gold_standard: input/l2g/otg_gold_standard.json
-      destination: intermediate/l2g_effector_gene_list
+      destination:
+        effector_gene_list: intermediate/l2g_effector_gene_list
+        plausible_effector_gene_list: intermediate/l2g_plausible_effector_gene_list
       settings:
         # keeps the top tier of every curated source and ClinVar pathogenic calls with stated criteria
         rare_variant_score_threshold: 0.91
@@ -2045,6 +2047,8 @@ steps:
         approved_clinical_phases:
           - APPROVAL
           - PREAPPROVAL
+        # pairs only from drugs with more targets go to the plausible effector gene list
+        max_targets_per_drug: 5
     - name: transform l2g_training_set
       requires:
         - transform l2g_effector_gene_list
@@ -2055,6 +2059,8 @@ steps:
         credible_set: output/credible_set
         study: output/study
         effector_gene_list: intermediate/l2g_effector_gene_list
+        # its pairs are dropped from the negatives
+        plausible_effector_gene_list: intermediate/l2g_plausible_effector_gene_list
         interaction: output/interaction
       destination: intermediate/l2g_training_set
       settings:
