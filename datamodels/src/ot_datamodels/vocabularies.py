@@ -280,6 +280,7 @@ CredibleSetQualityControl = Literal[
     'Composite association',
     'Variant inconsistency',
     'Palindrome alleles - cannot harmonize',
+    'Unresolved risk allele - cannot harmonize',
     'Study locus from curated top hit',
     'Trans QTL',
     'Lead variant is replicated in an independent study',
