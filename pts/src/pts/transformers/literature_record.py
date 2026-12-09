@@ -331,7 +331,9 @@ def literature_records(export: pl.LazyFrame) -> pl.LazyFrame:
     makes polars hold the whole export in memory.
     """
     versions = other_versions(export).collect(engine='streaming')
+    logger.info(f'collected the other versions of {versions.height} preprints')
     flags = link_flags(export).collect(engine='streaming')
+    logger.info(f'collected the link flags of {flags.height} records')
     columns = list(LiteratureRecord.model_fields)
     return (
         records(export)
