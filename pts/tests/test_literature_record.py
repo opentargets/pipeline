@@ -157,8 +157,9 @@ def test_dbxrefs_hold_the_record_s_own_identifiers(output: dict[str, dict[str, A
         {'id': 'NIHMS1952178', 'source': 'author_manuscript'},
     ]
     assert output['PPR:PPR739643']['dbXrefs'] == [
-        {'id': 'PPR739643', 'source': 'ppr'},
+        {'id': 'PPR739643', 'source': 'europepmc'},
         {'id': '10.1101/2023.10.10.561715', 'source': 'doi'},
+        {'id': '10.1101/2023.10.10.561715', 'source': 'biorxiv'},
     ]
 
 
@@ -246,9 +247,8 @@ def test_links_keep_provenance_and_normalise_spellings(output: dict[str, dict[st
     assert output['PMC:PMC123']['links'][0]['type'] == 'Expression of concern for'
 
 
-def test_preprint_server_and_other_versions(output: dict[str, dict[str, Any]]) -> None:
+def test_other_versions(output: dict[str, dict[str, Any]]) -> None:
     preprint = output['PPR:PPR739643']
-    assert preprint['preprintServer'] == 'bioRxiv'
     assert preprint['versionNumber'] == 2
     assert preprint['versions'] == [
         {'id': 'PPR739000', 'source': 'PPR', 'versionNumber': 1, 'firstPublishDate': dt.date(2023, 10, 10)}
@@ -289,3 +289,9 @@ def test_missing_lists_are_empty(output: dict[str, dict[str, Any]]) -> None:
         'qualityControls',
     ]
     assert all(record[name] is not None for record in output.values() for name in lists)
+
+
+def test_a_preprint_on_an_unknown_server_fails() -> None:
+    export = _export(PREPRINT | {'bookOrReportDetails': {'publisher': 'Unknown Archive'}})
+    with pytest.raises(pl.exceptions.InvalidOperationError):
+        literature_records(export).collect()

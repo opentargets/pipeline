@@ -17,6 +17,7 @@ from ot_datamodels.vocabularies import (
     LiteratureQualityControl,
     LiteratureSource,
     LiteratureXrefSource,
+    PreprintServer,
     PublicationType,
     StudyDesign,
 )
@@ -209,13 +210,58 @@ SOURCE_RAW_PUBLICATION_TYPES: dict[LiteratureSource, dict[str, RawTypeMapping]] 
 }
 
 
+#: The preprint server of each Europe PMC `bookOrReportDetails.publisher` spelling, lower-cased and trimmed.
+RAW_PREPRINT_SERVERS: dict[str, PreprintServer] = {
+    'research square': 'research_square',
+    'biorxiv': 'biorxiv',
+    'preprints.org': 'preprints_org',
+    'medrxiv': 'medrxiv',
+    'psyarxiv': 'psyarxiv',
+    'authorea preprints': 'authorea',
+    'f1000res': 'f1000research',
+    'ssrn': 'ssrn',
+    'arxiv': 'arxiv',
+    'chemrxiv': 'chemrxiv',
+    'peerj preprints': 'peerj_preprints',
+    'qeios': 'qeios',
+    'wellcome open res': 'wellcome_open_research',
+    'scielo preprints': 'scielo_preprints',
+    'ecoevorxiv': 'ecoevorxiv',
+    'scienceopen preprints': 'scienceopen_preprints',
+    'open res europe': 'open_research_europe',
+    'mededpublish': 'mededpublish',
+    'access microbiology': 'access_microbiology',
+    'metaarxiv': 'metaarxiv',
+    'hrb open res': 'hrb_open_research',
+    'arpha preprints': 'arpha_preprints',
+    'verixiv': 'verixiv',
+    'gates open res': 'gates_open_research',
+    'beilstein archives': 'beilstein_archives',
+    'nihr open res': 'nihr_open_research',
+    'africarxiv': 'africarxiv',
+    'agrirxiv': 'agrirxiv',
+    'paleorxiv': 'paleorxiv',
+    'open res africa': 'open_research_africa',
+    'biohackrxiv': 'biohackrxiv',
+    'aas open res': 'aas_open_research',
+    'emerald open res': 'emerald_open_research',
+    'aijr preprints': 'aijr_preprints',
+    'healthopenres': 'health_open_research',
+    'amrc open res': 'amrc_open_research',
+    'zenodo': 'zenodo',
+    'cold spring harbor laboratory press': 'cold_spring_harbor_laboratory_press',
+    'osf preprints': 'osf_preprints',
+}
+
+
 class DbXrefs(StructModel):
     """`dbXrefs[]`."""
 
     id: str = Field(min_length=1, description='Identifier of the record in the cross-referenced source')
     source: Annotated[LiteratureXrefSource, PolarsDtype(pl.Enum)] = Field(
         description=(
-            'Source of the identifier (PubMed, PMC, Europe PMC preprint, DOI, NCBI Bookshelf, author manuscript)'
+            'Source of the identifier: its namespace (PubMed, PMC, Europe PMC, DOI, NCBI Bookshelf, author '
+            'manuscript), or the preprint server a preprint DOI identifies the record on'
         )
     )
 
@@ -363,7 +409,6 @@ class LiteratureRecord(DatasetModel):
             'issue': None,
             'pages': '327-340',
         },
-        'preprintServer': None,
         'publicationDate': dt.date(2024, 1, 1),
         'publicationYear': 2024,
         'firstIndexDate': dt.date(2024, 1, 3),
@@ -427,9 +472,6 @@ class LiteratureRecord(DatasetModel):
         'set on PubMed records only'
     )
     journal: Journal | None = Field(description='Journal of the record')
-    preprintServer: str | None = Field(
-        min_length=1, description='Preprint server of a preprint record (e.g. bioRxiv, medRxiv, Research Square)'
-    )
     publicationDate: dt.date | None = Field(description='Earliest publication date of the record, electronic or print')
     publicationYear: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(
         ge=0, le=65535, description='Publication year of the record as given by the source (the print issue year)'

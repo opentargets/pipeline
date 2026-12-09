@@ -76,6 +76,7 @@ __all__ = [
     'PgxEvidenceLevel',
     'PharmacogenomicsDatasource',
     'PharmacogenomicsDatatype',
+    'PreprintServer',
     'Provider',
     'PublicationType',
     'SafetyStudyType',
@@ -343,10 +344,56 @@ TrialStudyType = Literal['INTERVENTIONAL', 'OBSERVATIONAL', 'EXPANDED_ACCESS']
 # ClinicalTrials.gov ReferenceType, https://clinicaltrials.gov/api/v2/studies/enums (2026-11-22)
 TrialReferenceType = Literal['BACKGROUND', 'RESULT', 'DERIVED']
 
-# Literature records: the Europe PMC literature export sources kept (literature_record.source), and
-# the sources of their cross-references
+# Literature records: the Europe PMC literature export sources kept (literature_record.source)
 LiteratureSource = Literal['MED', 'PMC', 'PPR', 'NBK']
-LiteratureXrefSource = Literal['pubmed', 'pmc', 'ppr', 'doi', 'ncbi_bookshelf', 'author_manuscript']
+# Literature records: the preprint servers of Europe PMC preprints (`bookOrReportDetails.publisher`, 2026-11-30);
+# append new ones
+PreprintServer = Literal[
+    'research_square',
+    'biorxiv',
+    'preprints_org',
+    'medrxiv',
+    'psyarxiv',
+    'authorea',
+    'f1000research',
+    'ssrn',
+    'arxiv',
+    'chemrxiv',
+    'peerj_preprints',
+    'qeios',
+    'wellcome_open_research',
+    'scielo_preprints',
+    'ecoevorxiv',
+    'scienceopen_preprints',
+    'open_research_europe',
+    'mededpublish',
+    'access_microbiology',
+    'metaarxiv',
+    'hrb_open_research',
+    'arpha_preprints',
+    'verixiv',
+    'gates_open_research',
+    'beilstein_archives',
+    'nihr_open_research',
+    'africarxiv',
+    'agrirxiv',
+    'paleorxiv',
+    'open_research_africa',
+    'biohackrxiv',
+    'aas_open_research',
+    'emerald_open_research',
+    'aijr_preprints',
+    'health_open_research',
+    'amrc_open_research',
+    'zenodo',
+    'cold_spring_harbor_laboratory_press',
+    'osf_preprints',
+]
+# Literature records: the sources of the cross-references (literature_record.dbXrefs[].source): identifier
+# namespaces, and the preprint servers a preprint's DOI identifies it on
+LiteratureXrefSource = Literal[
+    'pubmed', 'pmc', 'europepmc', 'doi', 'ncbi_bookshelf', 'author_manuscript', PreprintServer
+]
 # Literature records: what a document is, condensed from the Europe PMC `pubTypeList` (PubMed publication
 # types and PMC/JATS article types); append new ones
 PublicationType = Literal[

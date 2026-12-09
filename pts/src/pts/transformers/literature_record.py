@@ -22,6 +22,7 @@ from typing import Any, get_args
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.literature_record import (
+    RAW_PREPRINT_SERVERS,
     RAW_PUBLICATION_TYPES,
     SOURCE_RAW_PUBLICATION_TYPES,
     LiteratureRecord,
@@ -37,7 +38,7 @@ from pts.transformers.utils.dataset import scan_dataset, write_dataset
 SOURCES: tuple[str, ...] = get_args(LiteratureSource)
 
 #: The `dbXrefs` source of a record's own id, by record source.
-OWN_ID_SOURCE = {'MED': 'pubmed', 'PMC': 'pmc', 'PPR': 'ppr', 'NBK': 'ncbi_bookshelf'}
+OWN_ID_SOURCE = {'MED': 'pubmed', 'PMC': 'pmc', 'PPR': 'europepmc', 'NBK': 'ncbi_bookshelf'}
 
 #: Variant spellings of link types, and the spelling kept.
 LINK_TYPE_SPELLINGS = {
@@ -79,6 +80,7 @@ MARKUP_TAG = (
 ORCID_IN_TEXT = r'(\d{4}-\d{4}-\d{4}-\d{3}[\dX])'
 
 STRINGS = pl.List(pl.String)
+XREF = pl.Struct({'id': pl.String, 'source': pl.String})
 TYPE_ENUM = pl.Enum(get_args(PublicationType))
 DESIGN_ENUM = pl.Enum(get_args(StudyDesign))
 FLAG_ENUM = pl.Enum(get_args(LiteratureQualityControl))
@@ -151,6 +153,27 @@ def kept(export: pl.LazyFrame) -> pl.LazyFrame:
     ).filter(source.is_in(SOURCES))
 
 
+def preprint_server(record_source: pl.Expr, publisher: pl.Expr) -> pl.Expr:
+    """The `PreprintServer` of a preprint (null on other records), from its publisher.
+
+    Raises (when collected) on a publisher `RAW_PREPRINT_SERVERS` lacks.
+    """
+    preprint_publisher = nonblank(pl.when(record_source == 'PPR').then(publisher)).str.to_lowercase()
+    return preprint_publisher.replace_strict(RAW_PREPRINT_SERVERS, return_dtype=pl.String)
+
+
+def server_xrefs(dois: pl.Expr, server: pl.Expr) -> pl.Expr:
+    """An `{id, source}` cross-reference for each DOI in `dois` on `server`; empty where `server` is null.
+
+    The server name is repeated once per DOI and appended to the DOIs, so each half of the list pairs up.
+    """
+    half = pl.len() // 2
+    pairs = pl.concat_list(dois, server.repeat_by(dois.list.len())).list.eval(
+        pl.struct(id=pl.element().head(half), source=pl.element().tail(half))
+    )
+    return pl.when(server.is_not_null()).then(pairs).otherwise(pl.lit([], dtype=pl.List(XREF)))
+
+
 def records(export: pl.LazyFrame) -> pl.LazyFrame:
     """Every kept record, with every column but `versions` and `qualityControls`."""
     author = pl.element().struct
@@ -160,6 +183,15 @@ def records(export: pl.LazyFrame) -> pl.LazyFrame:
     journal = pl.col('journalInfo').struct
     title = journal.field('journal').struct
     source = pl.col('source')
+    dois = (
+        pl
+        .col('doiList')
+        .fill_null(pl.lit([], dtype=STRINGS))
+        .list.eval(nonblank(pl.element()).str.to_lowercase())
+        .list.drop_nulls()
+        .list.unique(maintain_order=True)
+    )
+    server = preprint_server(source, pl.col('bookOrReportDetails').struct.field('publisher'))
     return kept(export).select(
         'source',
         'id',
@@ -168,10 +200,8 @@ def records(export: pl.LazyFrame) -> pl.LazyFrame:
             pl.struct(id='id', source=source.replace_strict(OWN_ID_SOURCE)),
             pl.struct(id=nonblank(pl.col('pmid')), source=pl.lit('pubmed')),
             pl.struct(id=nonblank(pl.col('pmcid')).str.to_uppercase(), source=pl.lit('pmc')),
-            pl
-            .col('doiList')
-            .fill_null(pl.lit([], dtype=STRINGS))
-            .list.eval(pl.struct(id=nonblank(pl.element()).str.to_lowercase(), source=pl.lit('doi'))),
+            dois.list.eval(pl.struct(id=pl.element(), source=pl.lit('doi'))),
+            server_xrefs(dois, server),
             pl.struct(id=nonblank(pl.col('bookid')), source=pl.lit('ncbi_bookshelf')),
             pl.struct(id=nonblank(pl.col('manuscriptId')), source=pl.lit('author_manuscript')),
         )
@@ -209,7 +239,6 @@ def records(export: pl.LazyFrame) -> pl.LazyFrame:
                 pages=nonblank(pl.col('pageInfo')),
             )
         ),
-        preprintServer=pl.when(source == 'PPR').then(nonblank(pl.col('bookOrReportDetails').struct.field('publisher'))),
         publicationDate=_date(pl.col('firstPublicationDate')),
         publicationYear=nonblank(pl.col('pubYear')).cast(pl.Int32, strict=False),
         firstIndexDate=_date(pl.col('firstIndexDate')),
