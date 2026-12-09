@@ -69,6 +69,10 @@ Not run yet. To fill in after the run:
 
 ## Changelog
 
+### 2026-12-09
+
+* Not yet read by PPP: the DAG has not run, so `pis` and the PPP `pts` override no longer read the AIDA output.
+
 ### 2026-12-04
 
-* New DAG `aida_ingestion`: the gentropy `eqtl_catalogue` step on `QTS000069` and `QTS000070`, into `gs://eqtl_catalogue_data/aida/prod/20261204T112250/`. `pis` copies it to `input/molqtl/otar2077/aida/` in the `molqtl_ppp` step.
+* New DAG `aida_ingestion`: the gentropy `eqtl_catalogue` step on `QTS000069` and `QTS000070`, into `gs://eqtl_catalogue_data/aida/prod/20261204T112250/`.

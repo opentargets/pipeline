@@ -77,7 +77,6 @@ scratchpad:
   staging_ukb_ppp_eur_ts: '20261026T161010'
   staging_finngen_multiome_ts: '20261029T125742'
   staging_otar2065_microglia_ts: '20261105T204507'
-  staging_aida_ts: '20261204T112250'
   staging_eqtlgen_ts: '20261103T135048'
   staging_decode_ts: '20261103T122701'
   staging_sle_map_ts: '20261120T134808'
@@ -1142,19 +1141,6 @@ steps:
     - name: copy_many microglia credible set variants
       sources: gs://eqtl_catalogue_data/otar2065_microglia/prod/${staging_otar2065_microglia_ts}/output/credible_set_variant/*.parquet
       destination: input/molqtl/otar2077/microglia/credible_set_variant
-
-    # AIDA sc-eQTLs, QTS000069 and QTS000070 (processed by the eQTL Catalogue, OTAR2077):
-    - name: copy_many aida study
-      sources: gs://eqtl_catalogue_data/aida/prod/${staging_aida_ts}/output/study_index/*.parquet
-      destination: input/molqtl/otar2077/aida/study
-
-    - name: copy_many aida credible sets
-      sources: gs://eqtl_catalogue_data/aida/prod/${staging_aida_ts}/output/credible_set/*.parquet
-      destination: input/molqtl/otar2077/aida/credible_set
-
-    - name: copy_many aida credible set variants
-      sources: gs://eqtl_catalogue_data/aida/prod/${staging_aida_ts}/output/credible_set_variant/*.parquet
-      destination: input/molqtl/otar2077/aida/credible_set_variant
 
     - name: explode eQTLGen molqtl
       foreach:
