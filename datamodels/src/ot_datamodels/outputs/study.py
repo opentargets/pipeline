@@ -85,7 +85,7 @@ class Study(DatasetModel):
         'ldPopulationStructure': [{'ldPopulation': 'afr', 'relativeSampleSize': 1.0}],
         'discoverySamples': [{'sampleSize': 60, 'ancestry': 'African unspecified'}],
         'replicationSamples': [{'sampleSize': 259, 'ancestry': 'African American or Afro-Caribbean'}],
-        'qualityControls': ['Study has non empty or zero nSamples with empty nCases and nControls'],
+        'qualityControls': ['Quantitative trait study has a positive nSamples'],
         'analysisFlags': ['Metabolite'],
         'summarystatsLocation': (
             'gs://gentropy-vault/ukb-ppp/UKB-PPP pGWAS summary statistics/European '
@@ -183,10 +183,11 @@ class Study(DatasetModel):
             'Case-case study design',
             'Deprecated project',
             'Sample size is null or equal to zero',
-            'Study has non empty or zero nCases, nControls & nSamples with matching sum',
+            'Disease study has positive nCases and nControls that sum to nSamples',
             'Study has non empty or zero nCases, nControls & nSamples with non matching sum',
             'Study has only cases or only controls',
-            'Study has non empty or zero nSamples with empty nCases and nControls',
+            'Quantitative trait study has a positive nSamples',
+            'Study has min(nCases / nSamples, 1 - nCases / nSamples) of at most 0.001',
         ]
     ] = Field(description='Control metrics refining study validation')
     analysisFlags: list[Annotated[str, Field(min_length=1)]] = Field(

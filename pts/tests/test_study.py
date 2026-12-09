@@ -180,13 +180,40 @@ def test_validate_analysis_flags(flags, flagged):
     )
 
 
+CCS_DISEASE = pl.LazyFrame({
+    'id': ['ibd', 'bmi', 't2d', 'survival', 'smell'],
+    'therapeuticAreas': [
+        ['EFO_0000540'],
+        ['EFO_0001444'],
+        ['EFO_0000651', 'MONDO_0005151'],
+        ['EFO_0001444'],
+        ['GO_0008150'],
+    ],
+})
+"""A disease, a measurement, a disease also filed as a phenotype, a survival time and a biological process."""
+
+
+def _ccs(cases, controls, samples, study_type='gwas', disease_ids=('ibd',)):
+    """The flags `validate_ccs` gives one study."""
+    row = {
+        'studyId': 's',
+        'studyType': study_type,
+        'diseaseIds': list(disease_ids),
+        'nCases': cases,
+        'nControls': controls,
+        'nSamples': samples,
+    }
+    studies = studies_frame([{**row, 'qualityControls': []}], schema=study_schema)
+    return validate_ccs(studies, CCS_DISEASE).collect()['qualityControls'][0].to_list()
+
+
 @pytest.mark.parametrize(
     ('cases', 'controls', 'samples', 'flag'),
     [
         (10, 20, 30, QualityFlag.CASE_CONTROL_STUDY_DESIGN),
         (10, 20, 40, QualityFlag.CASE_CONTROL_SUM_NEQ_SAMPLE_SIZE),
-        (None, None, 30, QualityFlag.MEASUREMENT_STUDY_DESIGN),
-        (0, 0, 30, QualityFlag.MEASUREMENT_STUDY_DESIGN),
+        (None, None, 30, None),
+        (0, 0, 30, None),
         (10, None, 30, QualityFlag.ONE_ONLY_CASE_OR_CONTROL),
         (0, 20, 30, QualityFlag.ONE_ONLY_CASE_OR_CONTROL),
         (10, 20, None, QualityFlag.INVALID_SAMPLE_SIZE),
@@ -196,9 +223,107 @@ def test_validate_analysis_flags(flags, flagged):
     ],
 )
 def test_validate_ccs(cases, controls, samples, flag):
-    """Sample-count design branches retain the exact null, zero and negative semantics."""
-    result = validate_ccs(studies_frame([{'nCases': cases, 'nControls': controls, 'nSamples': samples}])).collect()
-    assert result['qualityControls'].to_list() == [[flag] if flag else []]
+    """A disease GWAS keeps the exact null, zero and negative semantics of the count flags."""
+    assert _ccs(cases, controls, samples) == ([flag] if flag else [])
+
+
+@pytest.mark.parametrize(
+    ('cases', 'controls', 'samples', 'study_type', 'disease_ids', 'flags'),
+    [
+        (None, None, 30, 'gwas', ['bmi'], [QualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN]),
+        (10, 20, 30, 'gwas', ['bmi'], [QualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN]),
+        (
+            10,
+            20,
+            40,
+            'gwas',
+            ['bmi'],
+            [QualityFlag.CASE_CONTROL_SUM_NEQ_SAMPLE_SIZE, QualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN],
+        ),
+        (None, None, 30, 'gwas', ['smell'], [QualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN]),
+        (None, None, None, 'gwas', ['bmi'], [QualityFlag.INVALID_SAMPLE_SIZE]),
+        (None, None, 30, 'eqtl', [], [QualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN]),
+        (10, 20, 30, 'gwas', ['t2d'], [QualityFlag.CASE_CONTROL_STUDY_DESIGN]),
+        (None, None, 30, 'gwas', ['t2d'], []),
+        (10, 20, 30, 'gwas', ['ibd', 'survival'], [QualityFlag.CASE_CONTROL_STUDY_DESIGN]),
+        (None, None, 30, 'gwas', ['ibd', 'survival'], [QualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN]),
+        (
+            30,
+            None,
+            30,
+            'gwas',
+            ['ibd', 'survival'],
+            [QualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN, QualityFlag.ONE_ONLY_CASE_OR_CONTROL],
+        ),
+        (
+            0,
+            30,
+            30,
+            'gwas',
+            ['ibd', 'survival'],
+            [QualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN, QualityFlag.ONE_ONLY_CASE_OR_CONTROL],
+        ),
+        (10, 20, 30, 'gwas', ['unknown'], []),
+        (10, 20, 30, 'gwas', [], []),
+    ],
+    ids=[
+        'quantitative',
+        'quantitative-in-case-control-cohort',
+        'quantitative-sum-neq',
+        'biological-process',
+        'quantitative-without-samples',
+        'qtl',
+        'disease-also-a-phenotype',
+        'disease-also-a-phenotype-without-counts',
+        'both-kinds-case-control',
+        'both-kinds-without-counts',
+        'both-kinds-cases-only',
+        'both-kinds-controls-only',
+        'term-not-in-index',
+        'no-terms',
+    ],
+)
+def test_validate_ccs_design_follows_the_trait(cases, controls, samples, study_type, disease_ids, flags):
+    """The design follows the therapeutic areas of the terms, then the counts."""
+    assert _ccs(cases, controls, samples, study_type, disease_ids) == sorted(flags)
+
+
+@pytest.mark.parametrize(
+    ('cases', 'controls', 'samples', 'flags'),
+    [
+        (10, 20, 30, []),
+        (30, 10, 40, []),
+        (2, 998, 1_000, []),
+        (1, 999, 1_000, [QualityFlag.LOW_PREVALENCE]),
+        (99, 99_901, 100_000, [QualityFlag.LOW_PREVALENCE]),
+        (998, 2, 1_000, []),
+        (999, 1, 1_000, [QualityFlag.LOW_PREVALENCE]),
+        (99_901, 99, 100_000, [QualityFlag.LOW_PREVALENCE]),
+        (99, None, 100_000, []),
+        (100_000, None, 100_000, []),
+        (0, 20, 30, []),
+        (None, None, 30, []),
+        (10, 0, 10, []),
+    ],
+    ids=[
+        'fewer-cases-than-controls',
+        'more-cases-than-controls',
+        'prevalence-0.002',
+        'prevalence-0.001',
+        'prevalence-below',
+        'controls-0.002',
+        'controls-0.001',
+        'controls-below',
+        'cases-only',
+        'cases-are-all-samples',
+        'no-cases',
+        'no-counts',
+        'no-controls',
+    ],
+)
+def test_validate_ccs_flags_a_low_prevalence(cases, controls, samples, flags):
+    """A prevalence, or one minus it, of at most 0.001 is flagged only on positive cases, controls and samples."""
+    assert [flag for flag in _ccs(cases, controls, samples) if flag == QualityFlag.LOW_PREVALENCE] == flags
 
 
 def test_validate_disease_normalizes_foreground_and_background_and_replaces_old_annotations():
@@ -437,7 +562,7 @@ def test_study_writes_one_parquet_file_per_accepted_and_excluded_dataset(tmp_pat
         ]).collect(),
         'target': pl.DataFrame({'id': ['gene']}),
         'biosample': pl.DataFrame({'biosampleId': ['tissue']}),
-        'disease': pl.DataFrame({'id': ['disease'], 'obsoleteTerms': [['old']]}),
+        'disease': pl.DataFrame({'id': ['disease'], 'obsoleteTerms': [['old']], 'therapeuticAreas': [['EFO_0000540']]}),
         'heritability': heritability_frame([{'studyId': 'valid', 'runStatus': 'success', 'h2': 0.5}]).collect(),
     }
     paths = {}

@@ -46,6 +46,8 @@ class CredibleSetFlag(StrEnum):
     MULTIPLE_CHROMOSOMES = 'Credible set variants lie on more than one chromosome'
     SPAN_TOO_LONG = 'Credible set variants span more than the maximum length'
     UNRESOLVED_RISK_ALLELE_FLAG = 'Unresolved risk allele - cannot harmonize'
+    QUALIFIED_QUANTITATIVE_TRAIT = 'Qualified credible set of a quantitative trait study'
+    QUALIFIED_CASE_CONTROL = 'Qualified credible set of a case-control study'
 
 
 class CredibleSetVariantFlag(StrEnum):

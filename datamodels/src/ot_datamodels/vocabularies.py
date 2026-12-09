@@ -308,6 +308,8 @@ CredibleSetQualityControl = Literal[
     'Credible set variants lie on more than one chromosome',
     'Credible set variants span more than the maximum length',
     'Unresolved risk allele - cannot harmonize',
+    'Qualified credible set of a quantitative trait study',
+    'Qualified credible set of a case-control study',
 ]
 # pts `credible_set_variant` flags (credible_set/flags.py CredibleSetVariantFlag), in its order
 VariantQualityControl = Literal[
