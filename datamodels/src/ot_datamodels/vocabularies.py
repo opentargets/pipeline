@@ -60,6 +60,9 @@ __all__ = [
     'IntervalType',
     'LdPopulation',
     'LiteratureKeywordType',
+    'LiteratureQualityControl',
+    'LiteratureSource',
+    'LiteratureXrefSource',
     'LofteePrediction',
     'MechanismCuration',
     'Origin',
@@ -70,9 +73,11 @@ __all__ = [
     'PharmacogenomicsDatasource',
     'PharmacogenomicsDatatype',
     'Provider',
+    'PublicationType',
     'SafetyStudyType',
     'SpeciesMnemonic',
     'SpeciesScientificName',
+    'StudyDesign',
     'StudyType',
     'TractabilityModality',
     'TranscriptBiotype',
@@ -330,6 +335,69 @@ GeneBurdenSex = Literal['men', 'women']
 TrialStudyType = Literal['INTERVENTIONAL', 'OBSERVATIONAL', 'EXPANDED_ACCESS']
 # ClinicalTrials.gov ReferenceType, https://clinicaltrials.gov/api/v2/studies/enums (2026-11-22)
 TrialReferenceType = Literal['BACKGROUND', 'RESULT', 'DERIVED']
+
+# Literature records: the Europe PMC literature export sources kept (literature_record.source), and
+# the sources of their cross-references
+LiteratureSource = Literal['MED', 'PMC', 'PPR', 'NBK']
+LiteratureXrefSource = Literal['pubmed', 'pmc', 'ppr', 'doi', 'ncbi_bookshelf', 'author_manuscript']
+# Literature records: what a document is, condensed from the Europe PMC `pubTypeList` (PubMed publication
+# types and PMC/JATS article types); append new ones
+PublicationType = Literal[
+    'ARTICLE',
+    'REVIEW',
+    'CASE_REPORT',
+    'CLINICAL_TRIAL_PROTOCOL',
+    'GUIDELINE',
+    'DATA_PAPER',
+    'PREPRINT',
+    'PREPRINT_WITHDRAWN',
+    'LETTER',
+    'COMMENT',
+    'EDITORIAL',
+    'NEWS',
+    'CONFERENCE',
+    'ERRATUM',
+    'CORRECTED_REPUBLISHED',
+    'RETRACTED',
+    'RETRACTION_NOTICE',
+    'EXPRESSION_OF_CONCERN',
+    'DUPLICATE_PUBLICATION',
+    'BOOK',
+    'OTHER',
+]
+# Literature records: how a study was done, the study-design values of the same `pubTypeList` (MEDLINE
+# indexing); append new ones
+StudyDesign = Literal[
+    'RANDOMIZED_CONTROLLED_TRIAL',
+    'CONTROLLED_CLINICAL_TRIAL',
+    'CLINICAL_TRIAL',
+    'CLINICAL_TRIAL_PHASE_I',
+    'CLINICAL_TRIAL_PHASE_II',
+    'CLINICAL_TRIAL_PHASE_III',
+    'CLINICAL_TRIAL_PHASE_IV',
+    'PRAGMATIC_CLINICAL_TRIAL',
+    'ADAPTIVE_CLINICAL_TRIAL',
+    'EQUIVALENCE_TRIAL',
+    'OBSERVATIONAL_STUDY',
+    'MULTICENTER_STUDY',
+    'COMPARATIVE_STUDY',
+    'EVALUATION_STUDY',
+    'VALIDATION_STUDY',
+    'TWIN_STUDY',
+    'SYSTEMATIC_REVIEW',
+    'META_ANALYSIS',
+    'NETWORK_META_ANALYSIS',
+    'VETERINARY',
+]
+# Literature records: integrity flags of a record, from its own publication types and links and from links
+# of other records pointing at it; append new ones
+LiteratureQualityControl = Literal[
+    'retracted',
+    'has correction',
+    'expression of concern',
+    'withdrawn',
+    'duplicate publication',
+]
 
 # C: external standards
 
