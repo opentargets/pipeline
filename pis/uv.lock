@@ -766,7 +766,7 @@ wheels = [
 [[package]]
 name = "opentargets-otter"
 version = "26.9.2"
-source = { url = "https://github.com/opentargets/otter/archive/69554daa698aa1759de0f7cbd52f10205d9b393d.tar.gz" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiofiles" },
     { name = "aiohttp" },
@@ -779,20 +779,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "requests" },
 ]
-sdist = { hash = "sha256:ce07311d1ef5242f87e104e97539a02395d4fd0b55589c18e9b753116c18f4c3" }
-
-[package.metadata]
-requires-dist = [
-    { name = "aiofiles", specifier = ">=25.1.0" },
-    { name = "aiohttp", specifier = ">=3.14.1" },
-    { name = "filelock", specifier = ">=3.29.3" },
-    { name = "gcloud-aio-storage", specifier = ">=9.6.4" },
-    { name = "google-cloud-storage", specifier = ">=3.11.0" },
-    { name = "httpx", specifier = ">=0.28.1" },
-    { name = "loguru", specifier = ">=0.7.3" },
-    { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "requests", specifier = ">=2.34.2" },
+sdist = { url = "https://files.pythonhosted.org/packages/3f/8a/5983665d44dcba36a2815b32cb6b4a53ffe192bc9c43cc1a512603eedc8a/opentargets_otter-26.9.2.tar.gz", hash = "sha256:7519481f7b2ed5951e10563fc9691d06be038f2459d28a47b2dc01498188cda3", size = 235540, upload-time = "2026-11-27T16:20:28.993Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c3/40/0b3ed65d1f77a7ce379b967ca3f358a50d1357b0ac59192d9ff44951600f/opentargets_otter-26.9.2-py3-none-any.whl", hash = "sha256:cab2dc95a178a0c63112a4de4d6783b95f57b76440a005ee5d9cb5ce56dce400", size = 72866, upload-time = "2026-11-27T16:20:27.834Z" },
 ]
 
 [[package]]
@@ -841,7 +830,7 @@ test = [
 requires-dist = [
     { name = "jq", specifier = ">=1.11.0" },
     { name = "loguru", specifier = ">=0.7.3" },
-    { name = "opentargets-otter", url = "https://github.com/opentargets/otter/archive/69554daa698aa1759de0f7cbd52f10205d9b393d.tar.gz" },
+    { name = "opentargets-otter", specifier = ">=26.9.2" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "urllib3", specifier = ">=2.7.0" },
 ]
