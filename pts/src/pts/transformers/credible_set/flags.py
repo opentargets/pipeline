@@ -25,7 +25,6 @@ class CredibleSetFlag(StrEnum):
     COMPOSITE_FLAG = 'Composite association'
     INCONSISTENCY_FLAG = 'Variant inconsistency'
     PALINDROMIC_ALLELE_FLAG = 'Palindrome alleles - cannot harmonize'
-    UNRESOLVED_RISK_ALLELE_FLAG = 'Unresolved risk allele - cannot harmonize'
     TOP_HIT = 'Study locus from curated top hit'
     TRANS_QTL = 'Trans QTL'
     REPLICATED = 'Lead variant is replicated in an independent study'
@@ -46,6 +45,7 @@ class CredibleSetFlag(StrEnum):
     LEAD_VARIANT_MISSING = 'Lead variant of the credible set has no row among its variants'
     MULTIPLE_CHROMOSOMES = 'Credible set variants lie on more than one chromosome'
     SPAN_TOO_LONG = 'Credible set variants span more than the maximum length'
+    UNRESOLVED_RISK_ALLELE_FLAG = 'Unresolved risk allele - cannot harmonize'
 
 
 class CredibleSetVariantFlag(StrEnum):

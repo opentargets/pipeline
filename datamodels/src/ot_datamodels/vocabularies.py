@@ -280,7 +280,6 @@ CredibleSetQualityControl = Literal[
     'Composite association',
     'Variant inconsistency',
     'Palindrome alleles - cannot harmonize',
-    'Unresolved risk allele - cannot harmonize',
     'Study locus from curated top hit',
     'Trans QTL',
     'Lead variant is replicated in an independent study',
@@ -301,6 +300,7 @@ CredibleSetQualityControl = Literal[
     'Lead variant of the credible set has no row among its variants',
     'Credible set variants lie on more than one chromosome',
     'Credible set variants span more than the maximum length',
+    'Unresolved risk allele - cannot harmonize',
 ]
 # pts `credible_set_variant` flags (credible_set/flags.py CredibleSetVariantFlag), in its order
 VariantQualityControl = Literal[
