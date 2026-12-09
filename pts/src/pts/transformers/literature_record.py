@@ -75,6 +75,9 @@ MARKUP_TAG = (
     r'h[1-6]|mml:[a-z]+|math|inline-formula|disp-formula|label|title|sec)(?:\s[^<>]*)?/?>'
 )
 
+#: An ORCID anywhere in an author id value (`0000-…`, `https://orcid.org/0000-…`); other values are dropped.
+ORCID_IN_TEXT = r'(\d{4}-\d{4}-\d{4}-\d{3}[\dX])'
+
 STRINGS = pl.List(pl.String)
 TYPE_ENUM = pl.Enum(get_args(PublicationType))
 DESIGN_ENUM = pl.Enum(get_args(StudyDesign))
@@ -137,6 +140,14 @@ def _letters(expr: pl.Expr) -> pl.Expr:
     return expr.str.to_lowercase().str.replace_all('[^a-z]', '')
 
 
+def kept(export: pl.LazyFrame) -> pl.LazyFrame:
+    """The export's records of the kept sources, `source` upper-cased and `id` trimmed."""
+    source = pl.col('source')
+    return export.with_columns(
+        source=source.str.strip_chars().str.to_uppercase(), id=pl.col('id').str.strip_chars()
+    ).filter(source.is_in(SOURCES))
+
+
 def records(export: pl.LazyFrame) -> pl.LazyFrame:
     """Every kept record, with every column but `versions` and `qualityControls`."""
     author = pl.element().struct
@@ -146,96 +157,88 @@ def records(export: pl.LazyFrame) -> pl.LazyFrame:
     journal = pl.col('journalInfo').struct
     title = journal.field('journal').struct
     source = pl.col('source')
-    return (
-        export
-        .with_columns(source=source.str.strip_chars().str.to_uppercase(), id=pl.col('id').str.strip_chars())
-        .filter(source.is_in(SOURCES))
-        .select(
-            'source',
-            'id',
-            dbXrefs=pl
-            .concat_list(
-                pl.struct(id='id', source=source.replace_strict(OWN_ID_SOURCE)),
-                pl.struct(id=nonblank(pl.col('pmid')), source=pl.lit('pubmed')),
-                pl.struct(id=nonblank(pl.col('pmcid')).str.to_uppercase(), source=pl.lit('pmc')),
-                pl
-                .col('doiList')
-                .fill_null(pl.lit([], dtype=STRINGS))
-                .list.eval(pl.struct(id=nonblank(pl.element()).str.to_lowercase(), source=pl.lit('doi'))),
-                pl.struct(id=nonblank(pl.col('bookid')), source=pl.lit('ncbi_bookshelf')),
-                pl.struct(id=nonblank(pl.col('manuscriptId')), source=pl.lit('author_manuscript')),
-            )
-            .list.eval(pl.element().filter(pl.element().struct.field('id').is_not_null()))
-            .list.unique(maintain_order=True),
-            title=clean_text(pl.col('title')),
-            abstract=clean_text(pl.col('abstractText')),
-            authors=pl
-            .col('authorList')
-            .struct.field('author')
-            .list.eval(
-                pl.struct(
-                    fullName=nonblank(author.field('fullName')),
-                    lastName=nonblank(author.field('lastName')),
-                    firstName=nonblank(author.field('firstName')),
-                    initials=nonblank(author.field('initials')),
-                    collectiveName=nonblank(author.field('collectiveName')),
-                    orcid=pl.when(author_id.field('type').str.to_uppercase() == 'ORCID').then(
-                        nonblank(author_id.field('value').str.replace(r'^https?://orcid\.org/', '')).str.to_uppercase()
-                    ),
-                )
-            ),
-            keywords=pl.col('keywordList').struct.field('keyword').list.eval(nonblank(pl.element())).list.drop_nulls(),
-            publicationTypes=mapped_types(pl.col('pubTypeList').struct.field('pubType'), source, 0, TYPE_ENUM),
-            studyDesigns=mapped_types(pl.col('pubTypeList').struct.field('pubType'), source, 1, DESIGN_ENUM),
-            journal=pl.when(pl.col('journalInfo').is_not_null()).then(
-                pl.struct(
-                    title=nonblank(title.field('title')),
-                    isoAbbreviation=nonblank(title.field('isoabbreviation')),
-                    issn=nonblank(title.field('issn')),
-                    eissn=nonblank(title.field('essn')),
-                    nlmId=nonblank(title.field('nlmid')),
-                    volume=nonblank(journal.field('volume')),
-                    issue=nonblank(journal.field('issue')),
-                    pages=nonblank(pl.col('pageInfo')),
-                )
-            ),
-            preprintServer=pl.when(source == 'PPR').then(
-                nonblank(pl.col('bookOrReportDetails').struct.field('publisher'))
-            ),
-            publicationDate=_date(pl.col('firstPublicationDate')),
-            publicationYear=nonblank(pl.col('pubYear')).cast(pl.Int32, strict=False),
-            firstIndexDate=_date(pl.col('firstIndexDate')),
-            lastUpdated=_date(pl.col('dateUpdated').struct.field('$date')),
-            citedByCount='citedByCount',
-            isOpenAccess=(pl.col('isOpenAccess').str.strip_chars() == 'Y').fill_null(False),
-            hasFullText=(pl.col('inEPMC').str.strip_chars() == 'Y').fill_null(False),
-            license=nonblank(pl.col('license')),
-            fullTextUrls=pl
-            .col('fullTextUrlList')
-            .struct.field('fullTextUrl')
-            .list.eval(
-                pl.struct(
-                    url=nonblank(url.field('url')),
-                    site=nonblank(url.field('site')),
-                    availabilityCode=nonblank(url.field('availabilityCode')),
-                    documentStyle=nonblank(url.field('documentStyle')),
-                ).filter(nonblank(url.field('url')).is_not_null())
-            ),
-            links=pl
-            .col('commentCorrectionList')
-            .struct.field('commentCorrection')
-            .list.eval(
-                pl.struct(
-                    type=nonblank(link.field('type')).replace(LINK_TYPE_SPELLINGS),
-                    source=nonblank(link.field('source')).str.to_uppercase(),
-                    id=nonblank(link.field('id')),
-                    note=nonblank(link.field('note')),
-                    reference=nonblank(link.field('reference')),
-                ).filter(nonblank(link.field('type')).is_not_null())
-            ),
-            versionNumber=pl.col('versionNumber').cast(pl.Int32, strict=False),
-            versionList=pl.col('versionList').struct.field('version'),
+    return kept(export).select(
+        'source',
+        'id',
+        dbXrefs=pl
+        .concat_list(
+            pl.struct(id='id', source=source.replace_strict(OWN_ID_SOURCE)),
+            pl.struct(id=nonblank(pl.col('pmid')), source=pl.lit('pubmed')),
+            pl.struct(id=nonblank(pl.col('pmcid')).str.to_uppercase(), source=pl.lit('pmc')),
+            pl
+            .col('doiList')
+            .fill_null(pl.lit([], dtype=STRINGS))
+            .list.eval(pl.struct(id=nonblank(pl.element()).str.to_lowercase(), source=pl.lit('doi'))),
+            pl.struct(id=nonblank(pl.col('bookid')), source=pl.lit('ncbi_bookshelf')),
+            pl.struct(id=nonblank(pl.col('manuscriptId')), source=pl.lit('author_manuscript')),
         )
+        .list.eval(pl.element().filter(pl.element().struct.field('id').is_not_null()))
+        .list.unique(maintain_order=True),
+        title=clean_text(pl.col('title')),
+        abstract=clean_text(pl.col('abstractText')),
+        authors=pl
+        .col('authorList')
+        .struct.field('author')
+        .list.eval(
+            pl.struct(
+                fullName=nonblank(author.field('fullName')),
+                lastName=nonblank(author.field('lastName')),
+                firstName=nonblank(author.field('firstName')),
+                initials=nonblank(author.field('initials')),
+                collectiveName=nonblank(author.field('collectiveName')),
+                orcid=pl.when(author_id.field('type').str.to_uppercase() == 'ORCID').then(
+                    author_id.field('value').str.to_uppercase().str.extract(ORCID_IN_TEXT, 1)
+                ),
+            )
+        ),
+        keywords=pl.col('keywordList').struct.field('keyword').list.eval(nonblank(pl.element())).list.drop_nulls(),
+        publicationTypes=mapped_types(pl.col('pubTypeList').struct.field('pubType'), source, 0, TYPE_ENUM),
+        studyDesigns=mapped_types(pl.col('pubTypeList').struct.field('pubType'), source, 1, DESIGN_ENUM),
+        journal=pl.when(pl.col('journalInfo').is_not_null()).then(
+            pl.struct(
+                title=nonblank(title.field('title')),
+                isoAbbreviation=nonblank(title.field('isoabbreviation')),
+                issn=nonblank(title.field('issn')),
+                eissn=nonblank(title.field('essn')),
+                nlmId=nonblank(title.field('nlmid')),
+                volume=nonblank(journal.field('volume')),
+                issue=nonblank(journal.field('issue')),
+                pages=nonblank(pl.col('pageInfo')),
+            )
+        ),
+        preprintServer=pl.when(source == 'PPR').then(nonblank(pl.col('bookOrReportDetails').struct.field('publisher'))),
+        publicationDate=_date(pl.col('firstPublicationDate')),
+        publicationYear=nonblank(pl.col('pubYear')).cast(pl.Int32, strict=False),
+        firstIndexDate=_date(pl.col('firstIndexDate')),
+        lastUpdated=_date(pl.col('dateUpdated').struct.field('$date')),
+        citedByCount='citedByCount',
+        isOpenAccess=(pl.col('isOpenAccess').str.strip_chars() == 'Y').fill_null(False),
+        hasFullText=(pl.col('inEPMC').str.strip_chars() == 'Y').fill_null(False),
+        license=nonblank(pl.col('license')),
+        fullTextUrls=pl
+        .col('fullTextUrlList')
+        .struct.field('fullTextUrl')
+        .list.eval(
+            pl.struct(
+                url=nonblank(url.field('url')),
+                site=nonblank(url.field('site')),
+                availabilityCode=nonblank(url.field('availabilityCode')),
+                documentStyle=nonblank(url.field('documentStyle')),
+            ).filter(nonblank(url.field('url')).is_not_null())
+        ),
+        links=pl
+        .col('commentCorrectionList')
+        .struct.field('commentCorrection')
+        .list.eval(
+            pl.struct(
+                type=nonblank(link.field('type')).replace(LINK_TYPE_SPELLINGS),
+                source=nonblank(link.field('source')).str.to_uppercase(),
+                id=nonblank(link.field('id')),
+                note=nonblank(link.field('note')),
+                reference=nonblank(link.field('reference')),
+            ).filter(nonblank(link.field('type')).is_not_null())
+        ),
+        versionNumber=pl.col('versionNumber').cast(pl.Int32, strict=False),
     )
 
 
@@ -244,12 +247,12 @@ def _date(expr: pl.Expr) -> pl.Expr:
     return nonblank(expr).str.slice(0, 10).str.to_date('%Y-%m-%d', strict=False)
 
 
-def other_versions(record: pl.LazyFrame) -> pl.LazyFrame:
+def other_versions(export: pl.LazyFrame) -> pl.LazyFrame:
     """`versions` of each preprint with any: its other versions, the record itself left out."""
     version = pl.col('versionList').struct
     return (
-        record
-        .select('source', 'id', 'versionList')
+        kept(export)
+        .select('source', 'id', versionList=pl.col('versionList').struct.field('version'))
         .filter(pl.col('versionList').list.len() > 0)
         .explode('versionList')
         .filter(nonblank(version.field('id')).is_not_null() & (version.field('id').str.strip_chars() != pl.col('id')))
@@ -265,18 +268,19 @@ def other_versions(record: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
-def link_flags(record: pl.LazyFrame) -> pl.LazyFrame:
+def link_flags(export: pl.LazyFrame) -> pl.LazyFrame:
     """The flags each record gets from links: its own, and those of other records pointing at it."""
+    link = pl.col('links').struct
     links = (
-        record
-        .select('source', 'id', 'links')
+        kept(export)
+        .select('source', 'id', links=pl.col('commentCorrectionList').struct.field('commentCorrection'))
         .explode('links')
         .select(
             'source',
             'id',
-            type=_letters(pl.col('links').struct.field('type')),
-            targetSource=pl.col('links').struct.field('source'),
-            targetId=pl.col('links').struct.field('id'),
+            type=_letters(link.field('type')),
+            targetSource=nonblank(link.field('source')).str.to_uppercase(),
+            targetId=nonblank(link.field('id')),
         )
         .filter(pl.col('type').is_not_null())
     )
@@ -320,13 +324,19 @@ def quality_controls() -> pl.Expr:
 
 
 def literature_records(export: pl.LazyFrame) -> pl.LazyFrame:
-    """The `literature_record` dataset from the export."""
-    record = records(export)
+    """The `literature_record` dataset from the export.
+
+    The other versions and the link flags are small, so they are collected first, each from a scan of the few
+    columns it needs; the records then stream past them. Joining tables derived from the same lazy records instead
+    makes polars hold the whole export in memory.
+    """
+    versions = other_versions(export).collect(engine='streaming')
+    flags = link_flags(export).collect(engine='streaming')
     columns = list(LiteratureRecord.model_fields)
     return (
-        record
-        .join(other_versions(record), on=['source', 'id'], how='left')
-        .join(link_flags(record), on=['source', 'id'], how='left')
+        records(export)
+        .join(versions.lazy(), on=['source', 'id'], how='left')
+        .join(flags.lazy(), on=['source', 'id'], how='left')
         .with_columns(qualityControls=quality_controls())
         .select(columns)
     )

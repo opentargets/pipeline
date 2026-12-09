@@ -39,7 +39,15 @@ PUBLISHED = _record(
                 'fullName': 'Mas Montserrat D',
                 'initials': 'D',
                 'lastName': 'Mas Montserrat',
-            }
+            },
+            {
+                'authorId': {'type': 'ORCID', 'value': 'ORCID'},
+                'collectiveName': 'The Consortium',
+                'firstName': None,
+                'fullName': None,
+                'initials': None,
+                'lastName': None,
+            },
         ]
     },
     keywordList={'keyword': ['Domain Adaptation', ' ']},
@@ -181,7 +189,15 @@ def test_authors_keep_names_and_orcid(output: dict[str, dict[str, Any]]) -> None
             'initials': 'D',
             'collectiveName': None,
             'orcid': '0000-0002-7946-7724',
-        }
+        },
+        {
+            'fullName': None,
+            'lastName': None,
+            'firstName': None,
+            'initials': None,
+            'collectiveName': 'The Consortium',
+            'orcid': None,
+        },
     ]
     assert output['MED:38160290']['keywords'] == ['Domain Adaptation']
 
