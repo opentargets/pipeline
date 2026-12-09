@@ -85,6 +85,12 @@ def sort_study_collections(studies: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
+def strip_pubmed_ids(studies: pl.LazyFrame) -> pl.LazyFrame:
+    """Strip whitespace from `pubmedId`; an empty ID becomes null."""
+    pubmed_id = pl.col('pubmedId').str.strip_chars()
+    return studies.with_columns(pl.when(pubmed_id != '').then(pubmed_id).alias('pubmedId'))
+
+
 def deconvolute_studies(studies: pl.LazyFrame) -> pl.LazyFrame:
     """Merge repeated study IDs and propagate their QC and most granular traits.
 
@@ -343,6 +349,7 @@ def study(
             ],
             how='diagonal_relaxed',
         )
+        .pipe(strip_pubmed_ids)
         .pipe(deconvolute_studies)
         .pipe(validate_study_type)
         .pipe(validate_project_id, options.deprecated_project_ids)

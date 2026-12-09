@@ -17,6 +17,7 @@ from pts.transformers.study import (
     StudySource,
     collect_heritability,
     deconvolute_studies,
+    strip_pubmed_ids,
     study,
     validate_analysis_flags,
     validate_biosample,
@@ -592,3 +593,9 @@ def test_validators_replace_derived_columns_carried_by_the_source():
         [],
     )
     assert (rows['qtl']['diseaseIds'], rows['qtl']['biosampleId'], rows['qtl']['qualityControls']) == ([], 'known', [])
+
+
+def test_strip_pubmed_ids():
+    studies = pl.LazyFrame({'pubmedId': [' 39627432', '36635386 ', ' ', None]})
+    result = studies.pipe(strip_pubmed_ids).collect()
+    assert result['pubmedId'].to_list() == ['39627432', '36635386', None, None]
