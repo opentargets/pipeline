@@ -1,0 +1,275 @@
+"""Literature - records: the `literature_record` output (draft).
+
+One row per record of the Europe PMC literature export, keyed by `(source, id)`, for the sources Open Targets
+cites (PubMed, PMC-only articles, preprints, NCBI Bookshelf). A record is captured as it is: records of the same
+work (a preprint indexed by both Europe PMC and PubMed, the versions of a preprint) are not grouped or merged
+here. The Europe PMC page of a record is `https://europepmc.org/article/{source}/{id}`.
+"""
+
+import datetime as dt
+from typing import Annotated, ClassVar
+
+import polars as pl
+from pydantic import Field
+
+from ot_datamodels import Bioregistry, DatasetModel, Note, PolarsDtype, PrimaryKey, RowCheck, StructModel
+from ot_datamodels.vocabularies import (
+    LiteratureQualityControl,
+    LiteratureSource,
+    LiteratureXrefSource,
+    PublicationType,
+    StudyDesign,
+)
+
+#: Europe PMC record identifier: a PMID, or a PMC, PPR or NBK accession.
+LITERATURE_RECORD_ID = r'^(\d+|PMC\d+|PPR\d+|NBK\d+)$'
+
+#: ORCID identifier.
+ORCID = r'^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$'
+
+
+class DbXrefs(StructModel):
+    """`dbXrefs[]`."""
+
+    id: str = Field(min_length=1, description='Identifier of the record in the cross-referenced source')
+    source: Annotated[LiteratureXrefSource, PolarsDtype(pl.Enum)] = Field(
+        description=(
+            'Source of the identifier (PubMed, PMC, Europe PMC preprint, DOI, NCBI Bookshelf, author manuscript)'
+        )
+    )
+
+
+class Authors(StructModel):
+    """`authors[]`."""
+
+    fullName: str | None = Field(min_length=1, description='Full name of the author as given by the source')
+    lastName: str | None = Field(min_length=1, description='Last name of the author')
+    firstName: str | None = Field(min_length=1, description='First name of the author')
+    initials: str | None = Field(min_length=1, description='Initials of the author')
+    collectiveName: str | None = Field(
+        min_length=1, description='Name of a consortium or organisation author; set instead of the person names'
+    )
+    orcid: Annotated[str, Bioregistry('orcid')] | None = Field(pattern=ORCID, description='ORCID of the author')
+
+
+class Journal(StructModel):
+    """`journal`."""
+
+    title: str | None = Field(min_length=1, description='Title of the journal')
+    isoAbbreviation: str | None = Field(min_length=1, description='ISO abbreviation of the journal title')
+    issn: str | None = Field(min_length=1, description='Print ISSN of the journal')
+    eissn: str | None = Field(min_length=1, description='Electronic ISSN of the journal')
+    nlmId: Annotated[str, Bioregistry('nlm')] | None = Field(
+        min_length=1, description='NLM catalogue identifier of the journal'
+    )
+    volume: str | None = Field(min_length=1, description='Volume of the journal issue')
+    issue: str | None = Field(min_length=1, description='Issue of the journal')
+    pages: str | None = Field(min_length=1, description='Pages of the record in the issue')
+
+
+class FullTextUrls(StructModel):
+    """`fullTextUrls[]`."""
+
+    url: str = Field(min_length=1, description='URL of a full text or abstract of the record')
+    site: str | None = Field(min_length=1, description='Site hosting the text (e.g. Europe_PMC, PubMedCentral, DOI)')
+    availabilityCode: str | None = Field(
+        min_length=1,
+        description=(
+            'Availability of the text: OA (open access), F (free), S (subscription), '
+            'F4/F6/F12 (free after 4, 6 or 12 months)'
+        ),
+    )
+    documentStyle: str | None = Field(min_length=1, description='Format of the text (e.g. html, pdf, doi, abs)')
+
+
+class Links(StructModel):
+    """`links[]`."""
+
+    type: str = Field(
+        min_length=1,
+        description=(
+            'Relation of the linked record to this one (e.g. Erratum in, Retraction in, Preprint of, Update in)'
+        ),
+    )
+    source: str | None = Field(min_length=1, description='Europe PMC source of the linked record')
+    id: str | None = Field(
+        min_length=1, description='Identifier of the linked record; null where the source gives only a citation'
+    )
+    note: str | None = Field(min_length=1, description='How the link was made (e.g. a title and first-author match)')
+    reference: str | None = Field(min_length=1, description='Citation text of the linked record')
+
+
+class Versions(StructModel):
+    """`versions[]`."""
+
+    id: str = Field(pattern=r'^PPR\d+$', description='Europe PMC preprint identifier of the version')
+    source: str = Field(min_length=1, description='Europe PMC source of the version')
+    versionNumber: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(ge=1, description='Number of the version')
+    firstPublishDate: dt.date | None = Field(description='Date the version was first published')
+
+
+class LiteratureRecord(DatasetModel):
+    """Literature - records."""
+
+    dataset_name: ClassVar[str] = 'literature_record'
+    dataset_title: ClassVar[str] = 'Literature - records'
+    dataset_description: ClassVar[str] = (
+        'Bibliographic records of the Europe PMC literature export cited by Open Targets (PubMed, PMC, preprints, '
+        'NCBI Bookshelf): identifiers, cross-references, title, abstract, authors, publication types, study designs, '
+        'dates, access, links to other records and integrity flags. One row per record: records of the same work '
+        'are not merged.'
+    )
+    dataset_tags: ClassVar[tuple[str, ...]] = ('Literature',)
+    row_checks: ClassVar[tuple[RowCheck, ...]] = (
+        RowCheck(
+            'id_matches_source',
+            'The shape of `id` matches `source`: digits (a PMID) for MED, `PMC…` for PMC, `PPR…` for PPR, '
+            '`NBK…` for NBK.',
+            pl
+            .when(pl.col('source') == 'MED')
+            .then(pl.col('id').str.contains(r'^\d+$'))
+            .otherwise(pl.col('id').str.starts_with(pl.col('source').cast(pl.String))),
+        ),
+    )
+    # PMID 38160290 in the 2026-11-30 export (abstract shortened): the published version of preprint PMID 37873492,
+    # whose bioRxiv DOI it shares
+    example: ClassVar[dict] = {
+        'source': 'MED',
+        'id': '38160290',
+        'dbXrefs': [
+            {'id': '38160290', 'source': 'pubmed'},
+            {'id': 'PMC10906137', 'source': 'pmc'},
+            {'id': '10.1101/2023.10.10.561715', 'source': 'doi'},
+            {'id': 'NIHMS1952178', 'source': 'author_manuscript'},
+        ],
+        'title': (
+            'PopGenAdapt: Semi-Supervised Domain Adaptation for Genotype-to-Phenotype Prediction in Underrepresented '
+            'Populations.'
+        ),
+        'abstract': (
+            'The lack of diversity in genomic datasets, currently skewed towards individuals of European ancestry, '
+            'presents a challenge in developing inclusive biomedical models. …'
+        ),
+        'authors': [
+            {
+                'fullName': 'Comajoan Cara M',
+                'lastName': 'Comajoan Cara',
+                'firstName': 'Marçal',
+                'initials': 'M',
+                'collectiveName': None,
+                'orcid': None,
+            },
+            {
+                'fullName': 'Ioannidis AG',
+                'lastName': 'Ioannidis',
+                'firstName': 'Alexander G',
+                'initials': 'AG',
+                'collectiveName': None,
+                'orcid': None,
+            },
+        ],
+        'keywords': None,
+        'publicationTypes': ['ARTICLE'],
+        'studyDesigns': [],
+        'journal': {
+            'title': 'Pacific Symposium on Biocomputing. Pacific Symposium on Biocomputing',
+            'isoAbbreviation': 'Pac Symp Biocomput',
+            'issn': '2335-6928',
+            'eissn': '2335-6936',
+            'nlmId': '9711271',
+            'volume': '29',
+            'issue': None,
+            'pages': '327-340',
+        },
+        'preprintServer': None,
+        'publicationDate': dt.date(2024, 1, 1),
+        'publicationYear': 2024,
+        'firstIndexDate': dt.date(2024, 1, 3),
+        'lastUpdated': dt.date(2026, 10, 21),
+        'citedByCount': 1,
+        'isOpenAccess': True,
+        'hasFullText': True,
+        'license': 'cc by-nc',
+        'fullTextUrls': [
+            {
+                'url': 'https://europepmc.org/articles/PMC10906137',
+                'site': 'Europe_PMC',
+                'availabilityCode': 'OA',
+                'documentStyle': 'html',
+            }
+        ],
+        'links': [
+            {
+                'type': 'Update of',
+                'source': 'MED',
+                'id': '37873492',
+                'note': None,
+                'reference': 'bioRxiv. 2023 Oct 10:2023.10.10.561715. doi: 10.1101/2023.10.10.561715.',
+            },
+            {
+                'type': 'Preprint in',
+                'source': 'PPR',
+                'id': 'PPR739643',
+                'note': 'Link created based on a title-first author match',
+                'reference': None,
+            },
+        ],
+        'versionNumber': None,
+        'versions': None,
+        'qualityControls': [],
+    }
+
+    source: Annotated[LiteratureSource, PolarsDtype(pl.Enum), PrimaryKey()] = Field(
+        description='Europe PMC source of the record: MED (PubMed), PMC (PMC article without a PMID), PPR (preprint), '
+        'NBK (NCBI Bookshelf)'
+    )
+    id: Annotated[str, PrimaryKey()] = Field(
+        pattern=LITERATURE_RECORD_ID,
+        description='Identifier of the record in its source: a PMID for MED, else a PMC, PPR or NBK accession',
+    )
+    dbXrefs: list[DbXrefs] = Field(
+        description='Identifiers of this record, its own id included: PMID, PMCID, preprint id, DOIs, Bookshelf and '
+        'author-manuscript ids. A DOI may be shared by several records'
+    )
+    title: str | None = Field(min_length=1, description='Title of the record, markup removed')
+    abstract: str | None = Field(min_length=1, description='Abstract of the record, markup removed')
+    authors: list[Authors] | None = Field(description='Authors of the record, in the order of the source')
+    keywords: list[Annotated[str, Field(min_length=1)]] | None = Field(description='Author keywords of the record')
+    publicationTypes: list[Annotated[PublicationType, PolarsDtype(pl.Enum)]] = Field(
+        description='What the document is, condensed from the source publication types (a record may have several)'
+    )
+    studyDesigns: list[Annotated[StudyDesign, PolarsDtype(pl.Enum)]] = Field(
+        description='How the study was done, from the study-design values of the source publication types; mostly '
+        'set on PubMed records only'
+    )
+    journal: Journal | None = Field(description='Journal of the record')
+    preprintServer: str | None = Field(
+        min_length=1, description='Preprint server of a preprint record (e.g. bioRxiv, medRxiv, Research Square)'
+    )
+    publicationDate: dt.date | None = Field(description='Earliest publication date of the record, electronic or print')
+    publicationYear: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(
+        ge=0, le=65535, description='Publication year of the record as given by the source (the print issue year)'
+    )
+    firstIndexDate: dt.date | None = Field(description='Date the record was first indexed by Europe PMC')
+    lastUpdated: dt.date | None = Field(description='Date the record was last changed in Europe PMC')
+    citedByCount: Annotated[int | None, Note('a snapshot at export time; changes between releases')] = Field(
+        ge=0, description='Number of records citing this one, per Europe PMC'
+    )
+    isOpenAccess: bool = Field(description='Whether the record is open access')
+    hasFullText: bool = Field(description='Whether the full text of the record is in Europe PMC')
+    license: str | None = Field(min_length=1, description='Licence of the record (e.g. cc by, cc by-nc)')
+    fullTextUrls: list[FullTextUrls] | None = Field(description='Links to full texts and abstracts of the record')
+    links: list[Links] | None = Field(
+        description='Links to other records: comments, errata, retractions, expressions of concern, updates, '
+        'preprint and published versions'
+    )
+    versionNumber: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(
+        ge=1, description='Version number of a preprint record'
+    )
+    versions: list[Versions] | None = Field(
+        description='The other versions of a preprint record, each a record of its own'
+    )
+    qualityControls: list[Annotated[LiteratureQualityControl, PolarsDtype(pl.Enum)]] = Field(
+        description='Integrity flags of the record, from its own publication types and links and from links of '
+        'other records pointing at it (e.g. a retraction notice)'
+    )
