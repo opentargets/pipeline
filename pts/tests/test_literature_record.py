@@ -253,7 +253,7 @@ def test_preprint_server_and_other_versions(output: dict[str, dict[str, Any]]) -
     assert preprint['versions'] == [
         {'id': 'PPR739000', 'source': 'PPR', 'versionNumber': 1, 'firstPublishDate': dt.date(2023, 10, 10)}
     ]
-    assert output['MED:38160290']['versions'] is None
+    assert output['MED:38160290']['versions'] == []
 
 
 def test_quality_controls_come_from_own_and_pointing_signals(output: dict[str, dict[str, Any]]) -> None:
@@ -274,3 +274,18 @@ def test_the_written_dataset_is_valid(tmp_path: Path) -> None:
     literature_record(str(source), destination, {}, None)
 
     validate_dataset(LiteratureRecord, destination)
+
+
+def test_missing_lists_are_empty(output: dict[str, dict[str, Any]]) -> None:
+    lists = [
+        'dbXrefs',
+        'authors',
+        'keywords',
+        'publicationTypes',
+        'studyDesigns',
+        'fullTextUrls',
+        'links',
+        'versions',
+        'qualityControls',
+    ]
+    assert all(record[name] is not None for record in output.values() for name in lists)

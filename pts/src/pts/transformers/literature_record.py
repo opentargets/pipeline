@@ -344,6 +344,16 @@ def literature_records(export: pl.LazyFrame) -> pl.LazyFrame:
         .join(flags.lazy(), on=['source', 'id'], how='left')
         .with_columns(qualityControls=quality_controls())
         .select(columns)
+        .pipe(empty_lists)
+    )
+
+
+def empty_lists(frame: pl.LazyFrame) -> pl.LazyFrame:
+    """`frame` with every null list column value replaced by an empty list, so "none" has one spelling."""
+    return frame.with_columns(
+        pl.col(name).fill_null(pl.lit([], dtype=dtype))
+        for name, dtype in frame.collect_schema().items()
+        if isinstance(dtype, pl.List)
     )
 
 
