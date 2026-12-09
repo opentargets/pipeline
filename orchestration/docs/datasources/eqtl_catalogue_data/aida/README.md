@@ -36,7 +36,7 @@ The dataset metadata is [`dataset_metadata_upcoming.tsv`](https://raw.githubuser
 - Every AIDA dataset has a row, and every row has a file. Every dataset is `quant_method` `ge` and `study_type` `single-cell`, so the studies are `sceqtl`.
 - The file has a 12th column, `ingest_type`, which the step does not read.
 - It also lists other upcoming studies. They have no files under the input globs, and the step drops datasets without files.
-- The `pmid` of the 36 AIDA rows is ` 39627432`, with a leading space. The step copies it into `pubmedId` unchanged.
+- The `pmid` of the 36 AIDA rows is ` 39627432`, with a leading space. The step copies it into `pubmedId` unchanged; the pts `study` step strips it.
 
 ## v4 ingestion
 

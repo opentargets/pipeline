@@ -24,9 +24,7 @@ infrastructure:
   clusters:
     otg-aida:
       project_id: open-targets-genetics-dev
-      # a fixed cluster, with no secondary workers. The inputs are about 47 GB of parquet:
-      # 6.5 GB of credible sets and log Bayes factors, 40 GB of SuSiE batches with the full
-      # posterior, twice the microglia inputs.
+      # a fixed cluster, with no secondary workers
       master_machine_type: n2d-highmem-8
       master_disk_size: 128
       num_workers: 16
