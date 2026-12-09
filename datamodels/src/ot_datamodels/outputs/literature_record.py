@@ -28,6 +28,187 @@ LITERATURE_RECORD_ID = r'^(\d+|PMC\d+|PPR\d+|NBK\d+)$'
 ORCID = r'^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$'
 
 
+# --------------------------------------------------------------------------------------------------------------
+# Raw publication types -> `publicationTypes` and `studyDesigns`
+# --------------------------------------------------------------------------------------------------------------
+
+#: What a raw publication type sets: its publication types, and its study designs.
+RawTypeMapping = tuple[tuple[PublicationType, ...], tuple[StudyDesign, ...]]
+
+#: What each raw Europe PMC publication type (`pubTypeList.pubType`, lower-cased) sets: its publication types and
+#: its study designs. A value setting neither is not a type (funding tags, `English Abstract`, MEDLINE subset codes).
+#: Covers every value of the MED, PMC, PPR and NBK records of the 2026-11-30 export; a value missing here is a new
+#: one, to be mapped before the step runs.
+RAW_PUBLICATION_TYPES: dict[str, RawTypeMapping] = {
+    # documents: articles
+    'journal article': (('ARTICLE',), ()),
+    'research-article': (('ARTICLE',), ()),
+    'brief report': (('ARTICLE',), ()),
+    'brief-report': (('ARTICLE',), ()),
+    'rapid-communication': (('ARTICLE',), ()),
+    'methods-article': (('ARTICLE',), ()),
+    'report': (('ARTICLE',), ()),
+    'technical report': (('ARTICLE',), ()),
+    'introductory journal article': (('ARTICLE',), ()),
+    'seminal article': (('ARTICLE',), ()),
+    'classical article': (('ARTICLE',), ()),
+    'clinical study': (('ARTICLE',), ()),
+    # reviews
+    'review': (('REVIEW',), ()),
+    'review-article': (('REVIEW',), ()),
+    'scoping review': (('REVIEW',), ()),
+    'evidence synthesis': (('REVIEW',), ()),
+    'systematic review': (('REVIEW',), ('SYSTEMATIC_REVIEW',)),
+    'systematic-review': (('REVIEW',), ('SYSTEMATIC_REVIEW',)),
+    'meta-analysis': (('REVIEW',), ('META_ANALYSIS',)),
+    'network meta-analysis': (('REVIEW',), ('NETWORK_META_ANALYSIS',)),
+    # other kinds of document
+    'case reports': (('CASE_REPORT',), ()),
+    'case-report': (('CASE_REPORT',), ()),
+    'case-study': (('CASE_REPORT',), ()),
+    'clinical trial protocol': (('CLINICAL_TRIAL_PROTOCOL',), ()),
+    'protocol': (('CLINICAL_TRIAL_PROTOCOL',), ()),
+    'practice guideline': (('GUIDELINE',), ()),
+    'guideline': (('GUIDELINE',), ()),
+    'consensus statement': (('GUIDELINE',), ()),
+    'consensus development conference': (('GUIDELINE',), ()),
+    'consensus development conference, nih': (('GUIDELINE',), ()),
+    'data-paper': (('DATA_PAPER',), ()),
+    'dataset': (('DATA_PAPER',), ()),
+    'preprint': (('PREPRINT',), ()),
+    'preprint-withdrawal': (('PREPRINT_WITHDRAWN',), ()),
+    'preprint-removal': (('PREPRINT_WITHDRAWN',), ()),
+    'letter': (('LETTER',), ()),
+    'reply': (('LETTER',), ()),
+    'author-comment': (('LETTER',), ()),
+    'community-comment': (('LETTER',), ()),
+    'comment': (('COMMENT',), ()),
+    'article-commentary': (('COMMENT',), ()),
+    'discussion': (('COMMENT',), ()),
+    'editorial': (('EDITORIAL',), ()),
+    'introduction': (('EDITORIAL',), ()),
+    'news': (('NEWS',), ()),
+    'newspaper article': (('NEWS',), ()),
+    'interview': (('NEWS',), ()),
+    'announcement': (('NEWS',), ()),
+    'conference proceedings': (('CONFERENCE',), ()),
+    'meeting report': (('CONFERENCE',), ()),
+    'meeting-report': (('CONFERENCE',), ()),
+    'abstract': (('CONFERENCE',), ()),
+    'congress': (('CONFERENCE',), ()),
+    'congresses': (('CONFERENCE',), ()),
+    'clinical conference': (('CONFERENCE',), ()),
+    'lecture': (('CONFERENCE',), ()),
+    'address': (('CONFERENCE',), ()),
+    'addresses': (('CONFERENCE',), ()),
+    'oration': (('CONFERENCE',), ()),
+    'poster': (('CONFERENCE',), ()),
+    'webcast': (('CONFERENCE',), ()),
+    'book': (('BOOK',), ()),
+    'chapter-article': (('BOOK',), ()),
+    # corrections and integrity
+    'published erratum': (('ERRATUM',), ()),
+    'correction': (('ERRATUM',), ()),
+    'addendum': (('ERRATUM',), ()),
+    'corrected and republished article': (('CORRECTED_REPUBLISHED',), ()),
+    'retracted publication': (('RETRACTED',), ()),
+    'retraction notice': (('RETRACTION_NOTICE',), ()),
+    'retraction of publication': (('RETRACTION_NOTICE',), ()),
+    'expression of concern': (('EXPRESSION_OF_CONCERN',), ()),
+    'expression-of-concern': (('EXPRESSION_OF_CONCERN',), ()),
+    'duplicate publication': (('DUPLICATE_PUBLICATION',), ()),
+    # everything else
+    **dict.fromkeys(
+        (
+            'biography',
+            'autobiography',
+            'obituary',
+            'portrait',
+            'personal narrative',
+            'festschrift',
+            'historical article',
+            'bibliography',
+            'book review',
+            'book-review',
+            'product review',
+            'product-review',
+            'reviewer-report',
+            'editor-report',
+            'books received',
+            'books-received',
+            'legal case',
+            'legislation',
+            'government publication',
+            'directory',
+            'dictionary',
+            'patient education handout',
+            'study guide',
+            'interactive tutorial',
+            'tutorial',
+            'video-audio media',
+            'index',
+            'periodical index',
+            'cover',
+            'toc',
+            'filler',
+            'admin',
+            'advert',
+            'calendar',
+            'collection',
+            'in brief',
+            'in-brief',
+            'photograph',
+            'study characteristics',
+            'scientific integrity review',
+            'other',
+            'overall',
+        ),
+        (('OTHER',), ()),
+    ),
+    # study designs only: they come on top of a document type
+    'randomized controlled trial': ((), ('RANDOMIZED_CONTROLLED_TRIAL',)),
+    'randomized controlled trial, veterinary': ((), ('RANDOMIZED_CONTROLLED_TRIAL', 'VETERINARY')),
+    'controlled clinical trial': ((), ('CONTROLLED_CLINICAL_TRIAL',)),
+    'clinical trial': ((), ('CLINICAL_TRIAL',)),
+    'clinical trial, veterinary': ((), ('CLINICAL_TRIAL', 'VETERINARY')),
+    'clinical trial, phase i': ((), ('CLINICAL_TRIAL_PHASE_I',)),
+    'clinical trial, phase ii': ((), ('CLINICAL_TRIAL_PHASE_II',)),
+    'clinical trial, phase iii': ((), ('CLINICAL_TRIAL_PHASE_III',)),
+    'clinical trial, phase iv': ((), ('CLINICAL_TRIAL_PHASE_IV',)),
+    'pragmatic clinical trial': ((), ('PRAGMATIC_CLINICAL_TRIAL',)),
+    'adaptive clinical trial': ((), ('ADAPTIVE_CLINICAL_TRIAL',)),
+    'equivalence trial': ((), ('EQUIVALENCE_TRIAL',)),
+    'observational study': ((), ('OBSERVATIONAL_STUDY',)),
+    'observational study, veterinary': ((), ('OBSERVATIONAL_STUDY', 'VETERINARY')),
+    'multicenter study': ((), ('MULTICENTER_STUDY',)),
+    'comparative study': ((), ('COMPARATIVE_STUDY',)),
+    'evaluation study': ((), ('EVALUATION_STUDY',)),
+    'validation study': ((), ('VALIDATION_STUDY',)),
+    'twin study': ((), ('TWIN_STUDY',)),
+    # not types: funding, language, MEDLINE subset codes
+    **dict.fromkeys(
+        (
+            'research support, american recovery and reinvestment act',
+            'research support, n.i.h., extramural',
+            'research support, n.i.h., intramural',
+            "research support, non-u.s. gov't",
+            "research support, u.s. gov't, non-p.h.s.",
+            "research support, u.s. gov't, p.h.s.",
+            'english abstract',
+            'im',
+            'aim',
+        ),
+        ((), ()),
+    ),
+}
+
+#: Raw publication types that mean something else on one source, overriding `RAW_PUBLICATION_TYPES` there. On PMC
+#: records `Corrected and Republished Article` is on the correction notices (the same count as PMC `correction`).
+SOURCE_RAW_PUBLICATION_TYPES: dict[LiteratureSource, dict[str, RawTypeMapping]] = {
+    'PMC': {'corrected and republished article': (('ERRATUM',), ())},
+}
+
+
 class DbXrefs(StructModel):
     """`dbXrefs[]`."""
 
@@ -132,7 +313,8 @@ class LiteratureRecord(DatasetModel):
         ),
     )
     # PMID 38160290 in the 2026-11-30 export (abstract shortened): the published version of preprint PMID 37873492,
-    # whose bioRxiv DOI it shares
+    # whose bioRxiv DOI it shares. The record has no keywords, study designs, versions or flags: those lists hold
+    # illustrative values (the keywords of its preprint copy), so the example exercises every nested rule.
     example: ClassVar[dict] = {
         'source': 'MED',
         'id': '38160290',
@@ -168,9 +350,9 @@ class LiteratureRecord(DatasetModel):
                 'orcid': None,
             },
         ],
-        'keywords': None,
+        'keywords': ['Domain Adaptation', 'Phenotype Prediction'],
         'publicationTypes': ['ARTICLE'],
-        'studyDesigns': [],
+        'studyDesigns': ['COMPARATIVE_STUDY'],
         'journal': {
             'title': 'Pacific Symposium on Biocomputing. Pacific Symposium on Biocomputing',
             'isoAbbreviation': 'Pac Symp Biocomput',
@@ -214,9 +396,11 @@ class LiteratureRecord(DatasetModel):
                 'reference': None,
             },
         ],
-        'versionNumber': None,
-        'versions': None,
-        'qualityControls': [],
+        'versionNumber': 2,
+        'versions': [
+            {'id': 'PPR739643', 'source': 'PPR', 'versionNumber': 1, 'firstPublishDate': dt.date(2023, 10, 12)}
+        ],
+        'qualityControls': ['has correction'],
     }
 
     source: Annotated[LiteratureSource, PolarsDtype(pl.Enum), PrimaryKey()] = Field(

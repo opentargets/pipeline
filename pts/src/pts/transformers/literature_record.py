@@ -1,0 +1,345 @@
+"""Literature records: one row per record of the Europe PMC literature export.
+
+Reads the export (parquet converted from Europe PMC's MongoDB dump), keeps the sources Open Targets cites (MED, PMC,
+PPR, NBK) and writes each record as it is, in the shape of `LiteratureRecord`:
+
+* identifiers of the record collected into `dbXrefs`;
+* title and abstract with their HTML markup removed;
+* raw publication types mapped onto `publicationTypes` and `studyDesigns` (`RAW_PUBLICATION_TYPES`); a raw value
+  the mapping lacks fails the step, so a new value is mapped deliberately;
+* links to other records with their type spellings normalised, and the other versions of a preprint;
+* `qualityControls` from the record's own publication types and links, and from the links of other records
+  pointing at it (a retraction notice, an erratum, an expression of concern).
+
+Records of the same work are not grouped or merged here.
+"""
+
+from __future__ import annotations
+
+import html
+from typing import Any, get_args
+
+import polars as pl
+from loguru import logger
+from ot_datamodels.outputs.literature_record import (
+    RAW_PUBLICATION_TYPES,
+    SOURCE_RAW_PUBLICATION_TYPES,
+    LiteratureRecord,
+)
+from ot_datamodels.vocabularies import LiteratureQualityControl, LiteratureSource, PublicationType, StudyDesign
+from otter.config.model import Config
+
+from pts.schemas.dataset.conform import conform
+from pts.task_outputs import writes
+from pts.transformers.utils.dataset import scan_dataset, write_dataset
+
+#: The export sources kept.
+SOURCES: tuple[str, ...] = get_args(LiteratureSource)
+
+#: The `dbXrefs` source of a record's own id, by record source.
+OWN_ID_SOURCE = {'MED': 'pubmed', 'PMC': 'pmc', 'PPR': 'ppr', 'NBK': 'ncbi_bookshelf'}
+
+#: Variant spellings of link types, and the spelling kept.
+LINK_TYPE_SPELLINGS = {
+    'CommentOn': 'Comment on',
+    'ErratumFor': 'Erratum for',
+    'ExpressionOfConcernFor': 'Expression of concern for',
+    'Retractedand republished in': 'Retracted and republished in',
+    'Retractedand republished from': 'Retracted and republished from',
+}
+
+#: Link types on a record that flag the record itself, by flag; compared lower-cased, letters only.
+OWN_LINK_FLAGS: dict[str, tuple[str, ...]] = {
+    'retracted': ('retractionin', 'retractedandrepublishedin'),
+    'has correction': ('erratumin',),
+    'expression of concern': ('expressionofconcernin',),
+}
+
+#: Link types on a record that flag the record it points at, by flag; compared lower-cased, letters only.
+REVERSE_LINK_FLAGS: dict[str, tuple[str, ...]] = {
+    'retracted': ('retractionof', 'retractedandrepublishedfrom'),
+    'has correction': ('erratumfor',),
+    'expression of concern': ('expressionofconcernfor',),
+}
+
+#: Publication types that flag the record, by flag.
+TYPE_FLAGS: dict[str, PublicationType] = {
+    'retracted': 'RETRACTED',
+    'withdrawn': 'PREPRINT_WITHDRAWN',
+    'duplicate publication': 'DUPLICATE_PUBLICATION',
+}
+
+#: Markup tags removed from titles and abstracts. A whitelist, so a `<` or `>` in the text (`p < 0.05`) is kept.
+MARKUP_TAG = (
+    r'(?i)</?(?:i|b|u|em|strong|sub|sup|sc|span|p|br|div|small|big|italic|bold|underline|font|a|ul|ol|li|'
+    r'h[1-6]|mml:[a-z]+|math|inline-formula|disp-formula|label|title|sec)(?:\s[^<>]*)?/?>'
+)
+
+STRINGS = pl.List(pl.String)
+TYPE_ENUM = pl.Enum(get_args(PublicationType))
+DESIGN_ENUM = pl.Enum(get_args(StudyDesign))
+FLAG_ENUM = pl.Enum(get_args(LiteratureQualityControl))
+
+
+def nonblank(expr: pl.Expr) -> pl.Expr:
+    """`expr` trimmed, null where it is empty or only whitespace."""
+    trimmed = expr.str.strip_chars()
+    return pl.when(trimmed.str.len_chars() > 0).then(trimmed)
+
+
+def _unescape(series: pl.Series) -> pl.Series:
+    """HTML entities decoded, twice, for text escaped twice (`&amp;lt;i&amp;gt;`)."""
+    return pl.Series(
+        [html.unescape(html.unescape(s)) if s is not None and '&' in s else s for s in series.to_list()],
+        dtype=pl.String,
+    )
+
+
+def clean_text(expr: pl.Expr) -> pl.Expr:
+    """Title or abstract text without markup: entities decoded, whitelisted tags removed, whitespace collapsed."""
+    decoded = expr.map_batches(_unescape, return_dtype=pl.String, is_elementwise=True)
+    return nonblank(decoded.str.replace_all(MARKUP_TAG, '').str.replace_all(r'[\s\p{Z}]+', ' '))
+
+
+def _mapping(source: LiteratureSource | None, part: int) -> dict[str, list[str]]:
+    """The raw-type lookup of a source: the publication types (`part` 0) or study designs (1) of each raw value."""
+    table = {**RAW_PUBLICATION_TYPES, **(SOURCE_RAW_PUBLICATION_TYPES.get(source, {}) if source else {})}
+    return {raw: list(mapped[part]) for raw, mapped in table.items()}
+
+
+def mapped_types(raw: pl.Expr, source: pl.Expr, part: int, enum: pl.Enum) -> pl.Expr:
+    """The `publicationTypes` (`part` 0) or `studyDesigns` (1) of the raw publication types `raw`.
+
+    Raises (when collected) on a raw value `RAW_PUBLICATION_TYPES` lacks.
+    """
+
+    def apply(lookup: dict[str, list[str]]) -> pl.Expr:
+        return (
+            raw
+            .fill_null(pl.lit([], dtype=STRINGS))
+            .list.eval(
+                pl.element().str.strip_chars().str.to_lowercase().replace_strict(lookup, return_dtype=STRINGS).explode()
+            )
+            .list.drop_nulls()
+            .cast(pl.List(enum))
+            .list.unique()
+            .list.sort()
+        )
+
+    result = apply(_mapping(None, part))
+    for name in SOURCE_RAW_PUBLICATION_TYPES:
+        result = pl.when(source == name).then(apply(_mapping(name, part))).otherwise(result)
+    return result
+
+
+def _letters(expr: pl.Expr) -> pl.Expr:
+    """A link type compared spelling-insensitively: lower-cased, letters only."""
+    return expr.str.to_lowercase().str.replace_all('[^a-z]', '')
+
+
+def records(export: pl.LazyFrame) -> pl.LazyFrame:
+    """Every kept record, with every column but `versions` and `qualityControls`."""
+    author = pl.element().struct
+    author_id = author.field('authorId').struct
+    url = pl.element().struct
+    link = pl.element().struct
+    journal = pl.col('journalInfo').struct
+    title = journal.field('journal').struct
+    source = pl.col('source')
+    return (
+        export
+        .with_columns(source=source.str.strip_chars().str.to_uppercase(), id=pl.col('id').str.strip_chars())
+        .filter(source.is_in(SOURCES))
+        .select(
+            'source',
+            'id',
+            dbXrefs=pl
+            .concat_list(
+                pl.struct(id='id', source=source.replace_strict(OWN_ID_SOURCE)),
+                pl.struct(id=nonblank(pl.col('pmid')), source=pl.lit('pubmed')),
+                pl.struct(id=nonblank(pl.col('pmcid')).str.to_uppercase(), source=pl.lit('pmc')),
+                pl
+                .col('doiList')
+                .fill_null(pl.lit([], dtype=STRINGS))
+                .list.eval(pl.struct(id=nonblank(pl.element()).str.to_lowercase(), source=pl.lit('doi'))),
+                pl.struct(id=nonblank(pl.col('bookid')), source=pl.lit('ncbi_bookshelf')),
+                pl.struct(id=nonblank(pl.col('manuscriptId')), source=pl.lit('author_manuscript')),
+            )
+            .list.eval(pl.element().filter(pl.element().struct.field('id').is_not_null()))
+            .list.unique(maintain_order=True),
+            title=clean_text(pl.col('title')),
+            abstract=clean_text(pl.col('abstractText')),
+            authors=pl
+            .col('authorList')
+            .struct.field('author')
+            .list.eval(
+                pl.struct(
+                    fullName=nonblank(author.field('fullName')),
+                    lastName=nonblank(author.field('lastName')),
+                    firstName=nonblank(author.field('firstName')),
+                    initials=nonblank(author.field('initials')),
+                    collectiveName=nonblank(author.field('collectiveName')),
+                    orcid=pl.when(author_id.field('type').str.to_uppercase() == 'ORCID').then(
+                        nonblank(author_id.field('value').str.replace(r'^https?://orcid\.org/', '')).str.to_uppercase()
+                    ),
+                )
+            ),
+            keywords=pl.col('keywordList').struct.field('keyword').list.eval(nonblank(pl.element())).list.drop_nulls(),
+            publicationTypes=mapped_types(pl.col('pubTypeList').struct.field('pubType'), source, 0, TYPE_ENUM),
+            studyDesigns=mapped_types(pl.col('pubTypeList').struct.field('pubType'), source, 1, DESIGN_ENUM),
+            journal=pl.when(pl.col('journalInfo').is_not_null()).then(
+                pl.struct(
+                    title=nonblank(title.field('title')),
+                    isoAbbreviation=nonblank(title.field('isoabbreviation')),
+                    issn=nonblank(title.field('issn')),
+                    eissn=nonblank(title.field('essn')),
+                    nlmId=nonblank(title.field('nlmid')),
+                    volume=nonblank(journal.field('volume')),
+                    issue=nonblank(journal.field('issue')),
+                    pages=nonblank(pl.col('pageInfo')),
+                )
+            ),
+            preprintServer=pl.when(source == 'PPR').then(
+                nonblank(pl.col('bookOrReportDetails').struct.field('publisher'))
+            ),
+            publicationDate=_date(pl.col('firstPublicationDate')),
+            publicationYear=nonblank(pl.col('pubYear')).cast(pl.Int32, strict=False),
+            firstIndexDate=_date(pl.col('firstIndexDate')),
+            lastUpdated=_date(pl.col('dateUpdated').struct.field('$date')),
+            citedByCount='citedByCount',
+            isOpenAccess=(pl.col('isOpenAccess').str.strip_chars() == 'Y').fill_null(False),
+            hasFullText=(pl.col('inEPMC').str.strip_chars() == 'Y').fill_null(False),
+            license=nonblank(pl.col('license')),
+            fullTextUrls=pl
+            .col('fullTextUrlList')
+            .struct.field('fullTextUrl')
+            .list.eval(
+                pl.struct(
+                    url=nonblank(url.field('url')),
+                    site=nonblank(url.field('site')),
+                    availabilityCode=nonblank(url.field('availabilityCode')),
+                    documentStyle=nonblank(url.field('documentStyle')),
+                ).filter(nonblank(url.field('url')).is_not_null())
+            ),
+            links=pl
+            .col('commentCorrectionList')
+            .struct.field('commentCorrection')
+            .list.eval(
+                pl.struct(
+                    type=nonblank(link.field('type')).replace(LINK_TYPE_SPELLINGS),
+                    source=nonblank(link.field('source')).str.to_uppercase(),
+                    id=nonblank(link.field('id')),
+                    note=nonblank(link.field('note')),
+                    reference=nonblank(link.field('reference')),
+                ).filter(nonblank(link.field('type')).is_not_null())
+            ),
+            versionNumber=pl.col('versionNumber').cast(pl.Int32, strict=False),
+            versionList=pl.col('versionList').struct.field('version'),
+        )
+    )
+
+
+def _date(expr: pl.Expr) -> pl.Expr:
+    """A date from a `yyyy-mm-dd` string, or the date part of an ISO timestamp; null where it does not parse."""
+    return nonblank(expr).str.slice(0, 10).str.to_date('%Y-%m-%d', strict=False)
+
+
+def other_versions(record: pl.LazyFrame) -> pl.LazyFrame:
+    """`versions` of each preprint with any: its other versions, the record itself left out."""
+    version = pl.col('versionList').struct
+    return (
+        record
+        .select('source', 'id', 'versionList')
+        .filter(pl.col('versionList').list.len() > 0)
+        .explode('versionList')
+        .filter(nonblank(version.field('id')).is_not_null() & (version.field('id').str.strip_chars() != pl.col('id')))
+        .group_by('source', 'id')
+        .agg(
+            versions=pl.struct(
+                id=version.field('id').str.strip_chars(),
+                source=nonblank(version.field('source')).str.to_uppercase().fill_null('PPR'),
+                versionNumber=version.field('versionNumber').cast(pl.Int32, strict=False),
+                firstPublishDate=_date(version.field('firstPublishDate')),
+            ).sort_by(version.field('versionNumber'))
+        )
+    )
+
+
+def link_flags(record: pl.LazyFrame) -> pl.LazyFrame:
+    """The flags each record gets from links: its own, and those of other records pointing at it."""
+    links = (
+        record
+        .select('source', 'id', 'links')
+        .explode('links')
+        .select(
+            'source',
+            'id',
+            type=_letters(pl.col('links').struct.field('type')),
+            targetSource=pl.col('links').struct.field('source'),
+            targetId=pl.col('links').struct.field('id'),
+        )
+        .filter(pl.col('type').is_not_null())
+    )
+
+    def flag(types: dict[str, tuple[str, ...]]) -> pl.Expr:
+        result = pl.lit(None, dtype=pl.String)
+        for name, values in types.items():
+            result = pl.when(pl.col('type').is_in(values)).then(pl.lit(name)).otherwise(result)
+        return result
+
+    own = links.select('source', 'id', flag=flag(OWN_LINK_FLAGS))
+    reverse = links.filter(pl.col('targetId').is_not_null()).select(
+        source='targetSource', id='targetId', flag=flag(REVERSE_LINK_FLAGS)
+    )
+    return (
+        pl
+        .concat([own, reverse])
+        .filter(pl.col('flag').is_not_null())
+        .unique()
+        .group_by('source', 'id')
+        .agg(linkFlags='flag')
+    )
+
+
+def quality_controls() -> pl.Expr:
+    """`qualityControls`: the link flags joined in as `linkFlags`, and the flags of the publication types."""
+    type_flags = [
+        pl
+        .when(pl.col('publicationTypes').list.contains(pl.lit(value, dtype=TYPE_ENUM)))
+        .then(pl.lit([name], dtype=STRINGS))
+        .otherwise(pl.lit([], dtype=STRINGS))
+        for name, value in TYPE_FLAGS.items()
+    ]
+    return (
+        pl
+        .concat_list(pl.col('linkFlags').fill_null(pl.lit([], dtype=STRINGS)), *type_flags)
+        .cast(pl.List(FLAG_ENUM))
+        .list.unique()
+        .list.sort()
+    )
+
+
+def literature_records(export: pl.LazyFrame) -> pl.LazyFrame:
+    """The `literature_record` dataset from the export."""
+    record = records(export)
+    columns = list(LiteratureRecord.model_fields)
+    return (
+        record
+        .join(other_versions(record), on=['source', 'id'], how='left')
+        .join(link_flags(record), on=['source', 'id'], how='left')
+        .with_columns(qualityControls=quality_controls())
+        .select(columns)
+    )
+
+
+@writes(LiteratureRecord)
+def literature_record(
+    source: str,
+    destination: str,
+    settings: dict[str, Any],
+    config: Config,
+) -> None:
+    logger.info(f'reading the literature export from {source}')
+    export = scan_dataset(source)
+    logger.info(f'writing literature records to {destination}')
+    write_dataset(conform(literature_records(export), LiteratureRecord), destination)
