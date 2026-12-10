@@ -33,8 +33,10 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Self
 
-from pep_tools.errors import InvalidPepNameError, InvalidStatusError, RepositoryError
+from pep_tools.checks import CheckResult
+from pep_tools.errors import InvalidPepNameError, InvalidStatusError, InvalidTableError, RepositoryError
 from pep_tools.names import PepName
+from pep_tools.tables import choice, keys, string
 
 DOCS = 'pep/docs'
 """Folder of the docs folders of the peps, relative to the repository root."""
@@ -139,20 +141,21 @@ class Status:
             data = tomllib.loads(text)
         except tomllib.TOMLDecodeError as e:
             raise InvalidStatusError(f'not valid TOML: {e}') from e
-        _keys(data, required={'pep', 'phase'}, optional={'pin', 'history'})
-        history = data.get('history', [])
-        if not isinstance(history, list):
-            raise InvalidStatusError('history must be an array of tables')
         try:
-            pep = PepName.of(_string(data, 'pep')).folder
+            keys(data, required={'pep', 'phase'}, optional={'pin', 'history'})
+            history = data.get('history', [])
+            if not isinstance(history, list):
+                raise InvalidTableError('history must be an array of tables')
+            status = cls(
+                pep=PepName.of(string(data, 'pep')).folder,
+                phase=choice(data['phase'], Phase, 'phase'),
+                pin=string(data, 'pin') if 'pin' in data else None,
+                history=tuple(_approval(entry) for entry in history),
+            )
         except InvalidPepNameError as e:
             raise InvalidStatusError(f'pep {e}') from e
-        status = cls(
-            pep=pep,
-            phase=_phase(data['phase']),
-            pin=_string(data, 'pin') if 'pin' in data else None,
-            history=tuple(_approval(entry) for entry in history),
-        )
+        except InvalidTableError as e:
+            raise InvalidStatusError(str(e)) from e
         status._check_history()
         return status
 
@@ -190,25 +193,6 @@ class PepStatus:
     """Path of the status file, relative to the repository root."""
     status: Status
     """The status in the file."""
-
-
-@dataclass(frozen=True)
-class CheckResult:
-    """The outcome of `check`: how many status files were valid, and the problems found.
-
-    >>> CheckResult(valid=2, problems=()).ok
-    True
-    """
-
-    valid: int
-    """Number of status files that are valid on their own."""
-    problems: tuple[str, ...]
-    """Problems as `<path>: <message>`."""
-
-    @property
-    def ok(self) -> bool:
-        """Whether no problem was found."""
-        return not self.problems
 
 
 def load(repo: Path) -> tuple[list[PepStatus], list[str]]:
@@ -269,41 +253,6 @@ def table(statuses: list[Status]) -> str:
     return '\n'.join('  '.join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip() for row in rows)
 
 
-def _keys(mapping: dict[str, Any], required: set[str], optional: set[str]) -> None:
-    """Require the `required` keys in `mapping`, and no key outside `required` and `optional`.
-
-    >>> _keys({'pep': 'ukb_ppp'}, required={'pep', 'phase'}, optional=set())  # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-    pep_tools.errors.InvalidStatusError: missing key phase
-    """
-    if missing := sorted(required - mapping.keys()):
-        raise InvalidStatusError(f'missing key {", ".join(missing)}')
-    if unknown := sorted(mapping.keys() - required - optional):
-        raise InvalidStatusError(f'unknown key {", ".join(unknown)}')
-
-
-def _string(mapping: dict[str, Any], key: str) -> str:
-    """The string at `key` of `mapping`.
-
-    >>> _string({'pep': 'ukb_ppp'}, 'pep')
-    'ukb_ppp'
-    """
-    if not isinstance(value := mapping[key], str):
-        raise InvalidStatusError(f'{key} must be a string, not {value!r}')
-    return value
-
-
-def _phase(value: Any) -> Phase:
-    """The phase named `value`.
-
-    >>> _phase('tested')
-    <Phase.TESTED: 'tested'>
-    """
-    if not isinstance(value, str) or value not in Phase:
-        raise InvalidStatusError(f'phase {value} is none of {", ".join(Phase)}')
-    return Phase(value)
-
-
 def _approval(entry: Any) -> Approval:
     """The approval PR in a history `entry`.
 
@@ -311,14 +260,14 @@ def _approval(entry: Any) -> Approval:
     <Phase.APPROVED: 'approved'>
     """
     if not isinstance(entry, dict):
-        raise InvalidStatusError('each history entry must be a table')
-    _keys(entry, required={'phase', 'pr', 'merged'}, optional=set())
+        raise InvalidTableError('each history entry must be a table')
+    keys(entry, required={'phase', 'pr', 'merged'}, optional=set())
     pr, merged = entry['pr'], entry['merged']
     if type(pr) is not int or pr <= 0:
-        raise InvalidStatusError(f'history pr must be a positive integer, not {pr!r}')
+        raise InvalidTableError(f'history pr must be a positive integer, not {pr!r}')
     if type(merged) is not dt.date:
-        raise InvalidStatusError(f'history merged must be a date, e.g. 2026-12-10, not {merged!r}')
-    return Approval(_phase(entry['phase']), pr, merged)
+        raise InvalidTableError(f'history merged must be a date, e.g. 2026-12-10, not {merged!r}')
+    return Approval(choice(entry['phase'], Phase, 'phase'), pr, merged)
 
 
 def _references(git: Git, repo: Path, pep: PepStatus) -> list[str]:

@@ -16,6 +16,15 @@ class PepToolsError(Exception):
     """
 
 
+class InvalidTableError(PepToolsError):
+    """A TOML table with a missing or unknown key, or a value of the wrong type.
+
+    >>> raise InvalidTableError('unknown key kind')
+    Traceback (most recent call last):
+    pep_tools.errors.InvalidTableError: unknown key kind
+    """
+
+
 class InvalidStatusError(PepToolsError):
     """A status file that breaks the rules of the ingestion process.
 
@@ -31,6 +40,15 @@ class InvalidPepNameError(PepToolsError):
     >>> raise InvalidPepNameError("'UkbPpp' is not a snake_case name, e.g. ukb_ppp")
     Traceback (most recent call last):
     pep_tools.errors.InvalidPepNameError: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp
+    """
+
+
+class InvalidDecisionError(PepToolsError):
+    """A decision record whose frontmatter breaks its schema.
+
+    >>> raise InvalidDecisionError('scope needs at least one path')
+    Traceback (most recent call last):
+    pep_tools.errors.InvalidDecisionError: scope needs at least one path
     """
 
 

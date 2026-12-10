@@ -1,4 +1,4 @@
-"""The `pep` command: `pep status [check [--base <rev>]]`.
+"""The `pep` command: `pep status [check [--base <rev>]]` and `pep decisions check`.
 
 Each subcommand takes the repository with `--repo`, by default the git repository of the
 current folder.
@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pep_tools import status
+from pep_tools import decisions, status
 from pep_tools.errors import PepToolsError, RepositoryError
 
 
@@ -25,10 +25,17 @@ def main(argv: list[str] | None = None) -> int:
     status_commands = status_parser.add_subparsers(dest='action')
     check_parser = status_commands.add_parser('check', parents=[repo_option], help='validate every status file')
     check_parser.add_argument('--base', help='git revision to compare with, e.g. the PR base')
+    decisions_parser = commands.add_parser('decisions', help='check the decision records')
+    decisions_commands = decisions_parser.add_subparsers(dest='action', required=True)
+    decisions_commands.add_parser('check', parents=[repo_option], help='validate every decision record')
     args = parser.parse_args(argv)
     try:
         repo = repository(getattr(args, 'repo', Path.cwd()))
-        return _status(repo, args.action, getattr(args, 'base', None))
+        match args.command:
+            case 'decisions':
+                return _decisions(repo)
+            case _:
+                return _status(repo, args.action, getattr(args, 'base', None))
     except PepToolsError as e:
         print(f'pep: {e}', file=sys.stderr)  # noqa: T201
         return 1
@@ -46,6 +53,16 @@ def repository(folder: Path) -> Path:
     if found.returncode != 0:
         raise RepositoryError(f'{folder} is not in a git repository')
     return Path(found.stdout.strip())
+
+
+def _decisions(repo: Path) -> int:
+    """Check the decision records; 1 when a problem is found."""
+    result = decisions.check(repo)
+    if result.ok:
+        print(f'{result.valid} decision record(s) valid')  # noqa: T201
+    for problem in result.problems:
+        print(problem, file=sys.stderr)  # noqa: T201
+    return 0 if result.ok else 1
 
 
 def _status(repo: Path, action: str | None, base: str | None) -> int:
