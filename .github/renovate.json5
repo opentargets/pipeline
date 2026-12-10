@@ -34,8 +34,8 @@
   customManagers: [
     {
       customType: 'regex',
-      description: 'uv in the dataproc init action',
-      managerFilePatterns: ['/^orchestration/src/orchestration/assets/install_dependencies_on_cluster\\.sh$/'],
+      description: 'uv in the dataproc init actions',
+      managerFilePatterns: ['/^orchestration/src/orchestration/assets/install_(dependencies|pps)_on_cluster\\.sh$/'],
       matchStrings: ['UV_VERSION="(?<currentValue>[^"]+)"'],
       depNameTemplate: 'astral-sh/uv',
       datasourceTemplate: 'github-releases',

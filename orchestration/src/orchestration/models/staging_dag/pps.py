@@ -91,7 +91,7 @@ class PpsConfig(BaseModel):
         }
 
     def package_ref(self, environment: StagingEnvironment) -> str:
-        """Return the git tag of the member at the version of `environment`, url-encoded as `PTS_REF`.
+        """Return the git tag of the member at the version of `environment`, url-encoded as `PPS_PACKAGE_REF`.
 
         Raises:
             ValueError: If the environment has no `pps_version`.

@@ -170,8 +170,8 @@ class TestBuildPpsSteps:
             assert str(upload.dst_uri) == f'{RUN}/config/pps/{step}.yaml'
         assert str(tasks['upload_pps_entrypoint'].src_path).endswith('assets/dataproc_pps_run.py')
         assert str(tasks['upload_pps_entrypoint'].dst_uri) == f'{RUN}/bin/pps/dataproc_pps_run.py'
-        assert str(tasks['upload_pps_init_action'].src_path).endswith('assets/install_dependencies_on_cluster.sh')
-        assert str(tasks['upload_pps_init_action'].dst_uri) == f'{RUN}/bin/pps/install_dependencies_on_cluster.sh'
+        assert str(tasks['upload_pps_init_action'].src_path).endswith('assets/install_pps_on_cluster.sh')
+        assert str(tasks['upload_pps_init_action'].dst_uri) == f'{RUN}/bin/pps/install_pps_on_cluster.sh'
 
     def test_cluster_waits_for_the_pps_uploads(self, tasks: dict[str, Any]) -> None:
         assert {
@@ -186,13 +186,13 @@ class TestBuildPpsSteps:
         cluster_config = tasks['create_cluster_main'].cluster_config
         init_actions = [action['executable_file'] for action in cluster_config['initialization_actions']]
         assert init_actions == [
-            f'{RUN}/bin/pps/install_dependencies_on_cluster.sh',
+            f'{RUN}/bin/pps/install_pps_on_cluster.sh',
             f'{RUN}/bin/install_dependencies_on_cluster.sh',
         ]
         assert cluster_config['gce_cluster_config']['metadata'] == {
             'GENTROPY_REF': 'v4.0.0-dev.1',
-            'PACKAGE_REF': f'pps-smoke-spark%40v{PPS_VERSION}',
-            'PACKAGE_MEMBER': 'pps-smoke-spark',
+            'PPS_PACKAGE_REF': f'pps-smoke-spark%40v{PPS_VERSION}',
+            'PPS_MEMBER': 'pps-smoke-spark',
         }
 
 

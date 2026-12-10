@@ -110,9 +110,10 @@ def installer_versions(found: dict[str, list[tuple[str, str]]]) -> None:
 
 
 def init_action_versions(found: dict[str, list[tuple[str, str]]]) -> None:
-    path = ROOT / 'orchestration' / 'src' / 'orchestration' / 'assets' / 'install_dependencies_on_cluster.sh'
-    m = re.search(r'UV_VERSION=[\'"]?([^\'"\s]+)', path.read_text())
-    found['uv'].append((rel(path), m.group(1) if m else MISSING))
+    assets = ROOT / 'orchestration' / 'src' / 'orchestration' / 'assets'
+    for path in (assets / 'install_dependencies_on_cluster.sh', assets / 'install_pps_on_cluster.sh'):
+        m = re.search(r'UV_VERSION=[\'"]?([^\'"\s]+)', path.read_text())
+        found['uv'].append((rel(path), m.group(1) if m else MISSING))
 
 
 def main() -> int:

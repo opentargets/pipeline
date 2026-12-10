@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 ASSETS = Path(__file__).parents[2] / 'assets'
 PPS_ENTRYPOINT = 'dataproc_pps_run.py'
 """The Dataproc job file of the pps steps, in `assets/`."""
-PPS_INIT_ACTION = 'install_dependencies_on_cluster.sh'
+PPS_INIT_ACTION = 'install_pps_on_cluster.sh'
 """The init action of the clusters of the pps steps, in `assets/`."""
 PPS_CONFIG_MOUNT = '/mnt/pps'
 """Where a Batch pps step mounts the folder of the one-step configs of the run, read-only."""
@@ -278,8 +278,8 @@ class StagingDagConfig:
             return  # an unknown cluster is reported by the validation of the steps
         cluster['metadata'] = {
             **(cluster.get('metadata') or {}),
-            'PACKAGE_REF': self.pps.package_ref(self.environment),
-            'PACKAGE_MEMBER': self.pps.package,
+            'PPS_PACKAGE_REF': self.pps.package_ref(self.environment),
+            'PPS_MEMBER': self.pps.package,
         }
         init_actions = cluster.get('init_actions_uris') or []
         if self.pps_init_action_uri not in init_actions:
