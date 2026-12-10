@@ -26,7 +26,7 @@ from pps.workspace import DOCKERFILE, ROOT
 REPO = ROOT.parent
 AGENTS = ROOT / 'AGENTS.md'
 SKILLS = ROOT / '.agents' / 'skills'
-SKILL_NAMES = ('pps-subpackages', 'pps-dag-config', 'pps-dag-run', 'pps-tooling')
+SKILL_NAMES = ('pps-members', 'pps-dag-config', 'pps-dag-run', 'pps-tooling')
 DOCS = (AGENTS, *(SKILLS / name / 'SKILL.md' for name in SKILL_NAMES))
 REPORT = ('files changed', 'commands run', 'PR opened')
 

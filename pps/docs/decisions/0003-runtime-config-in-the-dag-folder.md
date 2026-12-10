@@ -43,7 +43,7 @@ Staging DAGs mix runtime config and infrastructure in hand-written `args`, and r
 
 A staging DAG folder `orchestration/src/orchestration/dags/<dag>/` holds `config.yaml` and an optional sibling `pps.yaml` [spec-dag-folder].
 `config.yaml` holds the infrastructure and the environments in the existing `StagingDagConfig` format, and its `kind` stays the infrastructure kind (`dataproc`, `batch`).
-`pps.yaml` holds the runtime config of the DAG's pps steps in Otter format: `package`, the member it runs; `scratchpad` defaults; and `steps`.
+`pps.yaml` holds the runtime config of the DAG's pps steps in Otter format: `member`, the member it runs; `scratchpad` defaults; and `steps`.
 A DAG with no pps step needs no `pps.yaml`.
 pps ships no step registry, and a member ships only code, settings models, tests and its settings schema [spec-no-registry].
 A generic method of a shared member is tuned for a datasource through the settings in that DAG's `pps.yaml`, with no wrapper code in the datasource's member [spec-tuning].

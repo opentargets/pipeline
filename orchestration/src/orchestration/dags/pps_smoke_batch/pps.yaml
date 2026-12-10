@@ -1,5 +1,5 @@
 ---
-package: pps-smoke-polars
+member: pps-smoke-polars
 
 scratchpad:
   output: work/pps_smoke_batch

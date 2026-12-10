@@ -115,12 +115,12 @@ def check_images(dag_id: str, steps: dict[str, Any], pps: PpsConfig | None, root
     batch = [n for n, s in steps.items() if pps and n in pps.steps and isinstance(s, dict) and s.get('kind') == 'batch']
     if not batch or pps is None:
         return
-    found = _member_pyproject(pps.package, root)
-    folder = found[0].name if found else pps.package.removeprefix('pps-').replace('-', '_')
+    found = _member_pyproject(pps.member, root)
+    folder = found[0].name if found else pps.member.removeprefix('pps-').replace('-', '_')
     dockerfile = root / DOCKERFILE
     if not member_has_stage(dockerfile.read_text() if dockerfile.exists() else '', folder):
         raise PpsCheckError(
-            dag_id, f'step {batch[0]} runs on batch, but {pps.package} has no stage {folder} in {dockerfile}'
+            dag_id, f'step {batch[0]} runs on batch, but {pps.member} has no stage {folder} in {dockerfile}'
         )
 
 
@@ -198,7 +198,7 @@ def check_pin(dag_id: str, pps: PpsConfig, env: str, environment: StagingEnviron
     if PPS_VERSION_KEY not in environment.scratchpad:
         raise PpsCheckError(
             dag_id,
-            f'environment {env} has no {PPS_VERSION_KEY}, the version of {pps.package} to run, in its scratchpad',
+            f'environment {env} has no {PPS_VERSION_KEY}, the version of {pps.member} to run, in its scratchpad',
         )
 
 
@@ -209,17 +209,17 @@ def check_pps(dag_id: str, pps: PpsConfig, environment: StagingEnvironment, root
         PpsCheckError: If a function is outside `package` and its workspace dependencies, or a
             `${…}` has no value after merging the environment over the defaults, or no default.
     """
-    dependencies = workspace_dependencies(pps.package, root)
+    dependencies = workspace_dependencies(pps.member, root)
     if dependencies is None:
-        raise PpsCheckError(dag_id, f'package {pps.package} of pps.yaml is not a pps workspace member in {root}')
-    allowed = {pps.package, *dependencies}
+        raise PpsCheckError(dag_id, f'member {pps.member} of pps.yaml is not a pps workspace member in {root}')
+    allowed = {pps.member, *dependencies}
     for name, tasks in pps.steps.items():
         for task in tasks:
             reference = task.get('step')
             if isinstance(reference, str) and f'pps-{canonical_name(reference.rpartition(".")[0])}' not in allowed:
                 raise PpsCheckError(
                     dag_id,
-                    f'step {name}: {reference} is outside {pps.package} '
+                    f'step {name}: {reference} is outside {pps.member} '
                     f'and its workspace dependencies [{", ".join(sorted(dependencies))}]',
                 )
         merged = pps.step_config(name, environment)['scratchpad']

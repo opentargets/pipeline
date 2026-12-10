@@ -192,8 +192,8 @@ class StagingDagConfig:
 
     @property
     def pps_package(self) -> str | None:
-        """The member the pps steps run, `package` of `pps.yaml`, or None without `pps.yaml`."""
-        return self.pps.package if self.pps else None
+        """The member the pps steps run, `member` of `pps.yaml`, or None without `pps.yaml`."""
+        return self.pps.member if self.pps else None
 
     @property
     def pps_version(self) -> str | None:
@@ -284,7 +284,7 @@ class StagingDagConfig:
         cluster['metadata'] = {
             **(cluster.get('metadata') or {}),
             'PPS_PACKAGE_REF': self.pps.package_ref(self.environment),
-            'PPS_MEMBER': self.pps.package,
+            'PPS_MEMBER': self.pps.member,
         }
         init_actions = cluster.get('init_actions_uris') or []
         if self.pps_init_action_uri not in init_actions:

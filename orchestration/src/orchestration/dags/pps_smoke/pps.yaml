@@ -1,5 +1,5 @@
 ---
-package: pps-smoke-spark
+member: pps-smoke-spark
 
 scratchpad:
   output: work/pps_smoke

@@ -60,8 +60,8 @@ CODE = re.compile(r'^(```|~~~).*?^\1[^\n]*$|`[^`\n]*`', re.MULTILINE | re.DOTALL
 FRONTMATTER = re.compile(r'---\n(.*?)^---\n?(.*)', re.MULTILINE | re.DOTALL)
 
 
-class Status(StrEnum):
-    """Status of a decision record: accepted by a merged PR, and superseded by a later record."""
+class RecordStatus(StrEnum):
+    """Record status of a decision record: accepted by a merged PR, and superseded by a later record."""
 
     PROPOSED = 'proposed'
     ACCEPTED = 'accepted'
@@ -122,7 +122,7 @@ class Frontmatter(BaseModel):
     ...     date='2026-12-09',
     ...     scope={'members': ['pps']},
     ... ).status
-    <Status.ACCEPTED: 'accepted'>
+    <RecordStatus.ACCEPTED: 'accepted'>
     """
 
     model_config = MODEL_CONFIG
@@ -131,7 +131,7 @@ class Frontmatter(BaseModel):
     """Number of the record, the four digits that start its file name."""
     title: str
     """The decision, as one sentence."""
-    status: Status
+    status: RecordStatus
     """Proposed, accepted or superseded."""
     date: dt.date
     """Day the decision was made."""
@@ -147,7 +147,7 @@ class Frontmatter(BaseModel):
     @model_validator(mode='after')
     def _consistent(self) -> Self:
         """Require `superseded_by` exactly for a superseded record, and unique evidence ids."""
-        if (self.status == Status.SUPERSEDED) != (self.superseded_by is not None):
+        if (self.status == RecordStatus.SUPERSEDED) != (self.superseded_by is not None):
             raise ValueError('superseded_by is required for, and only for, status superseded')
         evidence_ids = [e.id for e in self.evidence]
         if duplicates := sorted({i for i in evidence_ids if evidence_ids.count(i) > 1}):
@@ -211,7 +211,7 @@ def decisions_for(root: Path, path: str) -> list[Decision]:
     return [
         d
         for d in _valid(root)
-        if d.frontmatter.status == Status.ACCEPTED
+        if d.frontmatter.status == RecordStatus.ACCEPTED
         and (package in d.frontmatter.scope.members or any(_glob(p).fullmatch(path) for p in d.frontmatter.scope.paths))
     ]
 

@@ -10,7 +10,7 @@ A **pps DAG folder** is `orchestration/src/orchestration/dags/<dag>/` with three
 - `__init__.py` builds the DAG; copy it from `pps_smoke/` and change its docstring.
 - `config.yaml` holds the infrastructure, read by `StagingDagConfig`: environments,
   clusters and the steps with where they run.
-- `pps.yaml` holds the Otter config of the pps steps: `package`, scratchpad defaults and
+- `pps.yaml` holds the Otter config of the pps steps: `member`, scratchpad defaults and
   steps.
 
 `pps_smoke/` (a `pyspark` step on Dataproc) and `pps_smoke_batch/` (a `polars` step on
@@ -32,7 +32,7 @@ Google Batch) are working examples. The ingestion process is in
 ## pps.yaml
 
 ```yaml
-package: pps-<name>
+member: pps-<name>
 scratchpad:
   output: work/<dag>        # default for local runs
 steps:
@@ -57,7 +57,7 @@ A step of `config.yaml` whose name is a step of `pps.yaml` runs that pps step. I
 - `kind: batch`: `instance_resource_spec` (required), and any of `instance`,
   `service_account_email`, `service_account_scopes`, `max_run_duration`,
   `max_retry_count`, `exit_codes`. The member needs its `Dockerfile` stage
-  (`pps-subpackages`). The job runs `pps -s <step> -c /mnt/disks/pps/<step>.yaml` in the
+  (`pps-members`). The job runs `pps -s <step> -c /mnt/disks/pps/<step>.yaml` in the
   member image, with the folder of the one-step configs of the run mounted read-only at
   /mnt/disks/pps, a writable mount point on the Container-Optimized OS of Batch VMs.
 
@@ -93,7 +93,7 @@ Parsing the DAG fails, naming the DAG, the step and the rule, when:
 - a step is in `pps.yaml` and also has its own definition;
 - a step is neither in `pps.yaml` nor defined itself;
 - a step of `pps.yaml` is used by no step of `config.yaml`;
-- `package` is no workspace member, or a step function lies outside it and its workspace
+- `member` is no workspace member, or a step function lies outside it and its workspace
   dependencies;
 - a `${…}` has no value after the merge, or no default in the `pps.yaml` scratchpad;
 - `pps.yaml` contains `{{`, or `config.yaml` contains `${`;

@@ -3,7 +3,7 @@
 pps (Pre-Pipeline Stage) ingests and harmonises datasources that need heavy
 preprocessing before they become unified-pipeline inputs. Agents maintain pps: an agent
 carries a datasource from its publication to a unified-pipeline input, and people approve
-at the checkpoints of the ingestion process.
+at the stops of the ingestion process.
 
 A **datasource** is one source of data with three parts: a workspace member
 `sources/<name>/` (package `pps-<name>`, kind `one-time` or `incremental`), its docs folder
@@ -11,6 +11,7 @@ A **datasource** is one source of data with three parts: a workspace member
 `orchestration/src/orchestration/dags/<dag>/`. Its **status file**,
 `docs/sources/<name>/status.yaml`, records its phase and the approval PRs that moved it.
 Its **issue** is the GitHub issue that tracks it.
+`GLOSSARY.md` defines the vocabulary of pps; use its terms in code, docs and PRs.
 
 Run the `pps` tooling commands `adr`, `status` and `scaffold` from this folder, as
 `uv run --frozen pps adr …`. `schema` and step runs need the member's environment: run
@@ -19,7 +20,7 @@ or with the member's `.venv` first on `PATH` (`pps-dag-run`).
 
 ## Ingestion process
 
-A step that says **Stop** ends the work until a person merges its PR. Each step's PR
+A step that says **Stop** ends the work until a person merges its approval PR. Each approval PR
 appends one entry to `history` in the status file, with the keys `phase` (from the table),
 `pr` (its number) and `merged` (the date), and sets `phase` to the same value. Merging the
 PR is the approval. A new status file starts at `verifying` with an empty `history`, or,
@@ -76,7 +77,7 @@ A one-time source moves from `integrated` to `frozen` when a person asks for it.
 
 The skills in `.agents/skills/` hold the mechanics:
 
-- `pps-subpackages`: members, dependencies, tests and tiers, schema, versions.
+- `pps-members`: members, dependencies, tests and tiers, schema, versions.
 - `pps-dag-config`: `config.yaml` and `pps.yaml`, linking, pins, labels and checks.
 - `pps-dag-run`: dev builds, triggering a DAG run, monitoring it and checking its output.
 - `pps-tooling`: make targets and `pps` commands.

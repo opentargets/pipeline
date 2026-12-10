@@ -1,5 +1,5 @@
 ---
-name: pps-subpackages
+name: pps-members
 description: Create or change a pps workspace member (`pps/sources/<name>/`) - its steps, dependencies, tests, settings schema or version.
 ---
 

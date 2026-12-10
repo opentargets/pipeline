@@ -1,7 +1,7 @@
 """Validation of a DAG's `pps.yaml` against the settings schema of the member at its pin.
 
-Each environment of `config.yaml` pins the member of `pps.yaml` (`package`) with its
-`pps_version`. The member's `steps.schema.json` at the tag `<package>@v<pps_version>` maps
+Each environment of `config.yaml` pins the member of `pps.yaml` (`member`) with its
+`pps_version`. The member's `steps.schema.json` at the tag `<member>@v<pps_version>` maps
 each step it can run to the JSON Schema of its settings. Each task's `step` must be in it, and
 its `settings`, rendered with the scratchpad the builder writes for that environment, must
 validate against it. A step on Batch runs the member image, so `pps/Dockerfile` at the tag
@@ -159,14 +159,14 @@ def validate(dag_dir: Path, repo: Path = REPO) -> list[str]:
             errors.append(f'{prefix}: the scratchpad has no {PPS_VERSION_KEY}')
             continue
         try:
-            schema = read_schema(repo.resolve(), pps.package, version)
+            schema = read_schema(repo.resolve(), pps.member, version)
         except PinError as e:
             errors.append(f'{prefix}: {e}')
             continue
-        if batch and not has_image(repo.resolve(), pps.package, version):
-            folder = Path(_member_folder(repo.resolve(), f'{pps.package}@v{version}', pps.package)).name
+        if batch and not has_image(repo.resolve(), pps.member, version):
+            folder = Path(_member_folder(repo.resolve(), f'{pps.member}@v{version}', pps.member)).name
             errors.append(
-                f'{prefix}: step {batch[0]} runs on batch, but tag {pps.package}@v{version} '
+                f'{prefix}: step {batch[0]} runs on batch, but tag {pps.member}@v{version} '
                 f'has no {DOCKERFILE} stage {folder}'
             )
         for step_name, tasks in pps.steps.items():
@@ -176,7 +176,7 @@ def validate(dag_dir: Path, repo: Path = REPO) -> list[str]:
                     continue  # an Otter task running no pps step
                 errors.extend(
                     f'{prefix}, step {step_name}, task {task.get("name")}: {error}'
-                    for error in _task_errors(schema, f'{pps.package}@v{version}', task, scratchpad)
+                    for error in _task_errors(schema, f'{pps.member}@v{version}', task, scratchpad)
                 )
     return errors
 

@@ -22,7 +22,7 @@ class PpsConfig(BaseModel):
     """The optional `pps.yaml` next to the `config.yaml` of a staging DAG.
 
     A DAG step whose name is a key of `steps` runs that pps step, from the member
-    `package` at the version `pps_version` of the selected environment. The one-step
+    named by `member`, at the version `pps_version` of the selected environment. The one-step
     config of a run holds the step and the scratchpad: the defaults of `pps.yaml`,
     overridden by the values of the environment, flattened into the keys of `config.yaml`
     (`input.<name>`, `output` and each scratchpad key).
@@ -30,7 +30,7 @@ class PpsConfig(BaseModel):
     Examples:
         >>> from orchestration.models.staging_dag.environment import StagingEnvironment
         >>> pps = PpsConfig.model_validate(yaml.safe_load('''
-        ... package: pps-smoke-spark
+        ... member: pps-smoke-spark
         ... scratchpad: {output: work/output, label: smoke}
         ... steps:
         ...   smoke:
@@ -61,7 +61,7 @@ class PpsConfig(BaseModel):
 
     model_config = ConfigDict(extra='forbid')
 
-    package: str = Field(pattern=r'^pps-[a-z0-9][a-z0-9-]*$')
+    member: str = Field(pattern=r'^pps-[a-z0-9][a-z0-9-]*$')
     """The member the steps run, as its distribution name, e.g. `pps-smoke-spark`."""
     scratchpad: dict[str, str | list[str]] = {}
     """Defaults of the placeholders of the steps, for a local run."""
@@ -97,5 +97,5 @@ class PpsConfig(BaseModel):
             ValueError: If the environment has no `pps_version`.
         """
         if PPS_VERSION_KEY not in environment.scratchpad:
-            raise ValueError(f'the environment scratchpad has no {PPS_VERSION_KEY}, the version of {self.package}')
-        return f'{self.package}%40v{environment.scratchpad[PPS_VERSION_KEY]}'
+            raise ValueError(f'the environment scratchpad has no {PPS_VERSION_KEY}, the version of {self.member}')
+        return f'{self.member}%40v{environment.scratchpad[PPS_VERSION_KEY]}'

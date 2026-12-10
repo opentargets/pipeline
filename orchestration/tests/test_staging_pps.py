@@ -60,7 +60,7 @@ steps:
       args: step=gentropy_standalone step.input_path={{{{output}}}}/output/smoke
 """
 PPS = """
-package: pps-smoke-spark
+member: pps-smoke-spark
 scratchpad:
   input.source: work/source
   output: work/output
@@ -366,9 +366,9 @@ class TestImportChecks:
 
     def test_rejects_a_package_outside_the_workspace(self, tmp_path: Path) -> None:
         with pytest.raises(
-            ValueError, match=r'dag a_dag: package pps-nowhere of pps.yaml is not a pps workspace member'
+            ValueError, match=r'dag a_dag: member pps-nowhere of pps.yaml is not a pps workspace member'
         ):
-            broken(tmp_path, pps=PPS.replace('package: pps-smoke-spark', 'package: pps-nowhere'))
+            broken(tmp_path, pps=PPS.replace('member: pps-smoke-spark', 'member: pps-nowhere'))
 
     def test_rejects_a_placeholder_without_value_after_the_merge(self, tmp_path: Path) -> None:
         pps = PPS.replace('${output}/output/smoke_again', '${nowhere}/output/smoke_again')
@@ -539,7 +539,7 @@ steps:
       max_run_duration: 600s
 """
 BATCH_PPS = """
-package: pps-smoke-polars
+member: pps-smoke-polars
 scratchpad:
   output: work/output
 steps:
@@ -636,7 +636,7 @@ class TestPpsBatchStep:
 
     def test_rejects_a_member_without_a_dockerfile_stage(self, tmp_path: Path) -> None:
         """pps-smoke-spark has no image: the job would fail at image pull, after a VM is provisioned."""
-        pps = BATCH_PPS.replace('package: pps-smoke-polars', 'package: pps-smoke-spark').replace(
+        pps = BATCH_PPS.replace('member: pps-smoke-polars', 'member: pps-smoke-spark').replace(
             'step: smoke_polars.write_smoke', 'step: smoke_spark.write_smoke'
         )
         with pytest.raises(

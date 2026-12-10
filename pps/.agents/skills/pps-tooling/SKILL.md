@@ -46,7 +46,7 @@ core's has neither the member's settings models nor its task types. Use
   accepted decisions covering a path (relative to the working directory);
   `pps adr export` prints every frontmatter as JSON.
 - `pps scaffold <name> --kind one-time|incremental|shared --engine polars|spark` creates a member
-  (`pps-subpackages`).
+  (`pps-members`).
 - `pps schema --package pps-<name>` writes the member's settings schema; with `--check`
   it fails when the committed schema is stale.
 - `pps status` lists the phase of every datasource; `pps status check --base origin/main`

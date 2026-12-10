@@ -63,7 +63,7 @@ steps:
 def pps_yaml(settings: str, step: str = 'smoke_spark.write_smoke', scratchpad: dict[str, str] | None = None) -> str:
     extra = ''.join(f"  {k}: '{v}'\n" for k, v in (scratchpad or {}).items())
     return f"""
-package: pps-smoke-spark
+member: pps-smoke-spark
 scratchpad:
   output: work/output
 {extra}steps:
