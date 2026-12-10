@@ -2013,6 +2013,7 @@ dependencies = [
     { name = "hail" },
     { name = "pandas" },
     { name = "pps" },
+    { name = "pydantic" },
     { name = "pyspark" },
 ]
 
@@ -2032,6 +2033,7 @@ requires-dist = [
     { name = "hail", specifier = "==0.2.139" },
     { name = "pandas", specifier = ">=2.2.0" },
     { name = "pps", editable = "." },
+    { name = "pydantic", specifier = ">=2.11.0" },
     { name = "pyspark", specifier = ">=3.5.1,<3.6" },
 ]
 

@@ -13,6 +13,8 @@ import pandas as pd
 from pyspark.conf import SparkConf
 from pyspark.sql import SparkSession
 
+from pps_spark.connectors import GCSAuthType, GCSConfig, S3Config
+
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame
     from pyspark.sql.types import StructType
@@ -38,8 +40,6 @@ def _local_gcs_configuration() -> dict[str, Any]:
 
     Application default credentials are the gcloud login on a laptop and the service account on a VM.
     """
-    from pps.external.gcs import GCSAuthType, GCSConfig
-
     conf = GCSConfig.from_env()
     if 'GCS_AUTH_TYPE' not in os.environ:
         conf = conf.model_copy(update={'auth_type': GCSAuthType.APPLICATION_DEFAULT})
@@ -194,12 +194,11 @@ class Session:
         Example session with hadoop connector for S3 compatible storage
 
         Credentials can be passed directly via ``s3_configuration``, or loaded
-        from the environment (see :class:`~pps.external.s3.S3Config`).
+        from the environment (see :class:`~pps_spark.connectors.S3Config`).
 
         >>> session = Session(
         ...     add_s3_connector=True,
         ...     s3_configuration={
-        ...         'bucket_name': 'my-bucket',
         ...         's3_host_url': 's3.my-domain.com',
         ...         's3_host_port': 9000,
         ...         'access_key_id': 'my-access-key',
@@ -224,7 +223,7 @@ class Session:
         ...     },
         ... ) # doctest: +SKIP
 
-        Or relying on environment variables (``AWS_S3_BUCKET_NAME``, ``AWS_ENDPOINT_URL``,
+        Or relying on environment variables (``AWS_ENDPOINT_URL``,
         ``AWS_ACCESS_KEY_ID``, ``AWS_SECRET_ACCESS_KEY``):
 
         >>> session = Session(add_s3_connector=True) # doctest: +SKIP
@@ -234,7 +233,7 @@ class Session:
         Uses the VM's attached service account (``COMPUTE_ENGINE`` auth) by default — the
         natural authentication mode on Dataproc. ``project_id`` is optional and only needed
         for bucket-level operations or as a requester-pays billing project fallback.
-        See :class:`~pps.external.gcs.GCSConfig` for the full set of options.
+        See :class:`~pps_spark.connectors.GCSConfig` for the full set of options.
 
         To allow running locally with GCS credentials, one can set the ``auth_type``
         to ``APPLICATION_DEFAULT`` and ensure that ``gcloud auth application-default login``
@@ -319,7 +318,8 @@ class Session:
             log_level (str | None): Spark log level. Defaults to "INFO".
             add_s3_connector (bool): Whether to setup Spark configuration for S3 compatible storage. Defaults to False.
                 If specified as `true`, the session will request the AWS S3 connector and attempt to resolve
-                necessary credentials (see `pps.external.s3.S3Config`) from the provided `s3_configuration` parameter,
+                necessary credentials (see `pps_spark.connectors.S3Config`) from the provided
+                `s3_configuration` parameter,
                 `s3_configuration_path` or environment variables
                 in that order of precedence. If no credentials are provided, the failure is raised.
             add_gcs_connector (bool | None): Whether to setup Spark configuration for GCS compatible storage.
@@ -327,16 +327,16 @@ class Session:
                 credentials unless `GCS_AUTH_TYPE` is set, and off under `spark-submit`, where the cluster image
                 provides the connector.
                 If specified as `true`, the session will request the GCS connector and attempt to resolve
-                necessary credentials (see `pps.external.gcs.GCSConfig`) from the provided `gcs_configuration`
+                necessary credentials (see `pps_spark.connectors.GCSConfig`) from the provided `gcs_configuration`
                 parameter, `gcs_configuration_path` or environment variables
                 in that order of precedence. If no credentials are provided, the failure is raised.
             add_delta_lake (bool): Whether to setup Spark configuration for Delta Lake. Defaults to False.
             s3_configuration (dict[str, Any] | None): Optional dictionary with s3 configuration parameters to include in
                 the session. Defaults to None.
-                The object needs to follow the `pps.external.s3.S3Config` class.
+                The object needs to follow the `pps_spark.connectors.S3Config` class.
             gcs_configuration (dict[str, Any] | None): Optional dictionary with GCS configuration parameters to include
                 in the session. Defaults to None.
-                The object needs to follow the `pps.external.gcs.GCSConfig` class.
+                The object needs to follow the `pps_spark.connectors.GCSConfig` class.
             s3_configuration_path (str | None): Optional path to a JSON file with S3 configuration parameters. Defaults
                 to None. If file is provided,
                 it will need to live in `shared` folder that is accessible by the Spark cluster (not in the distributed
@@ -712,8 +712,6 @@ class Session:
             3. Environment variables (see `S3Config.from_env` for more details)
 
         """
-        from pps.external.s3 import S3Config
-
         if s3_configuration is not None and not isinstance(s3_configuration, (dict, str)):
             s3_configuration = dict(s3_configuration)
 
@@ -762,8 +760,6 @@ class Session:
             2. `gcs_configuration` provided as a path to json file
             3. Environment variables (see `GCSConfig.from_env` for more details)
         """
-        from pps.external.gcs import GCSConfig
-
         # Hydra passes DictConfig (OmegaConf) objects which don't inherit from dict
         if gcs_configuration is not None and not isinstance(gcs_configuration, (dict, str)):
             gcs_configuration = dict(gcs_configuration)

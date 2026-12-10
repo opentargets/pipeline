@@ -1,4 +1,4 @@
-"""Tests for the S3 connector configuration."""
+"""Tests of the S3 connector settings."""
 
 from __future__ import annotations
 
@@ -8,12 +8,11 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from pps.external.s3 import S3Config, parse_endpoint_url
+from pps_spark.connectors import S3Config, parse_endpoint_url
 
 S3_CONFIG_FILE = Path(__file__).parent / 'data_samples' / 'example_s3_config.json'
 
 ENV = {
-    'AWS_S3_BUCKET_NAME': 'my-bucket',
     'AWS_ENDPOINT_URL': 's3.my-domain.com:9000',
     'AWS_ACCESS_KEY_ID': 'my-access-key-id',
     'AWS_SECRET_ACCESS_KEY': 'my-secret-access-key',
@@ -31,7 +30,6 @@ def s3_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
 def test_from_json() -> None:
     config = S3Config.from_json(str(S3_CONFIG_FILE))
 
-    assert config.bucket_name == 'my_bucket'
     assert config.s3_host_url == 'https://some_host_url.com'
     assert config.s3_host_port == 1234
     assert config.access_key_id.get_secret_value() == 'my_access_key'
@@ -53,7 +51,7 @@ def test_from_json_missing_file(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ('change', 'field'),
     [
-        pytest.param({'bucket_name': None}, 'bucket_name', id='missing field'),
+        pytest.param({'s3_host_url': None}, 's3_host_url', id='missing field'),
         pytest.param({'s3_host_port': 'not-a-port'}, 's3_host_port', id='invalid port'),
     ],
 )
@@ -70,14 +68,13 @@ def test_from_json_invalid_content(tmp_path: Path, change: dict, field: str) -> 
 def test_from_env() -> None:
     config = S3Config.from_env()
 
-    assert config.bucket_name == 'my-bucket'
     assert config.s3_host_url == 's3.my-domain.com'
     assert config.s3_host_port == 9000
     assert config.access_key_id.get_secret_value() == 'my-access-key-id'
     assert config.secret_access_key.get_secret_value() == 'my-secret-access-key'
 
 
-@pytest.mark.parametrize('name', ['AWS_S3_BUCKET_NAME', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'])
+@pytest.mark.parametrize('name', ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'])
 def test_from_env_missing_variable(s3_env: pytest.MonkeyPatch, name: str) -> None:
     s3_env.delenv(name)
 
@@ -137,10 +134,11 @@ def test_from_env_defaults_to_aws_over_https(s3_env: pytest.MonkeyPatch) -> None
     assert config.s3_host_port == 443
 
 
-def test_read_prefers_the_file(s3_env: pytest.MonkeyPatch) -> None:
-    assert S3Config.read(str(S3_CONFIG_FILE)).bucket_name == 'my_bucket'
 
+def test_a_retired_bucket_name_is_rejected(tmp_path: Path) -> None:
+    content = json.loads(S3_CONFIG_FILE.read_text()) | {'bucket_name': 'my_bucket'}
+    path = tmp_path / 's3.json'
+    path.write_text(json.dumps(content))
 
-@pytest.mark.usefixtures('s3_env')
-def test_read_falls_back_to_the_environment() -> None:
-    assert S3Config.read().bucket_name == 'my-bucket'
+    with pytest.raises(ValidationError, match='bucket_name'):
+        S3Config.from_json(str(path))

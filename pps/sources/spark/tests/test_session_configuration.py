@@ -14,11 +14,10 @@ from unittest import mock
 from unittest.mock import MagicMock
 
 import pytest
-from pps.external.gcs import GCSAuthType, GCSConfig
-from pps.external.s3 import S3Config
 from pyspark.conf import SparkConf
 from pyspark.sql import SparkSession
 
+from pps_spark.connectors import GCSAuthType, GCSConfig, S3Config
 from pps_spark.session import Session
 
 pytestmark = pytest.mark.spark
@@ -28,7 +27,6 @@ pytestmark = pytest.mark.spark
 # ---------------------------------------------------------------------------
 
 _S3_DICT_CONFIG: dict[str, str | int] = {
-    'bucket_name': 'test-bucket',
     'access_key_id': 'test-access-key',
     'secret_access_key': 'test-secret-key',
     's3_host_url': 's3.test-host.com',
@@ -142,7 +140,6 @@ class TestS3ConnectorConfiguration:
     @pytest.mark.usefixtures('_no_spark_session')
     def test_s3_connector_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """All mandatory S3A config keys are present when credentials come from environment variables."""
-        monkeypatch.setenv('AWS_S3_BUCKET_NAME', 'env-bucket')
         monkeypatch.setenv('AWS_ENDPOINT_URL', 'env-s3-host.com:4430')
         monkeypatch.setenv('AWS_ACCESS_KEY_ID', 'env-access-key')
         monkeypatch.setenv('AWS_SECRET_ACCESS_KEY', 'env-secret-key')
