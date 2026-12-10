@@ -242,7 +242,7 @@ Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per catego
   release 26.12 and run `do/platform-2612-3`, the inputs of the evaluation runs (2026-12-09).
 - The DAG runs pts dev image `26.12.0.dev1.surfaceome-staging.fef063d`, built by the tag workflow from
   `pts@v26.12.0.dev1.surfaceome-staging.fef063d` (2026-12-10). A code change to the step needs a new tag.
-- Release (written; not yet in the `unified_pipeline` DAG): pis copies the pinned snapshot
+- Release (written and pinned; not yet in the `unified_pipeline` DAG): pis copies the pinned snapshot
   (`surfaceome_release`, `surfaceome_tag`), and `surfaceome.target_surface_accessibility` checks its tag
   and writes `output/target_surface_accessibility`. One row per target, with valid claims nested (PubMed or
   PMC id, section, year, claim type, direction, evidence type) and no quotes (D7). Every answered gene
@@ -490,3 +490,16 @@ after another. Cost about $9 (Haiku about $4, the VM about $5); both VMs were de
 - The snapshot is write-once, so a rerun that answers the 14 genes conflicts with it.
 - Decision, 2026-12-10: the snapshot is kept as is. The 14 refused genes are a known gap, listed in the
   PR and the docs.
+
+Pinned and built, 2026-12-10: `pis/config.yaml` pins `surfaceome_release: '26.12'` and
+`surfaceome_tag: 'claude-haiku-5-5-pe3954a6d'` (the full run). `target_surface_accessibility` built from
+it on the 26.12 target dataset, run locally:
+
+- 6,539 rows, one per target, all in the target dataset; the columns equal the snapshot's. The tag pts
+  computes for its settings (Haiku 5.5, medium) matches the pinned one.
+- Every enum value is in its vocabulary; every pmid is digits; every literature claim has a pmid or a pmcid.
+  888 rows have no claims, all `insufficient_evidence` (792 never sent, 96 the model's own).
+- One of 223 cell state restrictions has no trigger: the trigger description now allows it.
+- After merging main (`e1a38636`): the release output is identical; pts 5,436 passed, 171 skipped;
+  orchestration DAG validation and staging config 20; pos Croissant 35; pis 22; datamodels 2,080.
+  The staging image `fef063d` predates the merge, so the next staging run needs a new pts tag.
