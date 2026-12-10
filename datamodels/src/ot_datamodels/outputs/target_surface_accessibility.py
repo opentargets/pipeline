@@ -120,7 +120,10 @@ class Restriction(StructModel):
     kind: RestrictionKind = Field(description='What the surface form is limited to: a cell type, tissue or cell state')
     context: str = Field(min_length=1, description='The cell type, tissue or cell state, as the literature names it')
     trigger: CellStateTrigger | None = Field(
-        description='What induces the surface form, for a cell state restriction; null for a cell type or tissue'
+        description=(
+            'What induces the surface form, for a cell state restriction; null for a cell type or tissue, '
+            'and for a cell state the literature gives no trigger for'
+        )
     )
 
 
