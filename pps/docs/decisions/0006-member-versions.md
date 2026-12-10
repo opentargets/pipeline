@@ -15,6 +15,7 @@ scope:
   - pps/Dockerfile
   - pps/uv.lock
   - pps/sources/*/pyproject.toml
+  - orchestration/src/orchestration/utils/images.py
   members: []
 evidence:
 - id: spec-problem
@@ -33,8 +34,11 @@ evidence:
   source: 'vault: Projects/pre-pipeline-stage/PRD/2026-12-09-pps-foundations.md, User Stories 14-15'
   claim: An image is built only for a released member with a Dockerfile stage, and member images are published to Artifact Registry only.
 - id: decision-genetics-registry
-  source: 'User decision of 2026-12-10, pps genetics-dev registry slice (branch feat/pps-genetics-registry)'
+  source: 'vault: Projects/pre-pipeline-stage/PRD/2026-12-10-pps-member-image-registry.md, Requirements'
   claim: Member images are published to a new Artifact Registry repository pps in open-targets-genetics-dev, europe-west1, as pps-<member>:<version>, and no longer to open-targets-eu-dev/pipeline; core pps images and the images of the other packages are unchanged.
+- id: pps-registry
+  source: orchestration/src/orchestration/utils/images.py
+  claim: PPS_REGISTRY is europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps, the registry the DAG builder runs Batch pps steps from.
 - id: tag-workflow
   source: .github/workflows/tag.yaml
   claim: The publish-member job pushes the member image and its build cache to europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps, authenticated as github-actions@open-targets-eu-dev through workload identity.
@@ -59,6 +63,7 @@ One push releases every affected member in a single bump commit, with one tag `p
 Members have no rc numbers, finals or GitHub releases, and the release scripts find members from the workspace.
 An image is built only for a released member with a Dockerfile stage, and published to Artifact Registry only [spec-images].
 The member image is `pps-<member>:<version>` in the Artifact Registry repository `pps` of `open-targets-genetics-dev`, in `europe-west1`, the project every pps step runs in (decision 4) [decision-genetics-registry] [tag-workflow].
+Batch pps steps run the member image from that repository [pps-registry].
 Feature branches use per-member dev versions and dev tags [spec-releases].
 
 ## Consequences

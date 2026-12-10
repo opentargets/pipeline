@@ -24,7 +24,7 @@ evidence:
   claim: 'pps status check --base <rev> rejects a history that is rewritten or grows by more than one entry since <rev>, a removed or renamed status file, and a status file new since <rev> unless it is at verifying with no history or holds exactly the one entry approved.'
 - id: agents-process
   source: pps/AGENTS.md
-  claim: 'The ingestion process ends each step that needs an approval with a Stop marker: the work ends until a person merges its PR; the verify PR creates the status file with the one entry approved.'
+  claim: 'The ingestion process ends each step that needs an approval with a Stop marker: the work ends until a person merges its PR; the verify PR creates the status file with the one entry approved; the develop PR appends developing and the test-run PR appends tested.'
 - id: check-workflow
   source: .github/workflows/check.yaml
   claim: CI runs pps status check against the PR base on PRs changing a datasource docs folder or a DAG config.yaml, and on PRs changing the pps.yaml or config.yaml of a pps DAG validates its pps.yaml against the settings schema of the member at each pinned tag.
@@ -41,6 +41,7 @@ The phase of each datasource is to be readable from one file, and the record of 
 
 Each datasource has one status file, `pps/docs/sources/<name>/status.yaml`, naming its kind, phase, member, DAG, pin and approval history [spec-status].
 The phases follow the six-step ingestion process in this order: `verifying`, `approved`, `developing`, `tested`, `production` and `integrated` [issue-09-phases].
+Developing on test and the test run are two PRs: the develop PR appends `developing`, and the test-run PR appends `tested` [agents-process].
 A one-time source can also be in the phase `frozen`.
 The phase changes only through a merged approval PR, one step forward at a time, and the history only grows [spec-status].
 A new status file starts at `verifying` with no history, or holds exactly the one entry `approved` when the verify PR creates it and its merge approves it [status-check].
