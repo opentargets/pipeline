@@ -289,7 +289,7 @@ def _references(git: Git, repo: Path, pep: PepStatus) -> list[str]:
     if not (repo / DAGS / status.pep).is_dir():
         problems.append(f'pep {status.pep} has no DAG folder {DAGS}/{status.pep}')
     elif status.phase.runs and (repo / DAGS / status.pep / AIRFLOWIGNORE).exists():
-        problems.append(f'phase {status.phase} runs the DAG, so {DAGS}/{status.pep}/{AIRFLOWIGNORE} is gone')
+        problems.append(f'phase {status.phase} runs the DAG: delete {DAGS}/{status.pep}/{AIRFLOWIGNORE}')
     if status.pin is None:
         return problems
     name = PepName.of(status.pep)

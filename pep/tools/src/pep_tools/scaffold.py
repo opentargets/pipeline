@@ -14,13 +14,17 @@ A scaffold writes, for the snake_case `<name>`:
 A failed scaffold removes every file it wrote and restores the workspace file.
 """
 
+import re
 import subprocess
+import sys
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
+from typing import Any
 
-from pep_tools.errors import LockError, NoReleaseError, PepExistsError
+from pep_tools.errors import LockError, NoReleaseError, PepExistsError, RepositoryError
 from pep_tools.names import PepName
 from pep_tools.status import DAGS, DOCS, STATUS_FILE, Git
 
@@ -30,8 +34,8 @@ TOOLS_PYPROJECT = 'pep/tools/pyproject.toml'
 """The pyproject of pep-tools, whose tool pins a new pep copies."""
 WORKSPACE = 'pipeline.code-workspace'
 """The VS Code workspace of the repository, relative to its root."""
-WORKSPACE_ANCHOR = '"name": "pipeline (root)"'
-"""The workspace folder a new pep's folder goes before."""
+WORKSPACE_ANCHOR = r'"name"\s*:\s*"pipeline \(root\)"'
+"""The pattern of the workspace folder a new pep's folder goes before."""
 REPOSITORY_URL = 'https://github.com/opentargets/pipeline'
 """The git repository pts is installed from."""
 
@@ -87,12 +91,12 @@ environments:
     input: {{}}
     output: ''
     scratchpad:
-      pep_ref: ''  # the release tag prod runs, {distribution}@v<date>
+      pep_ref: '' # the release tag prod runs, {distribution}@v<date>
   test:
     input: {{}}
     output: ''
     scratchpad:
-      pep_ref: ''  # the full commit SHA of the branch under test
+      pep_ref: '' # the full commit SHA of the branch under test
 
 setup: []
 
@@ -164,69 +168,78 @@ def scaffold(
 ) -> Scaffolded:
     """Scaffold the pep `name` in `repo`, and add it to the VS Code workspace.
 
-    `lock` locks the new module; the default runs `uv lock`. `git` runs git; the default
-    runs it for real.
+    `lock` locks the new module; the default runs `uv lock` with the uv the repository
+    pins. `git` runs git; the default runs it for real.
 
     Raises:
         InvalidPepNameError: If `name` is not snake_case.
-        PepExistsError: If the module, DAG or docs folder of the pep exists.
+        PepExistsError: If the pep, or a DAG with its name, exists.
         NoReleaseError: With `add_pts`, if the repository has no pts release tag.
+        RepositoryError: If the repository has no pep-tools to copy the tool pins from.
         LockError: If the lock fails.
     """
     pep = PepName.of(name)
-    lock = lock or _uv_lock
     git = git or _git
     module = repo / PIPELINES / name
     folders = (module, repo / DAGS / name, repo / DOCS / name)
     if existing := [f for f in folders if f.exists()]:
         raise PepExistsError(f'{existing[0].relative_to(repo).as_posix()} exists')
-    dependencies = [_pts_requirement(repo, git)] if add_pts else []
-    files = _files(repo, pep, dependencies)
-    written: list[Path] = []
+    if dag := _dag_named(repo, name):
+        raise PepExistsError(f'{dag} defines the DAG {name}')
+    tools = _tools(repo)
+    lock = lock or partial(_uv_lock, uv=_uv_pin(tools))
+    files = _files(repo, pep, tools, [_pts_requirement(repo, git)] if add_pts else [])
+    workspace = repo / WORKSPACE
+    original = workspace.read_bytes() if workspace.exists() else None
+    created = [f for f in _parents(repo, folders) if not f.exists()]
     try:
         for path, text in files.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
-            written.append(path)
         lock(module)
-        written.append(module / 'uv.lock')
+        entry = add_to_workspace(repo, name)
     except BaseException:
-        # a teardown: remove what the scaffold wrote, then let the failure through
-        for folder in folders:
+        # a teardown: remove what the scaffold created, restore the workspace, then let the failure through
+        for folder in sorted(created, key=lambda f: len(f.parts), reverse=True):
             if folder.exists():
                 _remove_tree(folder)
-        _remove_empty_parents(repo, [repo / PIPELINES, repo / DOCS])
+        if original is not None:
+            workspace.write_bytes(original)
         raise
-    return Scaffolded(tuple(written), add_to_workspace(repo, name))
+    return Scaffolded((*files, module / 'uv.lock'), entry)
 
 
 def add_to_workspace(repo: Path, name: str) -> str | None:
     """Add the pep `name` as a root folder of the VS Code workspace, before the repository root.
 
-    The workspace file is edited as text, so its comments and layout stay as they are.
-    Return None when the folder was added or was there, and the folder entry to add by hand
-    when the file has no repository root folder.
+    The workspace file is edited as text, so its comments, line endings and indentation
+    stay as they are. Return None when the folder was added or was there, and the folder
+    entry to add by hand when the file has no repository root folder.
     """
     path = repo / WORKSPACE
     entry_path = f'{PIPELINES}/{name}'
-    text = path.read_text() if path.exists() else ''
-    if f'"path": "{entry_path}"' in text:
+    text = path.read_bytes().decode() if path.exists() else ''
+    if re.search(rf'"path"\s*:\s*"{re.escape(entry_path)}"', text):
         return None
     lines = text.splitlines(keepends=True)
-    anchor = next((i for i, line in enumerate(lines) if WORKSPACE_ANCHOR in line), None)
-    opening = next((i for i in range(anchor - 1, -1, -1) if lines[i].strip() == '{'), None) if anchor else None
+    code = [line.split('//', 1)[0] for line in lines]
+    anchor = next((i for i, line in enumerate(code) if re.search(WORKSPACE_ANCHOR, line)), None)
+    opening = (
+        next((i for i in range(anchor - 1, -1, -1) if code[i].strip() == '{'), None) if anchor is not None else None
+    )
     entry = FOLDER_ENTRY.format(name=name, path=entry_path)
     if opening is None:
         return entry
     indent = lines[opening][: len(lines[opening]) - len(lines[opening].lstrip())]
-    lines[opening:opening] = [indent + line for line in entry.splitlines(keepends=True)]
-    path.write_text(''.join(lines))
+    unit = '\t' if indent.startswith('\t') or not indent else indent[: len(indent) // 2] or '  '
+    newline = '\r\n' if lines[opening].endswith('\r\n') else '\n'
+    lines[opening:opening] = [indent + line.replace('\t', unit) + newline for line in entry.splitlines()]
+    path.write_bytes(''.join(lines).encode())
     return None
 
 
-def _files(repo: Path, pep: PepName, dependencies: list[str]) -> dict[Path, str]:
+def _files(repo: Path, pep: PepName, tools: dict[str, Any], dependencies: list[str]) -> dict[Path, str]:
     """The files of a new pep, by path, with their text."""
-    tools = tomllib.loads((repo / TOOLS_PYPROJECT).read_text())
     module = repo / PIPELINES / pep.folder
     dag = repo / DAGS / pep.folder
     return {
@@ -246,15 +259,67 @@ def _files(repo: Path, pep: PepName, dependencies: list[str]) -> dict[Path, str]
     }
 
 
-def _pts_requirement(repo: Path, git: Git) -> str:
-    """The requirement on pts at its latest release tag, installed from the git repository.
+def _tools(repo: Path) -> dict[str, Any]:
+    """The pyproject of pep-tools, whose tool pins a new pep copies."""
+    path = repo / TOOLS_PYPROJECT
+    if not path.exists():
+        raise RepositoryError(f'{repo} has no {TOOLS_PYPROJECT} to copy the tool pins from')
+    return tomllib.loads(path.read_text())
 
+
+def _uv_pin(tools: dict[str, Any]) -> str:
+    """The uv version the repository pins: the lower bound of the `uv_build` requirement of pep-tools.
+
+    >>> _uv_pin({'build-system': {'requires': ['uv_build>=0.13.13,<0.14.0']}})
+    '0.13.13'
+    """
+    requirement = next(r for r in tools['build-system']['requires'] if r.startswith('uv_build'))
+    if not (found := re.search(r'>=\s*([0-9][0-9.]*)', requirement)):
+        raise RepositoryError(f'the uv_build requirement {requirement!r} of {TOOLS_PYPROJECT} has no lower bound')
+    return found[1]
+
+
+def _dag_named(repo: Path, name: str) -> str | None:
+    """The DAG file that already defines a DAG with the id `name`, if any."""
+    dags = repo / DAGS
+    if (dags / f'{name}.py').exists():
+        return f'{DAGS}/{name}.py'
+    for path in sorted(dags.rglob('*.py')) if dags.is_dir() else []:
+        if re.search(rf'dag_id\s*=\s*[\'"]{re.escape(name)}[\'"]', path.read_text(errors='replace')):
+            return path.relative_to(repo).as_posix()
+    return None
+
+
+def _parents(repo: Path, folders: tuple[Path, ...]) -> list[Path]:
+    """Each of `folders`, and each of their parents inside `repo`."""
+    return sorted({p for folder in folders for p in (folder, *folder.parents) if p != repo and repo in p.parents})
+
+
+def _pts_requirement(repo: Path, git: Git) -> str:
+    """The requirement on pts at its latest release, installed from the git repository.
+
+    The latest release is the highest version, a final above its own release candidates.
     The `@` of the tag is percent-encoded, as uv reads a git URL with one `@` only.
     """
-    listed = git(repo, 'tag', '--list', 'pts@v*', '--sort=-creatordate').stdout.split()
-    if not (releases := [t for t in listed if '.dev' not in t]):
+    listed = git(repo, 'tag', '--list', 'pts@v*').stdout.split()
+    if not (releases := [t for t in listed if _release_key(t.removeprefix('pts@v'))]):
         raise NoReleaseError('no pts release tag pts@v<version> in the repository: fetch the tags')
-    return f'pts @ git+{REPOSITORY_URL}@{releases[0].replace("@", "%40")}#subdirectory=pts'
+    latest = max(releases, key=lambda t: _release_key(t.removeprefix('pts@v')))
+    return f'pts @ git+{REPOSITORY_URL}@{latest.replace("@", "%40")}#subdirectory=pts'
+
+
+def _release_key(version: str) -> tuple[int, ...]:
+    """A sort key of a release version, `X.Y.Z` or `X.Y.ZrcN`, a final above its candidates; empty otherwise.
+
+    >>> _release_key('27.3.0rc10') < _release_key('27.3.0') < _release_key('27.4.0rc1')
+    True
+    >>> _release_key('27.3.0rc11.dev1.feat-x.abc1234')
+    ()
+    """
+    if not (found := re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?', version)):
+        return ()
+    major, minor, patch, rc = found.groups()
+    return (int(major), int(minor), int(patch), int(rc) if rc else sys.maxsize)
 
 
 def _array(values: list[str]) -> str:
@@ -266,9 +331,10 @@ def _array(values: list[str]) -> str:
     return '[' + ', '.join(f'"{v}"' for v in values) + ']'
 
 
-def _uv_lock(folder: Path) -> None:
-    """Lock the uv project in `folder` with `uv lock`."""
-    done = subprocess.run(['uv', 'lock', '--directory', str(folder)], capture_output=True, text=True, check=False)
+def _uv_lock(folder: Path, uv: str) -> None:
+    """Lock the uv project in `folder` with `uv lock`, at the uv version `uv`."""
+    command = ['uvx', f'uv@{uv}', 'lock', '--directory', str(folder)]
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         raise LockError(f'uv lock failed in {folder}: {done.stderr.strip()}')
 
@@ -286,11 +352,3 @@ def _remove_tree(folder: Path) -> None:
         else:
             path.unlink()
     folder.rmdir()
-
-
-def _remove_empty_parents(repo: Path, folders: list[Path]) -> None:
-    """Remove each of `folders` that is empty, and its empty parents up to `repo`."""
-    for folder in folders:
-        while folder != repo and folder.is_dir() and not any(folder.iterdir()):
-            folder.rmdir()
-            folder = folder.parent

@@ -16,6 +16,8 @@ from pep_tools.errors import InvalidPepNameError
 
 SNAKE_CASE = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*')
 """A snake_case name: lowercase words of letters and digits joined by single underscores."""
+MAX_LENGTH = 40
+"""The longest pep name: it is also a DAG id, kept short enough for resource names and labels."""
 DATE_VERSION = re.compile(r'(?P<year>\d{4})\.(?P<month>[1-9]\d?)\.(?P<day>[1-9]\d?)(\.[1-9]\d*)?')
 """A date version as CI writes it, `2026.12.9`, with `.1`, `.2` for later releases the same day."""
 
@@ -41,6 +43,8 @@ class PepName:
         """
         if not SNAKE_CASE.fullmatch(name):
             raise InvalidPepNameError(f'{name!r} is not a snake_case name, e.g. ukb_ppp')
+        if len(name) > MAX_LENGTH:
+            raise InvalidPepNameError(f'{name!r} is longer than {MAX_LENGTH} characters')
         return cls(name)
 
     @property

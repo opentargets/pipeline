@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from pep_tools.cli import main
-from pep_tools.errors import LockError, PepExistsError
+from pep_tools.errors import InvalidPepNameError, LockError, PepExistsError
 from pep_tools.scaffold import scaffold
 from pep_tools.status import DAGS, check
 
@@ -165,5 +165,86 @@ def test_a_pep_from_tested_on_has_a_live_dag_folder(repo: Path) -> None:
         '\n[[history]]\nphase = "tested"\npr = 2\nmerged = 2026-12-11\n'
     )
     assert check(repo).problems == (
-        f'pep/docs/ukb_ppp/status.toml: phase tested runs the DAG, so {DAGS}/ukb_ppp/.airflowignore is gone',
+        f'pep/docs/ukb_ppp/status.toml: phase tested runs the DAG: delete {DAGS}/ukb_ppp/.airflowignore',
     )
+
+
+def test_the_dag_config_has_one_space_before_a_comment_as_yamlfmt_writes(repo: Path) -> None:
+    scaffold(repo, 'ukb_ppp', lock=fake_lock)
+    assert '  #' not in (repo / DAGS / 'ukb_ppp' / 'config.yaml').read_text()
+
+
+def test_a_failed_workspace_edit_leaves_no_partial_pep(repo: Path) -> None:
+    workspace = repo / 'pipeline.code-workspace'
+    workspace.chmod(0o444)
+    try:
+        with pytest.raises(PermissionError):
+            scaffold(repo, 'ukb_ppp', lock=fake_lock)
+    finally:
+        workspace.chmod(0o644)
+    assert not (repo / 'pep' / 'pipelines').exists()
+    assert not (repo / DAGS / 'ukb_ppp').exists()
+    assert workspace.read_text() == WORKSPACE
+
+
+def test_a_rollback_keeps_folders_that_existed_before(repo: Path) -> None:
+    (repo / 'pep' / 'docs').mkdir(parents=True)
+
+    def failing_lock(folder: Path) -> None:
+        raise LockError(f'uv lock failed in {folder}')
+
+    with pytest.raises(LockError):
+        scaffold(repo, 'ukb_ppp', lock=failing_lock)
+    assert (repo / 'pep' / 'docs').is_dir()
+    assert not (repo / 'pep' / 'docs' / 'ukb_ppp').exists()
+
+
+def test_a_name_that_is_already_a_dag_id_is_rejected(repo: Path) -> None:
+    (repo / DAGS / 'release.py').write_text("with DAG(dag_id='release') as dag:\n    pass\n")
+    (repo / DAGS / 'clinical.py').write_text("DAG(dag_id='clinical_staging')\n")
+    with pytest.raises(PepExistsError, match=f'{DAGS}/release.py defines the DAG release'):
+        scaffold(repo, 'release', lock=fake_lock)
+    with pytest.raises(PepExistsError, match=f'{DAGS}/clinical.py defines the DAG clinical_staging'):
+        scaffold(repo, 'clinical_staging', lock=fake_lock)
+
+
+def test_a_repository_without_pep_tools_is_reported(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (repo / 'pep' / 'tools' / 'pyproject.toml').unlink()
+    assert main(['scaffold', 'ukb_ppp', '--repo', str(repo)], lock=fake_lock) == 1
+    assert 'has no pep/tools/pyproject.toml to copy the tool pins from' in capsys.readouterr().err
+
+
+def test_a_final_pts_release_is_newer_than_its_candidates(repo: Path) -> None:
+    git(repo, 'tag', 'pts@v27.3.0')
+    scaffold(repo, 'ukb_ppp', add_pts=True, lock=fake_lock)
+    pyproject = (repo / 'pep' / 'pipelines' / 'ukb_ppp' / 'pyproject.toml').read_text()
+    assert 'pipeline@pts%40v27.3.0#subdirectory=pts' in pyproject
+
+
+def test_a_name_longer_than_forty_characters_is_rejected(repo: Path) -> None:
+    with pytest.raises(InvalidPepNameError, match='longer than 40 characters'):
+        scaffold(repo, 'a' * 41, lock=fake_lock)
+
+
+def test_the_workspace_keeps_its_line_endings_indent_and_comments(repo: Path) -> None:
+    text = (
+        '{\r\n  "folders": [\r\n    // "name": "pipeline (root)" in a comment\r\n'
+        '    {\r\n      "name" : "pipeline (root)",\r\n      "path": "."\r\n    }\r\n  ]\r\n}\r\n'
+    )
+    (repo / 'pipeline.code-workspace').write_bytes(text.encode())
+    scaffold(repo, 'ukb_ppp', lock=fake_lock)
+    written = (repo / 'pipeline.code-workspace').read_bytes().decode()
+    assert written == text.replace(
+        '    {\r\n      "name" : "pipeline (root)"',
+        '    {\r\n      "name": "pep: ukb_ppp",\r\n      "path": "pep/pipelines/ukb_ppp"\r\n    },\r\n'
+        '    {\r\n      "name" : "pipeline (root)"',
+    )
+
+
+def test_an_existing_workspace_entry_with_other_spacing_is_kept(repo: Path) -> None:
+    text = WORKSPACE.replace(
+        '"name": "pts",\n\t\t\t"path": "pts"', '"name": "x",\n\t\t\t"path":"pep/pipelines/ukb_ppp"'
+    )
+    (repo / 'pipeline.code-workspace').write_text(text)
+    scaffold(repo, 'ukb_ppp', lock=fake_lock)
+    assert (repo / 'pipeline.code-workspace').read_text() == text
