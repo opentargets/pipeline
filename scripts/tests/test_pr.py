@@ -21,6 +21,8 @@ REPO = Path(__file__).resolve().parents[2]
 PACKAGES = ('orchestration', 'pis', 'pts', 'pos', 'datamodels')
 INITIAL = '1.0.0rc1'
 MEMBER_INITIAL = '2026.1.1'
+PEPS = ('alpha', 'beta')
+"""Peps of the throwaway repository, each its own uv project in pep/pipelines/."""
 TODAY = '2030-06-05'
 """The UTC date pr.py releases on, through `PR_RELEASE_DATE`."""
 DATE = '2030.6.5'
@@ -118,9 +120,11 @@ def uv() -> str:
 
 @pytest.fixture
 def repo(tmp_path: Path, uv: str) -> Path:
-    """Released packages and a workspace: core (`libc`), `base` (`liba`), `leaf` on `base`, `other` (`libb`).
+    """Released packages, a workspace, pep-tools and two peps.
 
-    Every member depends on core. `other` has a Dockerfile stage.
+    The workspace has core (`libc`), `base` (`liba`), `leaf` on `base` and `other` (`libb`); every
+    member depends on core, and `other` has a Dockerfile stage. The peps `alpha` and `beta` each
+    have their own lock.
     """
     origin, repo = tmp_path / 'origin.git', tmp_path / 'repo'
     run(tmp_path, 'git', 'init', '-q', '--bare', '-b', 'main', str(origin))
@@ -146,9 +150,11 @@ def repo(tmp_path: Path, uv: str) -> Path:
             **member('base', ['pps', 'liba']),
             **member('leaf', ['pps', 'pps-base']),
             **member('other', ['pps', 'libb']),
+            'pep/tools/pyproject.toml': pyproject('pep-tools', INITIAL, []),
+            **{f'pep/pipelines/{name}/pyproject.toml': pyproject(f'pep-{name}', MEMBER_INITIAL, []) for name in PEPS},
         },
     )
-    for package in (*PACKAGES, 'pps'):
+    for package in (*PACKAGES, 'pps', 'pep/tools', *(f'pep/pipelines/{name}' for name in PEPS)):
         run(repo / package, uv, 'lock', '-q')
     run(repo, 'git', 'add', '-A')
     run(repo, 'git', 'commit', '-qm', 'initial')
@@ -156,6 +162,9 @@ def repo(tmp_path: Path, uv: str) -> Path:
         run(repo, 'git', 'tag', f'{package}@v{INITIAL}')
     for name in ('base', 'leaf', 'other'):
         run(repo, 'git', 'tag', f'pps-{name}@v{MEMBER_INITIAL}')
+    run(repo, 'git', 'tag', f'pep-tools@v{INITIAL}')
+    for name in PEPS:
+        run(repo, 'git', 'tag', f'pep-{name}@v{MEMBER_INITIAL}')
     run(repo, 'git', 'push', '-q', '--tags', 'origin', 'HEAD:main')
     run(repo, 'git', 'fetch', '-q', 'origin')
     return repo
@@ -338,3 +347,41 @@ def test_nothing_changed_releases_nothing(repo: Path):
 
     assert bump(repo) == set()
     assert head(repo) == before
+
+
+def pep_lock_version(repo: Path, name: str) -> str:
+    lock = tomllib.loads((repo / 'pep' / 'pipelines' / name / 'uv.lock').read_text())
+    return next(p['version'] for p in lock['package'] if p['name'] == f'pep-{name}')
+
+
+def test_a_pep_change_releases_that_pep_with_a_date_version(repo: Path):
+    commit(repo, {'pep/pipelines/alpha/src/pep_alpha/__init__.py': '"""alpha."""\n'})
+    assert bump(repo) == {f'pep-alpha@v{DATE}'}
+    assert version_of(repo, 'pep/pipelines/alpha') == DATE
+    assert pep_lock_version(repo, 'alpha') == DATE
+    assert version_of(repo, 'pep/pipelines/beta') == MEMBER_INITIAL
+
+
+def test_a_second_pep_release_the_same_day_takes_a_suffix(repo: Path):
+    commit(repo, {'pep/pipelines/alpha/run.sh': 'echo 1\n'})
+    bump(repo)
+    commit(repo, {'pep/pipelines/alpha/run.sh': 'echo 2\n'})
+    assert bump(repo) == {f'pep-alpha@v{DATE}.1'}
+
+
+def test_markdown_in_a_pep_releases_nothing(repo: Path):
+    commit(repo, {'pep/pipelines/alpha/README.md': '# alpha\n'})
+    assert bump(repo) == set()
+
+
+def test_a_new_pep_is_released(repo: Path, uv: str):
+    write(repo, {'pep/pipelines/gamma/pyproject.toml': pyproject('pep-gamma', '0.0.0', [])})
+    run(repo / 'pep' / 'pipelines' / 'gamma', uv, 'lock', '-q')
+    commit(repo, {})
+    assert bump(repo) == {f'pep-gamma@v{DATE}'}
+
+
+def test_a_pep_tools_change_takes_the_next_rc(repo: Path):
+    commit(repo, {'pep/tools/src/pep_tools/__init__.py': '"""pep-tools."""\n'})
+    assert bump(repo) == {'pep-tools@v1.0.0rc2'}
+    assert version_of(repo, 'pep/tools') == '1.0.0rc2'

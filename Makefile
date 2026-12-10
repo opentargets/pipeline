@@ -1,5 +1,5 @@
 ### HOUSEKEEPING TARGETS ###
-COMPONENTS := pis pps pts orchestration pos datamodels
+COMPONENTS := pis pps pts orchestration pos datamodels pep
 
 .PHONY: help clean test test-scripts dev versions
 
@@ -15,6 +15,10 @@ clean-%:
 clean-pps:
 	@rm -rf pps/.venv pps/sources/*/.venv pps/.pytest_cache pps/sources/*/.pytest_cache pps/.ruff_cache
 	@echo "cleaned pps"
+
+clean-pep:
+	@rm -rf pep/tools/.venv pep/pipelines/*/.venv pep/tools/.pytest_cache pep/pipelines/*/.pytest_cache
+	@echo "cleaned pep"
 
 clean: $(addprefix clean-,$(COMPONENTS))  ## Remove build/test artifacts from all components
 	@rm -rf .git/hooks/pre-commit
@@ -32,6 +36,11 @@ lint-pps:
 	@$(MAKE) --no-print-directory -C pps lint-all
 	@echo "lint completed for pps"
 
+# pep: pep-tools and each pep are linted and tested in their own environment (pep/makefile)
+lint-pep:
+	@$(MAKE) --no-print-directory -C pep lint
+	@echo "lint completed for pep"
+
 lint: versions $(addprefix lint-,$(COMPONENTS))  ## Run linter for all components
 	@echo "lint completed for all components"
 
@@ -45,6 +54,10 @@ test-%: dev-%
 test-pps: dev-pps
 	@$(MAKE) --no-print-directory -C pps test-all
 	@echo "tests completed for pps"
+
+test-pep: dev-pep
+	@$(MAKE) --no-print-directory -C pep test
+	@echo "tests completed for pep"
 
 # the release scripts, on a throwaway git repository
 test-scripts:  ## Run the release script tests
@@ -69,6 +82,10 @@ dev-%: %/pyproject.toml .git/hooks/pre-commit
 dev-pps: pps/pyproject.toml .git/hooks/pre-commit
 	@$(MAKE) --no-print-directory -C pps sync-all
 	@echo "dev dependencies installed for pps"
+
+dev-pep: pep/tools/pyproject.toml .git/hooks/pre-commit
+	@$(MAKE) --no-print-directory -C pep dev
+	@echo "dev dependencies installed for pep"
 
 dev: $(addprefix dev-,$(COMPONENTS))  ## Install dev dependencies for all components
 	@echo "dev dependencies installed for all components"

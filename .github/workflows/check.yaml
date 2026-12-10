@@ -23,6 +23,8 @@ jobs:
       decisions: ${{ steps.compute.outputs.decisions }}
       status: ${{ steps.compute.outputs.status }}
       pps_pins: ${{ steps.compute.outputs.pps_pins }}
+      peps: ${{ steps.compute.outputs.peps }}
+      pep_checks: ${{ steps.compute.outputs.pep_checks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,14 +39,23 @@ jobs:
         # when a PR changes a datasource docs folder or a DAG config.yaml (its prod pin).
         # pps pins are checked for the DAG folders with a pps.yaml whose pps.yaml or config.yaml
         # a PR changes; all of them when it changes the pin check.
+        # A PR tests pep-tools when it changes pep/tools/, and each pep whose folder it changes;
+        # a call tests pep-tools and the peps (pep-<name>) it names. A PR changing pep/ or a DAG
+        # folder runs the pep status and decision checks.
         run: |
           packages='${{ inputs.packages || '["orchestration","pis","pps","pts","pos","datamodels"]' }}'
-          include=$(jq -c '[.[] | select(. != "pts" and . != "pps" and (startswith("pps-") | not)) | {package: .}]' <<< "$packages")
+          include=$(jq -c '[.[] | select(. != "pts" and . != "pps" and (startswith("pps-") | not) and (startswith("pep-") | not)) | {package: .}]' <<< "$packages")
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
           decisions=false
           status=false
           pps_pins=''
+          pep_checks=false
           if [[ "${{ github.event_name }}" == pull_request ]]; then
+            peps=$(git diff --name-only HEAD^1 HEAD | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p' | sort -u \
+              | while read -r dir; do if [[ -f "pep/$dir/pyproject.toml" ]]; then echo "$dir"; fi; done | jq -Rcn '[inputs | {dir: .}]')
+            if git diff --name-only HEAD^1 HEAD | grep -qE '^(pep/|orchestration/src/orchestration/dags/)'; then
+              pep_checks=true
+            fi
             pps=$(git diff --name-only HEAD^1 HEAD | PYTHONPATH=pps/src python3 -m pps.workspace affected)
             if git diff --name-only HEAD^1 HEAD | grep -qE '^pps/docs/(sources/[^/]+/)?decisions/'; then
               decisions=true
@@ -66,6 +77,11 @@ jobs:
           else
             pps='[]'
           fi
+          if [[ "${{ github.event_name }}" != pull_request ]]; then
+            peps=$(jq -c '[.[] | select(startswith("pep-")) | if . == "pep-tools" then "tools" else "pipelines/" + (ltrimstr("pep-") | gsub("-"; "_")) end | {dir: .}]' <<< "$packages")
+          fi
+          echo "peps=$peps" >> "$GITHUB_OUTPUT"
+          echo "pep_checks=$pep_checks" >> "$GITHUB_OUTPUT"
           echo "include=$include" >> "$GITHUB_OUTPUT"
           echo "has_pts=$has_pts" >> "$GITHUB_OUTPUT"
           echo "pps=$pps" >> "$GITHUB_OUTPUT"
@@ -289,6 +305,78 @@ jobs:
         run: |
           if [[ "$DAGS" == all ]]; then dags=(); else read -ra dags <<< "$DAGS"; fi
           uv run --frozen --all-groups python -m orchestration.utils.pps_pins "${dags[@]}"
+
+  test-pep:
+    needs: matrix
+    if: needs.matrix.outputs.peps != '[]'
+    name: Test pep ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.peps) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
+
+      # a pep with pyspark in its lock has Spark tests, which need a JVM
+      - id: java
+        working-directory: pep/${{ matrix.dir }}
+        run: |
+          if uv export --frozen --no-hashes | grep -q '^pyspark=='; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.java.outputs.needed == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Sync dependencies
+        working-directory: pep/${{ matrix.dir }}
+        run: uv sync --locked --all-groups
+
+      - name: Run tests
+        working-directory: pep/${{ matrix.dir }}
+        run: uv run --frozen pytest -rxs
+
+      - name: Lint
+        working-directory: pep/${{ matrix.dir }}
+        run: uv run --frozen ruff check . && uv run --frozen ty check --output-format=github
+
+  test-pep-gate:
+    name: Test pep
+    # stable context for branch protection; green when no pep is touched
+    needs: [matrix, test-pep]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [[ '${{ needs.matrix.outputs.peps }}' != '[]' ]]; then
+            [[ "${{ needs.test-pep.result }}" == "success" ]] || exit 1
+          fi
+
+  check-pep:
+    needs: matrix
+    if: needs.matrix.outputs.pep_checks == 'true'
+    name: Check pep status and decisions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # each status moves from its version at the PR base, and a pin is a tag
+          fetch-tags: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
+      - name: Check the status files against the PR base
+        run: uv run --frozen --project pep/tools --no-dev pep status check --base HEAD^1
+      - name: Check the decision records
+        run: uv run --frozen --project pep/tools --no-dev pep decisions check
 
   test-scripts:
     name: Test release scripts

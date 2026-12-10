@@ -52,7 +52,9 @@ from typing import NoReturn
 
 from packaging.version import Version
 
-PACKAGES = ['orchestration', 'pis', 'pps', 'pts', 'pos', 'datamodels']
+PACKAGES = ['orchestration', 'pis', 'pps', 'pts', 'pos', 'datamodels', 'pep-tools']
+FOLDERS = {'pep-tools': 'pep/tools'}
+"""The folders of the packages not named after their folder."""
 WORKSPACE = 'pps'
 """The uv workspace whose members, `pps-<member>`, are tagged on their own."""
 
@@ -64,6 +66,11 @@ def list_to_str(lst, sep: str = '|') -> str:
 def bail(msg: str) -> NoReturn:
     print(f'error: {msg}', file=sys.stderr)
     sys.exit(1)
+
+
+def package_folder(package: str) -> Path:
+    """The folder of `package`, relative to the repository root."""
+    return Path(FOLDERS.get(package, package))
 
 
 def load_workspace() -> ModuleType:
@@ -145,7 +152,7 @@ def infer_type(v: Version) -> str:
 
 def get_package_version(package: str) -> Version:
     root = subprocess_run(['git', 'rev-parse', '--show-toplevel'])
-    folder = Path(package) if package in PACKAGES else member_dirs()[package]
+    folder = package_folder(package) if package in PACKAGES else member_dirs()[package]
     try:
         data = tomllib.loads((Path(root) / folder / 'pyproject.toml').read_text())
     except Exception as e:

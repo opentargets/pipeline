@@ -21,6 +21,10 @@
 # depends on is released. Core is judged the same way on its own files, its export
 # and the Dockerfile outside member stages. Docs, skills, Markdown and core's tests
 # (pps/tests/) never release a workspace member or core.
+#
+# Each pep, a uv project in pep/pipelines/<name>/ with its own lock, gets a date
+# version too, tagged `pep-<name>@v<version>`, when its folder changed outside
+# Markdown since its last tag. pep-tools (pep/tools/) is a package with rc versions.
 
 import atexit
 import io
@@ -30,6 +34,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 from datetime import UTC, date, datetime
 from functools import cache
 from pathlib import Path, PurePosixPath
@@ -45,10 +50,13 @@ from tag import (
     get_release_tags,
     load_workspace,
     member_dirs,
+    package_folder,
     subprocess_run,
 )
 
 DEPENDANTS: dict[str, tuple[str, ...]] = {'datamodels': ('pts', 'pos')}
+PEPS = Path('pep/pipelines')
+"""The folder of the peps, each a uv project with its own lock."""
 DATE_VARIABLE = 'PR_RELEASE_DATE'
 """An ISO date that replaces today's UTC date in member versions, for tests."""
 
@@ -63,7 +71,7 @@ def has_changed(package: str, versions: list[Version]) -> bool:
         f'{package}@v{versions[-1]}',
         'HEAD',
         '--',
-        f'{package}/',
+        f'{package_folder(package).as_posix()}/',
         *(f'{dep}/' for dep, users in DEPENDANTS.items() if package in users),
     ])
     return bool(diff)
@@ -189,6 +197,8 @@ def member_changed(workspace: ModuleType, member: Any, all_members: list[Any]) -
 
 def workspace_bumps() -> list[tuple[str, Version]]:
     """The next rc of core if core changed, and a date version for each member to release."""
+    if not Path(WORKSPACE).is_dir():
+        return []
     workspace = load_workspace()
     all_members = workspace.members(workspace.ROOT)
     changed = {m.package for m in all_members if member_changed(workspace, m, all_members)}
@@ -202,6 +212,34 @@ def workspace_bumps() -> list[tuple[str, Version]]:
     return bumps
 
 
+# peps
+######
+
+
+def pep_folders() -> dict[str, Path]:
+    """The folder of each pep, by distribution name."""
+    folders = sorted(path.parent for path in PEPS.glob('*/pyproject.toml'))
+    return {tomllib.loads((f / 'pyproject.toml').read_text())['project']['name']: f for f in folders}
+
+
+def pep_changed(package: str, folder: Path) -> bool:
+    """Whether `package` was never released, or its folder changed outside Markdown since its last tag."""
+    versions = get_release_tags(package, merged='origin/main')
+    if not versions:
+        return True
+    diff = subprocess_run(['git', 'diff', '--name-only', f'{package}@v{versions[-1]}', 'HEAD', '--', f'{folder}/'])
+    return any(not path.endswith('.md') for path in diff.splitlines())
+
+
+def pep_bumps() -> list[tuple[str, Version]]:
+    """A date version for each pep to release."""
+    return [
+        (package, get_next_date_version(get_release_tags(package, merged='origin/main')))
+        for package, folder in pep_folders().items()
+        if pep_changed(package, folder)
+    ]
+
+
 def main():
     package_bumps = []
     for package in packages_to_bump():
@@ -209,20 +247,28 @@ def main():
         current = get_package_version(package)
         package_bumps.append((package, get_next_version(package, current, tags)))
     member_bumps = workspace_bumps()
-    bumps = package_bumps + member_bumps
+    peps = pep_bumps()
+    bumps = package_bumps + member_bumps + peps
 
     if not bumps:
         print('no packages changed', file=sys.stderr)
         return
 
     for package, version in package_bumps:
-        subprocess_run(['uv', '--directory', package, 'version', str(version)])
+        subprocess_run(['uv', '--directory', package_folder(package).as_posix(), 'version', str(version)])
     for package, version in member_bumps:
         subprocess_run(['uv', '--directory', WORKSPACE, 'version', '--package', package, str(version), '--no-sync'])
 
     for package, _ in package_bumps:
-        subprocess_run(['uv', '--directory', package, 'lock', '--check'])
-        subprocess_run(['git', 'add', f'{package}/pyproject.toml', f'{package}/uv.lock'])
+        folder = package_folder(package).as_posix()
+        subprocess_run(['uv', '--directory', folder, 'lock', '--check'])
+        subprocess_run(['git', 'add', f'{folder}/pyproject.toml', f'{folder}/uv.lock'])
+    folders = pep_folders()
+    for package, version in peps:
+        folder = folders[package].as_posix()
+        subprocess_run(['uv', '--directory', folder, 'version', str(version), '--no-sync'])
+        subprocess_run(['uv', '--directory', folder, 'lock', '--check'])
+        subprocess_run(['git', 'add', f'{folder}/pyproject.toml', f'{folder}/uv.lock'])
     if member_bumps:
         folders = {**member_dirs(), WORKSPACE: Path(WORKSPACE)}
         subprocess_run(['uv', '--directory', WORKSPACE, 'lock', '--check'])

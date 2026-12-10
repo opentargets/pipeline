@@ -38,6 +38,11 @@ repos:
         args: [--directory, datamodels]
         files: ^datamodels/
         always_run: false
+      - id: ty
+        name: ty pep-tools
+        args: [--directory, pep/tools]
+        files: ^pep/tools/
+        always_run: false
 
   - repo: local
     hooks:

@@ -10,6 +10,7 @@ on:
       - 'pts@v[0-9]+.[0-9]+.[0-9]+*'
       - 'pos@v[0-9]+.[0-9]+.[0-9]+*'
       - 'pps-*@v[0-9]+.[0-9]+.[0-9]+*'
+      - 'pep-*@v[0-9]+.[0-9]+.[0-9]+*'
 
 jobs:
   decide:
@@ -41,13 +42,17 @@ jobs:
             folder=$(PYTHONPATH=pps/src python3 -m pps.workspace members | jq -r --arg p "$package" '.[] | select(.package == $p) | .member')
             image=$(PYTHONPATH=pps/src python3 -m pps.workspace stages | jq --arg m "$folder" 'any(. == $m)')
             stage="$folder"
+          elif [[ "$package" == pep-* && "$package" != pep-tools ]]; then
+            # a pep: a date version, never final; its image is built by the DAG that runs it
+            final=false
+            image=false
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then  # final when version is like 1.2.3
             final=true
           else
             final=false
           fi
-          if [[ "$package" == pps ]]; then
-            image=false  # pps core runs no step on its own: only its members publish images
+          if [[ "$package" == pps || "$package" == pep-tools ]]; then
+            image=false  # pps core and pep-tools run no step on their own
           fi
           {
             echo "final=$final"
