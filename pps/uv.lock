@@ -1948,7 +1948,7 @@ test = [{ name = "pytest", specifier = ">=9.0.3" }]
 
 [[package]]
 name = "pps-smoke-polars"
-version = "0.0.0.dev1"
+version = "0.0.0.dev2"
 source = { editable = "sources/smoke_polars" }
 dependencies = [
     { name = "polars" },
