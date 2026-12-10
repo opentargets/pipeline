@@ -144,6 +144,6 @@ jobs:
           draft: true
           name: ${{ needs.decide.outputs.package }} ${{ needs.decide.outputs.version }}
           body: |
-            This is the ${{ needs.decide.outputs.package }} version used for Open Targets `<RELEASE>` release.
+            This is the ${{ needs.decide.outputs.package }} version ${{ needs.decide.outputs.package == 'pep-tools' && 'released with' || 'used for' }} Open Targets `<RELEASE>` release.
 
             `REMEMBER TO GENERATE RELEASE NOTES USING THE PREVIOUS FINAL RELEASE AS PREVIOUS TAG`

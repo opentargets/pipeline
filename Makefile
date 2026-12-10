@@ -17,7 +17,8 @@ clean-pps:
 	@echo "cleaned pps"
 
 clean-pep:
-	@rm -rf pep/tools/.venv pep/pipelines/*/.venv pep/tools/.pytest_cache pep/pipelines/*/.pytest_cache
+	@rm -rf pep/tools/.venv pep/pipelines/*/.venv pep/tools/.pytest_cache pep/pipelines/*/.pytest_cache \
+		pep/tools/.ruff_cache pep/pipelines/*/.ruff_cache
 	@echo "cleaned pep"
 
 clean: $(addprefix clean-,$(COMPONENTS))  ## Remove build/test artifacts from all components

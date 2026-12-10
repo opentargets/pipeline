@@ -385,3 +385,15 @@ def test_a_pep_tools_change_takes_the_next_rc(repo: Path):
     commit(repo, {'pep/tools/src/pep_tools/__init__.py': '"""pep-tools."""\n'})
     assert bump(repo) == {'pep-tools@v1.0.0rc2'}
     assert version_of(repo, 'pep/tools') == '1.0.0rc2'
+
+
+def test_a_pep_named_apart_from_its_folder_fails_the_bump(repo: Path):
+    commit(repo, {'pep/pipelines/alpha/pyproject.toml': pyproject('pep_alpha', MEMBER_INITIAL, [])})
+    result = subprocess.run([sys.executable, 'scripts/pr.py'], cwd=repo, capture_output=True, text=True, env=ENV)
+    assert result.returncode == 1
+    assert 'names the pep pep_alpha, not pep-alpha, the name of its folder' in result.stderr
+
+
+def test_markdown_beside_code_in_a_pep_releases_it(repo: Path):
+    commit(repo, {'pep/pipelines/beta/README.md': '# beta\n', 'pep/pipelines/beta/run.sh': 'echo beta\n'})
+    assert bump(repo) == {f'pep-beta@v{DATE}'}

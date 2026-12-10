@@ -217,9 +217,14 @@ def workspace_bumps() -> list[tuple[str, Version]]:
 
 
 def pep_folders() -> dict[str, Path]:
-    """The folder of each pep, by distribution name."""
-    folders = sorted(path.parent for path in PEPS.glob('*/pyproject.toml'))
-    return {tomllib.loads((f / 'pyproject.toml').read_text())['project']['name']: f for f in folders}
+    """The folder of each pep, by distribution name, which is `pep-<folder in kebab case>`."""
+    found = {}
+    for folder in sorted(path.parent for path in PEPS.glob('*/pyproject.toml')):
+        name = tomllib.loads((folder / 'pyproject.toml').read_text())['project']['name']
+        if name != (expected := 'pep-' + folder.name.replace('_', '-')):
+            bail(f'{folder}/pyproject.toml names the pep {name}, not {expected}, the name of its folder')
+        found[name] = folder
+    return found
 
 
 def pep_changed(package: str, folder: Path) -> bool:

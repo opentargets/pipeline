@@ -248,3 +248,8 @@ def test_an_existing_workspace_entry_with_other_spacing_is_kept(repo: Path) -> N
     (repo / 'pipeline.code-workspace').write_text(text)
     scaffold(repo, 'ukb_ppp', lock=fake_lock)
     assert (repo / 'pipeline.code-workspace').read_text() == text
+
+
+def test_the_name_of_pep_tools_is_reserved(repo: Path) -> None:
+    with pytest.raises(InvalidPepNameError, match="'tools' is reserved"):
+        scaffold(repo, 'tools', lock=fake_lock)

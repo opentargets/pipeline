@@ -52,7 +52,8 @@ jobs:
           pep_checks=false
           if [[ "${{ github.event_name }}" == pull_request ]]; then
             peps=$(git diff --name-only HEAD^1 HEAD | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p' | sort -u \
-              | while read -r dir; do if [[ -f "pep/$dir/pyproject.toml" ]]; then echo "$dir"; fi; done | jq -Rcn '[inputs | {dir: .}]')
+              | while read -r dir; do if [[ -f "pep/$dir/pyproject.toml" ]]; then echo "$dir"; fi; done \
+              | jq -Rcn '[inputs | {dir: ., name: (if . == "tools" then "pep-tools" else "pep-" + (ltrimstr("pipelines/") | gsub("_"; "-")) end)}]')
             if git diff --name-only HEAD^1 HEAD | grep -qE '^(pep/|orchestration/src/orchestration/dags/)'; then
               pep_checks=true
             fi
@@ -78,7 +79,7 @@ jobs:
             pps='[]'
           fi
           if [[ "${{ github.event_name }}" != pull_request ]]; then
-            peps=$(jq -c '[.[] | select(startswith("pep-")) | if . == "pep-tools" then "tools" else "pipelines/" + (ltrimstr("pep-") | gsub("-"; "_")) end | {dir: .}]' <<< "$packages")
+            peps=$(jq -c '[.[] | select(startswith("pep-")) | {dir: (if . == "pep-tools" then "tools" else "pipelines/" + (ltrimstr("pep-") | gsub("-"; "_")) end), name: .}]' <<< "$packages")
           fi
           echo "peps=$peps" >> "$GITHUB_OUTPUT"
           echo "pep_checks=$pep_checks" >> "$GITHUB_OUTPUT"
@@ -309,7 +310,7 @@ jobs:
   test-pep:
     needs: matrix
     if: needs.matrix.outputs.peps != '[]'
-    name: Test pep ${{ matrix.dir }}
+    name: Test pep ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
