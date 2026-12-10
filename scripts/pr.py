@@ -124,9 +124,9 @@ def get_next_date_version(versions: list[Version]) -> Version:
 
 
 def is_ignored(path: str) -> bool:
-    """Markdown, `.agents/` folders, and the docs of the workspace (`pps/docs/`) or of a member (its `docs/`)."""
+    """Markdown, `.agents/` folders, and the docs of the workspace (`pps/docs/`)."""
     parts = PurePosixPath(path).parts
-    docs = parts[:2] == (WORKSPACE, 'docs') or (parts[:2] == (WORKSPACE, 'sources') and parts[3:4] == ('docs',))
+    docs = parts[:2] == (WORKSPACE, 'docs')
     return path.endswith('.md') or '.agents' in parts[:-1] or docs
 
 

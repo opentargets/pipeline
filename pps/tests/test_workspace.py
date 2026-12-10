@@ -244,14 +244,6 @@ def test_member_stage_installs_its_member_on_core():
     assert 'uv sync --frozen --no-dev --package pps-smoke-polars' in stages['smoke_polars']
 
 
-def test_default_target_is_core():
-    """`docker build pps`, as the core image is published, builds the base stage only."""
-    text = (ROOT / 'Dockerfile').read_text()
-    froms = [line.strip() for line in text.splitlines() if re.match(r'\s*FROM\s', line, re.IGNORECASE)]
-
-    assert froms[-1] == f'FROM {BASE_STAGE}'
-
-
 def _declare_tasks(root: Path, path: str, package: str, modules: tuple[str, ...]) -> None:
     pyproject = root / path / 'pyproject.toml'
     pyproject.write_text(pyproject.read_text() + f'[project.entry-points."pps.tasks"]\ntasks = "{package}"\n')

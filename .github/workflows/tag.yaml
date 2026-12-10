@@ -46,6 +46,9 @@ jobs:
           else
             final=false
           fi
+          if [[ "$package" == pps ]]; then
+            image=false  # pps core runs no step on its own: only its members publish images
+          fi
           {
             echo "final=$final"
             echo "image=$image"
@@ -65,7 +68,7 @@ jobs:
 
   publish:
     needs: [decide, check]
-    if: needs.decide.outputs.member != 'true'
+    if: needs.decide.outputs.member != 'true' && needs.decide.outputs.image == 'true'
     permissions:
       contents: read
       id-token: write
@@ -121,11 +124,13 @@ jobs:
             europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/${{ needs.decide.outputs.package }}:${{ needs.decide.outputs.version }}
 
   release:
-    needs: [decide, publish]
+    needs: [decide, check, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    if: ${{ needs.decide.outputs.final == 'true' }}
+    # pps core publishes no image, so its final releases follow a skipped publish
+    if: >-
+      always() && needs.decide.outputs.final == 'true' && needs.check.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     steps:
       - id: release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5

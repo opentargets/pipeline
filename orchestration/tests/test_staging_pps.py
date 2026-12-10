@@ -353,7 +353,7 @@ class TestImportChecks:
         with pytest.raises(
             ValueError,
             match=r'dag a_dag: step smoke_again: gwas_catalog.top_hit_ingestion is outside pps-smoke-spark '
-            r'and its workspace dependencies \[pps-spark\]',
+            r'and its workspace dependencies \[pps, pps-spark\]',
         ):
             broken(tmp_path, pps=pps)
 

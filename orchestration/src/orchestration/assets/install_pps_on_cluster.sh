@@ -78,10 +78,6 @@ function spark_python() {
 }
 
 function main() {
-    local cluster_name
-    cluster_name=$(/usr/share/google/get_metadata_value attributes/dataproc-cluster-name)
-    echo "export DATAPROC_CLUSTER_NAME=${cluster_name}" >> /etc/profile.d/custom_env_vars.sh
-
     resolve_package
     local python
     python=$(spark_python)

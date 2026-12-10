@@ -83,7 +83,7 @@ def parse_args() -> str:
     if len(sys.argv) == 2 and sys.argv[1] in PACKAGES:
         return sys.argv[1]
     if len(sys.argv) == 2 and sys.argv[1].startswith(f'{WORKSPACE}-'):
-        package = re.sub(r'[-_.]+', '-', sys.argv[1]).lower()
+        package = load_workspace().canonical_name(sys.argv[1])
         if package in member_dirs():
             return package
         bail(f'{sys.argv[1]} is not a member of the {WORKSPACE} workspace: {list_to_str(member_dirs())}')

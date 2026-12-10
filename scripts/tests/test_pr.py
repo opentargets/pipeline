@@ -183,7 +183,6 @@ def test_a_dependant_change_releases_only_the_dependant(repo: Path):
     'path',
     [
         'pps/sources/base/README.md',
-        'pps/sources/base/docs/notes.txt',
         'pps/docs/sources/base/status.yaml',
         'pps/.agents/skills/x/SKILL.md',
         'pps/.agents/notes.txt',

@@ -68,21 +68,11 @@ credentials unless `GCS_AUTH_TYPE` is set.
 
 ### Running with Docker
 
-You can also launch PPS with Docker:
-```sh
-docker run ghcr.io/opentargets/pps:latest -h
-```
-
-To build your own Docker image, run the following command from this `pps/` folder,
-the build context the tag workflow uses:
-
-```sh
-docker build -t pps .
-```
-
-The Dockerfile holds core in its `base` stage and, for each member run in a container
-(a Google Batch step), a stage named after the member folder that installs only that
-member on core:
+The Dockerfile holds core in its `base` stage, the build base of member images, and, for
+each member run in a container (a Google Batch step), a stage named after the member
+folder that installs only that member on core. Core runs no step on its own, so only
+member images are published. Build one from this `pps/` folder, the build context the tag
+workflow uses:
 
 ```sh
 docker build --target smoke_polars -t pps-smoke-polars .
