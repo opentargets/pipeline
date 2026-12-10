@@ -488,3 +488,5 @@ after another. Cost about $9 (Haiku about $4, the VM about $5); both VMs were de
 - Against their release, answered genes: 4,038 of 5,088 agree (79.4%), kappa 0.67, as in the candidate
   run (79%, 0.67).
 - The snapshot is write-once, so a rerun that answers the 14 genes conflicts with it.
+- Decision, 2026-12-10: the snapshot is kept as is. The 14 refused genes are a known gap, listed in the
+  PR and the docs.
