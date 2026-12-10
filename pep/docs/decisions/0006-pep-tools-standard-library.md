@@ -19,7 +19,7 @@ The tools run from the checkout, in CI and by agents, and must stay cheap to kee
 
 ## Decision
 
-pep-tools declares no runtime dependency; pytest, ruff and ty are dependency groups [spec-tools]. Status files and decision frontmatter are TOML, which the standard library reads. The tools write the YAML files of orchestration from templates and never read them.
+pep-tools declares no runtime dependency; pytest, ruff and ty are dependency groups [spec-tools]. Status files and decision frontmatter are TOML, which the standard library reads. The tools write the YAML files of orchestration from templates only.
 
 ## Consequences
 

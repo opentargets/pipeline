@@ -24,7 +24,7 @@ The staging DAGs already run arbitrary Dataproc jobs, Batch jobs and VMs; pps ad
 
 ## Decision
 
-A pep DAG is an ordinary staging DAG. Its steps carry the commands the implementer writes: the pep's own command line, install script or image [spec-raw-commands]. Orchestration has no pep-specific code [spec-no-pep-code]; the only addition is the generic setup `build` entry (decision 3). Otter is allowed and encouraged, never required.
+A pep DAG is an ordinary staging DAG. Its steps carry the commands the implementer writes: the pep's own command line, install script or image [spec-raw-commands]. Orchestration has no pep-specific code [spec-no-pep-code]; the only addition is the generic setup `build` entry (decision 3). A pep may use Otter, and is encouraged to.
 
 ## Consequences
 

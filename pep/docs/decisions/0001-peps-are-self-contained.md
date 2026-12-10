@@ -15,7 +15,12 @@ claim = "The pps core, shared engines and one shared lock coupled every member t
 [[evidence]]
 id = "spec-one-lock"
 source = "vault: Projects/pre-pipeline-stage/PRD/2026-12-10-pep.md, Decisions 1 and 12"
-claim = "Each pep is its own uv project with its own uv.lock under pep/pipelines/<name>, with no workspace, core, engines or shared code, named <name>, pep-<name> and pep_<name>."
+claim = "Each pep is its own uv project with its own lock, with no workspace, core package, engines or shared code; its folder, DAG folder and docs folder are <name>, its distribution pep-<name> and its import package pep_<name>."
+
+[[evidence]]
+id = "scaffold-layout"
+source = "pep/tools/src/pep_tools/scaffold.py"
+claim = "pep scaffold writes the module of a pep to pep/pipelines/<name>."
 
 [[evidence]]
 id = "fact-pts-tag"
@@ -29,7 +34,7 @@ pps shared a core package, two engines and one lock across its members, so one m
 
 ## Decision
 
-A pep is a uv project of its own in `pep/pipelines/<name>/`, with its own `uv.lock`, dependencies and tests [spec-one-lock]. There is no workspace, no core and no shared code. A pep that reuses pts depends on it from a git tag [fact-pts-tag]. The folder, docs folder and DAG folder are `<name>`; the distribution is `pep-<name>`; the import package is `pep_<name>`.
+A pep is a uv project of its own, with its own `uv.lock`, dependencies and tests [spec-one-lock], in `pep/pipelines/<name>/` [scaffold-layout]. There is no workspace, no core and no shared code. A pep that reuses pts depends on it from a git tag [fact-pts-tag]. The folder, docs folder and DAG folder are `<name>`; the distribution is `pep-<name>`; the import package is `pep_<name>`.
 
 ## Consequences
 

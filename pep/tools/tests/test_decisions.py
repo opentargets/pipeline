@@ -154,3 +154,75 @@ def test_the_command_line_reports_problems_and_counts_valid_records(
     write(repo, record().replace('## Context\n', ''))
     assert main(['decisions', 'check', '--repo', str(repo)]) == 1
     assert capsys.readouterr().err == f'{PEP_WIDE}/0001-own-lock.md: missing section "## Context"\n'
+
+
+def test_footnotes_reference_links_images_and_comments_are_not_citations(repo: Path) -> None:
+    body = (
+        'Peps share nothing [one-lock][^1], see the [uv docs][uv] and ![diagram](d.png).\n\n'
+        '[uv]: https://docs.astral.sh/uv\n[^1]: A footnote.\n\n<!-- [draft] -->\n\n'
+        '1. [ ] relock\n> - [x] test\n\n````md\n```\n[nested]\n```\n````\n'
+    )
+    write(repo, record(body=body))
+    assert problems(repo) == []
+
+
+def test_supersede_links_are_checked_against_every_record_sharing_an_id(repo: Path) -> None:
+    write(repo, record(status='superseded', extra='superseded_by = 2\n'))
+    write(repo, record(number=2, title='Plain'), name='0002-b.md')
+    write(repo, record(number=2, title='Replacement', extra='supersedes = [1]\n'), name='0002-c.md')
+    found = problems(repo)
+    assert not any('does not list 1' in p for p in found)
+    assert f'{PEP_WIDE}/0002-b.md: id 2 is used by more than one record in {PEP_WIDE}' in found
+
+
+def test_links_to_missing_records_are_reported(repo: Path) -> None:
+    write(repo, record(status='superseded', extra='superseded_by = 3\nsupersedes = [7]\n'))
+    assert problems(repo) == [
+        f'{PEP_WIDE}/0001-own-lock.md: superseded by 3, which is no valid record in {PEP_WIDE}',
+        f'{PEP_WIDE}/0001-own-lock.md: supersedes 7, which is no valid record in {PEP_WIDE}',
+    ]
+
+
+def test_a_supersede_link_back_that_is_missing_is_reported(repo: Path) -> None:
+    write(repo, record())
+    write(repo, record(number=2, title='Peps share one lock', extra='supersedes = [1]\n'), name='0002-one-lock.md')
+    assert problems(repo) == [f'{PEP_WIDE}/0002-one-lock.md: supersedes 1, but 1 is not superseded by 2']
+
+
+@pytest.mark.parametrize(
+    ('extra', 'message'),
+    [
+        ('supersedes = [1]\n', 'record 1 supersedes itself'),
+        ('supersedes = [3, 3]\n', 'supersedes lists a record more than once'),
+    ],
+)
+def test_a_record_cannot_supersede_itself_or_a_record_twice(repo: Path, extra: str, message: str) -> None:
+    write(repo, record(extra=extra))
+    assert problems(repo) == [f'{PEP_WIDE}/0001-own-lock.md: frontmatter: {message}']
+
+
+@pytest.mark.parametrize(
+    ('change', 'message'),
+    [
+        (('date = 2026-12-10', 'date = 2026-12-10T10:00:00'), 'date must be a date'),
+        (('id = 1', 'id = true'), 'id must be a positive integer, not True'),
+        (('[scope]\npaths = ["pep/pipelines/**"]', 'scope = "pep"'), 'scope must be a table'),
+        (('paths = ["pep/pipelines/**"]', 'paths = [""]'), "scope.paths must hold non-empty globs, not ''"),
+        (('id = "one-lock"', 'id = "One Lock"'), "evidence id 'One Lock' is not lowercase letters, digits and dashes"),
+        (
+            ('lock."\n+++', 'lock."\n\n[[evidence]]\nid = "one-lock"\nsource = "s"\nclaim = "c"\n+++'),
+            'evidence ids used more than once: one-lock',
+        ),
+    ],
+)
+def test_frontmatter_types_are_checked(repo: Path, change: tuple[str, str], message: str) -> None:
+    write(repo, record().replace(*change, 1))
+    [problem] = problems(repo)
+    assert message in problem
+
+
+def test_a_record_that_is_not_utf8_is_reported(repo: Path) -> None:
+    path = repo / PEP_WIDE / '0001-own-lock.md'
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'+++\nid = 1\ntitle = "\xff"\n+++\n')
+    assert problems(repo) == [f'{PEP_WIDE}/0001-own-lock.md: is not UTF-8 text']

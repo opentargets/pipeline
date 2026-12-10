@@ -51,18 +51,20 @@ FILE_NAME = re.compile(r'(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md')
 """The name of a record file, `NNNN-<kebab-slug>.md`."""
 EVIDENCE_ID = re.compile(r'[a-z0-9][a-z0-9-]*')
 """An evidence id, cited in the body as `[<id>]`."""
-FRONTMATTER = re.compile(r'\+\+\+\n(.*?)^\+\+\+\n?(.*)', re.MULTILINE | re.DOTALL)
+FRONTMATTER = re.compile(r'\+\+\+[ \t]*\r?\n(.*?)^\+\+\+[ \t]*\r?$\n?(.*)', re.MULTILINE | re.DOTALL)
 """A record: TOML frontmatter between `+++` lines, then the Markdown body."""
-BRACKETED = re.compile(r'(?<!\\)\[([^\[\]\n]*)\](?!\()')
-"""Bracketed text outside an inline link `[text](url)`: a citation, defined or not."""
-TASK_MARKER = re.compile(r'^(\s*[-*+]\s+)\[[ xX]\]', re.MULTILINE)
-"""A task-list marker, `- [ ]` or `- [x]`, which is no citation."""
-CODE = re.compile(r'^(```|~~~).*?^\1[^\n]*$|`[^`\n]*`', re.MULTILINE | re.DOTALL)
-"""A fenced code block or inline code, which holds no citation."""
+BRACKETED = re.compile(r'(?<![\\!\]])\[([^\[\]\n^][^\[\]\n]*)\](?![(\[:])')
+"""Bracketed text that is a citation: a link, a reference link, its definition, an image and a footnote are none."""
+TASK_MARKER = re.compile(r'^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]', re.MULTILINE)
+"""A task-list marker, `- [ ]`, `1. [x]` or `> - [ ]`, which is no citation."""
+CODE = re.compile(r'^(`{3,}|~{3,}).*?^\1[^\n]*$|`[^`\n]*`|<!--.*?-->', re.MULTILINE | re.DOTALL)
+"""A fenced code block, closed by a fence at least as long, inline code, or an HTML comment: none holds a citation."""
 
 
 class RecordStatus(StrEnum):
-    """Record status of a decision record: accepted by a merged PR, and superseded by a later record.
+    """Record status of a decision record.
+
+    A record is proposed while its PR is open, accepted by its merge, and superseded by a later record.
 
     >>> RecordStatus('accepted')
     <RecordStatus.ACCEPTED: 'accepted'>
@@ -140,7 +142,7 @@ class Frontmatter:
                 date=_date(data['date']),
                 supersedes=tuple(_integer(i, 'supersedes') for i in _array(data.get('supersedes', []), 'supersedes')),
                 superseded_by=_integer(data['superseded_by'], 'superseded_by') if 'superseded_by' in data else None,
-                paths=tuple(_text(p, 'scope.paths') for p in _array(scope['paths'], 'scope.paths')),
+                paths=tuple(_glob(p) for p in _array(scope['paths'], 'scope.paths')),
                 evidence=tuple(_evidence(e) for e in _array(data.get('evidence', []), 'evidence')),
             )
         except InvalidTableError as e:
@@ -157,6 +159,10 @@ class Frontmatter:
         """
         if not self.paths:
             raise InvalidDecisionError('frontmatter: scope needs at least one path')
+        if self.id in self.supersedes or self.superseded_by == self.id:
+            raise InvalidDecisionError(f'frontmatter: record {self.id} supersedes itself')
+        if len(set(self.supersedes)) != len(self.supersedes):
+            raise InvalidDecisionError('frontmatter: supersedes lists a record more than once')
         if (self.status == RecordStatus.SUPERSEDED) != (self.superseded_by is not None):
             raise InvalidDecisionError('frontmatter: superseded_by is set for, and only for, status superseded')
         ids = [e.id for e in self.evidence]
@@ -191,7 +197,12 @@ def check(repo: Path) -> CheckResult:
     problems: dict[str, list[str]] = {}
     for path in sorted(p for folder in FOLDERS for p in repo.glob(f'{folder}/*.md')):
         relative = path.relative_to(repo).as_posix()
-        frontmatter, problems[relative] = _parse(relative, path.read_text())
+        try:
+            text = path.read_text(encoding='utf-8')
+        except UnicodeDecodeError:
+            problems[relative] = ['is not UTF-8 text']
+            continue
+        frontmatter, problems[relative] = _parse(relative, text)
         if frontmatter is not None:
             decisions.append(Decision(relative, frontmatter))
     for folder in sorted({d.folder for d in decisions}):
@@ -237,13 +248,13 @@ def _links(folder: str, decisions: list[Decision]) -> dict[str, list[str]]:
             found.append(f'id {fm.id} is used by more than one record in {folder}')
         if (new_id := fm.superseded_by) is not None:
             if new_id not in by_id:
-                found.append(f'superseded by {new_id}, which does not exist in {folder}')
-            elif fm.id not in by_id[new_id][0].supersedes:
+                found.append(f'superseded by {new_id}, which is no valid record in {folder}')
+            elif not any(fm.id in other.supersedes for other in by_id[new_id]):
                 found.append(f'superseded by {new_id}, but {new_id} does not list {fm.id} in supersedes')
         for old_id in fm.supersedes:
             if old_id not in by_id:
-                found.append(f'supersedes {old_id}, which does not exist in {folder}')
-            elif by_id[old_id][0].superseded_by != fm.id:
+                found.append(f'supersedes {old_id}, which is no valid record in {folder}')
+            elif not any(other.superseded_by == fm.id for other in by_id[old_id]):
                 found.append(f'supersedes {old_id}, but {old_id} is not superseded by {fm.id}')
     return problems
 
@@ -285,14 +296,14 @@ def _integer(value: Any, key: str) -> int:
     return value
 
 
-def _text(value: Any, key: str) -> str:
-    """The string `value` in the array at `key`.
+def _glob(value: Any) -> str:
+    """The glob `value` of `scope.paths`, a non-empty string.
 
-    >>> _text('pep/**', 'scope.paths')
+    >>> _glob('pep/**')
     'pep/**'
     """
-    if not isinstance(value, str):
-        raise InvalidTableError(f'{key} must hold strings, not {value!r}')
+    if not isinstance(value, str) or not value:
+        raise InvalidTableError(f'scope.paths must hold non-empty globs, not {value!r}')
     return value
 
 

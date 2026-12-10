@@ -9,14 +9,14 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class CheckResult:
-    """How many files a check found valid, and the problems found.
+    """How many files a check found with no problem, and the problems found.
 
     >>> CheckResult(valid=0, problems=('pep/docs/ukb_ppp/status.toml: missing key phase',)).ok
     False
     """
 
     valid: int
-    """Number of files that are valid on their own."""
+    """Number of files with no problem."""
     problems: tuple[str, ...]
     """Problems as `<path>: <message>`."""
 
