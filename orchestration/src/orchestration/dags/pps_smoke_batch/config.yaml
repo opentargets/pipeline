@@ -6,14 +6,14 @@ env: test
 environments:
   prod:
     input: {}
-    output: gs://ot_orchestration/test/pps_smoke_batch/prod/20261209T233204
+    output: gs://ot_orchestration/test/pps_smoke_batch/prod/20261210T095017
     scratchpad:
-      pps_version: 0.0.0.dev1.feat-pps-batch-images.24bca19
+      pps_version: 0.0.0.dev2.run-pps-smoke-batch.c77004c
   test:
     input: {}
-    output: gs://ot_orchestration/test/pps_smoke_batch/test/20261209T233204
+    output: gs://ot_orchestration/test/pps_smoke_batch/test/20261210T095017
     scratchpad:
-      pps_version: 0.0.0.dev1.feat-pps-batch-images.24bca19
+      pps_version: 0.0.0.dev2.run-pps-smoke-batch.c77004c
 
 steps:
   # in pps.yaml: runs the pps step in the member image, on its Batch infrastructure
