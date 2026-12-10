@@ -15,6 +15,7 @@ from orchestration.models.staging_dag.placeholders import check_rendered
 from orchestration.models.staging_dag.pps import PPS_VERSION_KEY, PpsConfig
 from orchestration.models.staging_dag.pps_checks import (
     check_images,
+    check_pin,
     check_placeholder_syntax,
     check_pps,
     check_projects,
@@ -152,6 +153,7 @@ class StagingDagConfig:
             pps_text = pps_path.read_text()
             check_placeholder_syntax(self.dag_id, config_path.read_text(), pps_text)
             self.pps = PpsConfig.model_validate(yaml.safe_load(pps_text))
+            check_pin(self.dag_id, self.pps, self.environments.env, self.environment)
             check_pps(self.dag_id, self.pps, self.environment)
 
         raw = {k: v for k, v in self.app_config.config.items() if k not in StagingEnvironments.model_fields}

@@ -13,6 +13,7 @@ from string import Template
 from typing import TYPE_CHECKING, Any
 
 from orchestration.models.staging_dag.placeholders import nested_strings
+from orchestration.models.staging_dag.pps import PPS_VERSION_KEY
 from orchestration.utils.common import GCP_PROJECT_GENETICS
 
 if TYPE_CHECKING:
@@ -178,6 +179,19 @@ def check_steps(dag_id: str, steps: dict[str, Any], pps: PpsConfig | None) -> No
             raise PpsCheckError(dag_id, f'step {name} is neither in pps.yaml nor defined itself')
     if unused := sorted(pps_steps - set(steps)):
         raise PpsCheckError(dag_id, f'step {unused[0]} of pps.yaml is used by no DAG step')
+
+
+def check_pin(dag_id: str, pps: PpsConfig, env: str, environment: StagingEnvironment) -> None:
+    """Check that the selected environment pins the version of the member.
+
+    Raises:
+        PpsCheckError: If the scratchpad of the environment has no `pps_version`.
+    """
+    if PPS_VERSION_KEY not in environment.scratchpad:
+        raise PpsCheckError(
+            dag_id,
+            f'environment {env} has no {PPS_VERSION_KEY}, the version of {pps.package} to run, in its scratchpad',
+        )
 
 
 def check_pps(dag_id: str, pps: PpsConfig, environment: StagingEnvironment, root: Path = PPS_ROOT) -> None:

@@ -326,6 +326,20 @@ class TestImportChecks:
         with pytest.raises(ValueError, match=r'dag a_dag: step smoke is neither in pps.yaml nor defined itself'):
             broken(tmp_path, pps=None)
 
+    def test_rejects_an_environment_without_pps_version(self, tmp_path: Path) -> None:
+        config = CONFIG.replace(f'pps_version: {PPS_VERSION}, ', '')
+        with pytest.raises(
+            ValueError, match=r'dag a_dag: environment test has no pps_version, the version of pps-smoke-spark to run'
+        ):
+            StagingDagConfig(write_dag(tmp_path, config))
+
+    def test_rejects_a_batch_dag_whose_environment_has_no_pps_version(self, tmp_path: Path) -> None:
+        config = BATCH_CONFIG.replace(f'pps_version: {PPS_VERSION}', 'rows: 2')
+        with pytest.raises(
+            ValueError, match=r'dag a_dag: environment test has no pps_version, the version of pps-smoke-polars to run'
+        ):
+            StagingDagConfig(write_dag(tmp_path, config, BATCH_PPS))
+
     def test_rejects_a_pps_step_no_dag_step_uses(self, tmp_path: Path) -> None:
         pps = PPS + '  unused:\n    - name: pyspark write unused\n      step: smoke_spark.write_smoke\n'
         with pytest.raises(ValueError, match=r'dag a_dag: step unused of pps.yaml is used by no DAG step'):
