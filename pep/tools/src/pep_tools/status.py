@@ -4,7 +4,7 @@ Each pep has one status file, `pep/docs/<name>/status.toml`:
 
     pep = "ukb_ppp"
     phase = "production"
-    pin = "pep-ukb-ppp@v2026.12.10"   # the release tag prod runs, from production on
+    pin = "pep-ukb-ppp@v2026.12.10"   # the release tag prod runs, from the first production on
 
     [[history]]
     phase = "approved"
@@ -16,8 +16,9 @@ moving the phase one step forward: verifying, approved, tested, production, inte
 A rerun starts a new cycle by moving from `integrated` back to `tested`.
 
 `pep status check --base <rev>` also compares each file with its version at `<rev>`: the
-history only grows, by one entry at most, and a file is never removed. A new file starts
-at `verifying` with no history, or with the one entry `approved` of its own verify PR.
+history only grows, by one entry at most; the pin changes only with a new `production`
+entry; a file is never removed. A new file, or a file invalid at `<rev>`, starts at
+`verifying` with no history, or with the one entry `approved` of its own verify PR.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Self
 
-from pep_tools.errors import InvalidStatusError
+from pep_tools.errors import InvalidPepNameError, InvalidStatusError, RepositoryError
 from pep_tools.names import PepName
 
 DOCS = 'pep/docs'
@@ -49,7 +50,11 @@ Git = Callable[..., subprocess.CompletedProcess[str]]
 
 
 class Phase(StrEnum):
-    """Phase of a pep in the ingestion process."""
+    """Phase of a pep in the ingestion process.
+
+    >>> Phase('tested').successor
+    <Phase.PRODUCTION: 'production'>
+    """
 
     VERIFYING = 'verifying'
     APPROVED = 'approved'
@@ -58,23 +63,23 @@ class Phase(StrEnum):
     INTEGRATED = 'integrated'
 
     @property
-    def successors(self) -> frozenset[Phase]:
-        """The phases an approval PR can move a pep to from this phase.
+    def successor(self) -> Phase:
+        """The phase an approval PR moves a pep to from this phase; `integrated` starts a rerun.
 
-        >>> sorted(Phase.INTEGRATED.successors)
-        [<Phase.TESTED: 'tested'>]
+        >>> Phase.INTEGRATED.successor
+        <Phase.TESTED: 'tested'>
         """
         match self:
             case Phase.VERIFYING:
-                return frozenset({Phase.APPROVED})
+                return Phase.APPROVED
             case Phase.APPROVED:
-                return frozenset({Phase.TESTED})
+                return Phase.TESTED
             case Phase.TESTED:
-                return frozenset({Phase.PRODUCTION})
+                return Phase.PRODUCTION
             case Phase.PRODUCTION:
-                return frozenset({Phase.INTEGRATED})
+                return Phase.INTEGRATED
             case Phase.INTEGRATED:
-                return frozenset({Phase.TESTED})
+                return Phase.TESTED
 
     @property
     def pinned(self) -> bool:
@@ -121,7 +126,11 @@ class Status:
 
     @classmethod
     def from_toml(cls, text: str) -> Self:
-        """The status in the TOML `text`, checked against the rules of the ingestion process.
+        r"""The status in the TOML `text`, checked against the rules of the ingestion process.
+
+        >>> Status.from_toml('pep = "ukb_ppp"\nphase = "approved"\n')  # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+        pep_tools.errors.InvalidStatusError: phase approved differs from verifying, which the history reaches
 
         Raises:
             InvalidStatusError: If `text` is not TOML or breaks a rule; the message names the first problem.
@@ -134,8 +143,12 @@ class Status:
         history = data.get('history', [])
         if not isinstance(history, list):
             raise InvalidStatusError('history must be an array of tables')
+        try:
+            pep = PepName.of(_string(data, 'pep')).folder
+        except InvalidPepNameError as e:
+            raise InvalidStatusError(f'pep {e}') from e
         status = cls(
-            pep=_string(data, 'pep'),
+            pep=pep,
             phase=_phase(data['phase']),
             pin=_string(data, 'pin') if 'pin' in data else None,
             history=tuple(_approval(entry) for entry in history),
@@ -144,10 +157,15 @@ class Status:
         return status
 
     def _check_history(self) -> None:
-        """Require a history that moves one phase at a time, in merge order, and ends at `phase`."""
+        """Require a history that moves one phase at a time in merge order to `phase`, and a pin from production on.
+
+        >>> Status('ukb_ppp', Phase.VERIFYING, 'pep-ukb-ppp@v2026.12.9', ())._check_history()
+        Traceback (most recent call last):
+        pep_tools.errors.InvalidStatusError: a pin comes with the first production entry of the history
+        """
         phases = [Phase.VERIFYING, *(a.phase for a in self.history)]
         for previous, current in pairwise(phases):
-            if current not in previous.successors:
+            if current != previous.successor:
                 raise InvalidStatusError(f'history moves from {previous} to {current}')
         for previous, current in pairwise(self.history):
             if current.merged < previous.merged:
@@ -156,16 +174,41 @@ class Status:
             raise InvalidStatusError(f'phase {self.phase} differs from {phases[-1]}, which the history reaches')
         if self.phase.pinned and self.pin is None:
             raise InvalidStatusError(f'phase {self.phase} needs a pin, the release tag prod runs')
+        if self.pin is not None and Phase.PRODUCTION not in phases:
+            raise InvalidStatusError('a pin comes with the first production entry of the history')
 
 
 @dataclass(frozen=True)
 class PepStatus:
-    """The status of a pep, with the path of its status file."""
+    r"""The status of a pep, with the path of its status file.
+
+    >>> PepStatus('pep/docs/ukb_ppp/status.toml', Status.from_toml('pep = "ukb_ppp"\nphase = "verifying"\n')).path
+    'pep/docs/ukb_ppp/status.toml'
+    """
 
     path: str
     """Path of the status file, relative to the repository root."""
     status: Status
     """The status in the file."""
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    """The outcome of `check`: how many status files were valid, and the problems found.
+
+    >>> CheckResult(valid=2, problems=()).ok
+    True
+    """
+
+    valid: int
+    """Number of status files that are valid on their own."""
+    problems: tuple[str, ...]
+    """Problems as `<path>: <message>`."""
+
+    @property
+    def ok(self) -> bool:
+        """Whether no problem was found."""
+        return not self.problems
 
 
 def load(repo: Path) -> tuple[list[PepStatus], list[str]]:
@@ -181,16 +224,19 @@ def load(repo: Path) -> tuple[list[PepStatus], list[str]]:
     return found, problems
 
 
-def check(repo: Path, base: str | None = None, git: Git | None = None) -> list[str]:
-    """Problems with the status files of `repo`, as `<path>: <message>`.
+def check(repo: Path, base: str | None = None, git: Git | None = None) -> CheckResult:
+    """Check the status files of `repo`.
 
-    Each status must name its folder and an existing DAG folder, and a pin must be an
+    Each status must match its folder and name an existing DAG folder, and a pin must be an
     existing release tag of the pep. With `base`, a git revision, each file is also
     compared with its version there. `git` runs git; the default runs it for real.
+
+    Raises:
+        RepositoryError: If git cannot list the status files at `base`.
     """
     git = git or _git
     if base is not None and git(repo, 'rev-parse', '--verify', '--quiet', f'{base}^{{commit}}').returncode != 0:
-        return [f'base revision {base} not found']
+        return CheckResult(0, (f'base revision {base} not found',))
     peps, problems = load(repo)
     base_paths = _base_paths(git, repo, base) if base is not None else set()
     for pep in peps:
@@ -203,37 +249,46 @@ def check(repo: Path, base: str | None = None, git: Git | None = None) -> list[s
         for path in sorted(base_paths)
         if not (repo / path).exists()
     )
-    return problems
+    return CheckResult(len(peps), tuple(problems))
 
 
 def summary(repo: Path) -> str:
     """A table of every valid status file of `repo`: pep, phase and pin."""
-    peps = sorted(load(repo)[0], key=lambda p: p.status.pep)
-    rows = [list(COLUMNS), *([str(getattr(p.status, c) or '-') for c in COLUMNS] for p in peps)]
+    return table(sorted((p.status for p in load(repo)[0]), key=lambda s: s.pep))
+
+
+def table(statuses: list[Status]) -> str:
+    """A table of `statuses`: one row of pep, phase and pin each, under a header.
+
+    >>> print(table([Status('ukb_ppp', Phase.TESTED, None, ())]))
+    pep      phase   pin
+    ukb_ppp  tested  -
+    """
+    rows = [list(COLUMNS), *([str(getattr(s, c) or '-') for c in COLUMNS] for s in statuses)]
     widths = [max(len(row[i]) for row in rows) for i in range(len(COLUMNS))]
     return '\n'.join('  '.join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip() for row in rows)
 
 
-def _keys(table: dict[str, Any], required: set[str], optional: set[str]) -> None:
-    """Require the `required` keys in `table`, and no key outside `required` and `optional`.
+def _keys(mapping: dict[str, Any], required: set[str], optional: set[str]) -> None:
+    """Require the `required` keys in `mapping`, and no key outside `required` and `optional`.
 
     >>> _keys({'pep': 'ukb_ppp'}, required={'pep', 'phase'}, optional=set())  # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
     pep_tools.errors.InvalidStatusError: missing key phase
     """
-    if missing := sorted(required - table.keys()):
+    if missing := sorted(required - mapping.keys()):
         raise InvalidStatusError(f'missing key {", ".join(missing)}')
-    if unknown := sorted(table.keys() - required - optional):
+    if unknown := sorted(mapping.keys() - required - optional):
         raise InvalidStatusError(f'unknown key {", ".join(unknown)}')
 
 
-def _string(table: dict[str, Any], key: str) -> str:
-    """The string at `key` of `table`.
+def _string(mapping: dict[str, Any], key: str) -> str:
+    """The string at `key` of `mapping`.
 
     >>> _string({'pep': 'ukb_ppp'}, 'pep')
     'ukb_ppp'
     """
-    if not isinstance(value := table[key], str):
+    if not isinstance(value := mapping[key], str):
         raise InvalidStatusError(f'{key} must be a string, not {value!r}')
     return value
 
@@ -244,10 +299,9 @@ def _phase(value: Any) -> Phase:
     >>> _phase('tested')
     <Phase.TESTED: 'tested'>
     """
-    try:
-        return Phase(value)
-    except ValueError as e:
-        raise InvalidStatusError(f'phase {value} is none of {", ".join(Phase)}') from e
+    if not isinstance(value, str) or value not in Phase:
+        raise InvalidStatusError(f'phase {value} is none of {", ".join(Phase)}')
+    return Phase(value)
 
 
 def _approval(entry: Any) -> Approval:
@@ -276,7 +330,7 @@ def _references(git: Git, repo: Path, pep: PepStatus) -> list[str]:
         problems.append(f'pep {status.pep} has no DAG folder {DAGS}/{status.pep}')
     if status.pin is None:
         return problems
-    name = PepName(status.pep)
+    name = PepName.of(status.pep)
     if not name.is_release_tag(status.pin):
         problems.append(f'pin {status.pin} is not a release tag {name.distribution}@v<date>')
     elif git(repo, 'rev-parse', '--verify', '--quiet', f'refs/tags/{status.pin}').returncode != 0:
@@ -291,23 +345,29 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def _base_paths(git: Git, repo: Path, base: str) -> set[str]:
     """The status files at `base`, relative to the repository root."""
-    listed = git(repo, 'ls-tree', '-r', '--name-only', base, '--', f'{DOCS}/').stdout.splitlines()
-    return {p for p in listed if Path(p).parent.parent.as_posix() == DOCS and Path(p).name == STATUS_FILE}
+    listed = git(repo, 'ls-tree', '-r', '--name-only', base, '--', f'{DOCS}/')
+    if listed.returncode != 0:
+        raise RepositoryError(f'git ls-tree of {DOCS} at {base} failed: {listed.stderr.strip()}')
+    paths = listed.stdout.splitlines()
+    return {p for p in paths if Path(p).parent.parent.as_posix() == DOCS and Path(p).name == STATUS_FILE}
 
 
 def _against_base(git: Git, repo: Path, pep: PepStatus, base: str, base_paths: set[str]) -> list[str]:
-    """Problems with a status compared with its version at `base`; none for a file invalid there."""
+    """Problems with a status compared with its version at `base`."""
     new = pep.status
-    if pep.path not in base_paths:
-        if [a.phase for a in new.history] not in ([], [Phase.APPROVED]):
-            return [f'is new since {base}, so it starts at verifying, or at approved by its own PR']
-        return []
     try:
-        old = Status.from_toml(git(repo, 'show', f'{base}:{pep.path}').stdout)
+        old = Status.from_toml(git(repo, 'show', f'{base}:{pep.path}').stdout) if pep.path in base_paths else None
     except InvalidStatusError:
+        old = None
+    if old is None:
+        if [a.phase for a in new.history] not in ([], [Phase.APPROVED]):
+            return [f'is new or invalid at {base}, so it starts at verifying, or at approved by its own PR']
         return []
     if new.history[: len(old.history)] != old.history:
         return [f'rewrites history entries merged at {base}: the history only grows']
-    if len(new.history) - len(old.history) > 1:
+    appended = new.history[len(old.history) :]
+    if len(appended) > 1:
         return [f'phase moves from {old.phase} to {new.phase} since {base}, more than one step']
+    if new.pin != old.pin and [a.phase for a in appended] != [Phase.PRODUCTION]:
+        return [f'pin changes from {old.pin} to {new.pin} without a new production entry']
     return []

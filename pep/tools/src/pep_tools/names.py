@@ -3,34 +3,69 @@
 A pep has one snake_case name, its folder under `pep/pipelines/`, its docs folder and its
 DAG folder. Its distribution and release tags use the kebab-case spelling.
 
->>> PepName('ukb_ppp').distribution
+>>> PepName.of('ukb_ppp').distribution
 'pep-ukb-ppp'
 """
 
+import datetime as dt
 import re
 from dataclasses import dataclass
+from typing import Self
+
+from pep_tools.errors import InvalidPepNameError
+
+SNAKE_CASE = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*')
+"""A snake_case name: lowercase words of letters and digits joined by single underscores."""
+DATE_VERSION = re.compile(r'(?P<year>\d{4})\.(?P<month>[1-9]\d?)\.(?P<day>[1-9]\d?)(\.[1-9]\d*)?')
+"""A date version as CI writes it, `2026.12.9`, with `.1`, `.2` for later releases the same day."""
 
 
 @dataclass(frozen=True)
 class PepName:
     """The name of a pep, e.g. `ukb_ppp`.
 
-    >>> PepName('ukb_ppp').is_release_tag('pep-ukb-ppp@v2026.12.10.1')
+    >>> PepName.of('ukb_ppp').is_release_tag('pep-ukb-ppp@v2026.12.10.1')
     True
     """
 
     folder: str
     """The snake_case name: folder, docs folder and DAG folder, e.g. `ukb_ppp`."""
 
+    @classmethod
+    def of(cls, name: str) -> Self:
+        """The name `name`, if it is snake_case.
+
+        >>> PepName.of('UkbPpp')  # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+        pep_tools.errors.InvalidPepNameError: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp
+        """
+        if not SNAKE_CASE.fullmatch(name):
+            raise InvalidPepNameError(f'{name!r} is not a snake_case name, e.g. ukb_ppp')
+        return cls(name)
+
     @property
     def distribution(self) -> str:
-        """The distribution name, e.g. `pep-ukb-ppp`, which also prefixes its release tags."""
+        """The distribution name, which also prefixes the release tags.
+
+        >>> PepName.of('ukb_ppp').distribution
+        'pep-ukb-ppp'
+        """
         return 'pep-' + self.folder.replace('_', '-')
 
     def is_release_tag(self, tag: str) -> bool:
-        """Whether `tag` is a release tag of this pep, `<distribution>@v<date>[.<n>]`.
+        """Whether `tag` is a release tag of this pep, `<distribution>@v<date version>`.
 
-        >>> PepName('ukb_ppp').is_release_tag('pep-ukb-ppp@v0.0.0.dev1.feat.abc1234')
-        False
+        >>> name = PepName.of('ukb_ppp')
+        >>> name.is_release_tag('pep-ukb-ppp@v2026.12.9'), name.is_release_tag('pep-ukb-ppp@v2026.12.09')
+        (True, False)
+        >>> name.is_release_tag('pep-ukb-ppp@v2026.13.1'), name.is_release_tag('pep-ukb-ppp@v0.0.0.dev1')
+        (False, False)
         """
-        return re.fullmatch(rf'{re.escape(self.distribution)}@v\d{{4}}\.\d{{1,2}}\.\d{{1,2}}(\.\d+)?', tag) is not None
+        prefix, _, version = tag.partition('@v')
+        if prefix != self.distribution or not (found := DATE_VERSION.fullmatch(version)):
+            return False
+        try:
+            dt.date(int(found['year']), int(found['month']), int(found['day']))
+        except ValueError:
+            return False
+        return True

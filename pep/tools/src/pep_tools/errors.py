@@ -23,3 +23,21 @@ class InvalidStatusError(PepToolsError):
     Traceback (most recent call last):
     pep_tools.errors.InvalidStatusError: history moves from approved to production
     """
+
+
+class InvalidPepNameError(PepToolsError):
+    """A pep name that is not snake_case.
+
+    >>> raise InvalidPepNameError("'UkbPpp' is not a snake_case name, e.g. ukb_ppp")
+    Traceback (most recent call last):
+    pep_tools.errors.InvalidPepNameError: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp
+    """
+
+
+class RepositoryError(PepToolsError):
+    """A repository that pep-tools cannot read: a missing folder, or a failed git command.
+
+    >>> raise RepositoryError('/tmp/x is not a git repository')
+    Traceback (most recent call last):
+    pep_tools.errors.RepositoryError: /tmp/x is not a git repository
+    """
