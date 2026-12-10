@@ -12,8 +12,9 @@ otg_gold_standard_schema = {
 effector_gene_list_schema = pl.Schema({
     'diseaseId': pl.String,
     'targetId': pl.String,
+    'isPlausible': pl.Boolean,
 })
-"""The effector gene list, and the plausible effector gene list."""
+"""The effector gene list; plausible pairs are not positives and are dropped from the negatives."""
 
 training_set_schema = pl.Schema({
     'credibleSetId': pl.String,

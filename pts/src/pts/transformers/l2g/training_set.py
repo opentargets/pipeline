@@ -5,8 +5,8 @@ when the gene is an effector gene list target for a disease of the credible set'
 other gene of a credible set with a positive is a negative; credible sets without a positive are
 left out. The labels are then cleaned, each step optional:
 
-* plausible effectors: drop a negative when its gene is a plausible effector gene list pair for
-  a disease of the study;
+* plausible effectors: drop a negative when its gene is an effector gene list pair flagged
+  `isPlausible` for a disease of the study; such pairs are never positives;
 * replication: keep only the credible sets flagged REPLICATED;
 * positives per locus: drop credible sets with more than `max_gsp_per_locus` positives;
 * interactions: drop a negative when a positive of its credible set is `targetA` and the negative
@@ -111,7 +111,7 @@ def label(feature_matrix: pl.LazyFrame, effector_gene_list: pl.LazyFrame) -> pl.
     )
 
 
-def drop_plausible_negatives(labelled: pl.LazyFrame, plausible_effector_gene_list: pl.LazyFrame) -> pl.LazyFrame:
+def drop_plausible_negatives(labelled: pl.LazyFrame, plausible: pl.LazyFrame) -> pl.LazyFrame:
     """Drop a negative whose gene is a plausible effector for a disease of its credible set's study.
 
     Matched on the exact `diseaseId`, as in `label`. Positives are never dropped.
@@ -122,7 +122,7 @@ def drop_plausible_negatives(labelled: pl.LazyFrame, plausible_effector_gene_lis
     plausible_negatives = (
         explode(negatives, 'diseaseId')
         .join(
-            plausible_effector_gene_list.select('diseaseId', pl.col('targetId').alias('geneId')),
+            plausible.select('diseaseId', pl.col('targetId').alias('geneId')),
             on=['diseaseId', 'geneId'],
             how='semi',
         )
@@ -212,7 +212,6 @@ def build(
     effector_gene_list: pl.LazyFrame,
     interaction: pl.LazyFrame | None,
     settings: dict[str, Any],
-    plausible_effector_gene_list: pl.LazyFrame | None = None,
 ) -> pl.LazyFrame:
     """Label the feature matrix from the effector gene list and clean the labels.
 
@@ -220,10 +219,9 @@ def build(
         feature_matrix: the L2G feature matrix.
         credible_set: credible sets, carrying the REPLICATED flag.
         study: studies.
-        effector_gene_list: the output of `effector_gene_list`.
+        effector_gene_list: the output of `effector_gene_list`, with `isPlausible`.
         interaction: the interaction dataset, or None to skip the interaction filter.
         settings: see `training_set`.
-        plausible_effector_gene_list: the plausible effector gene list, or None to skip its filter.
 
     Returns:
         LazyFrame of `training_set_schema`, sorted on `credibleSetId`, `geneId`.
@@ -235,9 +233,8 @@ def build(
         how='inner',
     )
 
-    labelled = label(keyed, effector_gene_list)
-    if plausible_effector_gene_list is not None:
-        labelled = drop_plausible_negatives(labelled, plausible_effector_gene_list)
+    labelled = label(keyed, effector_gene_list.filter(~pl.col('isPlausible')))
+    labelled = drop_plausible_negatives(labelled, effector_gene_list.filter(pl.col('isPlausible')))
     # counted on the raw labels, before the filters below remove any positive
     labelled = cap_positives_per_locus(labelled, max_gsp)
     if interaction is not None:
@@ -280,7 +277,7 @@ def training_set(
 
     Args:
         source: keys `feature_matrix`, `credible_set`, `study`, `effector_gene_list`, and optionally
-            `interaction` and `plausible_effector_gene_list` (without one, its filter is skipped).
+            `interaction` (without it, the interaction filter is skipped).
         destination: the training set.
         settings: all optional, with gentropy's defaults: `apply_replication_filter` (true),
             `max_gsp_per_locus` (2), `interaction_source` ('string'), `interaction_score_threshold`
@@ -289,7 +286,6 @@ def training_set(
         config: otter config; unused, accepted for interface compatibility.
     """
     interaction = scan_dataset(source['interaction']) if source.get('interaction') else None
-    plausible = source.get('plausible_effector_gene_list')
     rows = build(
         scan_dataset(source['feature_matrix']),
         scan_dataset(source['credible_set']),
@@ -297,7 +293,6 @@ def training_set(
         scan_dataset(source['effector_gene_list']),
         interaction,
         settings,
-        scan_dataset(plausible) if plausible else None,
     ).collect()
     counts = rows['goldStandardSet'].value_counts().rows()
     logger.info(f'training set: {rows.height} rows, {rows["credibleSetId"].n_unique()} credible sets, {counts}')

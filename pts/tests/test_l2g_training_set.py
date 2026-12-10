@@ -70,8 +70,8 @@ def test_only_negatives_plausible_for_a_study_disease_are_dropped() -> None:
         schema={'credibleSetId': pl.String, 'geneId': pl.String, 'diseaseIds': pl.List(pl.String), GSP: pl.Int32},
         orient='row',
     )
-    pegl = pl.LazyFrame({'diseaseId': ['EFO_1', 'EFO_3'], 'targetId': ['ENSG_P', 'ENSG_Q']})
-    out = drop_plausible_negatives(labelled, pegl).select('credibleSetId', 'geneId', GSP).collect()
+    plausible = pl.LazyFrame({'diseaseId': ['EFO_1', 'EFO_3'], 'targetId': ['ENSG_P', 'ENSG_Q']})
+    out = drop_plausible_negatives(labelled, plausible).select('credibleSetId', 'geneId', GSP).collect()
     assert set(out.rows()) == {
         ('sl1', 'ENSG_A', 1),
         ('sl1', 'ENSG_N', 0),
@@ -188,7 +188,9 @@ def test_training_set_end_to_end(tmp_path: Path) -> None:
         'feature_matrix': _write(feature_matrix, tmp_path / 'fm'),
         'credible_set': _write(credible_set, tmp_path / 'cs'),
         'study': _write(pl.DataFrame({'studyId': ['s1'], 'diseaseIds': [['EFO_1']]}), tmp_path / 'study'),
-        'effector_gene_list': _write(pl.DataFrame({'diseaseId': ['EFO_1'], 'targetId': ['gA']}), tmp_path / 'egl'),
+        'effector_gene_list': _write(
+            pl.DataFrame({'diseaseId': ['EFO_1'], 'targetId': ['gA'], 'isPlausible': [False]}), tmp_path / 'egl'
+        ),
     }
     out_path = tmp_path / 'out'
     training_set(source, str(out_path), {'apply_deduplication': False}, None)
@@ -196,12 +198,13 @@ def test_training_set_end_to_end(tmp_path: Path) -> None:
     assert out.rows() == [('sl1', 'v1', 's1', 'gA', 'positive'), ('sl1', 'v1', 's1', 'gB', 'negative')]
     assert out.columns == ['credibleSetId', 'variantId', 'studyId', 'geneId', 'goldStandardSet']
 
-    # with the plausible effector gene list, the plausible effector gB is no longer a negative
-    source['plausible_effector_gene_list'] = _write(
-        pl.DataFrame({'diseaseId': ['EFO_1'], 'targetId': ['gB']}), tmp_path / 'pegl'
+    # a plausible pair is neither a positive nor a negative
+    source['effector_gene_list'] = _write(
+        pl.DataFrame({'diseaseId': ['EFO_1', 'EFO_1'], 'targetId': ['gA', 'gB'], 'isPlausible': [False, True]}),
+        tmp_path / 'egl_plausible',
     )
-    training_set(source, str(tmp_path / 'out_pegl'), {'apply_deduplication': False}, None)
-    assert pl.read_parquet(tmp_path / 'out_pegl').rows() == [('sl1', 'v1', 's1', 'gA', 'positive')]
+    training_set(source, str(tmp_path / 'out_plausible'), {'apply_deduplication': False}, None)
+    assert pl.read_parquet(tmp_path / 'out_plausible').rows() == [('sl1', 'v1', 's1', 'gA', 'positive')]
 
 
 @pytest.mark.parametrize(
