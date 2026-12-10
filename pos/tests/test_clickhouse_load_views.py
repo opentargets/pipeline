@@ -27,7 +27,7 @@ def _spec(product: str) -> ClickhouseLoadViewsSpec:
 @pytest.mark.parametrize('product', ['platform', 'ppp'])
 def test_one_load_per_served_view_of_the_product(product):
     task = ClickhouseLoadViews(_spec(product), TaskContext(MagicMock(), Scratchpad({})))
-    ClickhouseLoadViews.run.__wrapped__(task)  # ty: ignore[unresolved-attribute]
+    ClickhouseLoadViews.run.__wrapped__(task)  # ty: ignore[missing-attribute]
     specs = [s for s in task.context.specs if isinstance(s, ClickhouseLoadSpec)]
     assert len(specs) == len(task.context.specs)
     assert [s.dataset for s in specs] == list(served_views(product))

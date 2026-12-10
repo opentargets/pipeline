@@ -10,13 +10,14 @@ from loguru import logger
 from ot_datamodels.discovery import discover_models
 
 from pos import core
-from pos.clickhouse_ddl import input_dir, served_sql, served_views
+from pos.clickhouse_ddl import input_dir, load_sql, served_views
 from pos.opensearch_indices import indices
 from pos.run import PRODUCTS, parse_release_uri
 from pos.tasks.clickhouse_load import ClickhouseLoadSpec
 from pos.tasks.clickhouse_load_views import ClickhouseLoadViewsSpec, load_spec
 from pos.tasks.open_search_load import OpenSearchLoadSpec
-from pos.tasks.open_search_load_indices import OpenSearchLoadIndicesSpec, index_specs
+from pos.tasks.open_search_load_indices import OpenSearchLoadIndicesSpec
+from pos.tasks.open_search_load_indices import load_spec as open_search_load_spec
 
 ROOT = Path(__file__).parents[1]
 CONFIG = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())
@@ -138,8 +139,18 @@ def test_croissant_lands_where_opensearch_loads_it():
     assert croissant['prepared_data_parent'] == load['json_parent']
 
 
+def test_croissant_takes_the_release_from_the_run():
+    assert set(_task('backend_opensearch', 'ot_croissant')) == {
+        'name',
+        'requires',
+        'dataset_path',
+        'output',
+        'prepared_data_parent',
+    }
+
+
 def test_derived_fields_cover_the_run():
-    assert {'release', 'data_source', 'bigquery_project', 'ftp_address', 'croissant_ftp_address'} <= DERIVED
+    assert {'release', 'data_source', 'bigquery_project', 'ftp_address'} <= DERIVED
 
 
 def test_backend_syncs_wait_for_the_rerun_guards():
@@ -234,11 +245,10 @@ def test_every_index_builds_for_both_products(load):
             if isinstance(s, OpenSearchLoadIndicesSpec)
         ]
         assert top.product == product
-        children = [runner.task_registry.build(s).spec for d in indices(product) for s in index_specs(top, d)]
-        assert sorted(s.name for s in children if isinstance(s, OpenSearchLoadSpec)) == [
-            f'open_search_load dataset {d}' for d in sorted(indices(product))
-        ]
-        assert len(children) == 2 * 8
+        children = [runner.task_registry.build(open_search_load_spec(top, d)).spec for d in indices(product)]
+        assert all(isinstance(s, OpenSearchLoadSpec) for s in children)
+        assert sorted(s.name for s in children) == [f'open_search_load dataset {d}' for d in sorted(indices(product))]
+        assert len(children) == 8
         assert {s.prefix for s in children} == {top.prefix}
 
 
@@ -370,5 +380,5 @@ def test_served_table_and_dictionary_names_are_unique():
     for name, model in CLICKHOUSE.items():
         assert model.clickhouse is not None
         names += [name] + [d.name for d in model.clickhouse.dictionaries]
-        assert served_sql(model)
+        assert load_sql(model).build
     assert len(names) == len(set(names)), sorted(n for n in set(names) if names.count(n) > 1)

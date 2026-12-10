@@ -23,7 +23,7 @@ class MousePhenotypeByTargetView(DatasetModel):
     dataset_title: ClassVar[str] = 'Mouse phenotypes by target'
     dataset_description: ClassVar[str] = 'Phenotypes of mouse models mapped to each human target, as served by target'
     dataset_tags: ClassVar[tuple[str, ...]] = ('Target',)
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
     example: ClassVar[dict] = {
         'targetFromSourceId': MousePhenotype.example['targetFromSourceId'],
         'mouse_phenotypes': [MousePhenotype.example],

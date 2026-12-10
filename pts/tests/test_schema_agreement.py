@@ -24,7 +24,7 @@ cannot change the verdict.
 """
 
 import copy
-import datetime
+import datetime as dt
 import math
 from collections import defaultdict
 from collections.abc import Iterator
@@ -71,7 +71,7 @@ class _KitchenSink(DatasetModel):
         'branches': [{'name': 'c', 'rank': 2, 'leaves': [{'code': 'B2', 'weight': None, 'tags': ['zz']}]}],
         'maybe_numbers': [1.5],
         'optional_note': 'note',
-        'released': datetime.date(2020, 6, 1),
+        'released': dt.date(2020, 6, 1),
     }
 
     key: Annotated[str, PrimaryKey()] = Field(min_length=3, max_length=5)
@@ -84,7 +84,7 @@ class _KitchenSink(DatasetModel):
     branches: list[_Branch] = Field(min_length=1)
     maybe_numbers: list[float | None] | None
     optional_note: str | None = None
-    released: datetime.date = Field(ge=datetime.date(2020, 1, 1), le=datetime.date(2020, 12, 31))
+    released: dt.date = Field(ge=dt.date(2020, 1, 1), le=dt.date(2020, 12, 31))
 
 
 _MODELS = [_KitchenSink, *sorted(discover_datasets().values(), key=lambda m: m.dataset_name)]
@@ -155,7 +155,7 @@ def candidates(node: Node, value: Any) -> Iterator[tuple[str, Any]]:
 
 def _around(bound: Any, *, integer: bool, date: bool) -> list[Any]:
     if date:
-        return [bound - datetime.timedelta(days=1), bound, bound + datetime.timedelta(days=1)]
+        return [bound - dt.timedelta(days=1), bound, bound + dt.timedelta(days=1)]
     if integer:
         return sorted({math.floor(bound) - 1, math.floor(bound), math.ceil(bound), math.ceil(bound) + 1})
     return [math.nextafter(bound, -math.inf), bound, math.nextafter(bound, math.inf)]

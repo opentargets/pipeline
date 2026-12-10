@@ -36,7 +36,7 @@ def _run(monkeypatch, tables: list[str]) -> FakeClient:
         name='clickhouse_create_database x', clickhouse_database='platform2612', exist_ok=True
     )
     task = ClickhouseCreateDatabase(spec, MagicMock())
-    ClickhouseCreateDatabase.run.__wrapped__(task)  # ty: ignore[unresolved-attribute]
+    ClickhouseCreateDatabase.run.__wrapped__(task)  # ty: ignore[missing-attribute]
     return client
 
 

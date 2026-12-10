@@ -15,8 +15,8 @@ class BaselineExpressionView(BaselineExpression):
     dataset_name: ClassVar[str] = 'baseline_expression_view'
     dataset_title: ClassVar[str] = 'Baseline expression view'
     dataset_description: ClassVar[str] = BaselineExpression.dataset_description
-    clickhouse: ClassVar[Serving] = Serving(
+    clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('targetId', 'tissueBiosampleId', 'celltypeBiosampleId'),
-        column_types={'targetId': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'targetId'}),
     )

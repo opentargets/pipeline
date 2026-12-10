@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import datetime
+import datetime as dt
 import random
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from functools import cached_property
 from textwrap import dedent
 from typing import TYPE_CHECKING
@@ -43,7 +43,7 @@ OUTPUT_FILTER = r"""tr '\r' '\n' | awk '!/^ *[0-9]+%\|/'"""
 LOGGING_REQUEST_INTERVAL = 2
 LOGGING_REQUEST_MAX_INTERVAL = 180
 LOGGING_RETRY_MAX_WAIT = 600
-DEFAULT_MAX_RUN_DURATION = datetime.timedelta(hours=8)
+DEFAULT_MAX_RUN_DURATION = dt.timedelta(hours=8)
 
 # COS LTS family; supported until November 2028.
 COS_IMAGE_FAMILY = 'projects/cos-cloud/global/images/family/cos-133-lts'
@@ -259,7 +259,7 @@ class CloudLoggingAsyncHook(GoogleBaseHook):
         self,
         project_name: str,
         instance_name: str,
-        start_time: datetime.datetime,
+        start_time: dt.datetime,
     ) -> int | None:
         """Get the exit code of the startup script of a Google Compute Engine instance.
 
@@ -325,7 +325,7 @@ class CloudLoggingAsyncHook(GoogleBaseHook):
 
         if logs and logs.entries:
             entry = logs.entries[0]
-            return int(entry.json_payload['message'].split('exit status', 1)[1].strip())  # ty:ignore[unresolved-attribute]
+            return int(entry.json_payload['message'].split('exit status', 1)[1].strip())
 
         self.log.info('No log entries with an exit status found yet.')
         return None
@@ -380,7 +380,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         poll_interval: Time (seconds) to wait between checks for the job status.
     """
 
-    template_fields: Sequence[str] = (
+    template_fields: Collection[str] = (
         'instance_name',
         'labels',
         'container_image',
@@ -409,7 +409,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         boot_disk_size_gb: int = 10,
         source_image: str = COS_IMAGE_FAMILY,
         work_disk_size_gb: int = 0,
-        max_run_duration: datetime.timedelta = DEFAULT_MAX_RUN_DURATION,
+        max_run_duration: dt.timedelta = DEFAULT_MAX_RUN_DURATION,
         gcp_conn_id: str = 'google_cloud_default',
         impersonation_chain: str | Sequence[str] | None = None,
         vm_service_account: str | None = None,
@@ -717,7 +717,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         )
         for entry in entries:
             payload = entry.json_payload or {}
-            self.log.info(payload.get('message', 'Empty log message'))  # ty:ignore[unresolved-attribute]
+            self.log.info(payload.get('message', 'Empty log message'))
 
     def poke(self, context: Context) -> bool:
         """Check if the instance is still running in a synchronous way."""
@@ -815,7 +815,7 @@ class ComputeEngineExitCodeTrigger(BaseTrigger):
         self.gcp_conn_id = gcp_conn_id
         self.impersonation_chain = impersonation_chain
         self.poll_sleep = poll_sleep
-        self.start_time = datetime.datetime.now(datetime.UTC)
+        self.start_time = dt.datetime.now(dt.UTC)
 
     def serialize(self) -> tuple[str, dict[str, Any]]:
         """Serialize class arguments and classpath."""

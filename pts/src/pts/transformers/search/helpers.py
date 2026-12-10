@@ -41,6 +41,11 @@ EMPTY_LIST = pl.lit([], dtype=LIST_STR)
 SYNONYM_FLAVOURS = ('hasBroadSynonym', 'hasExactSynonym', 'hasNarrowSynonym', 'hasRelatedSynonym')
 
 
+def blank_as_null(*columns: str) -> list[pl.Expr]:
+    """The columns with an empty string as null: the target dataset writes `''` for a missing name or biotype."""
+    return [pl.when(pl.col(c) != '').then(pl.col(c)).alias(c) for c in columns]
+
+
 def as_list(expr: pl.Expr) -> pl.Expr:
     """Spark's `array(x)` for a scalar column: a one-element list.
 
@@ -78,16 +83,19 @@ def flatten_cat(*exprs: pl.Expr) -> pl.Expr:
       which would mangle any label carrying a non-breaking space.
     * **`array_distinct` keeps the first occurrence**, so dedup must maintain order.
 
+    A token left empty (by the input or by stripping) is dropped too: spark kept it.
+
     Args:
         *exprs: expressions each yielding `List(String)`. Wrap scalars with `as_list`.
 
     Returns:
-        An expression yielding a deduplicated `List(String)` with nulls removed.
+        An expression yielding a deduplicated `List(String)` with nulls and empty strings removed.
     """
     filled = [expr.cast(LIST_STR).fill_null(EMPTY_LIST) for expr in exprs]
+    token = pl.element().str.strip_chars(' ').str.replace_all(',', '', literal=True)
     return (
         pl.concat_list(filled)
-        .list.eval(pl.element().str.strip_chars(' ').str.replace_all(',', '', literal=True))
+        .list.eval(token.filter(token != ''))
         .list.unique(maintain_order=True)
         .list.drop_nulls()
     )

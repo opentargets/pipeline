@@ -64,7 +64,7 @@ def _task(tmp_path, source: Path, release_uri: str | None) -> Tarball:
 
 
 def _run(task: Tarball) -> Tarball:
-    return Tarball.run.__wrapped__(task)  # ty: ignore[unresolved-attribute]
+    return Tarball.run.__wrapped__(task)  # ty: ignore[missing-attribute]
 
 
 def _members(tgz: Path) -> list[str]:

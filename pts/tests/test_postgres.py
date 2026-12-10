@@ -22,6 +22,7 @@ from pytest_mock import MockerFixture
 from pts.postgres import (
     DUMP_MAGIC,
     MAX_ARCHIVE_VERSION,
+    POSTGRES_VERSION,
     PostgresError,
     _build_restore_args,
     _build_select_sql,
@@ -164,7 +165,7 @@ class TestRoundTrip:
     @pytest.fixture(scope='class')
     def dump(self, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
         path = tmp_path_factory.mktemp('source')
-        server = get_server(path / 'pgdata', cleanup_mode='delete')
+        server = get_server(path / 'pgdata', cleanup_mode='delete', postgres_version=POSTGRES_VERSION)
         try:
             rows = f"SELECT i, 'x' || (i % {DISTINCT_TXT}) FROM generate_series(1, {ROWS}) i"  # noqa: S608 fixture
             server.psql(f'CREATE SCHEMA demo;CREATE TABLE demo.t (id int, txt text);INSERT INTO demo.t {rows};')
@@ -219,7 +220,7 @@ class TestRoundTrip:
         """A restore that loads nothing is silent: pg_restore is happy and the query works."""
         source = tmp_path / 'source'
         source.mkdir()
-        server = get_server(source / 'pgdata', cleanup_mode='delete')
+        server = get_server(source / 'pgdata', cleanup_mode='delete', postgres_version=POSTGRES_VERSION)
         try:
             server.psql('CREATE SCHEMA demo; CREATE TABLE demo.empty (id int);')
             dump = tmp_path / 'empty.dmp'
@@ -229,6 +230,12 @@ class TestRoundTrip:
 
         with pytest.raises(PostgresError, match='came back empty'):
             read_dump_tables(str(dump), {'empty': ['id']}, schema_name='demo', scratch_root=tmp_path)
+
+    def test_restores_into_the_pinned_postgres(self, dump: Path, tmp_path: Path) -> None:
+        """The dumps are restored into the postgres the archive check assumes, not the package default."""
+        with restored_dump(str(dump), tables=['t'], schema_name='demo', scratch_root=tmp_path) as uri:
+            version = pl.read_database_uri("SELECT current_setting('server_version_num')::int AS v", uri).item()
+        assert version // 10000 == POSTGRES_VERSION
 
     def test_everything_is_cleaned_up_when_the_body_raises(self, dump: Path, tmp_path: Path) -> None:
         """Otherwise a failed read leaves a postgres running and the dump on disk."""

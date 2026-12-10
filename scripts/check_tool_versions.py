@@ -21,10 +21,9 @@
 #
 import re
 import sys
+import tomllib
 from collections import defaultdict
 from pathlib import Path
-
-import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = ('pis', 'pts', 'orchestration', 'pos', 'datamodels')

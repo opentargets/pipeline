@@ -15,4 +15,4 @@ class OtarView(Otar):
     dataset_name: ClassVar[str] = 'otar_view'
     dataset_title: ClassVar[str] = 'Open Targets Projects view'
     dataset_description: ClassVar[str] = Otar.dataset_description
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')

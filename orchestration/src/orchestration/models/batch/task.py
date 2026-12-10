@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 from collections.abc import Sequence
 from typing import ClassVar
 
@@ -120,7 +120,7 @@ class TaskConfiguration(BaseModel):
         spec = {
             'runnables': [self.runnable_spec.build()],
             'compute_resource': self.instance_resource_spec.build(),
-            'max_run_duration': datetime.timedelta(seconds=self.max_run_duration_seconds),
+            'max_run_duration': dt.timedelta(seconds=self.max_run_duration_seconds),
             'max_retry_count': self.max_retry_count,
             'lifecycle_policies': self.lifecycle_policies,
         }

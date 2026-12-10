@@ -24,10 +24,10 @@ class ClinicalTargetByTargetView(DatasetModel):
     dataset_title: ClassVar[str] = 'Clinical targets by target'
     dataset_description: ClassVar[str] = 'The drugs of each target in clinical reports, as served by target'
     dataset_tags: ClassVar[tuple[str, ...]] = ClinicalTarget.dataset_tags
-    clickhouse: ClassVar[Serving] = Serving(
+    clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('targetId', 'id'),
-        column_types={'drugId': 'LowCardinality(String)', 'targetId': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'drugId', 'targetId'}),
     )
     example: ClassVar[dict] = {
         c: ClinicalTarget.example[c]

@@ -59,8 +59,8 @@ class Labels(UserDict[str, str]):
         """
         return re.sub(r'[^a-z0-9-_]', '-', label.lower())[0:63]
 
-    def __setitem__(self, key: str, value: Any) -> None:  # ty:ignore[invalid-method-override]
-        super().__setitem__(key, self.clean_label(str(value)))
+    def __setitem__(self, key: str, item: Any) -> None:
+        super().__setitem__(key, self.clean_label(str(item)))
 
     def add_dag_run_id(self, context: Context) -> None:
         """Add the DAG run ID to the labels.

@@ -165,7 +165,7 @@ def build_target_index(
         name_col=pl.col('approvedSymbol'),
         description_col=pl.col('approvedName'),
         entity='target',
-        category_col=as_list(pl.col('biotype')),
+        category_col=as_list(pl.col('biotype')).list.drop_nulls(),
         keywords_col=flatten_cat(
             list_struct_field('synonyms', 'label'),
             list_struct_field('proteinIds', 'id'),

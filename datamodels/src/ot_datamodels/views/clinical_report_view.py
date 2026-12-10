@@ -15,4 +15,4 @@ class ClinicalReportView(ClinicalReport):
     dataset_name: ClassVar[str] = 'clinical_report_view'
     dataset_title: ClassVar[str] = 'Clinical report view'
     dataset_description: ClassVar[str] = ClinicalReport.dataset_description
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')

@@ -3,7 +3,7 @@
 Generated from the 26.12 release output (193,220,592 rows) and its croissant metadata.
 """
 
-import datetime
+import datetime as dt
 from typing import Annotated, ClassVar
 
 import polars as pl
@@ -23,7 +23,7 @@ class LiteratureEntityLut(DatasetModel):
     example: ClassVar[dict] = {
         'pmid': '1000336',
         'pmcid': 'PMC2132941',
-        'date': datetime.date(1976, 12, 1),
+        'date': dt.date(1976, 12, 1),
         'year': 1976,
         'month': 12,
         'day': 1,
@@ -34,7 +34,7 @@ class LiteratureEntityLut(DatasetModel):
 
     pmid: str = Field(min_length=1, description='Europe PubMed Central identifier (EPMCID) of the literature entry')
     pmcid: str | None = Field(min_length=1, description='PubMed Central ID (PMCID) of the literature entry')
-    date: datetime.date | None = Field(description='Date of publication in YYYY-MM-DD format')
+    date: dt.date | None = Field(description='Date of publication in YYYY-MM-DD format')
     year: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(ge=0, le=65535, description='Year of publication')
     month: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(ge=0, le=255, description='Month of publication')
     day: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(ge=0, le=255, description='Day of publication')

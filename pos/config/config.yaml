@@ -46,9 +46,6 @@ steps:
     - name: ot_croissant generate release metadata
       requires:
         - sync_bucket etl output files
-      ftp_address: ${croissant_ftp_address}
-      gcp_address: ${release_gcs_bucket}/${release}/output/
-      aws_address: ${croissant_aws_address}
       dataset_path: ${local_data}/output
       output: croissant.json
       prepared_data_parent: ${local_data}
@@ -96,8 +93,8 @@ steps:
     - name: rclone_sync aws release data
       products: [platform]
       scratch: skip
-      source: gcs:${data_source}/
-      destination: aws:${aws_address}/${release}/
+      source: ${data_source}
+      destination: ${aws_address}/${release}
   # manual
   ftp_sync:
     - name: ftp_sync release data to ftp server

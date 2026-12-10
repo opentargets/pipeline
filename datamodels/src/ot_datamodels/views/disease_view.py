@@ -50,14 +50,14 @@ class DiseaseView(DatasetModel):
         'Diseases or phenotypes as served, with their synonyms by relation and the studies mapped to '
         'each disease and to its descendants'
     )
-    clickhouse: ClassVar[Serving] = Serving(
+    clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb',
         dictionaries=(ClickHouseDictionary('disease_names', key='id', attributes=('name',)),),
-        column_types={
-            'therapeuticAreas[]': 'LowCardinality(String)',
-            'parents[]': 'LowCardinality(String)',
-            'ancestors[]': 'LowCardinality(String)',
-        },
+        low_cardinality=frozenset({
+            'therapeuticAreas[]',
+            'parents[]',
+            'ancestors[]',
+        }),
     )
     example: ClassVar[dict] = {
         **{

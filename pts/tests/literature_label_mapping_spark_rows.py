@@ -13,7 +13,7 @@ and 'ALS' maps through the padded synonym ' ALS ', whose track is now decided on
 
 # ruff: noqa: RUF001
 
-import datetime
+import datetime as dt
 
 #: Raw lookup rows (`RAW_ENTITY_LUT`) added to the fixture tables.
 EXTRA_LUT = [
@@ -103,7 +103,7 @@ CONSTANTS = {
     'pmcid': 'PMC1',
     'pprid': None,
     'pubDate': '2026-10-01',
-    'date': datetime.date(2026, 10, 1),
+    'date': dt.date(2026, 10, 1),
     'year': 2026,
     'month': 10,
     'day': 1,

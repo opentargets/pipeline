@@ -15,4 +15,4 @@ class LiteratureVectorView(LiteratureVector):
     dataset_name: ClassVar[str] = 'literature_vector_view'
     dataset_title: ClassVar[str] = 'Literature vector view'
     dataset_description: ClassVar[str] = LiteratureVector.dataset_description
-    clickhouse: ClassVar[Serving] = Serving(engine='mergetree', order_by=('word',))
+    clickhouse: ClassVar[Serving | None] = Serving(engine='mergetree', order_by=('word',))

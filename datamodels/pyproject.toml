@@ -1,6 +1,6 @@
 [project]
 name = "ot-datamodels"
-version = "26.12.0rc28"
+version = "27.3.0rc6"
 description = "Open Targets dataset models"
 authors = [{ name = "Open Targets Core Team", email = "devs@opentargets.net" }]
 requires-python = ">=3.12,<3.14"
@@ -13,11 +13,11 @@ dependencies = ["polars>=1.41.2", "pydantic>=2.13.4"]
 constraint-dependencies = ["polars<3"]
 
 [dependency-groups]
-dev = ["ruff==0.16.10", "ty==0.0.85"]
+dev = ["ruff==0.17.6", "ty==0.0.115"]
 test = ["pytest>=9.0.3"]
 
 [build-system]
-requires = ["uv_build>=0.11.21,<0.12.0"]
+requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -28,3 +28,10 @@ testpaths = ["tests"]
 
 [tool.ruff]
 extend = "../ruff.toml"
+
+# View columns are annotated with types built at runtime by `from_output` and `row_of`.
+[[tool.ty.overrides]]
+include = ["src/ot_datamodels/views/**", "tests/test_derive.py"]
+
+[tool.ty.overrides.rules]
+invalid-type-form = "ignore"

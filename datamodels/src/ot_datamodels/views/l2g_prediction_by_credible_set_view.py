@@ -48,7 +48,7 @@ class L2gPredictionByCredibleSetView(DatasetModel):
     dataset_title: ClassVar[str] = 'L2G prediction by credible set'
     dataset_description: ClassVar[str] = 'The Locus-to-Gene (L2G) predictions of each credible set, best first'
     dataset_tags: ClassVar[tuple[str, ...]] = ('Genetics',)
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
     example: ClassVar[dict] = {'credibleSetId': _EXAMPLE['credibleSetId'], 'l2g_predictions': [_EXAMPLE]}
 
     credibleSetId: CredibleSetId

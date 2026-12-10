@@ -20,8 +20,8 @@ from ot_datamodels.derive import from_output
 from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.serving import Serving
 
-#: the ClickHouse type of every evidence output's disease and target ids
-_ID_TYPES = {'diseaseId': 'LowCardinality(String)', 'targetId': 'LowCardinality(String)'}
+#: the evidence outputs' ids served as LowCardinality
+_LOW_CARDINALITY = frozenset({'diseaseId', 'targetId'})
 
 #: index view suffix -> (its columns, the columns its rows are non-null in, its sort key, the title's key)
 INDEXES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], str]] = {
@@ -44,9 +44,9 @@ def _class_name(dataset_name: str) -> str:
     return ''.join(part.capitalize() for part in dataset_name.split('_'))
 
 
-def _types(columns: Sequence[str] | None = None) -> dict[str, str]:
-    """The ClickHouse types of the ids among `columns` (both ids when None)."""
-    return {path: t for path, t in _ID_TYPES.items() if columns is None or path in columns}
+def _low_cardinality(columns: Sequence[str] | None = None) -> frozenset[str]:
+    """The LowCardinality ids among `columns` (both ids when None)."""
+    return _LOW_CARDINALITY if columns is None else _LOW_CARDINALITY & set(columns)
 
 
 def _model(name: str, bases: tuple[type, ...], namespace: dict[str, Any]) -> type[DatasetModel]:
@@ -65,7 +65,7 @@ def _whole(output: type[DatasetModel]) -> type[DatasetModel]:
             '__doc__': f'{output.dataset_title} view.',
             'dataset_title': f'{output.dataset_title} view',
             'dataset_description': output.dataset_description,
-            'clickhouse': Serving(engine='rocksdb', column_types=_types()),
+            'clickhouse': Serving(engine='rocksdb', low_cardinality=_low_cardinality()),
         },
     )
 
@@ -89,7 +89,7 @@ def _index(output: type[DatasetModel], suffix: str) -> type[DatasetModel]:
             'dataset_tags': output.dataset_tags,
             'products': output.products,
             'example': {c: output.example[c] for c in columns},
-            'clickhouse': Serving(engine='mergetree', order_by=order_by, column_types=_types(columns)),
+            'clickhouse': Serving(engine='mergetree', order_by=order_by, low_cardinality=_low_cardinality(columns)),
         },
     )
 

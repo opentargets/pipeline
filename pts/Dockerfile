@@ -9,7 +9,7 @@ ADD --checksum=sha256:af0d4dbf07ddcf6fe8baa769152e3b17b4cf5df6da390df61c9969848a
 FROM fastvep-${TARGETARCH} AS fastvep
 
 FROM python:3.12-slim-trixie@sha256:aa943ce411423c7582288f18707ff66eddcbaeb510502d747a72aeb34f30d159 AS base
-COPY --from=ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158e90297d07957c2294640262b /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /uvx /bin/
 
 ARG TARGETARCH
 RUN apt-get update && \

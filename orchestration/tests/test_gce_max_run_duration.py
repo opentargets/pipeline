@@ -1,6 +1,6 @@
 """Tests for step VMs that Compute Engine deletes on its own."""
 
-import datetime
+import datetime as dt
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -29,19 +29,19 @@ def test_the_instance_is_deleted_after_the_default_run_duration() -> None:
 
 
 def test_the_run_duration_can_be_set_per_step() -> None:
-    scheduling = _sensor(max_run_duration=datetime.timedelta(hours=2)).declare_instance().scheduling
+    scheduling = _sensor(max_run_duration=dt.timedelta(hours=2)).declare_instance().scheduling
     assert scheduling.max_run_duration.seconds == 7200
 
 
 @pytest.mark.parametrize(
     ('execution_timeout', 'expected'),
     [
-        (None, datetime.timedelta(hours=3)),
-        (datetime.timedelta(hours=1), datetime.timedelta(hours=1)),
+        (None, dt.timedelta(hours=3)),
+        (dt.timedelta(hours=1), dt.timedelta(hours=1)),
     ],
 )
 def test_the_deferral_is_bounded(execution_timeout, expected) -> None:
-    sensor = _sensor(max_run_duration=datetime.timedelta(hours=3), execution_timeout=execution_timeout, deferrable=True)
+    sensor = _sensor(max_run_duration=dt.timedelta(hours=3), execution_timeout=execution_timeout, deferrable=True)
     with (
         patch.object(type(sensor), 'hook'),
         patch.object(sensor, 'start'),

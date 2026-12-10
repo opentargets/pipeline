@@ -1,6 +1,6 @@
 """Custom operators for the Platform part of the pipeline."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 
 from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.sdk import BaseBranchOperator, Context
@@ -43,7 +43,7 @@ class DiffOperator(BaseBranchOperator):
         impersonation_chain: Optional service account or chain to impersonate.
     """
 
-    template_fields: Sequence[str] = ('project_id', 'step_name')
+    template_fields: Collection[str] = ('project_id', 'step_name')
 
     def __init__(
         self,

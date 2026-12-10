@@ -25,7 +25,7 @@ computed fields -- is rejected, as are aliases, discriminators and any `model_co
 """
 
 import dataclasses
-import datetime
+import datetime as dt
 import functools
 import types
 from collections.abc import Iterator
@@ -65,7 +65,7 @@ _PRIMITIVES: dict[type, pl.DataType] = {
     bool: pl.Boolean(),
     int: pl.Int64(),
     float: pl.Float64(),
-    datetime.date: pl.Date(),
+    dt.date: pl.Date(),
 }
 
 #: Constraints each kind of value accepts.
@@ -100,10 +100,10 @@ _REJECTED_DECORATORS = (
 class Constraints:
     """Declarative rules on one value. `None` means unconstrained."""
 
-    ge: float | datetime.date | None = None
-    gt: float | datetime.date | None = None
-    le: float | datetime.date | None = None
-    lt: float | datetime.date | None = None
+    ge: float | dt.date | None = None
+    gt: float | dt.date | None = None
+    le: float | dt.date | None = None
+    lt: float | dt.date | None = None
     pattern: str | None = None
     min_length: int | None = None
     max_length: int | None = None
@@ -343,7 +343,7 @@ def _node(annotation: Any, metadata: list[Any], *, path: str, seen: tuple[type, 
             _STRING_CONSTRAINTS
             if annotation is str
             else _NUMBER_CONSTRAINTS
-            if annotation in {int, float, datetime.date}
+            if annotation in {int, float, dt.date}
             else frozenset()
         )
         _accept_only(constraints, accepted, path, annotation.__name__)

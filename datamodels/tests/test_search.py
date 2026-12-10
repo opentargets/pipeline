@@ -2,10 +2,12 @@
 
 from typing import get_args
 
+import polars as pl
 import pytest
 
 from ot_datamodels.discovery import SEARCH_PACKAGE, VIEWS_PACKAGE, discover_datasets, discover_models
 from ot_datamodels.indexing import Indexed
+from ot_datamodels.spec import dataset_spec, walk
 
 SEARCH = discover_datasets(SEARCH_PACKAGE)
 
@@ -56,3 +58,15 @@ def test_search_entity_is_the_index_s() -> None:
 def test_indexed_takes_a_mappings_stem(mappings: str) -> None:
     with pytest.raises(ValueError, match='stem'):
         Indexed(mappings=mappings)
+
+
+@pytest.mark.parametrize('model', SEARCH.values(), ids=lambda m: m.dataset_name)
+def test_no_search_string_may_be_empty(model) -> None:
+    """Scalars and list elements alike: a missing value is null, or left out of its list."""
+    strings = {
+        path: node.constraints
+        for path, node in walk(dataset_spec(model))
+        if node.kind == 'primitive' and node.dtype == pl.String
+    }
+    assert strings
+    assert {path for path, c in strings.items() if c.min_length != 1 and c.allowed is None} == set()

@@ -3,7 +3,7 @@
 Generated from the 26.12 release output (296,494 rows) and its croissant metadata.
 """
 
-import datetime
+import datetime as dt
 from typing import Annotated, ClassVar, Literal
 
 import polars as pl
@@ -117,7 +117,7 @@ class ClinicalReport(DatasetModel):
         'year': 2025,
         'trialStopReasonCategories': ['Another_Study'],
         'url': ('https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00011703-bc55-4c0c-858c-149dc674bc3c'),
-        'trialStartDate': datetime.date(2002, 7, 31),
+        'trialStartDate': dt.date(2002, 7, 31),
     }
 
     id: Annotated[str, PrimaryKey()] = Field(min_length=1, description='Unique identifier for the clinical report')
@@ -197,4 +197,4 @@ class ClinicalReport(DatasetModel):
         description='Categories describing reasons why the trial was stopped'
     )
     url: str = Field(min_length=1, description='URL linking to the source record')
-    trialStartDate: datetime.date | None = Field(description='Start date of the clinical trial')
+    trialStartDate: dt.date | None = Field(description='Start date of the clinical trial')

@@ -3,7 +3,7 @@
 from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 
-from pos.rclone.sync import RCLONE_CONFIG, STATS_FLAGS, remote, run_rclone
+from pos import rclone
 
 
 class RcloneCopytoSpec(Spec):
@@ -24,7 +24,5 @@ class RcloneCopyto(Task):
 
     @report
     def run(self) -> Task:
-        source, destination = remote(self.spec.source), remote(self.spec.destination)
-        command = ['rclone', '--config', RCLONE_CONFIG, 'copyto', source, destination, *STATS_FLAGS]
-        run_rclone(command, f'copyto {self.spec.source} {self.spec.destination}')
+        rclone.copyto(self.spec.source, self.spec.destination)
         return self

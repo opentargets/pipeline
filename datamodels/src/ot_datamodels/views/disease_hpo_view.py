@@ -15,4 +15,4 @@ class DiseaseHpoView(DiseaseHpo):
     dataset_name: ClassVar[str] = 'disease_hpo_view'
     dataset_title: ClassVar[str] = 'Human Phenotype Ontology view'
     dataset_description: ClassVar[str] = DiseaseHpo.dataset_description
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')

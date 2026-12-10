@@ -90,6 +90,18 @@ def test_target_index_carries_the_release_identity_columns() -> None:
     assert result['category'][0].to_list() == ['protein_coding']
 
 
+def test_target_with_no_name_or_biotype_has_no_description_and_no_category() -> None:
+    """The target dataset writes `''` for these; `search` reads them as null."""
+    targets = pl.LazyFrame([_target(approvedName=None, biotype=None)], schema=TARGET_SCHEMA)
+
+    result = build_target_index(**_inputs(targets=targets)).collect()
+
+    assert result['description'].to_list() == [None]
+    assert result['category'][0].to_list() == []
+    for column in ('keywords', 'prefixes', 'ngrams'):
+        assert None not in result[column][0].to_list()
+
+
 def test_target_keywords_include_the_hgnc_prefixed_identifier() -> None:
     keywords = build_target_index(**_inputs()).collect()['keywords'][0].to_list()
 

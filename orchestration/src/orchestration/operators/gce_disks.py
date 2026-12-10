@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection
 from typing import Any
 
 from airflow.sdk import BaseOperator
@@ -38,7 +38,7 @@ class _ComputeOperator(BaseOperator):
 class CreateDiskOperator(_ComputeOperator):
     """Create a persistent disk, optionally from a snapshot (a name or a path). Fails if it exists."""
 
-    template_fields: Sequence[str] = ('disk_name', 'size_gb', 'source_snapshot', 'disk_type', 'labels')
+    template_fields: Collection[str] = ('disk_name', 'size_gb', 'source_snapshot', 'disk_type', 'labels')
 
     def __init__(
         self,
@@ -118,7 +118,7 @@ def delete_disk(project_id: str, zone: str, name: str, log: Any) -> None:
 class CreateSnapshotOperator(_ComputeOperator):
     """Snapshot a disk; delete the partial snapshot if creation fails."""
 
-    template_fields: Sequence[str] = ('disk_name', 'snapshot_name', 'labels', 'provenance')
+    template_fields: Collection[str] = ('disk_name', 'snapshot_name', 'labels', 'provenance')
 
     def __init__(
         self,

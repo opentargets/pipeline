@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection
 
 from google.cloud import compute_v1
 
@@ -39,7 +39,7 @@ class ComputeEngineRunBackendSensor(ComputeEngineRunContainerizedWorkloadSensor)
         **kwargs: Passed to `ComputeEngineRunContainerizedWorkloadSensor`.
     """
 
-    template_fields: Sequence[str] = (
+    template_fields: Collection[str] = (
         *ComputeEngineRunContainerizedWorkloadSensor.template_fields,
         'data_disks',
         'clickhouse_image',

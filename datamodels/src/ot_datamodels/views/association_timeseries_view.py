@@ -32,7 +32,7 @@ class AssociationTimeseriesView(DatasetModel):
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Target-Disease',)
     products: ClassVar[tuple[str, ...]] = ('ppp',)
-    clickhouse: ClassVar[Serving] = Serving(
+    clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('diseaseId', 'targetId', 'isDirect', 'aggregationValue', 'year'),
     )

@@ -105,12 +105,21 @@ steps:
 
   #: STUDY MIGRATION
   study:
-    - name: transform validate study
+    - name: transform deconvolute study GWAS Catalog
+      transformer: study_deconvolution
       source:
         study:
           - input/gwas/gcca/study
           - input/gwas/gcss_pics/study
           - input/gwas/gcss_susie/study
+      destination: intermediate/gwas/gwas_catalog/deconvoluted_study
+
+    - name: transform validate study
+      requires:
+        - transform deconvolute study GWAS Catalog
+      source:
+        study:
+          - intermediate/gwas/gwas_catalog/deconvoluted_study
           - input/gwas/finngen_gwas/study
           - input/molqtl/eqtl_catalogue/study
           - input/molqtl/ukb_ppp_eur/study
@@ -234,6 +243,8 @@ steps:
           - WINDOW_CLUMPED
           - STUDY_TYPE_MISMATCH
           - LEAD_VARIANT_MISSING
+          - MULTIPLE_CHROMOSOMES
+          - SPAN_TOO_LONG
         # ABNORMAL_PIP is not listed: sets with abnormal PIP sums are flagged and kept.
         csv_set_invalid_qc_reasons:
           - INVALID_CS_ID
@@ -242,6 +253,7 @@ steps:
         csv_row_invalid_qc_reasons:
           - EXCEEDS_COVERAGE_95
           - ORPHAN_VARIANT
+        max_span: 1500000
   ##################################################################################################
 
   #: CREDIBLE SET ANNOTATION STEP :#################################################################
@@ -1327,6 +1339,8 @@ steps:
         chembl: input/chembl/chembl.tar.gz
         drugbank: input/drug/drugbank.csv.gz
         aact_trial_extraction: input/clinical_report/aact_trial_extraction_v2
+        unii_records: input/drug/unii/UNII_Data.zip
+        unii_names: input/drug/unii/UNIIs.zip
       destination: intermediate/chembl_molecule
   ##################################################################################################
 
@@ -2049,6 +2063,50 @@ steps:
         target: view/association_otf_target_view
   ##################################################################################################
 
+  #: L2G_TRAINING_SET STEP :########################################################################
+  l2g_training_set:
+    - name: transform l2g_effector_gene_list
+      transformer: l2g.effector_gene_list
+      source:
+        # rare-variant evidence, one dataset per datasource
+        rare_variant_evidence:
+          - output/evidence_eva
+          - output/evidence_genomics_england
+          - output/evidence_clingen
+          - output/evidence_gene2phenotype
+          - output/evidence_orphanet
+          - output/evidence_uniprot_variants
+          - output/evidence_uniprot_literature
+        clinical_precedence: output/evidence_clinical_precedence
+        # legacy OTG gold standard curation with remapped disease ids; pis_l2g stages it
+        gold_standard: input/l2g/otg_gold_standard.json
+      destination: intermediate/l2g_effector_gene_list
+      settings:
+        # keeps the top tier of every curated source and ClinVar pathogenic calls with stated criteria
+        rare_variant_score_threshold: 0.91
+        # approved stages only; see #333
+        approved_clinical_phases:
+          - APPROVAL
+          - PREAPPROVAL
+    - name: transform l2g_training_set
+      requires:
+        - transform l2g_effector_gene_list
+      transformer: l2g.training_set
+      source:
+        feature_matrix: intermediate/l2g_feature_matrix
+        # carries the REPLICATED flag
+        credible_set: output/credible_set
+        study: output/study
+        effector_gene_list: intermediate/l2g_effector_gene_list
+        interaction: output/interaction
+      destination: intermediate/l2g_training_set
+      settings:
+        # keep only credible sets flagged REPLICATED; required for production
+        apply_replication_filter: true
+        # matches the old training set
+        interaction_score_threshold: 0.8
+  ##################################################################################################
+
   #: L2G STEP :#####################################################################################
   l2g:
     - name: transform l2g_train
@@ -2056,7 +2114,7 @@ steps:
       source:
         feature_matrix: intermediate/l2g_feature_matrix
         credible_set: output/credible_set
-        # built by gentropy_l2g_training_set from the effector gene list
+        # built by l2g_training_set from the effector gene list
         gold_standard: intermediate/l2g_training_set
         predefined_test: input/l2g/predefined_test_for_split
       destination:
@@ -2102,7 +2160,7 @@ steps:
           - transPQtlColocH4MaximumNeighbourhood
         # 26.09 values (gentropy 300/5/0.05), restored from the #123 pin (200/4/0.025). Must match
         # DEFAULT_HYPERPARAMETERS.
-        hyperparameters:
+        hyperparameters: &l2g_hyperparameters
           objective: binary:logistic
           eval_metric: aucpr
           random_state: 777
@@ -2122,8 +2180,8 @@ steps:
         shap_background_seed: 42
         # Repeated credible sets of one association unit (lead variant + positive genes) weighted
         # min(1, sqrt(k / n)): units of up to k credible sets keep full weight.
-        weight_by_association_unit: true
-        association_unit_weight_k: 5
+        weight_by_association_unit: &l2g_weight_by_unit true
+        association_unit_weight_k: &l2g_unit_weight_k 5
     - name: transform l2g_predict
       requires:
         - transform l2g_train
@@ -2139,6 +2197,31 @@ steps:
         l2g_threshold: &l2g_threshold 0.05
         explain_predictions: true
         # shap_background_size is set on l2g_train only
+
+  #: L2G_MODEL_TUNING STEP :########################################################################
+  # not in the unified pipeline; run on demand after l2g
+  l2g_model_tuning:
+    - name: transform l2g_model_tuning
+      transformer: l2g_model_tuning
+      source:
+        train_split: intermediate/l2g_train_split
+        test_split: intermediate/l2g_test_split
+      destination:
+        results: etc/l2g_model_tuning/cv_results.json
+        folds: etc/l2g_model_tuning/cv_folds.csv
+      settings:
+        features_list: *l2g_features
+        hyperparameters: *l2g_hyperparameters
+        # each combination overrides hyperparameters; empty runs hyperparameters only
+        hyperparameter_grid:
+          n_estimators: [200, 300]
+          max_depth: [3, 4, 5]
+          eta: [0.025, 0.05]
+        n_splits: 5
+        seed: 42
+        holdout_only: false
+        weight_by_association_unit: *l2g_weight_by_unit
+        association_unit_weight_k: *l2g_unit_weight_k
 
   #: EVIDENCE_GWAS_CREDIBLE_SETS STEP :#############################################################
   evidence_gwas_credible_sets:

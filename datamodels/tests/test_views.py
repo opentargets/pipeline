@@ -1,7 +1,6 @@
 """Tests for the view models: their shape against pts's schemas, and the columns derived from outputs."""
 
 import dataclasses
-from collections.abc import Mapping
 from typing import get_args
 
 import polars as pl
@@ -172,10 +171,10 @@ def _nodes(model: type[DatasetModel]) -> dict[str, Node]:
     return dict(walk(dataset_spec(model)))
 
 
-def _types(model: type[DatasetModel]) -> Mapping[str, str]:
-    """The view's ClickHouse column types."""
+def _low_cardinality(model: type[DatasetModel]) -> frozenset[str]:
+    """The view's LowCardinality paths."""
     assert model.clickhouse is not None
-    return model.clickhouse.column_types
+    return model.clickhouse.low_cardinality
 
 
 #: the credible-set views' copies of credible_set columns: (view, column)
@@ -588,12 +587,12 @@ def test_coding_variant_datasource_holds_every_source_the_view_reads() -> None:
     assert sources <= set(get_args(v.CodingVariantDatasource))
 
 
-#: the ClickHouse column types of view values the view declares, from the hand-written landing SQL before piece 3
+#: the LowCardinality view values the view declares, from the hand-written landing SQL before piece 3
 MARKERS = {
-    ('study_credible_set_view', 'topL2GApprovedSymbol'): 'LowCardinality(String)',
-    ('target_credible_set_view', 'biosampleName'): 'LowCardinality(String)',
-    **{
-        ('variant_credible_set_view', p): 'LowCardinality(String)'
+    ('study_credible_set_view', 'topL2GApprovedSymbol'),
+    ('target_credible_set_view', 'biosampleName'),
+    *{
+        ('variant_credible_set_view', p)
         for p in (
             'studyTargetApprovedSymbol',
             'biosampleName',
@@ -755,9 +754,9 @@ def test_every_view_value_is_derived_or_declared(name: str) -> None:
 
 def test_declared_markers() -> None:
     declared = {
-        (name, path): clickhouse
+        (name, path)
         for name, model in VIEWS.items()
-        for path, clickhouse in _types(model).items()
+        for path in _low_cardinality(model)
         if not any(path == p or path.startswith((f'{p}/', f'{p}[]')) for n, p in DERIVED if n == name)
     }
     assert declared == MARKERS
@@ -824,8 +823,8 @@ def test_association_otf_views_types() -> None:
     disease, target = _nodes(AssociationOtfDiseaseView), _nodes(AssociationOtfTargetView)
     assert disease['indirect'].dtype == pl.List(pl.String())
     assert target['indirect'].dtype == pl.List(pl.String())
-    assert _types(AssociationOtfTargetView)['indirect[]'] == 'LowCardinality(String)'
-    assert 'indirect[]' not in _types(AssociationOtfDiseaseView)
+    assert 'indirect[]' in _low_cardinality(AssociationOtfTargetView)
+    assert 'indirect[]' not in _low_cardinality(AssociationOtfDiseaseView)
     assert target['isMeasurement'].dtype == pl.Boolean()
     assert not target['isMeasurement'].nullable
     for nodes in (disease, target):
@@ -914,7 +913,7 @@ def test_interaction_view_declared_values_are_their_output_s_as_served(path: str
         expected = dataclasses.replace(expected, nullable=True, constraints=Constraints(ge=0, le=2**32 - 1))
 
     assert _nodes(InteractionView)[path] == expected
-    assert path not in _types(InteractionView)
+    assert path not in _low_cardinality(InteractionView)
 
 
 def test_interaction_view_source_database_stays_the_enum() -> None:
@@ -972,7 +971,7 @@ def test_coding_variant_datasource_is_a_string_of_its_vocabulary(model: type[Dat
         'referenceAminoAcid',
         'alternateAminoAcid',
     ):
-        assert f'proteinCodingCoords[]/{path}' not in _types(model), path
+        assert f'proteinCodingCoords[]/{path}' not in _low_cardinality(model), path
 
 
 #: the small compute views: (view, key, items column, items' output, output fields served in order)
@@ -1036,7 +1035,7 @@ def test_pharmacovigilance_declared_values_are_their_output_s_without_low_cardin
     source = _nodes(Pharmacovigilance)[output_path]
     derived = _nodes(PharmacovigilanceByDrugView)[f'adverse_events[]/{path}']
     assert derived == source
-    assert f'adverse_events[]/{path}' not in _types(PharmacovigilanceByDrugView)
+    assert f'adverse_events[]/{path}' not in _low_cardinality(PharmacovigilanceByDrugView)
 
 
 def test_target_view_ends_with_the_served_id_lists() -> None:
@@ -1070,11 +1069,11 @@ def test_transcript_view_is_the_served_transcript() -> None:
     biotype = nodes['transcripts[]/biotype']
     assert biotype.dtype == pl.Enum(get_args(v.TranscriptBiotype))
     assert not biotype.nullable
-    assert 'transcripts[]/biotype' not in _types(TranscriptView)
+    assert 'transcripts[]/biotype' not in _low_cardinality(TranscriptView)
     for field, vocabulary in (('label', v.TranscriptFlagLabel), ('value', v.TranscriptFlagValue)):
         node = nodes[f'transcripts[]/flags[]/{field}']
         assert (node.dtype, node.nullable) == (pl.String(), True), field
-        assert f'transcripts[]/flags[]/{field}' not in _types(TranscriptView), field
+        assert f'transcripts[]/flags[]/{field}' not in _low_cardinality(TranscriptView), field
         assert node.constraints.allowed == get_args(vocabulary), field
     assert discover_models()['transcript_view'] is TranscriptView
 
@@ -1107,7 +1106,7 @@ def test_target_prioritisation_view_items_are_strings() -> None:
     assert [f.name for f in nodes['items[]'].fields] == ['key', 'value']
     key, value = nodes['items[]/key'], nodes['items[]/value']
     assert (key.dtype, value.dtype) == (pl.String(), pl.String())
-    assert not {'items[]/key', 'items[]/value'} & set(_types(TargetPrioritisationView))
+    assert not {'items[]/key', 'items[]/value'} & _low_cardinality(TargetPrioritisationView)
     assert key.constraints.allowed == (*PRIORITISATION_ORDER, 'geneEssentiality')
     columns = {f.name for f in dataset_spec(TargetPrioritisation).fields} - {'targetId'}
     assert set(PRIORITISATION_ORDER) == columns
@@ -1153,7 +1152,7 @@ def test_colocalisation_method_is_served_as_a_string() -> None:
     node = _nodes(ColocalisationByCredibleSetView)['colocalisation[]/colocalisationMethod']
     assert source.dtype == pl.Enum(list(get_args(v.ColocalisationMethod)))
     assert (node.dtype, node.nullable) == (pl.String(), False)
-    assert 'colocalisation[]/colocalisationMethod' not in _types(ColocalisationByCredibleSetView)
+    assert 'colocalisation[]/colocalisationMethod' not in _low_cardinality(ColocalisationByCredibleSetView)
     assert node.constraints.allowed == get_args(v.ColocalisationMethod)
 
 
@@ -1170,7 +1169,7 @@ def test_l2g_feature_name_is_the_output_s_without_low_cardinality() -> None:
     source = _nodes(L2gPrediction)['features[]/name']
     node = _nodes(L2gPredictionByCredibleSetView)['l2g_predictions[]/features[]/name']
     assert node == source
-    assert 'l2g_predictions[]/features[]/name' not in _types(L2gPredictionByCredibleSetView)
+    assert 'l2g_predictions[]/features[]/name' not in _low_cardinality(L2gPredictionByCredibleSetView)
 
 
 #: the served columns of the credible-set views, in served order (design "Served DDL"; the API decodes the read
@@ -1223,7 +1222,7 @@ def test_locus_rows_are_credible_set_variants() -> None:
     assert nodes['locus'].constraints.min_length == 1
     element = nodes['locus[]/qualityControls[]']
     assert element.dtype == pl.Enum(get_args(v.VariantQualityControl))
-    assert 'locus[]/qualityControls[]' not in _types(CredibleSetLocusView)
+    assert 'locus[]/qualityControls[]' not in _low_cardinality(CredibleSetLocusView)
 
 
 def test_read_model_defaults_and_low_cardinality() -> None:
@@ -1236,8 +1235,8 @@ def test_read_model_defaults_and_low_cardinality() -> None:
             assert (nodes[allele].nullable, nodes[allele].constraints.pattern) == (False, None), allele
     assert (target['biosampleName'].nullable, target['biosampleName'].constraints.min_length) == (False, None)
     assert variant['biosampleName'].nullable
-    assert _types(TargetCredibleSetView)['condition'] == 'LowCardinality(String)'
-    assert 'condition' not in _types(VariantCredibleSetView)
+    assert 'condition' in _low_cardinality(TargetCredibleSetView)
+    assert 'condition' not in _low_cardinality(VariantCredibleSetView)
     assert not variant['traitFromSource'].nullable
     for nodes in (study, variant):
         assert all(nodes[c].nullable for c in ('topL2GGeneId', 'topL2GApprovedSymbol', 'topL2GScore'))

@@ -1,7 +1,7 @@
 """Custom operators for Google Cloud Storage (GCS) interactions."""
 
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 import requests
@@ -34,7 +34,7 @@ class UploadFileOperator(BaseOperator):
         dst_uri: The destination URI in GCS.
     """
 
-    template_fields: Sequence[str] = ('src_path', 'dst_uri')
+    template_fields: Collection[str] = ('src_path', 'dst_uri')
 
     def __init__(
         self,
@@ -81,7 +81,7 @@ class UploadRemoteFileOperator(BaseOperator):
         timeout: Per-read/connect timeout, in seconds, for the source request.
     """
 
-    template_fields: Sequence[str] = ('src_url', 'dst_uri')
+    template_fields: Collection[str] = ('src_url', 'dst_uri')
 
     def __init__(
         self,
@@ -235,7 +235,7 @@ class UploadStringOperator(BaseOperator):
         dst_uri: The destination URI in GCS.
     """
 
-    template_fields: Sequence[str] = ('dst_uri',)
+    template_fields: Collection[str] = ('dst_uri',)
 
     def __init__(
         self,

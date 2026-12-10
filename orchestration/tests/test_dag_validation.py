@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import cast
 
 from airflow.models import DagBag
+from airflow.sdk import DAG
 
 from orchestration.operators.dataproc import CreateClusterOperator
 from orchestration.operators.gce import DEFAULT_MAX_RUN_DURATION, ComputeEngineRunContainerizedWorkloadSensor
@@ -98,12 +99,13 @@ def test_aact_moa_runs_after_the_extraction(dag_bag: DagBag) -> None:
 def test_drug_mechanism_of_action_follows_its_candidate_inputs(dag_bag: DagBag) -> None:
     """drug_mechanism_of_action waits for target, clinical_report and chembl_molecule, and the DAG stays acyclic."""
     dag = dag_bag.dags['unified_pipeline']
+    assert isinstance(dag, DAG)
     moa_run = dag.get_task('pts_drug_mechanism_of_action.run_pts_drug_mechanism_of_action')
     upstream = moa_run.get_flat_relative_ids(upstream=True)
     for step in ('pts_target', 'pts_clinical_report', 'pts_chembl_molecule'):
         assert f'{step}.end_{step}' in upstream
     assert not any(task_id.startswith('pts_drug_mechanism_of_action_aact') for task_id in dag.task_ids)
-    dag.topological_sort()
+    dag.check_cycle()
 
 
 def test_moa_literature_waits_for_its_copies_with_its_timeout_and_env(dag_bag: DagBag) -> None:

@@ -22,7 +22,7 @@ class DrugView(DrugMolecule):
     dataset_description: ClassVar[str] = (
         'Drug molecules with the identifiers of the pharmacogenomics records naming them nested in'
     )
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
     example: ClassVar[dict] = DrugMolecule.example | {'pharmacogenomicsIds': [1]}
 
     pharmacogenomicsIds: list[_PharmacogenomicsId] = Field(

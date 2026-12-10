@@ -1,15 +1,14 @@
-"""The served views' ClickHouse SQL, generated from their `ot_datamodels` models, and a parser for ClickHouse types.
+"""The served views' ClickHouse SQL, generated from their `ot_datamodels` models.
 
 A view model with `clickhouse = Serving(...)` is one table named after its `dataset_name`, built from the whole view:
 it lands in `<dataset_name>_log` from `view/<dataset_name>`, its table and dictionaries are built from the landing
-table, which is then dropped.
+table, which is then dropped. `load_sql` is that whole sequence; `pos.clickhouse_serving` runs it.
 """
 
 import argparse
 import math
-import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, replace
 
 import polars as pl
@@ -18,17 +17,14 @@ from ot_datamodels.discovery import discover_datasets, discover_models
 from ot_datamodels.serving import ClickHouseDictionary, Serving
 from ot_datamodels.spec import Node, dataset_spec, walk
 
-ENUMS = frozenset({'Enum', 'Enum8', 'Enum16'})
 _POLARS_NAMES = {'Boolean': 'Bool'}
-_ENUM8_MAX = 127
+_ENUM8_MIN, _ENUM8_MAX = -128, 127
 _WIDTHS = (8, 16, 32, 64)
-_NUMBERS = frozenset({*(f'{sign}Int{width}' for sign in ('', 'U') for width in _WIDTHS), 'Float32', 'Float64'})
-_TOKEN = re.compile(r"\s*(?:`([^`]*)`|('(?:[^'\\]|\\.)*')|(-?\d+(?:\.\d+)?)|([A-Za-z_]\w*)|(\S))")
 
 
 @dataclass(frozen=True)
 class CHType:
-    """A ClickHouse type: a primitive (`args` hold Enum entries or a length), an Array or a Tuple."""
+    """A ClickHouse type: a primitive (`args` hold Enum entries), an Array or a Tuple."""
 
     name: str
     nullable: bool = False
@@ -38,120 +34,20 @@ class CHType:
     fields: tuple[tuple[str, 'CHType'], ...] = ()
 
 
-# parsing
-
-
-def _tokens(text: str) -> list[tuple[str, str]]:
-    """(kind, value) pairs; kind is `name` (identifier or backticked), `str`, `num` or `sym`."""
-    out = []
-    for m in _TOKEN.finditer(text):
-        quoted, string, number, ident, sym = m.groups()
-        if quoted is not None:
-            out.append(('name', quoted))
-        elif string is not None:
-            out.append(('str', string))
-        elif number is not None:
-            out.append(('num', number))
-        elif ident is not None:
-            out.append(('name', ident))
-        elif sym is not None:
-            out.append(('sym', sym))
-    return out
-
-
-class _Parser:
-    def __init__(self, text: str) -> None:
-        self.tokens = _tokens(text)
-        self.i = 0
-
-    def peek(self, ahead: int = 0) -> tuple[str, str]:
-        j = self.i + ahead
-        return self.tokens[j] if j < len(self.tokens) else ('end', '')
-
-    def take(self, kind: str | None = None, value: str | None = None) -> str:
-        k, v = self.peek()
-        if (kind and k != kind) or (value and v != value):
-            raise ValueError(f'expected {value or kind} at token {self.i}, got {v!r}')
-        self.i += 1
-        return v
-
-    def at(self, value: str) -> bool:
-        return self.peek()[1] == value
-
-    def items(self, item):
-        """`(item, item, ...)`, with an optional trailing comma."""
-        self.take('sym', '(')
-        out = []
-        while not self.at(')'):
-            out.append(item())
-            if not self.at(')'):
-                self.take('sym', ',')
-        self.take('sym', ')')
-        return out
-
-    def type(self) -> CHType:
-        name = self.take('name')
-        if name in {'Nullable', 'LowCardinality'}:
-            self.take('sym', '(')
-            inner = self.type()
-            self.take('sym', ')')
-            flag = 'nullable' if name == 'Nullable' else 'low_cardinality'
-            return replace(inner, **{flag: True})
-        if name == 'Array':
-            self.take('sym', '(')
-            element = self.type()
-            self.take('sym', ')')
-            return CHType('Array', element=element)
-        if name == 'Tuple':
-            return CHType('Tuple', fields=tuple(self.items(self.tuple_field)))
-        if name in ENUMS:
-            return CHType(name, args=tuple(self.items(self.enum_entry)))
-        name = _POLARS_NAMES.get(name, name)
-        if self.at('('):
-            return CHType(name, args=tuple(self.items(lambda: self.take())))
-        return CHType(name)
-
-    def tuple_field(self) -> tuple[str, CHType]:
-        if self.peek()[0] == 'name' and self.peek(1)[0] == 'name':
-            return self.take('name'), self.type()
-        raise ValueError(f'unnamed Tuple element at token {self.i}')
-
-    def enum_entry(self) -> str:
-        label = self.take('str')
-        if self.at('='):
-            self.take('sym', '=')
-            return f'{label} = {self.take("num")}'
-        return label
-
-
-def parse_type(text: str) -> CHType:
-    """Parse one ClickHouse type expression."""
-    parser = _Parser(text)
-    parsed = parser.type()
-    if parser.peek()[0] != 'end':
-        raise ValueError(f'trailing text after type in {text!r}')
-    return parsed
-
-
-def render(t: CHType, *, nullable_outermost: bool = False, quote_fields: bool = True) -> str:
-    """The type as ClickHouse accepts it: `LowCardinality(Nullable(...))`, Tuple field names backtick-quoted.
-
-    `nullable_outermost` gives `Nullable(LowCardinality(...))` instead; `quote_fields=False` leaves field names bare.
-    """
-    sub = lambda u: render(u, nullable_outermost=nullable_outermost, quote_fields=quote_fields)
+def render(t: CHType) -> str:
+    """The type as ClickHouse accepts it: `LowCardinality(Nullable(...))`, Tuple field names backtick-quoted."""
     if t.name == 'Array' and t.element is not None:
-        text = f'Array({sub(t.element)})'
+        text = f'Array({render(t.element)})'
     elif t.name == 'Tuple':
-        text = f'Tuple({", ".join(f"{_name(n) if quote_fields else n} {sub(f)}" for n, f in t.fields)})'
+        text = f'Tuple({", ".join(f"{_name(n)} {render(f)}" for n, f in t.fields)})'
     elif t.args:
         text = f'{t.name}({", ".join(t.args)})'
     else:
         text = t.name
-    wrappers = {'Nullable': t.nullable, 'LowCardinality': t.low_cardinality}
-    order = ('LowCardinality', 'Nullable') if nullable_outermost else ('Nullable', 'LowCardinality')
-    for wrapper in order:
-        if wrappers[wrapper]:
-            text = f'{wrapper}({text})'
+    if t.nullable:
+        text = f'Nullable({text})'
+    if t.low_cardinality:
+        text = f'LowCardinality({text})'
     return text
 
 
@@ -166,21 +62,9 @@ def _quote(label: str) -> str:
     return "'" + label.replace('\\', '\\\\').replace("'", "\\'") + "'"
 
 
-def model_type(node: Node, path: str = '') -> CHType:
-    """The ClickHouse type derived from a node's polars dtype, ignoring any `column_types`."""
-    if node.kind == 'list':
-        assert node.element is not None
-        return CHType('Array', element=model_type(node.element, f'{path}[]'))
-    if node.kind == 'struct':
-        return CHType('Tuple', fields=tuple((f.name, model_type(f.node, f'{path}/{f.name}')) for f in node.fields))
-    return replace(_dtype_type(node, path), nullable=node.nullable)
-
-
-def _primitive(node: Node, path: str, types: Mapping[str, str]) -> CHType:
-    """The non-null type of a primitive: its entry in `types` (a view's `column_types`), else its dtype's."""
-    if path in types:
-        return replace(parse_type(types[path]), nullable=False)
-    return _dtype_type(node, path)
+def _primitive(node: Node, path: str, low_cardinality: Set[str]) -> CHType:
+    """The non-null type of a primitive: its dtype's, LowCardinality where `low_cardinality` (a view's) names it."""
+    return replace(_dtype_type(node, path), low_cardinality=path in low_cardinality)
 
 
 def _dtype_type(node: Node, path: str) -> CHType:
@@ -192,9 +76,18 @@ def _dtype_type(node: Node, path: str) -> CHType:
             raise ValueError(f'{path or "value"}: {len(categories)} Enum categories do not fit Enum8')
         return CHType('Enum8', args=tuple(f'{_quote(c)} = {i}' for i, c in enumerate(categories, 1)))
     name = type(dtype).__name__
+    if dtype.is_integer() and node.constraints.allowed is not None:
+        return _integer_enum(node.constraints.allowed, path)
     if dtype.is_integer():
         return CHType(_integer_type(node, name, path))
     return CHType(_POLARS_NAMES.get(name, name))
+
+
+def _integer_enum(values: tuple[str | int, ...], path: str) -> CHType:
+    """An integer `Literal`'s `Enum8`, each value labelled by itself."""
+    if not all(isinstance(v, int) and _ENUM8_MIN <= v <= _ENUM8_MAX for v in values):
+        raise ValueError(f'{path or "value"}: Literal values {values} do not fit Enum8')
+    return CHType('Enum8', args=tuple(f"'{v}' = {v}" for v in values))
 
 
 def _integer_type(node: Node, dtype: str, path: str) -> str:
@@ -223,40 +116,34 @@ def _integer_type(node: Node, dtype: str, path: str) -> str:
     raise ValueError(f'{path or "value"}: bounds [{lower}, {upper}] fit no 64-bit integer')
 
 
-def _type(node: Node, force: bool, path: str, types: Mapping[str, str]) -> CHType:
+def _type(node: Node, force: bool, path: str, low_cardinality: Set[str]) -> CHType:
     if node.kind == 'list':
         assert node.element is not None
-        return CHType('Array', element=_type(node.element, False, f'{path}[]', types))
+        return CHType('Array', element=_type(node.element, False, f'{path}[]', low_cardinality))
     if node.kind == 'struct':
         inner = force or node.nullable
         return CHType(
-            'Tuple', fields=tuple((f.name, _type(f.node, inner, f'{path}/{f.name}', types)) for f in node.fields)
+            'Tuple',
+            fields=tuple((f.name, _type(f.node, inner, f'{path}/{f.name}', low_cardinality)) for f in node.fields),
         )
-    return replace(_primitive(node, path, types), nullable=node.nullable or force)
-
-
-def column_type(node: Node, in_nullable_struct: bool = False) -> CHType:
-    """A node's landing type from its dtype; every field of a nullable struct is Nullable, down to the next Array."""
-    return _type(node, in_nullable_struct, '', {})
+    return replace(_primitive(node, path, low_cardinality), nullable=node.nullable or force)
 
 
 def columns(model: type[DatasetModel]) -> list[tuple[str, CHType]]:
-    """The model's top-level columns and their landing types, in model order; a served view's take its `column_types`.
+    """The model's top-level columns and their landing types, in model order; a served view's `low_cardinality` taken.
 
     Raises:
-        ValueError: if a `column_types` path is not a primitive value of the view, or its type is a number.
+        ValueError: if a `low_cardinality` path is not a string primitive of the view.
     """
     spec = dataset_spec(model)
-    types = model.clickhouse.column_types if model.clickhouse is not None else {}
-    primitives = {path for path, node in walk(spec) if node.kind == 'primitive'}
-    if unknown := sorted(set(types) - primitives):
-        raise ValueError(f'{model.dataset_name}: column_types paths {unknown} are not primitive values')
-    if numbers := sorted(path for path, t in types.items() if parse_type(t).name in _NUMBERS):
-        raise ValueError(f'{model.dataset_name}: column_types {numbers} are numbers, whose types come from the model')
-    return [(f.name, _type(f.node, False, f.name, types)) for f in spec.fields]
+    low_cardinality = model.clickhouse.low_cardinality if model.clickhouse is not None else frozenset()
+    strings = {path for path, node in walk(spec) if node.kind == 'primitive' and node.dtype == pl.String}
+    if unknown := sorted(low_cardinality - strings):
+        raise ValueError(f'{model.dataset_name}: low_cardinality paths {unknown} are not string primitives')
+    return [(f.name, _type(f.node, False, f.name, low_cardinality)) for f in spec.fields]
 
 
-def create_table(table: str, cols: Sequence[tuple[str, CHType]], engine: str = 'Log', *, replace: bool = False) -> str:
+def _create_table(table: str, cols: Sequence[tuple[str, CHType]], engine: str = 'Log', *, replace: bool = False) -> str:
     """`CREATE TABLE IF NOT EXISTS` for the columns, identifiers backtick-quoted; plain `CREATE TABLE` for `replace`."""
     body = ', '.join(f'{_name(name)} {render(t)}' for name, t in cols)
     exists = '' if replace else 'IF NOT EXISTS '
@@ -287,7 +174,7 @@ def _serving(model: type[DatasetModel]) -> Serving:
     return model.clickhouse
 
 
-def landing_table(model: type[DatasetModel]) -> str:
+def _landing_table(model: type[DatasetModel]) -> str:
     """The landing table a view loads into: `<dataset_name>_log`."""
     return f'{model.dataset_name}_log'
 
@@ -299,10 +186,10 @@ def input_dir(model: type[DatasetModel]) -> str:
 
 def landing_ddl(model: type[DatasetModel]) -> str:
     """`CREATE TABLE` of the view's landing table, a Log table of its columns."""
-    return create_table(landing_table(model), columns(model))
+    return _create_table(_landing_table(model), columns(model))
 
 
-def rocksdb_key(model: type[DatasetModel]) -> str:
+def _rocksdb_key(model: type[DatasetModel]) -> str:
     """The RocksDB key of a view's table: the model's one `PrimaryKey` column."""
     key = dataset_spec(model).primary_key
     if len(key) != 1:
@@ -314,7 +201,7 @@ def rocksdb_key(model: type[DatasetModel]) -> str:
 ROCKSDB_BUCKETS = 16
 
 
-def table_sql(model: type[DatasetModel]) -> list[str]:
+def _table_sql(model: type[DatasetModel]) -> list[str]:
     """The statements that rebuild a view's table, named `dataset_name`, from its landing table.
 
     A RocksDB table is keyed on the model's `PrimaryKey` and filled in `ROCKSDB_BUCKETS` inserts by `cityHash64` of
@@ -324,23 +211,23 @@ def table_sql(model: type[DatasetModel]) -> list[str]:
     """
     serving, table, cols = _serving(model), model.dataset_name, columns(model)
     if serving.engine == 'rocksdb':
-        engine = f'EmbeddedRocksDB() PRIMARY KEY {_name(rocksdb_key(model))}'
+        engine = f'EmbeddedRocksDB() PRIMARY KEY {_name(_rocksdb_key(model))}'
     else:
         engine = f'MergeTree() ORDER BY ({_names(serving.order_by)})'
         if any(t.nullable for name, t in cols if name in serving.order_by):
             engine += ' SETTINGS allow_nullable_key = 1'
     select = _names([name for name, _ in cols])
-    insert = f'INSERT INTO {_name(table)} SELECT {select} FROM {_name(landing_table(model))}'  # noqa: S608 quoted identifiers
-    statements = [f'DROP TABLE IF EXISTS {_name(table)} SYNC', create_table(table, cols, engine, replace=True)]
+    insert = f'INSERT INTO {_name(table)} SELECT {select} FROM {_name(_landing_table(model))}'  # noqa: S608 quoted identifiers
+    statements = [f'DROP TABLE IF EXISTS {_name(table)} SYNC', _create_table(table, cols, engine, replace=True)]
     if serving.engine == 'rocksdb':
-        key = _name(rocksdb_key(model))
+        key = _name(_rocksdb_key(model))
         statements += [f'{insert} WHERE cityHash64({key}) % {ROCKSDB_BUCKETS} = {i}' for i in range(ROCKSDB_BUCKETS)]
     else:
         statements += [insert, f'OPTIMIZE TABLE {_name(table)} FINAL']
     return statements
 
 
-def dictionary_sql(d: ClickHouseDictionary, table: str, cols: Sequence[tuple[str, CHType]]) -> str:
+def _dictionary_sql(d: ClickHouseDictionary, table: str, cols: Sequence[tuple[str, CHType]]) -> str:
     """`CREATE DICTIONARY` over the table `table`; `cols` are the table's own. Renames go through EXPRESSION.
 
     Columns take their source's type without LowCardinality, which dictionaries do not accept.
@@ -357,32 +244,68 @@ def dictionary_sql(d: ClickHouseDictionary, table: str, cols: Sequence[tuple[str
     )
 
 
-def drop_dictionary_sql(d: ClickHouseDictionary) -> str:
-    """Drops the dictionary; run it before `table_sql` on the source table, which ClickHouse will not drop under it."""
+def _drop_dictionary_sql(d: ClickHouseDictionary) -> str:
+    """Drops the dictionary; run it before `_table_sql` on the source table, which ClickHouse will not drop under it."""
     return f'DROP DICTIONARY IF EXISTS {_name(d.name)} SYNC'
 
 
-def served_sql(model: type[DatasetModel]) -> list[str]:
+def _served_sql(model: type[DatasetModel]) -> list[str]:
     """The statements that build a view's table and dictionaries from its filled landing table, then drop it."""
     dictionaries, cols = _serving(model).dictionaries, columns(model)
     return [
-        *(drop_dictionary_sql(d) for d in dictionaries),
-        *table_sql(model),
-        *(dictionary_sql(d, model.dataset_name, cols) for d in dictionaries),
-        f'DROP TABLE {_name(landing_table(model))} SYNC',
+        *(_drop_dictionary_sql(d) for d in dictionaries),
+        *_table_sql(model),
+        *(_dictionary_sql(d, model.dataset_name, cols) for d in dictionaries),
+        f'DROP TABLE {_name(_landing_table(model))} SYNC',
     ]
 
 
-def uniqueness_sql(model: type[DatasetModel]) -> str:
+def _uniqueness_sql(model: type[DatasetModel]) -> str:
     """A query that throws when the RocksDB key repeats in the view's landing table.
 
     It reads the landing table: RocksDB keeps the last row of a repeated key, so the table itself never repeats one.
     A NULL key counts as a value.
     """
-    key, table = rocksdb_key(model), model.dataset_name
+    key, table = _rocksdb_key(model), model.dataset_name
     return (
         f"SELECT throwIf(count() != uniqExact(tuple({_name(key)})), 'duplicate {key} in {table}') "  # noqa: S608 declared names
-        f'FROM {_name(landing_table(model))}'
+        f'FROM {_name(_landing_table(model))}'
+    )
+
+
+@dataclass(frozen=True)
+class LoadSql:
+    """The SQL that loads a served view, in the order it runs.
+
+    Attributes:
+        landing: the landing table the view's parquet is inserted into.
+        create: drop and create the landing table.
+        checks: queries that throw when the landing rows cannot be served (a repeated RocksDB key).
+        build: build the view's table and dictionaries from the landing table, then drop it; a re-run leaves one copy.
+        count: counts the served rows, where that is cheap (MergeTree); None for RocksDB.
+    """
+
+    landing: str
+    create: tuple[str, ...]
+    checks: tuple[str, ...]
+    build: tuple[str, ...]
+    count: str | None
+
+
+def load_sql(model: type[DatasetModel]) -> LoadSql:
+    """The SQL that loads a served view.
+
+    Raises:
+        ValueError: if the model is not a served view, or a RocksDB view has not one `PrimaryKey` column.
+    """
+    rocksdb = _serving(model).engine == 'rocksdb'
+    landing = _landing_table(model)
+    return LoadSql(
+        landing=landing,
+        create=(f'DROP TABLE IF EXISTS {_name(landing)} SYNC', landing_ddl(model)),
+        checks=(_uniqueness_sql(model),) if rocksdb else (),
+        build=tuple(_served_sql(model)),
+        count=None if rocksdb else f'SELECT count() FROM {_name(model.dataset_name)}',  # noqa: S608 quoted identifier
     )
 
 

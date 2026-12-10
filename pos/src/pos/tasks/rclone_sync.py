@@ -1,29 +1,22 @@
 # Sync from GCS to AWS using rclone
 
-from pathlib import Path
-
 from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 
-from pos.rclone.sync import Sync, strip_scheme
+from pos import rclone
 
 
 class RcloneSyncSpec(Spec):
     """Configuration fields for the rclone sync task.
 
-    This task has the following custom configuration fields:
-        - source (str): The gcs path to sync from.
-        - destination (str): The aws path to sync to.
-        - config (str): The path to the rclone config file.
-        - include (str): The path to the include file.
-        - sync_flags (str): The sync flags to pass to rclone.
+    source: the `gs://` or `s3://` URI of the directory to sync from
+    destination: the `gs://` or `s3://` URI to sync to
+    include: the rclone include list, relative to the package root
     """
 
     source: str
     destination: str
-    config: str = 'config/rclone.conf'
     include: str = 'config/aws_sync.txt'
-    sync_flags: str = ''
 
 
 class RcloneSync(Task):
@@ -34,13 +27,5 @@ class RcloneSync(Task):
 
     @report
     def run(self) -> Task:
-        sync = Sync(
-            Path(strip_scheme(self.spec.source)),
-            Path(strip_scheme(self.spec.destination)),
-            Path(self.spec.config),
-            Path(self.spec.include),
-        )
-        flags = self.spec.sync_flags.split(' ') if self.spec.sync_flags else []
-        sync.sync(sync_flags=flags)
+        rclone.sync(self.spec.source, self.spec.destination, include_from=self.spec.include)
         return self
-

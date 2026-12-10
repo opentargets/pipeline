@@ -35,12 +35,15 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 | `tarballs` | streams `/mnt/clickhouse` and `/mnt/opensearch` through tar, pigz and `rclone rcat` to `<release_uri>/disk_images/` | the two disks, restored from snapshots |
 | `bigquery` | loads every modelled output into `platform_staging`, then swaps each table into `platform` (Platform only) | BigQuery access |
 | `gcs_sync` | `<release_uri>` to the public release bucket, except `view/` | |
-| `aws_sync` | rclone to S3, without `view/` (Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
+| `aws_sync` | `rclone sync` to S3 of only what `config/aws_sync.txt` lists: `croissant.json`, `output/`, `manifest.json` and `release_data_integrity*`; no `view/`, `search/`, `disk_images/` or anything else (Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `ftp_sync` | manual, from a workstation: `uv run pos -s ftp_sync -r <release_uri>`; over SSH to the EBI cluster, where `gcloud` runs; leaves out `view/` and `excluded/` (Platform only) | SSH key for `$USER` (unset in a container, so paramiko would log in as root) |
 | `publish_manifest` | last, after every other step: copies `<release_uri>/manifest.json` to the release bucket and S3 (S3 Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `scratch_cleanup` | scratch mode only: drops the scratch BigQuery datasets (Platform only; for PPP it does nothing and exits 0) | BigQuery access |
 
 - `backend_opensearch` writes nothing to the release buckets besides `croissant.json`.
+- Every rclone call goes through `pos.rclone` (`copy`, `sync`, `copyto`, `rcat_command`), the only place that
+  knows rclone's flags, `config/rclone.conf` and its remote syntax. Tasks and `config.yaml` pass plain `gs://`
+  or `s3://` URIs, or local paths; `tests/test_rclone.py` pins the command lines.
 - The two backend steps are independent, each needs only its own server: run them on separate VMs or one after the other on one.
 - `bigquery` tables are `ot_datamodels` datasets present under `<release_uri>/output/`;
   `ot_release` is kept. It leaves prod untouched if any staging load fails or is empty.
@@ -56,25 +59,33 @@ Every model in `ot_datamodels.search` declares `opensearch = Indexed(mappings=..
 `dataset_name`, prefixed with `database_namespace`, loaded from the JSON lines pts writes to
 `search/<dataset_name>` and created from `config/opensearch/<mappings>.json` (`pos.opensearch_indices`).
 Croissant's metadata is pos's own: one document with `_id` `croissant` in the `downloads` index.
-`open_search_load_indices` generates an `open_search_create_index` and an `open_search_load` per index of the
-product; `open_search_prepare` refuses a cluster holding any of them.
+`open_search_load_indices` generates one `open_search_load` per index of the product, between
+`open_search_prepare` (refuses a cluster holding any of them, turns query insights off) and `open_search_finish`.
+`pos.opensearch_load.load_index(client, index, prefix, files)` is the whole load, from one read of the mappings file:
+it creates the index with `refresh_interval` -1 (failing if it exists), bulk-loads the files, puts the file's own
+`refresh_interval` back (none: the server default) and refreshes; the task only finds the files and connects.
+The first bulk request (`CHUNK_SIZE`, 2000 documents) with a document the server rejects stops the load: its first
+`LOGGED_FAILURES` (10) failures are logged with the server's reason, `OpenSearchLoadError` gives the request's failure
+count, the index and the first reason, and the index keeps refresh off. A failed bulk request raises `OpenSearchLoadError` naming the index.
 
 ## ClickHouse landing tables
 
 Every ClickHouse table is built from a landing table with an `ot_datamodels` model
 (`discover_models()`: the outputs and the `view/` models in `ot_datamodels.views`):
-`clickhouse_load` builds the landing table from the model (`pos.clickhouse_ddl`) at load time,
-loads it, builds the served tables and dictionaries from it, then drops it.
+`clickhouse_load` builds the landing table from the model at load time, loads it, builds the served tables and
+dictionaries from it, then drops it. `pos.clickhouse_ddl.load_sql(model)` is that whole sequence as SQL (the only
+place that branches on the engine), and `pos.clickhouse_serving.load_view(client, model, files)` runs it; the task
+only finds the files and connects.
 
 **Served views** are declared on their models, and every ClickHouse table is one. A view model with
 `clickhouse = Serving(...)` (`ot_datamodels.serving`) is one served table named after its `dataset_name`, built
 from the whole view: `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by`,
 the dictionaries built from the table (`ClickHouseDictionary`, which reads the view's own table) and
-`column_types`, the ClickHouse type of a primitive by `spec.walk` path where it differs from the dtype's
-(`columns()` fails on a path that is not a primitive of the view, or on a numeric type). A primitive's landing
-type is its `column_types` entry, else the dtype's (a `Float32` is served as `Float32`); an integer's comes from its
-bounds: unsigned when `ge >= 0` (or the dtype is unsigned), and the narrowest width holding `ge` and `le`, else the
-dtype's width.
+`low_cardinality`, the string primitives served as `LowCardinality(String)` by `spec.walk` path (`columns()` fails
+on a path that is not a string primitive of the view). pos parses no type string: a primitive's landing type is
+its dtype's (a `Float32` is served as `Float32`, a polars Enum as `Enum8`), LowCardinality where declared; an
+integer `Literal` is an `Enum8` labelled by its values; another integer's type comes from its bounds: unsigned when
+`ge >= 0` (or the dtype is unsigned), and the narrowest width holding `ge` and `le`, else the dtype's width.
 Everything else is derived (`pos.clickhouse_ddl`, `served_views()`): the input folder `view/<dataset_name>`, the
 landing table `<dataset_name>_log`, the RocksDB key (the model's one `PrimaryKey`) and the products (the model's).
 Every view model has a `Serving` (datamodels `tests/test_serving.py`); an output model with `clickhouse` set
@@ -86,7 +97,8 @@ builds a union, and the API chooses tables from the datasource ids.
 A load drops and creates the landing table, inserts the parquet files (on an error it truncates and inserts
 them all once more), checks a RocksDB key is unique in the landing table, builds the table (`allow_nullable_key`
 when an `order_by` column is nullable, `OPTIMIZE FINAL` on a MergeTree) and its dictionaries, then drops the
-landing table. A view with no parquet fails its load.
+landing table. A view with no parquet fails its load. `load_view` raises `ClickhouseLoadError` naming the view, the
+file and the generated landing table when the retry fails too.
 
 **Load order** (`config/config.yaml`): `clickhouse_load_views load served views` appends one `clickhouse_load
 clickhouse load <dataset_name>` per served view whose model lists the run's product, so a PPP-only view
@@ -210,11 +222,25 @@ destinations, for test runs that must not touch the public release:
 `evidence_*` output pts writes has its `evidence_<source>_view`. A dataset pts stops writing fails it. Keep
 the view and search models and `pts/config.yaml` in step in the same PR.
 
-`tests/test_serving_sql.py` runs the `backend_clickhouse` landing DDL and served-table SQL, in `requires:` order, against empty tables on a live ClickHouse (`POS_TEST_CLICKHOUSE`, default
+`tests/test_serving_sql.py` loads every served view through `load_view`, in `requires:` order, from a parquet of
+generated rows (RocksDB keys unique), on a live ClickHouse (`POS_TEST_CLICKHOUSE`, default
 `localhost:8123`; CI starts one and sets `POS_REQUIRE_CLICKHOUSE=1`; without a server it
 skips). Locally: `docker run -d --rm --name pos-test-clickhouse -p 8123:8123 -e
 CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:26.8.2.7`. It also loads polars-written
 Enum parquet (top level, list, struct) into generated `Enum8` landing tables.
+
+`tests/test_opensearch_live.py` loads every index of each product through `load_index` on a live OpenSearch
+(`POS_TEST_OPENSEARCH`, default `localhost:9200`; CI starts one and sets `POS_REQUIRE_OPENSEARCH=1`; without a
+server it skips), under a prefix unique to the test, deleted afterwards: each search model's `example` under five
+ids, and croissant's descriptor built over every output dataset. It checks the mapping (against an empty index made
+from the same file), the count, the restored `refresh_interval` and that each document is found, and that a document
+the mapping rejects fails the load with `OpenSearchLoadError`, the other documents loaded. Locally: `docker run -d --rm --name pos-test-opensearch
+-p 9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true opensearchproject/opensearch:3.5.0`.
+
+The live tests run on the servers the release deploys: `tests/test_server_images.py` fails unless every OpenSearch and
+ClickHouse image in `check.yaml`, this file and orchestration's `test_gce_backend.py` is the one in its `release.yaml`.
+Renovate bumps all of them in one draft PR per server (`.github/renovate.json5`; ClickHouse only to an LTS, `.3` or
+`.8`), whose CI runs the live tests on the new version.
 
 ## Schema audit (phase 5)
 
@@ -228,8 +254,14 @@ history. `docs/api_follow_ups.csv` (`dataset, field, follow_up`) lists the API c
 (`croissant.json`) for a release: one file set per output dataset folder and one record
 set describing its fields. Both come from the dataset's `ot_datamodels` output model
 (`discover_datasets()`, `dataset_spec`); no parquet is read, only the folder names
-(`<column>=<value>` hive partitions set the file set's `includes`). The `ot_croissant`
-task (`pos/tasks/ot_croissant.py`) runs in `backend_opensearch`.
+(`<column>=<value>` hive partitions set the file set's `includes`).
+
+`pos.croissant.descriptor` is the one entry point: `descriptor(release, output_dir)` returns
+the JSON-LD and `write` writes it, indented as `croissant.json` or on one line as the NDJSON
+of the `downloads` index. `Release.of_run` takes the product, version and addresses from the
+run (`Run.output_addresses`: GCS is the scratch bucket in scratch mode, FTP and AWS stay the
+real ones). The `ot_croissant` task (`pos/tasks/ot_croissant.py`, in `backend_opensearch`) and
+the `ot_croissant` CLI only call it.
 
 | Croissant | From the model |
 | --- | --- |
@@ -243,8 +275,8 @@ task (`pos/tasks/ot_croissant.py`) runs in `backend_opensearch`.
 - A list is `repeated`, a struct has `subField`s, a list of lists is flattened with a WARNING.
 - A dataset folder with no output model is left out with a WARNING; views are never described.
 - A field with no description fails the build (and pos's tests).
-- `assets/instance.json` (model `InstanceAnnotation`) is the only curation left: the Platform
-  instances (public, ppp).
+- `assets/instance.json` (model `InstanceAnnotation`) is the only curation left: the name, description,
+  url and licence of each product's release (platform, ppp), keyed by the run's `product`.
 
 So a pts change that adds, renames or removes an output column changes croissant through its
 model; there is nothing to edit in pos. A `Reference` to a dataset the release lacks makes the

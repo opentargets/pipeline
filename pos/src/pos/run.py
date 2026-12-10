@@ -4,7 +4,7 @@ import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal, cast
+from typing import Literal, NamedTuple, cast
 
 from otter.task.model import Spec
 
@@ -47,6 +47,14 @@ SCRATCH_VALUES = ('skip', 'only')
 OPTIONAL_STEPS = {'scratch_cleanup'}
 
 
+class Addresses(NamedTuple):
+    """Where a release's `output/` is published; None where the product is not."""
+
+    gcp: str
+    ftp: str | None
+    aws: str | None
+
+
 @dataclass(frozen=True)
 class Run:
     product: Literal['platform', 'ppp']
@@ -74,21 +82,31 @@ class Run:
 
     def scratchpad(self, scratch: bool = False) -> dict[str, str]:
         """The scratchpad values derived from the run."""
-        real = PRODUCTS[self.product]
-        fixed = SCRATCH_PRODUCTS[self.product] if scratch else real
+        fixed = SCRATCH_PRODUCTS[self.product] if scratch else PRODUCTS[self.product]
         return {
             'release': self.release,
             'database_namespace': self.database_namespace,
             'data_source': self.release_uri,
             'product': self.product,
             **fixed,
-            # empty when the product is not published there; the real addresses in scratch mode too
-            'croissant_ftp_address': self._output_at(real.get('ftp_address')),
-            'croissant_aws_address': self._output_at(real.get('aws_address')),
         }
 
-    def _output_at(self, base: str | None) -> str:
-        return f'{base}/{self.release}/output/' if base else ''
+    def output_addresses(self, scratch: bool = False) -> Addresses:
+        """Where the release's `output/` is published.
+
+        GCS is the scratch bucket in scratch mode; FTP and AWS are the real addresses in both modes.
+        """
+        real = PRODUCTS[self.product]
+        fixed = SCRATCH_PRODUCTS[self.product] if scratch else real
+        ftp, aws = real.get('ftp_address'), real.get('aws_address')
+        return Addresses(
+            gcp=self._output_at(fixed['release_gcs_bucket']),
+            ftp=self._output_at(ftp) if ftp else None,
+            aws=self._output_at(aws) if aws else None,
+        )
+
+    def _output_at(self, base: str) -> str:
+        return f'{base}/{self.release}/output/'
 
 
 def parse_release_uri(uri: str) -> Run:

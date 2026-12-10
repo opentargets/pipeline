@@ -15,8 +15,8 @@ class SoView(So):
     dataset_name: ClassVar[str] = 'so_view'
     dataset_title: ClassVar[str] = 'Sequence Ontology view'
     dataset_description: ClassVar[str] = So.dataset_description
-    clickhouse: ClassVar[Serving] = Serving(
+    clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb',
         dictionaries=(ClickHouseDictionary('sequence_ontology', key='id', attributes=('label',)),),
-        column_types={'id': 'LowCardinality(String)', 'label': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'id', 'label'}),
     )

@@ -98,6 +98,19 @@ DEFAULT_UNIT_WEIGHT_K = 5.0
 """Credible sets per association unit counted at full weight; see `association_unit_weights`."""
 
 
+def unit_weight_k(settings: dict[str, Any]) -> float | None:
+    """Read `association_unit_weight_k` from step settings; null selects 1/n weights.
+
+    Args:
+        settings: step settings.
+
+    Returns:
+        `k` for `association_unit_weights`, `DEFAULT_UNIT_WEIGHT_K` when the key is absent.
+    """
+    k = settings.get('association_unit_weight_k', DEFAULT_UNIT_WEIGHT_K)
+    return None if k is None else float(k)
+
+
 def association_unit_weights(frame: pl.DataFrame, k: float | None = DEFAULT_UNIT_WEIGHT_K) -> np.ndarray:
     """Down-weight credible sets that repeat the same association.
 

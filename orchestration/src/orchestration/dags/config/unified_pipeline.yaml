@@ -380,7 +380,7 @@ steps:
       - pts_evidence_impc
       - pts_evidence_europepmc
       # Also waits for the rare-variant and clinical precedence evidence through
-      # pts_evidence_gwas_credible_sets -> pts_l2g -> gentropy_l2g_effector_gene_list.
+      # pts_evidence_gwas_credible_sets -> pts_l2g -> pts_l2g_training_set.
       - pts_evidence_gwas_credible_sets
       - pts_evidence_expression_atlas
       - pts_evidence_cancer_biomarkers
@@ -533,7 +533,7 @@ steps:
   pts_l2g:
     machine_type: n2d-standard-64
     depends_on:
-      - gentropy_l2g_training_set
+      - pts_l2g_training_set
       - pis_l2g_predefined_test_for_split
 
   pts_evidence_gwas_credible_sets:
@@ -583,7 +583,7 @@ steps:
       - pts_colocalisation
       - pts_enhancer_to_gene
       - pts_interaction
-  gentropy_l2g_effector_gene_list:
+  pts_l2g_training_set:
     depends_on:
       - pis_l2g
       - pts_evidence_clinvar
@@ -594,7 +594,4 @@ steps:
       - pts_evidence_uniprot_variants
       - pts_evidence_uniprot_literature
       - pts_evidence_clinical_precedence
-  gentropy_l2g_training_set:
-    depends_on:
-      - gentropy_l2g_effector_gene_list
       - gentropy_l2g_feature_matrix

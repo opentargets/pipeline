@@ -10,7 +10,7 @@ from pydantic import Field
 
 from ot_datamodels import Bioregistry, DatasetModel, PolarsDtype, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ONTOLOGY_ID
-from ot_datamodels.vocabularies import Chromosome, ConstraintType, GoAspect, GoEvidenceCode
+from ot_datamodels.vocabularies import Chromosome, ConstraintType, GoAspect, GoEvidenceCode, Strand
 
 
 class GenomicLocation(StructModel):
@@ -21,7 +21,7 @@ class GenomicLocation(StructModel):
     )
     start: int = Field(ge=0, le=4294967295, description='Genomic start position of the target gene')
     end: int = Field(ge=0, le=4294967295, description='Genomic end position of the target gene')
-    strand: Annotated[int, PolarsDtype(pl.Int32)] = Field(
+    strand: Annotated[Strand, PolarsDtype(pl.Int32)] = Field(
         description=('Strand orientation of the target gene: 1 for the forward strand, -1 for the reverse strand')
     )
 

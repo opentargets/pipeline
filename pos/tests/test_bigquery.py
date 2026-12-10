@@ -265,7 +265,7 @@ def _drop(mocker, project_id, dataset_ids):
     client = mocker.patch('pos.tasks.bigquery_drop_datasets.bigquery.Client')
     spec = BigqueryDropDatasetsSpec(name='bigquery_drop_datasets x', project_id=project_id, dataset_ids=dataset_ids)
     task = BigqueryDropDatasets(spec, SimpleNamespace())  # ty: ignore[invalid-argument-type]
-    task.run.__wrapped__(task)  # ty: ignore[unresolved-attribute]
+    task.run.__wrapped__(task)  # ty: ignore[missing-attribute]
     return client
 
 

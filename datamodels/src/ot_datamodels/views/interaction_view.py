@@ -123,7 +123,7 @@ class InteractionView(DatasetModel):
     dataset_description: ClassVar[str] = (
         'Molecular interactions as served, one row per target A with its interactions and their evidence nested in'
     )
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
     example: ClassVar[dict] = {
         'targetA': _INTERACTION['targetA'],
         'interactions': [

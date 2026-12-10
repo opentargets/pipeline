@@ -14,7 +14,7 @@ from unittest.mock import Mock
 
 import numpy as np
 import polars as pl
-import pyBigWig  # ty: ignore[unresolved-import] -- compiled module without stubs
+import pyBigWig  # ty: ignore[import-not-found] -- compiled module without stubs
 import pytest
 import yaml
 from loguru import logger
@@ -603,7 +603,7 @@ def test_add_annotation_sorts_struct_arrays_descending_as_spark():
 
 
 def _consequence(change: str | None, accessions: list[str] | None) -> dict:
-    inner = variant_schema['transcriptConsequences'].inner  # ty: ignore[unresolved-attribute]
+    inner = variant_schema['transcriptConsequences'].inner  # ty: ignore[missing-attribute]
     return {**dict.fromkeys(inner.to_schema()), 'aminoAcidChange': change, 'uniprotAccessions': accessions}
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 from pathlib import Path
 
 import polars as pl
@@ -174,7 +174,7 @@ def test_process_studies_drops_invalid_studies_and_collects_replicates(tmp_path:
     assert studies['diseaseFromSourceMappedId'].to_list() == [['EFO_1', 'EFO_2'], ['EFO_1']]
     assert studies['filterColumns'].to_list() == [['neg|p-value', 'pos|p-value'], ['pos|fdr']]
     assert studies['threshold'].dtype == pl.Float64
-    assert studies['releaseDate'].to_list() == [datetime.date(2021, 6, 10)] * 2
+    assert studies['releaseDate'].to_list() == [dt.date(2021, 6, 10)] * 2
     assert studies['replicates'].to_list() == [
         [
             {'dataFile': 'rep1.txt', 'ControlDataset': None, 'replicateId': '1'},
@@ -232,7 +232,7 @@ def test_generate_keeps_hits_of_every_replicate(tmp_path: Path) -> None:
     ]
     assert out['log2FoldChangeValue'].to_list() == [-1.5, -1.5, 3.0, 3.0, 4.0]
     assert out.select('projectId', 'releaseDate', 'datasourceId', 'datatypeId').unique().rows() == [
-        ('OTAR001', datetime.date(2021, 6, 10), 'ot_crispr', 'ot_partner')
+        ('OTAR001', dt.date(2021, 6, 10), 'ot_crispr', 'ot_partner')
     ]
 
 

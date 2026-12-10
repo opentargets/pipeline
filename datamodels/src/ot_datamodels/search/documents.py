@@ -1,8 +1,8 @@
 """Search documents: the `search_<entity>` datasets, one OpenSearch index each.
 
-Written by pts `search` for diseases, drugs, studies, targets and variants, in one schema. The rules follow the
-26.12 run's datasets: study and variant documents have no description, and target documents hold empty strings.
-A disease with no therapeutic area has a null category.
+Written by pts `search` for diseases, drugs, studies, targets and variants, in one schema. No string is empty: study
+and variant documents, and a target with no name, have a null description. A disease with no therapeutic area has a
+null category; a target with no biotype has an empty one.
 """
 
 from typing import Annotated, ClassVar, Literal
@@ -12,24 +12,26 @@ from pydantic import Field
 from ot_datamodels import DatasetModel, PrimaryKey
 from ot_datamodels.indexing import Indexed
 
+_Token = Annotated[str, Field(min_length=1)]
+
 
 class SearchDocument(DatasetModel):
     """A search document: an entity's name and the strings it is matched on, ranked by `multiplier`."""
 
     dataset_tags: ClassVar[tuple[str, ...]] = ('Search',)
-    opensearch: ClassVar[Indexed] = Indexed(mappings='search')
+    opensearch: ClassVar[Indexed | None] = Indexed(mappings='search')
 
     id: Annotated[str, PrimaryKey()] = Field(min_length=1, description='Entity identifier')
     name: str = Field(min_length=1, description='Entity display name')
-    description: str | None = Field(description='Entity description')
+    description: str | None = Field(min_length=1, description='Entity description')
     entity: str = Field(description='Entity type')
-    category: list[str] = Field(description='Entity categories')
-    keywords: list[str] = Field(description='Strings matched exactly')
-    prefixes: list[str] = Field(description='Strings matched by prefix')
-    ngrams: list[str] = Field(description='Strings matched by n-gram')
-    terms: list[str] = Field(description='Names of the top 50 associated entities')
-    terms25: list[str] = Field(description='Names of the top 25 associated entities')
-    terms5: list[str] = Field(description='Names of the top 5 associated entities')
+    category: list[_Token] = Field(description='Entity categories')
+    keywords: list[_Token] = Field(description='Strings matched exactly')
+    prefixes: list[_Token] = Field(description='Strings matched by prefix')
+    ngrams: list[_Token] = Field(description='Strings matched by n-gram')
+    terms: list[_Token] = Field(description='Names of the top 50 associated entities')
+    terms25: list[_Token] = Field(description='Names of the top 25 associated entities')
+    terms5: list[_Token] = Field(description='Names of the top 5 associated entities')
     multiplier: float = Field(ge=0, description='Ranking multiplier')
 
 
@@ -54,8 +56,8 @@ class SearchDisease(SearchDocument):
         'multiplier': 1.2,
     }
 
-    entity: Literal['disease'] = Field(description='Entity type')
-    category: list[str] | None = Field(description='Names of the therapeutic areas; null for a disease with none')
+    entity: Literal['disease'] = Field(description='Entity type')  # ty: ignore[incompatible-mutable-override]
+    category: list[_Token] | None = Field(description='Names of the therapeutic areas; null for a disease with none')  # ty: ignore[incompatible-attribute-override]
 
 
 class SearchDrug(SearchDocument):
@@ -79,7 +81,7 @@ class SearchDrug(SearchDocument):
         'multiplier': 0.01,
     }
 
-    entity: Literal['drug'] = Field(description='Entity type')
+    entity: Literal['drug'] = Field(description='Entity type')  # ty: ignore[incompatible-mutable-override]
 
 
 class SearchStudy(SearchDocument):
@@ -103,7 +105,7 @@ class SearchStudy(SearchDocument):
         'multiplier': 2.0,
     }
 
-    entity: Literal['study'] = Field(description='Entity type')
+    entity: Literal['study'] = Field(description='Entity type')  # ty: ignore[incompatible-mutable-override]
 
 
 class SearchTarget(SearchDocument):
@@ -127,7 +129,7 @@ class SearchTarget(SearchDocument):
         'multiplier': 0.01,
     }
 
-    entity: Literal['target'] = Field(description='Entity type')
+    entity: Literal['target'] = Field(description='Entity type')  # ty: ignore[incompatible-mutable-override]
 
 
 class SearchVariant(SearchDocument):
@@ -151,4 +153,4 @@ class SearchVariant(SearchDocument):
         'multiplier': 1.0,
     }
 
-    entity: Literal['variant'] = Field(description='Entity type')
+    entity: Literal['variant'] = Field(description='Entity type')  # ty: ignore[incompatible-mutable-override]

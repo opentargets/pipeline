@@ -1,4 +1,4 @@
-"""Generate an `open_search_create_index` and an `open_search_load` per index of the product.
+"""Generate one `open_search_load` per index of the product.
 
 The indices come from `pos.opensearch_indices`: the search models', and croissant's.
 """
@@ -7,7 +7,6 @@ from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 
 from pos.opensearch_indices import indices
-from pos.tasks.open_search_create_index import OpenSearchCreateIndexSpec
 from pos.tasks.open_search_load import OpenSearchLoadSpec
 
 
@@ -21,25 +20,10 @@ class OpenSearchLoadIndicesSpec(Spec):
     es_port: int = 9200
 
 
-def index_specs(spec: OpenSearchLoadIndicesSpec, dataset: str) -> list[Spec]:
-    """The create-index and load tasks of one dataset's index, the load after the create."""
-    create = OpenSearchCreateIndexSpec(
-        name=f'open_search_create_index {dataset}',
-        dataset=dataset,
-        prefix=spec.prefix,
-        es_host=spec.es_host,
-        es_port=spec.es_port,
-    )
-    load = OpenSearchLoadSpec(
-        name=f'open_search_load dataset {dataset}',
-        requires=[create.name],
-        dataset=dataset,
-        json_parent=spec.json_parent,
-        prefix=spec.prefix,
-        es_host=spec.es_host,
-        es_port=spec.es_port,
-    )
-    return [create, load]
+def load_spec(spec: OpenSearchLoadIndicesSpec, dataset: str) -> OpenSearchLoadSpec:
+    """The `open_search_load` of one dataset's index."""
+    fields = spec.model_dump(include=set(OpenSearchLoadSpec.model_fields) - {'name', 'requires', 'dataset'})
+    return OpenSearchLoadSpec(name=f'open_search_load dataset {dataset}', dataset=dataset, **fields)
 
 
 class OpenSearchLoadIndices(Task):
@@ -50,5 +34,5 @@ class OpenSearchLoadIndices(Task):
 
     @report
     def run(self) -> Task:
-        self.context.add_specs([s for dataset in self._datasets for s in index_specs(self.spec, dataset)])
+        self.context.add_specs([load_spec(self.spec, dataset) for dataset in self._datasets])
         return self

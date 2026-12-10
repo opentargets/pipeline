@@ -1,6 +1,6 @@
 """Tests for ot_datamodels.spec: how model annotations become the field tree."""
 
-import datetime
+import datetime as dt
 from typing import Annotated, Any, ClassVar, Literal
 
 import polars as pl
@@ -183,7 +183,7 @@ _Recursive.model_rebuild()
     [
         ({'x': int | str}, 'only `T | None`'),
         ({'x': dict[str, str]}, 'unsupported type'),
-        ({'x': datetime.datetime}, 'unsupported type'),
+        ({'x': dt.datetime}, 'unsupported type'),
         ({'x': list}, 'needs its element type'),
         ({'x': Literal['a', 1]}, 'all str or all int'),
         ({'x': (int, Field(multiple_of=2))}, 'unsupported annotation'),

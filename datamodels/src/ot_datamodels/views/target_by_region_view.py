@@ -29,7 +29,7 @@ class TargetByRegionView(DatasetModel):
     dataset_name: ClassVar[str] = 'target_by_region_view'
     dataset_title: ClassVar[str] = 'Target by region'
     dataset_description: ClassVar[str] = 'The genomic location of every target, with its id'
-    clickhouse: ClassVar[Serving] = Serving(
+    clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('chromosome', 'start', 'end'),
     )

@@ -23,7 +23,7 @@ class DiseasePhenotypeByDiseaseView(DatasetModel):
     dataset_title: ClassVar[str] = 'Disease phenotypes by disease'
     dataset_description: ClassVar[str] = 'Clinical signs and symptoms of each disease, as served by disease'
     dataset_tags: ClassVar[tuple[str, ...]] = ('Disease',)
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
     example: ClassVar[dict] = {'disease': DiseasePhenotype.example['disease'], 'phenotypes': [DiseasePhenotype.example]}
 
     disease: Disease

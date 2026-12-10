@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 from pathlib import Path
 
 import polars as pl
@@ -78,7 +78,7 @@ REPORTS = [
             {'id': '333', 'type': 'DERIVED'},
         ],
         year=2001,
-        trialStartDate=datetime.date(2001, 2, 3),
+        trialStartDate=dt.date(2001, 2, 3),
     ),
     _report(
         'R2',
@@ -103,7 +103,7 @@ REPORTS = [
         trialLiterature=[{'id': '444', 'type': 'BACKGROUND'}],
         qualityControls=[None],
         year=2010,
-        trialStartDate=datetime.date(2009, 12, 31),
+        trialStartDate=dt.date(2009, 12, 31),
     ),
 ]
 

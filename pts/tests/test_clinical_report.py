@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import json
 import subprocess
 import sys
@@ -473,7 +473,7 @@ EMA_ROWS = [
         'betanib',
         None,
         'treatment of copd',
-        datetime.datetime(2019, 3, 4),
+        dt.datetime(2019, 3, 4),
         'https://www.ema.europa.eu/en/medicines/human/EPAR/beta',
         2.5,
     ],

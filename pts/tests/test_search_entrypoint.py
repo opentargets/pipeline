@@ -145,6 +145,29 @@ def test_search_completes_when_no_evidence_dataset_carries_a_drug_id(tmp_path: P
         assert frame.height == 1
 
 
+def test_search_writes_no_empty_string_for_a_target_with_no_name_or_biotype(tmp_path: Path) -> None:
+    """The target dataset writes `''` for a missing approved name or biotype (1,357 and 1,019 targets on 26.12)."""
+    root = tmp_path / 'output'
+    source = _build_release(root)
+    target = pl.read_parquet(root / 'target' / '00000000.parquet')
+    target.with_columns(pl.lit('').alias('approvedName'), pl.lit('').alias('biotype')).write_parquet(
+        root / 'target' / '00000000.parquet'
+    )
+    destination = {name: str(tmp_path / 'search' / f'search_{name}') for name in
+                   ('diseases', 'targets', 'drugs', 'variants', 'studies')}
+
+    search(source, destination, None, None)
+
+    targets = pl.read_ndjson(Path(destination['targets']) / '*.json')
+    assert 'description' not in targets.columns  # null, dropped by the writer
+    assert targets['category'].to_list() == [[]]
+    assert targets['keywords'].to_list() == [['EGFR', 'T1']]
+    diseases = pl.read_ndjson(Path(destination['diseases']) / '*.json')
+    assert '' not in diseases['terms'][0].to_list()
+    validate_dataset(SearchTarget, destination['targets'])
+    validate_dataset(SearchDisease, destination['diseases'])
+
+
 def test_search_emits_one_document_per_source_entity(tmp_path: Path) -> None:
     """The invariant that holds on the real release: 45,896 / 78,733 / 19,170 / 8,173,485 /
     4,074,292 documents for the same number of source rows."""

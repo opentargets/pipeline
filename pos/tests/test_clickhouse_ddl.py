@@ -1,7 +1,6 @@
 """pos.clickhouse_ddl: ClickHouse landing DDL generated from the dataset models."""
 
-import dataclasses
-import datetime
+import datetime as dt
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -16,7 +15,7 @@ from ot_datamodels.discovery import VIEWS_PACKAGE, discover_datasets
 from ot_datamodels.outputs.study import Study
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.outputs.variant import Variant
-from ot_datamodels.spec import Constraints, Node, dataset_spec
+from ot_datamodels.spec import dataset_spec
 from ot_datamodels.views.association_otf_disease_view import AssociationOtfDiseaseView
 from ot_datamodels.views.association_otf_target_view import AssociationOtfTargetView
 from ot_datamodels.views.coding_variant_by_target_view import CodingVariantByTargetView
@@ -66,22 +65,13 @@ from pos import clickhouse_ddl
 from pos.clickhouse_ddl import (
     ROCKSDB_BUCKETS,
     CHType,
-    column_type,
+    LoadSql,
     columns,
-    create_table,
-    dictionary_sql,
-    drop_dictionary_sql,
     input_dir,
     landing_ddl,
-    landing_table,
-    model_type,
-    parse_type,
+    load_sql,
     render,
-    rocksdb_key,
-    served_sql,
     served_views,
-    table_sql,
-    uniqueness_sql,
 )
 
 ROOT = Path(__file__).parents[1]
@@ -104,15 +94,16 @@ class Toy(DatasetModel):
     clickhouse = Serving(
         engine='mergetree',
         order_by=('marked',),
-        column_types={'low_cardinality': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'low_cardinality'}),
     )
 
     marked: int = Field(ge=0, le=2**32 - 1)
     marked_nullable: int | None = Field(ge=0, le=2**32 - 1)
     literal: Literal['a', 'b']
     enum: Annotated[Literal['x', 'y'], PolarsDtype(pl.Enum)]
+    integer_enum: Annotated[Literal[-1, 0, 1], PolarsDtype(pl.Int32)]
     flag: bool
-    day: datetime.date
+    day: dt.date
     score: float | None
     tags: list[str]
     maybe_tags: list[str | None]
@@ -121,6 +112,11 @@ class Toy(DatasetModel):
     nullable_struct: Foo | None
     low_cardinality: str | None
     bars: list[Bar | None]
+
+
+def _bare(t: CHType) -> str:
+    """The rendered type with its Tuple field names bare, as the served column strings below spell them."""
+    return render(t).replace('`', '')
 
 
 def _rendered(name: str) -> str:
@@ -134,6 +130,7 @@ def _rendered(name: str) -> str:
         ('marked_nullable', 'Nullable(UInt32)'),
         ('literal', 'String'),
         ('enum', "Enum8('x' = 1, 'y' = 2)"),
+        ('integer_enum', "Enum8('-1' = -1, '0' = 0, '1' = 1)"),
         ('flag', 'Bool'),
         ('day', 'Date'),
         ('score', 'Nullable(Float64)'),
@@ -181,11 +178,8 @@ class Quoted(DatasetModel):
     label: Annotated[Literal["it's", 'back\\slash'], PolarsDtype(pl.Enum)]
 
 
-def test_enum_labels_round_trip():
-    t = columns(Quoted)[0][1]
-    assert render(t) == r"Enum8('it\'s' = 1, 'back\\slash' = 2)"
-    assert parse_type(render(t)) == t
-    assert model_type(dataset_spec(Quoted).fields[0].node) == t
+def test_enum_labels_are_escaped():
+    assert render(columns(Quoted)[0][1]) == r"Enum8('it\'s' = 1, 'back\\slash' = 2)"
 
 
 BigLiteral = Literal[tuple(f'v{i}' for i in range(128))]  # ty: ignore[invalid-type-form]
@@ -207,6 +201,20 @@ class BigEnumDataset(DatasetModel):
 def test_enum_too_large_names_the_path():
     with pytest.raises(ValueError, match=r'^s/a: 128 Enum categories'):
         columns(BigEnumDataset)
+
+
+class WideIntegerEnum(DatasetModel):
+    dataset_name = 'wide_integer_enum'
+    dataset_title = 'W'
+    dataset_description = 'W.'
+    example = {}
+
+    s: Annotated[Literal[0, 128], PolarsDtype(pl.Int32)]
+
+
+def test_an_integer_literal_beyond_enum8_names_the_path():
+    with pytest.raises(ValueError, match=r'^s: Literal values \(0, 128\) do not fit Enum8'):
+        columns(WideIntegerEnum)
 
 
 def test_pos_ddl_prints_one_dataset(monkeypatch, capsys):
@@ -232,9 +240,8 @@ def test_pos_ddl_all_prints_every_served_view_of_the_product(monkeypatch, capsys
     assert '`evidence_encore_view_log`' in ppp
 
 
-def test_create_table_quotes_identifiers():
-    sql = create_table('toy_log', [('id', column_type(dataset_spec(MemberA).fields[0].node))])
-    assert sql == 'CREATE TABLE IF NOT EXISTS `toy_log` (`id` String) ENGINE = Log'
+def test_landing_ddl_quotes_identifiers():
+    assert landing_ddl(MemberA).startswith('CREATE TABLE IF NOT EXISTS `member_a_log` (`id` String, `s` Tuple(`a`')
 
 
 def test_every_view_is_served():
@@ -242,17 +249,15 @@ def test_every_view_is_served():
 
 
 def test_a_served_view_lands_from_its_folder_and_builds_its_table_and_dictionaries():
-    assert (landing_table(DiseaseView), input_dir(DiseaseView)) == ('disease_view_log', 'view/disease_view')
-    statements = served_sql(DiseaseView)
+    sql = load_sql(DiseaseView)
+    assert (sql.landing, input_dir(DiseaseView)) == ('disease_view_log', 'view/disease_view')
+    statements = sql.build
     assert statements[0] == 'DROP DICTIONARY IF EXISTS `disease_names` SYNC'
-    built = table_sql(DiseaseView)
-    assert statements[1 : 1 + len(built)] == built
     assert statements[2].endswith('ENGINE = EmbeddedRocksDB() PRIMARY KEY `id`')
-    dictionary = statements[1 + len(built)]
-    assert dictionary.startswith('CREATE OR REPLACE DICTIONARY `disease_names` (`id` String, `name` String)')
-    assert dictionary.endswith("SOURCE(CLICKHOUSE(TABLE 'disease_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)")
-    assert statements[2 + len(built) :] == ['DROP TABLE `disease_view_log` SYNC']
-    by_region = table_sql(TargetByRegionView)
+    assert statements[-2].startswith('CREATE OR REPLACE DICTIONARY `disease_names` (`id` String, `name` String)')
+    assert statements[-2].endswith("SOURCE(CLICKHOUSE(TABLE 'disease_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)")
+    assert statements[-1] == 'DROP TABLE `disease_view_log` SYNC'
+    by_region = load_sql(TargetByRegionView).build
     assert by_region[1].endswith('ENGINE = MergeTree() ORDER BY (`chromosome`, `start`, `end`)')
     assert by_region[3] == 'OPTIMIZE TABLE `target_by_region_view` FINAL'
 
@@ -265,7 +270,7 @@ class Typed(DatasetModel):
     clickhouse = Serving(
         engine='mergetree',
         order_by=('count',),
-        column_types={'names[]': 'LowCardinality(String)', 'bars[]/a': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'names[]', 'bars[]/a'}),
     )
 
     count: int = Field(ge=0, le=2**32 - 1)
@@ -274,7 +279,7 @@ class Typed(DatasetModel):
     bars: list[Bar | None]
 
 
-def test_column_types_set_the_view_s_primitive_types():
+def test_low_cardinality_sets_the_view_s_strings():
     assert [(name, render(t)) for name, t in columns(Typed)] == [
         ('count', 'UInt32'),
         ('names', 'Array(LowCardinality(String))'),
@@ -283,17 +288,11 @@ def test_column_types_set_the_view_s_primitive_types():
     ]
 
 
-@pytest.mark.parametrize('path', ['missing', 'names', 'nested', 'bars[]', 'nested/c'])
-def test_a_column_types_path_that_is_no_primitive_fails(monkeypatch, path):
-    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', column_types={path: 'String'}))
-    with pytest.raises(ValueError, match=rf"typed_view: column_types paths \['{re.escape(path)}'\] are not primitive"):
-        columns(Typed)
-
-
-@pytest.mark.parametrize('number', ['UInt16', 'Float64'])
-def test_a_numeric_column_type_fails(monkeypatch, number):
-    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', column_types={'count': number}))
-    with pytest.raises(ValueError, match=r"typed_view: column_types \['count'\] are numbers"):
+@pytest.mark.parametrize('path', ['missing', 'names', 'nested', 'bars[]', 'nested/c', 'count', 'nested/b'])
+def test_a_low_cardinality_path_that_is_no_string_primitive_fails(monkeypatch, path):
+    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', low_cardinality=frozenset({path})))
+    match = rf"typed_view: low_cardinality paths \['{re.escape(path)}'\] are not string primitives"
+    with pytest.raises(ValueError, match=match):
         columns(Typed)
 
 
@@ -321,16 +320,28 @@ def test_a_numeric_column_type_fails(monkeypatch, number):
     ],
 )
 def test_an_integer_s_type_comes_from_its_bounds(dtype, bounds, expected):
-    node = Node('primitive', dtype, nullable=False, constraints=Constraints(**bounds))
-    assert render(column_type(node)) == expected
-    assert render(column_type(dataclasses.replace(node, nullable=True))) == f'Nullable({expected})'
+    value = Annotated[int, PolarsDtype(dtype), Field(**bounds)]
+    model = _one_column(value)
+    assert render(columns(model)[0][1]) == expected
+    assert render(columns(_one_column(value | None))[0][1]) == f'Nullable({expected})'
 
 
 @pytest.mark.parametrize('bounds', [{'ge': 0, 'le': 2**64}, {'ge': -(2**63) - 1, 'le': 0}])
 def test_bounds_no_integer_holds_fail(bounds):
-    node = Node('primitive', pl.Int64(), nullable=False, constraints=Constraints(**bounds))
     with pytest.raises(ValueError, match='fit no 64-bit integer'):
-        column_type(node)
+        columns(_one_column(Annotated[int, Field(**bounds)]))
+
+
+def _one_column(annotation) -> type[DatasetModel]:
+    """A model of one column `value`."""
+    namespace = {
+        '__annotations__': {'value': annotation},
+        'dataset_name': 'one_column',
+        'dataset_title': 'One',
+        'dataset_description': 'One.',
+        'example': {},
+    }
+    return type('OneColumn', (DatasetModel,), namespace)
 
 
 def test_an_output_declaring_clickhouse_fails_the_served_views(monkeypatch):
@@ -391,7 +402,7 @@ def test_target_view_keeps_landing_types(path, expected):
 
 
 def test_disease_view_landing_is_the_served_disease():
-    assert ', '.join(f'{n} {render(t, quote_fields=False)}' for n, t in columns(DiseaseView)) == (
+    assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(DiseaseView)) == (
         'id String, name String, therapeuticAreas Array(LowCardinality(String)), description Nullable(String), '
         'dbXRefs Array(String), obsoleteTerms Array(String), '
         'synonyms Array(Tuple(relation String, terms Array(Nullable(String)))), '
@@ -435,7 +446,7 @@ def test_aotf_views_land_the_served_columns(model, extra):
     if 'isMeasurement' in extra:
         order.append('isMeasurement')
     order += ['noveltyDirect', 'noveltyIndirect', 'indirect']
-    landed = {n: render(t, quote_fields=False) for n, t in columns(model)}
+    landed = {n: _bare(t) for n, t in columns(model)}
     assert list(landed) == order
     assert landed == served
 
@@ -463,7 +474,7 @@ INTERACTION_SERVED = (
 
 
 def test_interaction_view_lands_the_served_interaction():
-    assert ', '.join(f'{n} {render(t, quote_fields=False)}' for n, t in columns(InteractionView)) == INTERACTION_SERVED
+    assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(InteractionView)) == INTERACTION_SERVED
 
 
 #: `proteinCodingCoords` as protein_coding_coords.sql served it (read off system.columns): groupArray strips
@@ -483,7 +494,7 @@ PROTEIN_CODING_COORDS = (
     ids=['variant', 'target'],
 )
 def test_coding_variant_views_land_the_served_columns(model, key):
-    landed = {n: render(t, quote_fields=False) for n, t in columns(model)}
+    landed = {n: _bare(t) for n, t in columns(model)}
     assert landed == {key: 'String', 'proteinCodingCoords': PROTEIN_CODING_COORDS}
     assert list(landed) == [key, 'proteinCodingCoords']
 
@@ -534,7 +545,7 @@ SMALL_COMPUTE_SERVED = {
 
 @pytest.mark.parametrize('model', list(SMALL_COMPUTE_SERVED), ids=lambda m: m.dataset_name)
 def test_small_compute_views_land_the_served_columns(model):
-    landed = ', '.join(f'{n} {render(t, quote_fields=False)}' for n, t in columns(model))
+    landed = ', '.join(f'{n} {_bare(t)}' for n, t in columns(model))
     assert landed == SMALL_COMPUTE_SERVED[model]
 
 
@@ -560,12 +571,12 @@ TARGET_GROUP_SERVED = {
 
 @pytest.mark.parametrize('model', list(TARGET_GROUP_SERVED), ids=lambda m: m.dataset_name)
 def test_target_group_views_land_the_served_columns(model):
-    assert ', '.join(f'{n} {render(t, quote_fields=False)}' for n, t in columns(model)) == TARGET_GROUP_SERVED[model]
+    assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(model)) == TARGET_GROUP_SERVED[model]
 
 
 def test_target_view_lands_target_then_the_id_lists():
     """`targets`: the target columns as before, then the two lists targets.sql joined on."""
-    landed = [(n, render(t, quote_fields=False)) for n, t in columns(TargetView)]
+    landed = [(n, _bare(t)) for n, t in columns(TargetView)]
     assert landed[-2:] == [('credibleSetIds', 'Array(String)'), ('pharmacogenomicsIds', 'Array(UInt64)')]
     assert [n for n, _ in landed[: len(dataset_spec(Target).fields)]] == [f.name for f in dataset_spec(Target).fields]
     assert len(landed) == 31
@@ -582,13 +593,10 @@ def test_target_view_lands_target_then_the_id_lists():
 def test_genetics_b_views_land_the_output_then_the_id_lists(view, output, lists):
     """`studies` and `variants`: the output's landing columns, then the lists studies.sql and variants.sql joined
     on; `studies` without `credible_sets_by_study.studyId` (David, 2026-11-25). The output's columns take the
-    view's `column_types`."""
-    landed = [(n, render(t, quote_fields=False)) for n, t in columns(view)]
-    types = view.clickhouse.column_types
-    base = [
-        (f.name, render(clickhouse_ddl._type(f.node, False, f.name, types), quote_fields=False))
-        for f in dataset_spec(output).fields
-    ]
+    view's `low_cardinality`."""
+    landed = [(n, _bare(t)) for n, t in columns(view)]
+    low = view.clickhouse.low_cardinality
+    base = [(f.name, _bare(clickhouse_ddl._type(f.node, False, f.name, low))) for f in dataset_spec(output).fields]
     assert landed == [*base, *lists]
 
 
@@ -611,7 +619,7 @@ GENETICS_A_SERVED = {
 
 @pytest.mark.parametrize('model', list(GENETICS_A_SERVED), ids=lambda m: m.dataset_name)
 def test_genetics_a_views_land_the_served_columns(model):
-    assert ', '.join(f'{n} {render(t, quote_fields=False)}' for n, t in columns(model)) == GENETICS_A_SERVED[model]
+    assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(model)) == GENETICS_A_SERVED[model]
 
 
 _CHR, _ST, _FMM = _enum8(Chromosome), _enum8(StudyType), _enum8(FineMappingMethod)
@@ -670,13 +678,10 @@ GENETICS_C_SERVED = {
 
 @pytest.mark.parametrize('model', list(GENETICS_C_SERVED), ids=lambda m: m.dataset_name)
 def test_genetics_c_views_land_the_served_columns(model):
-    assert ', '.join(f'{n} {render(t, quote_fields=False)}' for n, t in columns(model)) == GENETICS_C_SERVED[model]
+    assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(model)) == GENETICS_C_SERVED[model]
 
 
 # served tables
-
-STR = CHType('String')
-
 
 KEYED_NAMES = ClickHouseDictionary('keyed_names', key='id', attributes=('name',))
 
@@ -715,26 +720,25 @@ class TwoKeys(DatasetModel):
     b: Annotated[str, PrimaryKey()]
 
 
-def test_rocksdb_table_sql_keys_on_the_primary_key_and_fills_it_by_hash_bucket():
+def test_rocksdb_table_keys_on_the_primary_key_and_fills_it_by_hash_bucket():
     assert ROCKSDB_BUCKETS == 16
-    assert table_sql(Keyed) == [
+    assert load_sql(Keyed).build[1:-2] == (
         'DROP TABLE IF EXISTS `keyed_view` SYNC',
         'CREATE TABLE `keyed_view` (`id` String, `name` String) ENGINE = EmbeddedRocksDB() PRIMARY KEY `id`',
         *(
             f'INSERT INTO `keyed_view` SELECT `id`, `name` FROM `keyed_view_log` WHERE cityHash64(`id`) % 16 = {i}'  # noqa: S608
             for i in range(16)
         ),
-    ]
+    )
 
 
 def test_rocksdb_needs_one_primary_key_column():
-    assert rocksdb_key(Keyed) == 'id'
     with pytest.raises(ValueError, match=r"two_keys_view: rocksdb needs one PrimaryKey column, found \('a', 'b'\)"):
-        table_sql(TwoKeys)
+        load_sql(TwoKeys)
 
 
 def test_mergetree_nullable_order_by_allows_nullable_key_and_is_optimised():
-    assert table_sql(Ordered) == [
+    assert load_sql(Ordered).build[:-1] == (
         'DROP TABLE IF EXISTS `ordered_view` SYNC',
         (
             'CREATE TABLE `ordered_view` (`id` String, `target` Nullable(String), `score` Float64) '
@@ -742,27 +746,44 @@ def test_mergetree_nullable_order_by_allows_nullable_key_and_is_optimised():
         ),
         'INSERT INTO `ordered_view` SELECT `id`, `target`, `score` FROM `ordered_view_log`',
         'OPTIMIZE TABLE `ordered_view` FINAL',
-    ]
+    )
 
 
 def test_mergetree_without_a_nullable_order_by_has_no_settings(monkeypatch):
     monkeypatch.setattr(Ordered, 'clickhouse', Serving(engine='mergetree', order_by=('score', 'id')))
-    assert table_sql(Ordered)[1].endswith('ENGINE = MergeTree() ORDER BY (`score`, `id`)')
+    assert load_sql(Ordered).build[1].endswith('ENGINE = MergeTree() ORDER BY (`score`, `id`)')
 
 
-def test_a_model_without_serving_has_no_table():
+def test_a_model_without_serving_has_no_load():
     with pytest.raises(ValueError, match='quoted is not a served view'):
-        table_sql(Quoted)
+        load_sql(Quoted)
 
 
-def test_served_sql_rebuilds_the_dictionaries_over_the_table_then_drops_the_landing():
-    assert served_sql(Keyed) == [
-        'DROP DICTIONARY IF EXISTS `keyed_names` SYNC',
-        *table_sql(Keyed),
-        dictionary_sql(KEYED_NAMES, 'keyed_view', columns(Keyed)),
+def test_a_rocksdb_load_checks_its_key_and_counts_nothing():
+    sql = load_sql(Keyed)
+    assert sql == LoadSql(
+        landing='keyed_view_log',
+        create=('DROP TABLE IF EXISTS `keyed_view_log` SYNC', landing_ddl(Keyed)),
+        checks=(
+            "SELECT throwIf(count() != uniqExact(tuple(`id`)), 'duplicate id in keyed_view') FROM `keyed_view_log`",
+        ),
+        build=sql.build,
+        count=None,
+    )
+    assert sql.build[0] == 'DROP DICTIONARY IF EXISTS `keyed_names` SYNC'
+    assert sql.build[-2:] == (
+        (
+            'CREATE OR REPLACE DICTIONARY `keyed_names` (`id` String, `name` String) PRIMARY KEY `id` '
+            "SOURCE(CLICKHOUSE(TABLE 'keyed_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)"
+        ),
         'DROP TABLE `keyed_view_log` SYNC',
-    ]
-    assert served_sql(Ordered) == [*table_sql(Ordered), 'DROP TABLE `ordered_view_log` SYNC']
+    )
+
+
+def test_a_mergetree_load_checks_nothing_and_counts_the_table():
+    sql = load_sql(Ordered)
+    assert (sql.checks, sql.count) == ((), 'SELECT count() FROM `ordered_view`')
+    assert sql.build[-1] == 'DROP TABLE `ordered_view_log` SYNC'
 
 
 def test_landing_ddl_is_a_log_table_of_the_columns():
@@ -772,64 +793,58 @@ def test_landing_ddl_is_a_log_table_of_the_columns():
     )
 
 
-def test_dictionary_sql_renames_through_expression():
-    d = ClickHouseDictionary(
-        'biosample_names',
-        key='id',
-        attributes=('name',),
-        source_columns={'id': 'biosampleId', 'name': 'biosampleName'},
-    )
-    cols = [('biosampleId', STR), ('biosampleName', STR), ('other', STR)]
-    assert dictionary_sql(d, 'biosample', cols) == (
-        'CREATE OR REPLACE DICTIONARY `biosample_names` '
-        '(`id` String EXPRESSION `biosampleId`, `name` String EXPRESSION `biosampleName`) PRIMARY KEY `id` '
-        "SOURCE(CLICKHOUSE(TABLE 'biosample')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)"
-    )
-
-
-def test_dictionary_sql_identity_columns_have_no_expression():
-    d = ClickHouseDictionary('d', key='id', attributes=('name',))
-    assert dictionary_sql(d, 't', [('id', STR), ('name', STR)]) == (
-        'CREATE OR REPLACE DICTIONARY `d` (`id` String, `name` String) PRIMARY KEY `id` '
-        "SOURCE(CLICKHOUSE(TABLE 't')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)"
+class Renamed(DatasetModel):
+    dataset_name = 'renamed_view'
+    dataset_title = 'Renamed'
+    dataset_description = 'Renamed.'
+    example = {}
+    clickhouse = Serving(
+        engine='rocksdb',
+        dictionaries=(
+            ClickHouseDictionary(
+                'renamed_names',
+                key='id',
+                attributes=('name',),
+                source_columns={'id': 'sample_id', 'name': 'sample_name'},
+            ),
+        ),
+        low_cardinality=frozenset({'sample_name'}),
     )
 
-
-def test_dictionary_sql_drops_low_cardinality():
-    d = ClickHouseDictionary('sequence_ontology', key='id', attributes=('label',))
-    low = CHType('String', low_cardinality=True)
-    assert dictionary_sql(d, 'sequence_ontology_source', [('id', low), ('label', low)]).startswith(
-        'CREATE OR REPLACE DICTIONARY `sequence_ontology` (`id` String, `label` String) PRIMARY KEY `id` '
-    )
+    sample_id: Annotated[str, PrimaryKey()]
+    sample_name: str
+    other: str
 
 
-def test_drop_dictionary_sql():
-    d = ClickHouseDictionary('biosample_names', key='id', attributes=('name',))
-    assert drop_dictionary_sql(d) == 'DROP DICTIONARY IF EXISTS `biosample_names` SYNC'
-
-
-def test_uniqueness_sql_reads_the_key_in_the_landing_table():
-    assert uniqueness_sql(Keyed) == (
-        "SELECT throwIf(count() != uniqExact(tuple(`id`)), 'duplicate id in keyed_view') FROM `keyed_view_log`"
+def test_a_dictionary_renames_through_expression_without_low_cardinality():
+    assert load_sql(Renamed).build[-2] == (
+        'CREATE OR REPLACE DICTIONARY `renamed_names` '
+        '(`id` String EXPRESSION `sample_id`, `name` String EXPRESSION `sample_name`) PRIMARY KEY `id` '
+        "SOURCE(CLICKHOUSE(TABLE 'renamed_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)"
     )
 
 
-def test_table_sql_rerun_keeps_one_copy_of_the_rows(clickhouse_database):
+def _run(client, statements) -> None:
+    for statement in statements:
+        client.command(statement)
+
+
+def test_a_rebuild_keeps_one_copy_of_the_rows(clickhouse_database):
     client = clickhouse_database
-    client.command(landing_ddl(Ordered))
-    client.command("INSERT INTO ordered_view_log VALUES ('a', 't1', 1), ('b', NULL, 2)")
+    sql = load_sql(Ordered)
     for _ in range(2):
-        for statement in table_sql(Ordered):
-            client.command(statement)
-    assert client.command('SELECT count() FROM ordered_view') == 2
+        _run(client, sql.create)
+        client.command("INSERT INTO ordered_view_log VALUES ('a', 't1', 1), ('b', NULL, 2)")
+        _run(client, sql.build)
+    assert client.command(sql.count) == 2
 
 
-def test_served_sql_rerun_reads_the_rebuilt_table(clickhouse_database):
+def test_a_rebuild_reads_the_rebuilt_table(clickhouse_database):
     client = clickhouse_database
+    sql = load_sql(Keyed)
     for name in ('nx', 'ny'):
-        client.command(landing_ddl(Keyed))
+        _run(client, sql.create)
         client.insert('keyed_view_log', [['x', name]])
-        for statement in served_sql(Keyed):
-            client.command(statement)
+        _run(client, sql.build)
         assert client.command("SELECT dictGet('keyed_names', 'name', tuple('x'))") == name
     assert client.command('EXISTS TABLE keyed_view_log') == 0

@@ -32,7 +32,7 @@ class DrugMechanismOfActionByDrugView(DatasetModel):
     dataset_title: ClassVar[str] = 'Mechanisms of action by drug'
     dataset_description: ClassVar[str] = 'Mechanisms of action of each drug molecule, as served by molecule'
     dataset_tags: ClassVar[tuple[str, ...]] = ('Drug',)
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
     example: ClassVar[dict] = {
         'chemblId': _EXAMPLE['chemblIds'][0],
         'rows': [{f: _EXAMPLE[f] for f in MECHANISM_FIELDS}],

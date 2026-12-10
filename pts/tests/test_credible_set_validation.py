@@ -125,6 +125,36 @@ def test_a_variant_on_another_chromosome_is_flagged_and_stays_valid(validate_sou
     assert valid_variants == {'1_1_A_T': set(), '2_5_A_T': {mismatch}}
 
 
+def test_a_set_on_two_chromosomes_is_flagged_and_excluded(validate_source) -> None:
+    """The variant flag says which variant is off; the set flag excludes the set."""
+    settings = ValidationSettings(cs_invalid_qc_reasons=['MULTIPLE_CHROMOSOMES'])
+    sets = _sets(('a', '9', '9_1_A_T', []))
+    variants = _variants(('a', '9_1_A_T', []), ('a', '6_5_A_T', []))
+    valid_set, valid_variant, excluded_set, _ = validate_source(sets, variants, settings)
+    assert valid_set.collect().height == 0 and valid_variant.collect().height == 0
+    assert _flags(excluded_set, 'id') == {'a': {CredibleSetFlag.MULTIPLE_CHROMOSOMES}}
+
+
+@pytest.mark.parametrize(('last', 'excluded'), [('1_1500001_A_T', False), ('1_1500002_A_T', True)])
+def test_a_set_longer_than_the_maximum_span_is_excluded(validate_source, last: str, excluded: bool) -> None:
+    settings = ValidationSettings(cs_invalid_qc_reasons=['SPAN_TOO_LONG'], max_span=1_500_000)
+    sets = _sets(('a', '1', '1_1_A_T', []))
+    variants = _variants(('a', '1_1_A_T', []), ('a', last, []))
+    valid_set, _, excluded_set, _ = validate_source(sets, variants, settings)
+    assert _flags(excluded_set, 'id') == ({'a': {CredibleSetFlag.SPAN_TOO_LONG}} if excluded else {})
+    assert valid_set.collect().height == (0 if excluded else 1)
+
+
+def test_a_variant_beyond_the_coverage_does_not_count_in_the_span(validate_source) -> None:
+    settings = ValidationSettings(
+        cs_invalid_qc_reasons=['SPAN_TOO_LONG'], csv_row_invalid_qc_reasons=['EXCEEDS_COVERAGE_95']
+    )
+    sets = _sets(('a', '1', '1_1_A_T', []))
+    variants = _variants(('a', '1_1_A_T', []), ('a', '1_9000000_A_T', [EXCEEDS]))
+    valid_set, _, _, _ = validate_source(sets, variants, settings)
+    assert _flags(valid_set, 'id') == {'a': set()}
+
+
 def test_every_excluded_row_carries_the_flag_that_explains_it(validate_source) -> None:
     sets = _sets(
         ('mhc', '6', '6_30000000_A_T', [CredibleSetFlag.IN_MHC.value]),

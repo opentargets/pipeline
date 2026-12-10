@@ -46,7 +46,7 @@ class BaseCuration[T: BaseModel](ABC):
 
 
 class InstanceCuration(BaseCuration[InstanceAnnotation]):
-    """Curation for Platform instances (public / ppp)."""
+    """Curation for each product's release (platform / ppp)."""
 
     @property
     def curation_path(self) -> Path:

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import polars as pl
 import pytest
 
 from ot_datamodels import Serving, base, spec
@@ -56,14 +57,13 @@ def test_the_served_dictionaries():
 
 
 @pytest.mark.parametrize('name', sorted(VIEWS))
-def test_column_types_name_primitive_values(name):
+def test_low_cardinality_names_string_primitives(name):
     serving = VIEWS[name].clickhouse
     assert serving is not None
-    primitives = {path for path, node in walk(dataset_spec(VIEWS[name])) if node.kind == 'primitive'}
-    assert set(serving.column_types) <= primitives
-    assert all(t.strip() for t in serving.column_types.values())
-    numbers = {*(f'{sign}Int{width}' for sign in ('', 'U') for width in (8, 16, 32, 64)), 'Float32', 'Float64'}
-    assert not numbers & set(serving.column_types.values()), 'numeric types come from the model'
+    nodes = walk(dataset_spec(VIEWS[name]))
+    assert serving.low_cardinality <= {
+        path for path, node in nodes if node.kind == 'primitive' and node.dtype == pl.String
+    }
 
 
 def test_no_output_is_served_from_its_model():
@@ -84,7 +84,7 @@ def test_serving_refuses_a_wrong_key(fields, problem):
 
 
 def test_nothing_imports_or_defines_clickhouse_type():
-    """A ClickHouse type is declared only in a view's `Serving.column_types`."""
+    """No ClickHouse type is declared: pos derives every type from the model and `Serving.low_cardinality`."""
     import ot_datamodels
 
     assert not hasattr(ot_datamodels, 'ClickHouseType')

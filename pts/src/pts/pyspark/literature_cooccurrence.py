@@ -34,9 +34,9 @@ def literature_cooccurrence(
 
     logger.info(f'load matches from: {source["match"]}')
     match = spark.load_data(path=source['match'])
-    logger.info(f'[DIAG] match partitions: {match.rdd.getNumPartitions()}')  # ty:ignore[call-non-callable]
+    logger.info(f'[DIAG] match partitions: {match.rdd.getNumPartitions()}')  # ty:ignore[not-callable]
 
     logger.info(f'write cooccurrences to {destination["cooccurrence"]} (coalesce={cooccurrence_coalesce})')
     cooccurrence = MatchMapped(match).generate_target_disease_cooccurrences().df
-    logger.info(f'[DIAG] cooccurrence partitions: {cooccurrence.rdd.getNumPartitions()}')  # ty:ignore[call-non-callable]
+    logger.info(f'[DIAG] cooccurrence partitions: {cooccurrence.rdd.getNumPartitions()}')  # ty:ignore[not-callable]
     maybe_coalesce(cooccurrence, cooccurrence_coalesce).write.mode('overwrite').parquet(destination['cooccurrence'])

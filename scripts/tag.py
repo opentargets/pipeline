@@ -39,10 +39,10 @@
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import NoReturn
 
-import tomllib
 from packaging.version import Version
 
 PACKAGES = ['orchestration', 'pis', 'pts', 'pos', 'datamodels']

@@ -37,7 +37,6 @@ from otter.util.errors import OtterError
 # the package re-exports these from its __init__ without an __all__, which type
 # checkers read as private, so take them from the modules that define them
 from pixeltable_pgserver.postgres_server import PostgresServer, get_server
-from pixeltable_pgserver.utils import TARGET_POSTGRES_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -45,13 +44,19 @@ if TYPE_CHECKING:
 CHUNK_SIZE = 8 * 1024 * 1024
 
 DUMP_MAGIC = b'PGDMP'
+POSTGRES_VERSION = 18
+"""Major version of the bundled postgres the dumps are restored into.
+
+``pixeltable-pgserver`` bundles 16 and 18 and defaults to 16, so it is asked
+for 18 explicitly.
+"""
+
 MAX_ARCHIVE_VERSION = (1, 16)
 """Highest ``pg_dump`` archive version the bundled postgres can restore.
 
-``pixeltable-pgserver`` bundles PostgreSQL 18, which emits and reads 1.16. AACT
-and ChEMBL currently ship 1.14 and 1.13. A source on a postgres newer than the
-bundled one would emit an archive this cannot read, which is what the check is
-for.
+PostgreSQL 18 emits and reads 1.16. AACT and ChEMBL currently ship 1.14 and
+1.13. A source on a postgres newer than the bundled one would emit an archive
+this cannot read, which is what the check is for.
 """
 
 DATABASE = 'postgres'
@@ -206,9 +211,9 @@ def _extract_dump(archive: Path, scratch: Path, member_pattern: str) -> Path:
 
 def _start_server(scratch: Path) -> PostgresServer:
     pgdata = scratch / 'pgdata'
-    logger.info(f'starting an ephemeral postgres {TARGET_POSTGRES_VERSION} server in {pgdata}')
+    logger.info(f'starting an ephemeral postgres {POSTGRES_VERSION} server in {pgdata}')
     try:
-        return get_server(pgdata, cleanup_mode='delete')
+        return get_server(pgdata, cleanup_mode='delete', postgres_version=POSTGRES_VERSION)
     except Exception as e:
         raise PostgresError(f'could not start postgres: {e}') from e
 

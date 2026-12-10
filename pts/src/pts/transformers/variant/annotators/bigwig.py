@@ -7,7 +7,7 @@ import zlib
 from pathlib import Path
 
 import numpy as np
-import pyBigWig  # ty: ignore[unresolved-import] -- compiled module without stubs
+import pyBigWig  # ty: ignore[import-not-found] -- compiled module without stubs
 
 
 class KentBigWig:

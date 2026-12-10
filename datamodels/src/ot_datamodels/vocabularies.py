@@ -5,6 +5,10 @@ ClickHouse `Enum8` numbering, follow the order here. A field restricted to part 
 own `Literal` and stores the whole vocabulary's Enum: `Annotated[Literal['eva'], enum_of(Datasource)]`.
 Where order carries no meaning, a new value is appended, so no existing value is renumbered.
 
+Strand is the exception: an integer `Literal` stored as `Int32`, as gentropy reads
+`genomicLocation.strand` from the target output as an integer. pos serves it as an `Enum8` labelled by
+its values.
+
 Order: the ClickHouse Enum order where one existed, else the API's GraphQL enum, else the standard's
 published order, else sorted.
 """
@@ -73,6 +77,7 @@ __all__ = [
     'SafetyStudyType',
     'SpeciesMnemonic',
     'SpeciesScientificName',
+    'Strand',
     'StudyType',
     'SurfaceConfidence',
     'SurfaceTopology',
@@ -108,6 +113,8 @@ Chromosome = Literal[
 StudyType = Literal['tuqtl', 'pqtl', 'eqtl', 'sqtl', 'sctuqtl', 'scpqtl', 'sceqtl', 'scsqtl', 'gwas']
 InteractionSource = Literal['intact', 'reactome', 'signor', 'string']
 FineMappingMethod = Literal['PICS', 'SuSiE', 'SuSiE-inf']
+#: an integer, served as an `Enum8` labelled by its values
+Strand = Literal[-1, 0, 1]
 
 # B: Open Targets' own vocabularies
 
@@ -301,6 +308,9 @@ CredibleSetQualityControl = Literal[
     'Study type of the source is not a supported study type',
     'Study type of the credible set differs from the study index',
     'Lead variant of the credible set has no row among its variants',
+    'Credible set variants lie on more than one chromosome',
+    'Credible set variants span more than the maximum length',
+    'Unresolved risk allele - cannot harmonize',
 ]
 # pts `credible_set_variant` flags (credible_set/flags.py CredibleSetVariantFlag), in its order
 VariantQualityControl = Literal[

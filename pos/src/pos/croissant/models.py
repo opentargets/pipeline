@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class InstanceAnnotation(BaseModel):
-    """Annotation for a Platform instance (public / ppp)."""
+    """Annotation for a product's release (platform / ppp)."""
 
     model_config = ConfigDict(extra='forbid')
 

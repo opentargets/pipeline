@@ -15,4 +15,4 @@ class GoView(Go):
     dataset_name: ClassVar[str] = 'go_view'
     dataset_title: ClassVar[str] = 'Target - gene ontology view'
     dataset_description: ClassVar[str] = Go.dataset_description
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')

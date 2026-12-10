@@ -39,7 +39,7 @@ class ProtoPath(Protocol):
     @cached_property
     def segments(self) -> PathSegments: ...
 
-    @cached_property
+    @property
     def path(self) -> str: ...
 
     @abstractmethod

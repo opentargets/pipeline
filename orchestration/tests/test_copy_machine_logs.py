@@ -24,7 +24,7 @@ def _sensor() -> ComputeEngineRunContainerizedWorkloadSensor:
 
 def _entry(message: str) -> LogEntry:
     entry = LogEntry(log_name='projects/a-project/logs/l')
-    entry.json_payload = {'message': message}  # ty:ignore[invalid-assignment]
+    entry.json_payload = {'message': message}
     return entry
 
 

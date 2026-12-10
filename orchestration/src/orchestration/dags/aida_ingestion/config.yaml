@@ -1,0 +1,66 @@
+---
+description: Open Targets Genetics — eQTL Catalogue AIDA sc-eQTL SuSiE fine-mapping ingestion
+env: prod
+
+environments:
+  prod:
+    input:
+      # the eQTL Catalogue qtlmap output of AIDA, read in place: QTS000069 (22 datasets) and
+      # QTS000070 (14 datasets, the same donors reannotated). Not in eQTL Catalogue r8.
+      otar2077: gs://eqtl_catalogue_processed_otar_internal_data/otar2077
+    output: gs://eqtl_catalogue_data/aida/prod/20261204T112250
+    scratchpad:
+      gentropy_ref: v4.0.0-dev.15
+      studies: '{QTS000069,QTS000070}'
+      metadata_uri: https://raw.githubusercontent.com/eQTL-Catalogue/eQTL-Catalogue-resources/db4ae125d83878fb2e7e714423a21dc1543107d4/data_tables/dataset_metadata_upcoming.tsv
+
+setup:
+  - from: https://raw.githubusercontent.com/opentargets/gentropy/{{gentropy_ref}}/utils/install_dependencies_on_cluster.sh
+    to: '{{output}}/bin/install_dependencies_on_cluster.sh'
+  - from: https://raw.githubusercontent.com/opentargets/gentropy/{{gentropy_ref}}/src/gentropy/cli.py
+    to: '{{output}}/bin/cli.py'
+
+infrastructure:
+  clusters:
+    otg-aida:
+      project_id: open-targets-genetics-dev
+      # a fixed cluster, with no secondary workers
+      master_machine_type: n2d-highmem-8
+      master_disk_size: 128
+      num_workers: 16
+      worker_machine_type: n2d-highmem-16
+      worker_disk_size: 256
+      idle_delete_ttl: 1800
+      metadata:
+        GENTROPY_REF: '{{gentropy_ref}}'
+      properties:
+        # as the gentropy clusters of the unified pipeline
+        'spark:spark.shuffle.service.enabled': 'true'
+        'spark:spark.sql.adaptive.enabled': 'true'
+        'spark:spark.sql.parquet.compression.codec': 'zstd'
+      init_actions_uris:
+        - '{{output}}/bin/install_dependencies_on_cluster.sh'
+
+steps:
+  ingestion:
+    kind: dataproc
+    definition:
+      cluster: otg-aida
+      main: '{{output}}/bin/cli.py'
+      # The summary statistics are not on the eQTL Catalogue FTP: no location, and hasSumstats is false.
+      # The globs are quoted for Hydra: the comma of the brace glob would start a sweep.
+      args: |
+        step=eqtl_catalogue \
+          step.eqtl_catalogue_dataset_metadata_path={{metadata_uri}} \
+          "step.credible_set_input_glob='{{input.otar2077}}/{{studies}}/susie/QTD*/QTD*.credible_sets.parquet'" \
+          "step.lbf_variable_input_glob='{{input.otar2077}}/{{studies}}/susie/QTD*/QTD*.lbf_variable.parquet'" \
+          "step.full_susie_input_glob='{{input.otar2077}}/{{studies}}/susie_batches/QTD*/full/QTD*.full_susie.parquet'" \
+          step.study_index_output_path={{output}}/output/study_index \
+          step.credible_set_output_path={{output}}/output/credible_set \
+          step.credible_set_variant_output_path={{output}}/output/credible_set_variant \
+          step.lead_pvalue_threshold=1.0e-3 \
+          "step.mqtl_quantification_methods_blacklist=[]" \
+          step.summary_statistics_location=null \
+          step.session.write_mode=overwrite \
+          step.session.output_partitions=20 \
+          step.session.spark_uri=yarn

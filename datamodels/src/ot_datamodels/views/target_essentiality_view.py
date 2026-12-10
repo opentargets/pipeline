@@ -15,4 +15,4 @@ class TargetEssentialityView(TargetEssentiality):
     dataset_name: ClassVar[str] = 'target_essentiality_view'
     dataset_title: ClassVar[str] = 'Target - DepMap essentiality view'
     dataset_description: ClassVar[str] = TargetEssentiality.dataset_description
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')

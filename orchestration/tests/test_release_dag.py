@@ -64,14 +64,16 @@ def _load(scratch: bool, uri: str = URI, **hand_off: Any) -> dict[str, Any]:
 
 
 class _TI:
-    """XComs keyed by `<task id>:<key>`, and this run's task states."""
+    """XComs keyed by `<task id>:<key>`, this run's task states, and the task being rendered."""
 
     dag_id = 'release'
     run_id = RUN_ID
 
-    def __init__(self, xcoms: dict[str, Any], states: Mapping[str, str | None] | None = None) -> None:
+    def __init__(self, xcoms: dict[str, Any], states: Mapping[str, str | None] | None = None, task: Any = None) -> None:
         self.xcoms = xcoms
         self.states = states or {}
+        # XComArg.resolve reads ti.task (Airflow 3.4)
+        self.task = task
 
     def get_task_states(self, dag_id: str, task_ids: list[str], run_ids: list[str]) -> dict[str, Any]:
         assert (dag_id, run_ids) == (self.dag_id, [self.run_id])
@@ -98,7 +100,7 @@ def _render(dag, task_id: str, field: str, out: dict[str, Any], scratch: bool = 
     context = {
         'params': {'release_uri': out['values']['release_uri'], 'scratch': scratch},
         'run_id': RUN_ID,
-        'ti': _TI(_xcoms(out)),
+        'ti': _TI(_xcoms(out), task=task),
     }
     return task.render_template(value, context, dag.get_template_env())
 
@@ -330,7 +332,7 @@ def test_scratch_manifest_vm_fetches_no_secret(dag, scratch: bool) -> None:
     out = _load(scratch)
     t = copy.deepcopy(dag.get_task('run_publish_manifest'))
     t.render_template_fields(
-        {'params': {'release_uri': URI, 'scratch': scratch}, 'run_id': RUN_ID, 'ti': _TI(_xcoms(out))},
+        {'params': {'release_uri': URI, 'scratch': scratch}, 'run_id': RUN_ID, 'ti': _TI(_xcoms(out), task=t)},
         dag.get_template_env(),
     )
     assert ('"pos-aws-credentials"' in t.startup_script()) is not scratch

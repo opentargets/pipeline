@@ -56,7 +56,7 @@ def from_output(model: type[BaseModel], field: str, *, nullable: bool | None = N
     if not info.is_required():
         kwargs['default'] = info.default
     annotation = _with_nullability(info.annotation, nullable)
-    return Annotated[annotation, *metadata, Field(**kwargs)]
+    return Annotated[annotation, *metadata, Field(**kwargs)]  # ty: ignore[invalid-type-form]
 
 
 def row_of(

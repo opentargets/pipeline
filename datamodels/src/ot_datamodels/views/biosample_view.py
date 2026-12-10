@@ -15,7 +15,7 @@ class BiosampleView(Biosample):
     dataset_name: ClassVar[str] = 'biosample_view'
     dataset_title: ClassVar[str] = 'Biosample core annotation view'
     dataset_description: ClassVar[str] = Biosample.dataset_description
-    clickhouse: ClassVar[Serving] = Serving(
+    clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb',
         dictionaries=(
             ClickHouseDictionary(

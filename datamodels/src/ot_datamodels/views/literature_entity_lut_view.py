@@ -26,7 +26,7 @@ class LiteratureEntityLutView(DatasetModel):
     dataset_description: ClassVar[str] = (
         'Unique list of entities identified for each literature entry, without the day and the keyword type'
     )
-    clickhouse: ClassVar[Serving] = Serving(
+    clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('keywordId', 'year', 'month', 'relevance'),
     )

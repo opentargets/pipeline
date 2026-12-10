@@ -43,7 +43,7 @@ class PharmacovigilanceByDrugView(DatasetModel):
     dataset_title: ClassVar[str] = 'Pharmacovigilance by drug'
     dataset_description: ClassVar[str] = 'Significant adverse drug reactions of each drug, as served by drug'
     dataset_tags: ClassVar[tuple[str, ...]] = ('Drug',)
-    clickhouse: ClassVar[Serving] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
     example: ClassVar[dict] = {
         'chembl_id': _EXAMPLE['chembl_id'],
         'adverse_events': [

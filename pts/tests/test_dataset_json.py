@@ -1,6 +1,6 @@
 """JSON-lines dataset writers."""
 
-import datetime
+import datetime as dt
 
 import polars as pl
 import pytest
@@ -25,7 +25,7 @@ def _pos_frame() -> pl.DataFrame:
         {
             'id': ['ENSG1'],
             'score': [1e-05],
-            'day': [datetime.date(2026, 11, 19)],
+            'day': [dt.date(2026, 11, 19)],
             'name': ['Ünïcödé 日本'],
             'empty': [[]],
             'hits': [[{'a': 1, 'b': None}, None, {'a': None, 'b': 'x'}]],

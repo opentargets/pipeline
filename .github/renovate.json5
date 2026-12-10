@@ -24,7 +24,7 @@
   },
   // also bumped by the tooling group below
   constraints: {
-    uv: '0.13.4',
+    uv: '0.13.13',
   },
   lockFileMaintenance: {
     enabled: true,
@@ -63,6 +63,18 @@
       matchStrings: [
         "'(?<depName>gcr\\.io/google\\.com/cloudsdktool/google-cloud-cli):(?<currentValue>[^'@]+)'\\s*'@(?<currentDigest>sha256:[0-9a-f]{64})'",
       ],
+      datasourceTemplate: 'docker',
+    },
+    {
+      customType: 'regex',
+      description: 'OpenSearch and ClickHouse servers: deployed, in CI, in tests and in the pos docs (pos test_server_images)',
+      managerFilePatterns: [
+        '/^orchestration/src/orchestration/dags/config/release\\.yaml$/',
+        '/^\\.github/workflows/check\\.yaml$/',
+        '/^pos/AGENTS\\.md$/',
+        '/^orchestration/tests/test_gce_backend\\.py$/',
+      ],
+      matchStrings: ['(?<depName>opensearchproject/opensearch|clickhouse/clickhouse-server):(?<currentValue>\\d+(?:\\.\\d+)+)'],
       datasourceTemplate: 'docker',
     },
   ],
@@ -173,6 +185,26 @@
     {
       matchPackageNames: ['python', 'cellex'],
       enabled: false,
+    },
+    // a server bump changes every pin in one draft PR: the release deploys it and CI tests against it
+    {
+      matchPackageNames: ['opensearchproject/opensearch', 'clickhouse/clickhouse-server'],
+      commitMessagePrefix: 'orchestration:',
+      additionalBranchPrefix: '',
+      draftPR: true,
+      addLabels: ['backend-server'],
+      // patch releases of the deployed line in their own PR, apart from a minor upgrade
+      separateMinorPatch: true,
+    },
+    {
+      matchPackageNames: ['opensearchproject/opensearch'],
+      versioning: 'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$',
+    },
+    {
+      matchPackageNames: ['clickhouse/clickhouse-server'],
+      versioning: 'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$',
+      // LTS lines only: ClickHouse's .3 and .8 releases
+      allowedVersions: '/^\\d+\\.(3|8)\\.\\d+\\.\\d+$/',
     },
     // Spark 4.1 on the Dataproc 3.0 image
     {

@@ -3,7 +3,7 @@
 import json
 from typing import Any, Self
 
-import jq  # ty:ignore[unresolved-import] jq is a C extension
+import jq  # ty:ignore[import-not-found] jq is a C extension
 from loguru import logger
 from otter.scratchpad.model import Scratchpad
 from otter.storage.synchronous.handle import StorageHandle

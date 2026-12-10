@@ -44,13 +44,13 @@ class TargetCredibleSetView(DatasetModel):
     dataset_title: ClassVar[str] = 'Target credible set'
     dataset_description: ClassVar[str] = 'The credible sets of the studies of each target'
     dataset_tags: ClassVar[tuple[str, ...]] = ('Genetics',)
-    clickhouse: ClassVar[Serving] = Serving(
+    clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('targetId', 'pValueExponent', 'pValueMantissa', 'credibleSetId'),
-        column_types={
-            'condition': 'LowCardinality(String)',
-            'biosampleName': 'LowCardinality(String)',
-        },
+        low_cardinality=frozenset({
+            'condition',
+            'biosampleName',
+        }),
     )
     example: ClassVar[dict] = {
         'targetId': 'ENSG00000198931',

@@ -198,7 +198,7 @@ class RunInterruptedError(Exception):
 def test_batch_state_survives_in_the_bucket_uri(tmp_path):
     state_uri = str(tmp_path / 'bucket' / 'state.json')
     first = FakeBatches()
-    first.retrieve = lambda batch_id: (_ for _ in ()).throw(RunInterruptedError())  # ty: ignore[invalid-assignment]
+    first.retrieve = lambda batch_id: (_ for _ in ()).throw(RunInterruptedError())
     second = FakeBatches()
     second.created = first.created
 
@@ -290,7 +290,7 @@ def test_an_errored_result_reports_the_api_error_type(tmp_path):
                 item = SimpleNamespace(custom_id=item.custom_id, result=SimpleNamespace(type='errored', error=error))
             yield item
 
-    batches.results = results  # ty: ignore[invalid-assignment]
+    batches.results = results
 
     _, errors = _run(batches, tmp_path)
 
@@ -309,7 +309,7 @@ def _rejecting(batches: FakeBatches, rejected: set[str]) -> FakeBatches:
                 item = SimpleNamespace(custom_id=item.custom_id, result=SimpleNamespace(type='errored', error=error))
             yield item
 
-    batches.results = results  # ty: ignore[invalid-assignment]
+    batches.results = results
     return batches
 
 

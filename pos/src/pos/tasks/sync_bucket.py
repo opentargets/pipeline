@@ -5,7 +5,7 @@ from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 from otter.util.fs import check_dir
 
-from pos.rclone.sync import RCLONE_CONFIG, STATS_FLAGS, remote, run_rclone
+from pos import rclone
 
 
 class SyncBucketSpec(Spec):
@@ -40,21 +40,8 @@ class SyncBucket(Task):
             check_dir(destination_folder)
 
         logger.debug(f'copying {self.spec.source} to {self.spec.destination}')
-        pool = str(self.context.config.pool_size)
         # copy, never sync: nothing is deleted at the destination
-        command = [
-            'rclone',
-            '--config',
-            RCLONE_CONFIG,
-            'copy',
-            remote(self.spec.source),
-            remote(str(destination_folder)),
-            '--transfers',
-            pool,
-            '--checkers',
-            pool,
-            *[a for e in self.spec.exclude for a in ('--exclude', f'/{e.strip("/")}/**')],
-            *STATS_FLAGS,
-        ]
-        run_rclone(command, f'copy {self.spec.source} {destination_folder}')
+        rclone.copy(
+            self.spec.source, destination_folder, transfers=self.context.config.pool_size, exclude=self.spec.exclude
+        )
         return self

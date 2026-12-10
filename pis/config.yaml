@@ -24,10 +24,13 @@ scratchpad:
   depmap_version: '2026Q3'
   hpo_version: '2026-09-01'
   mondo_version: '2026-10-06'
-  ot_curation: '26.11.5'
+  ot_curation: '26.11.6'
   schema_release: '2026-07-15'
   bipex_release: '2026-08-07'
   probes_drugs_version: '01_2026'
+  # FDA UNII lists: the archive folder date and the same date in the file names
+  unii_date: '2026-08-04'
+  unii_file_date: '20260804'
   gnomad_version: '4.1.2'
   gtex_version: '11'
   cell_ontology_version: '2026-06-08'
@@ -54,7 +57,7 @@ scratchpad:
   surfaceome_release: '26.12'
   surfaceome_tag: 'claude-haiku-5-5-pe3954a6d'
   gpn_star_revision: 204d08a92bdf07117f5d869db667c45f9029ed48
-  literature_lut_version: '2026.08'
+  literature_lut_version: '2026-11-26'
   atlas_version: '2025-07-14'
   # COSMIC is pinned to the 22.02 vintage on purpose, not the latest files in
   # gs://otar007-cosmic: our licence with COSMIC only allows us to use 22.02.
@@ -181,7 +184,7 @@ steps:
           #   destination: intermediate/baseline_expression/unaggregated/${dataset}/parquet
 
     - name: copy_many processed PRIDE/tissue aggregated expression
-      sources: gs://baseline_expression/processed/aggregated/PRIDE/tissue/parquet/*-dd5db394-*.parquet
+      sources: gs://baseline_expression/processed/aggregated/PRIDE/tissue/parquet/*
       destination: intermediate/baseline_expression/aggregated/PRIDE/tissue/parquet
 
     - name: explode parent mapping
@@ -490,6 +493,14 @@ steps:
     - name: copy drugbank annotation
       source: https://ftp.ebi.ac.uk/pub/databases/chembl/UniChem/data/wholeSourceMapping/src_id1/src1src2.txt.gz
       destination: input/drug/drugbank.csv.gz
+
+    - name: copy unii records
+      source: https://precision.fda.gov/uniisearch/archive/${unii_date}/UNII_Data_${unii_file_date}.zip
+      destination: input/drug/unii/UNII_Data.zip
+
+    - name: copy unii names
+      source: https://precision.fda.gov/uniisearch/archive/${unii_date}/UNIIs_${unii_file_date}.zip
+      destination: input/drug/unii/UNIIs.zip
   ##################################################################################################
 
   #: IMPC STEP :####################################################################################
@@ -1037,6 +1048,10 @@ steps:
     - name: copy_many finngen gwas credible set variants
       sources: gs://finngen_data/gwas/prod/${staging_finngen_gwas_ts}/output/credible_set_variant/*.parquet
       destination: input/gwas/finngen_gwas/credible_set_variant
+
+    - name: copy ot_curation superseded studies
+      source: https://raw.githubusercontent.com/opentargets/curation/refs/tags/${ot_curation}/genetics/superseded_studies.tsv
+      destination: input/ot_curation/genetics/superseded_studies.tsv
   ##################################################################################################
 
   #: GWAS_PPP STEP :################################################################################
