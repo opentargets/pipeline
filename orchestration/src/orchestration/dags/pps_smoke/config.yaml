@@ -8,12 +8,12 @@ environments:
     input: {}
     output: gs://ot_orchestration/test/pps_smoke/prod/20261209T205935
     scratchpad:
-      pps_version: 0.0.0.dev1.feat-pps-dataproc-step.ab326a0
+      pps_version: 0.0.0.dev2.feat-pps-agent-guidance.9d9606c
   test:
     input: {}
-    output: gs://ot_orchestration/test/pps_smoke/test/20261209T205935
+    output: gs://ot_orchestration/test/pps_smoke/test/20261210T005241
     scratchpad:
-      pps_version: 0.0.0.dev1.feat-pps-dataproc-step.ab326a0
+      pps_version: 0.0.0.dev2.feat-pps-agent-guidance.9d9606c
 
 infrastructure:
   clusters:
