@@ -49,11 +49,15 @@ COLUMNS = ('source', 'kind', 'phase', 'member', 'dag', 'pin')
 
 
 class Kind(StrEnum):
+    """Kind of a datasource: ingested once, or ingested again as the source grows."""
+
     ONE_TIME = 'one-time'
     INCREMENTAL = 'incremental'
 
 
 class Phase(StrEnum):
+    """Phase of a datasource in the ingestion process, in order."""
+
     VERIFYING = 'verifying'
     APPROVED = 'approved'
     DEVELOPING = 'developing'
@@ -70,25 +74,45 @@ PINNED = frozenset({Phase.PRODUCTION, Phase.INTEGRATED, Phase.FROZEN})
 
 
 class _Model(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
 
 
 class Approval(_Model):
+    """An approval PR in the history of a datasource.
+
+    >>> Approval(phase='approved', pr=512, merged='2026-12-10').pr
+    512
+    """
+
     phase: Phase
     """The phase the approval PR moved the datasource to."""
     pr: Annotated[int, Field(gt=0)]
+    """Number of the approval PR."""
     merged: dt.date
+    """Day the approval PR was merged."""
 
 
 class Status(_Model):
+    """The status file of a datasource: its kind, phase, member, DAG and pin.
+
+    >>> Status(source='psychad', kind='one-time', phase='verifying').phase
+    <Phase.VERIFYING: 'verifying'>
+    """
+
     source: str
+    """Name of the datasource, its folder under `pps/docs/sources/`."""
     kind: Kind
+    """One-time or incremental."""
     phase: Phase
+    """Phase the last approval PR reached; `verifying` before the first one."""
     member: Annotated[str, Field(pattern=r'^pps(-[a-z0-9]+)+$')] | None = None
     """Distribution name of the member, e.g. `pps-gwas-catalog`."""
     dag: str | None = None
+    """Name of the datasource's DAG folder."""
     pin: str | None = None
+    """Member version that production runs."""
     history: list[Approval] = []
+    """Approval PRs, in the order they were merged."""
 
     @model_validator(mode='after')
     def _consistent(self) -> Self:

@@ -1,8 +1,10 @@
 {
   "smoke_polars.write_smoke": {
-    "description": "Settings of `write_smoke`.",
+    "additionalProperties": false,
+    "description": "Settings of `write_smoke`.\n\n>>> WriteSmokeSettings(destination='gs://ot_orchestration/test/pps_smoke_batch/output/smoke.parquet').destination\n'gs://ot_orchestration/test/pps_smoke_batch/output/smoke.parquet'",
     "properties": {
       "destination": {
+        "description": "Path of the parquet file written by the step, local or `gs://`.",
         "title": "Destination",
         "type": "string"
       }

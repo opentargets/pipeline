@@ -59,7 +59,8 @@ requires = {build_requires}
 build-backend = "{build_backend}"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["src", "tests"]
+addopts = "--doctest-modules"
 
 [tool.ruff]
 extend = "../../../ruff.toml"
@@ -71,15 +72,22 @@ STEPS = '''\
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class ExampleSettings(BaseModel):
-    """Settings of `example`."""
+    """Settings of `example`.
+
+    >>> ExampleSettings(destination='work/example.txt').message
+    'hello from {package}'
+    """
+
+    model_config = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
 
     destination: str
     """Path of the text file the step writes."""
     message: str = 'hello from {package}'
+    """Text the step writes."""
 
 
 def example(session: Any, settings: ExampleSettings) -> None:

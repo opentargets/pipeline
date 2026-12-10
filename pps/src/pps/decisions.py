@@ -55,23 +55,39 @@ FRONTMATTER = re.compile(r'---\n(.*?)^---\n?(.*)', re.MULTILINE | re.DOTALL)
 
 
 class Status(StrEnum):
+    """Status of a decision record: accepted by a merged PR, and superseded by a later record."""
+
     PROPOSED = 'proposed'
     ACCEPTED = 'accepted'
     SUPERSEDED = 'superseded'
 
 
 class _Model(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
 
 
 class Evidence(_Model):
+    """A claim a decision record cites, with the source it rests on.
+
+    >>> Evidence(id='lockfile', source='pps/uv.lock', claim='The workspace has one lockfile.').id
+    'lockfile'
+    """
+
     id: Annotated[str, Field(pattern=f'^{EVIDENCE_ID}$')]
+    """Identifier the record's text cites in brackets, e.g. `[lockfile]`."""
     source: str
     """The spec, repository file or verified fact the claim rests on."""
     claim: str
+    """What the source states, in one sentence."""
 
 
 class Scope(_Model):
+    """The paths and members a decision record covers; at least one of the two.
+
+    >>> Scope(members=['pps-spark']).members
+    ['pps-spark']
+    """
+
     paths: list[str] = []
     """Globs relative to the repository root; `**` spans folders."""
     members: list[Annotated[str, Field(pattern=r'^pps(-[a-z0-9]+)*$')]] = []
@@ -85,14 +101,34 @@ class Scope(_Model):
 
 
 class Frontmatter(_Model):
+    """The YAML frontmatter of a decision record.
+
+    >>> Frontmatter(
+    ...     id=1,
+    ...     title='pps is a uv workspace',
+    ...     status='accepted',
+    ...     date='2026-12-09',
+    ...     scope={'members': ['pps']},
+    ... ).status
+    <Status.ACCEPTED: 'accepted'>
+    """
+
     id: int
+    """Number of the record, the four digits that start its file name."""
     title: str
+    """The decision, as one sentence."""
     status: Status
+    """Proposed, accepted or superseded."""
     date: dt.date
+    """Day the decision was made."""
     supersedes: list[int] = []
+    """Records this one replaces."""
     superseded_by: int | None = None
+    """Record that replaces this one, set exactly when the status is superseded."""
     scope: Scope
+    """Paths and members the decision covers."""
     evidence: list[Evidence] = []
+    """Claims the text cites."""
 
     @model_validator(mode='after')
     def _consistent(self) -> Self:
@@ -106,10 +142,14 @@ class Frontmatter(_Model):
 
 @dataclass(frozen=True)
 class Decision:
+    """A decision record read from its file."""
+
     path: Path
     """Relative to the repository root."""
     frontmatter: Frontmatter
+    """The validated frontmatter."""
     body: str
+    """The Markdown after the frontmatter."""
 
 
 def _parse(path: Path, text: str) -> tuple[Decision | None, list[str]]:

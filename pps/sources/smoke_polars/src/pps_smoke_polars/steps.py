@@ -2,11 +2,17 @@
 
 import polars as pl
 from pps_polars.session import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class WriteSmokeSettings(BaseModel):
-    """Settings of `write_smoke`."""
+    """Settings of `write_smoke`.
+
+    >>> WriteSmokeSettings(destination='gs://ot_orchestration/test/pps_smoke_batch/output/smoke.parquet').destination
+    'gs://ot_orchestration/test/pps_smoke_batch/output/smoke.parquet'
+    """
+
+    model_config = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
 
     destination: str
     """Path of the parquet file written by the step, local or `gs://`."""

@@ -1,8 +1,10 @@
 {
   "smoke_spark.write_smoke": {
-    "description": "Settings of `write_smoke`.",
+    "additionalProperties": false,
+    "description": "Settings of `write_smoke`.\n\n>>> WriteSmokeSettings(destination='gs://ot_orchestration/test/pps_smoke/output/smoke').destination\n'gs://ot_orchestration/test/pps_smoke/output/smoke'",
     "properties": {
       "destination": {
+        "description": "Path of the parquet dataset written by the step.",
         "title": "Destination",
         "type": "string"
       }

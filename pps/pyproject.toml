@@ -31,8 +31,8 @@ build-backend = "uv_build"
 members = ["sources/*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = "-m 'not network'"
+testpaths = ["src", "tests"]
+addopts = "-m 'not network' --doctest-modules"
 markers = ["network: the test reads the package index; CI runs it through `make test`"]
 
 [tool.ruff]

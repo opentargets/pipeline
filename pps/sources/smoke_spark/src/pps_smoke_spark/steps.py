@@ -1,11 +1,17 @@
 """Steps of the smoke test member."""
 
 from pps_spark.session import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class WriteSmokeSettings(BaseModel):
-    """Settings of `write_smoke`."""
+    """Settings of `write_smoke`.
+
+    >>> WriteSmokeSettings(destination='gs://ot_orchestration/test/pps_smoke/output/smoke').destination
+    'gs://ot_orchestration/test/pps_smoke/output/smoke'
+    """
+
+    model_config = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
 
     destination: str
     """Path of the parquet dataset written by the step."""
