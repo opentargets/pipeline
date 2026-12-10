@@ -139,7 +139,7 @@ class DataprocStep(StepDefinition):
     args: list[str] = []
     """The arguments of `main`: a list, or a string with shell syntax."""
     file_uris: list[str] = []
-    """Files copied into the working directory of the job, such as the config of a pps step."""
+    """Files copied into the working directory of the job, such as a config the job reads."""
 
     @field_validator('args', mode='before')
     @classmethod

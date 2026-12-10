@@ -35,7 +35,7 @@
     {
       customType: 'regex',
       description: 'uv in the dataproc init actions',
-      managerFilePatterns: ['/^orchestration/src/orchestration/assets/install_(dependencies|pps)_on_cluster\\.sh$/'],
+      managerFilePatterns: ['/^orchestration/src/orchestration/assets/install_dependencies_on_cluster\\.sh$/'],
       matchStrings: ['UV_VERSION="(?<currentValue>[^"]+)"'],
       depNameTemplate: 'astral-sh/uv',
       datasourceTemplate: 'github-releases',
@@ -85,9 +85,9 @@
       additionalBranchPrefix: 'pis-',
     },
     {
-      matchFileNames: ['pps/**'],
-      commitMessagePrefix: 'pps:',
-      additionalBranchPrefix: 'pps-',
+      matchFileNames: ['pep/**'],
+      commitMessagePrefix: 'pep:',
+      additionalBranchPrefix: 'pep-',
     },
     {
       matchFileNames: ['pts/**'],

@@ -19,10 +19,6 @@ jobs:
     outputs:
       include: ${{ steps.compute.outputs.include }}
       has_pts: ${{ steps.compute.outputs.has_pts }}
-      pps: ${{ steps.compute.outputs.pps }}
-      decisions: ${{ steps.compute.outputs.decisions }}
-      status: ${{ steps.compute.outputs.status }}
-      pps_pins: ${{ steps.compute.outputs.pps_pins }}
       peps: ${{ steps.compute.outputs.peps }}
       pep_checks: ${{ steps.compute.outputs.pep_checks }}
     steps:
@@ -32,23 +28,13 @@ jobs:
       - id: compute
         # pts has far more tests than the other packages, so it's sharded
         # separately across 4 runners with pytest-split to cut CI wall time.
-        # pps is a workspace: a PR checks its changed members and their dependants
-        # (all of them for a core, lockfile or Dockerfile change), a call with pps all,
-        # a call with members (pps-<member>) those members and their dependants.
-        # pps decision records are checked when a PR changes one, datasource status files
-        # when a PR changes a datasource docs folder or a DAG config.yaml (its prod pin).
-        # pps pins are checked for the DAG folders with a pps.yaml whose pps.yaml or config.yaml
-        # a PR changes; all of them when it changes the pin check.
         # A PR tests pep-tools when it changes pep/tools/, and each pep whose folder it changes;
         # a call tests pep-tools and the peps (pep-<name>) it names. A PR changing pep/ or a DAG
         # folder runs the pep status and decision checks.
         run: |
-          packages='${{ inputs.packages || '["orchestration","pis","pps","pts","pos","datamodels"]' }}'
-          include=$(jq -c '[.[] | select(. != "pts" and . != "pps" and (startswith("pps-") | not) and (startswith("pep-") | not)) | {package: .}]' <<< "$packages")
+          packages='${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels"]' }}'
+          include=$(jq -c '[.[] | select(. != "pts" and (startswith("pep-") | not)) | {package: .}]' <<< "$packages")
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
-          decisions=false
-          status=false
-          pps_pins=''
           pep_checks=false
           if [[ "${{ github.event_name }}" == pull_request ]]; then
             peps=$(git diff --name-only HEAD^1 HEAD | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p' | sort -u \
@@ -57,38 +43,13 @@ jobs:
             if git diff --name-only HEAD^1 HEAD | grep -qE '^(pep/|orchestration/src/orchestration/dags/)'; then
               pep_checks=true
             fi
-            pps=$(git diff --name-only HEAD^1 HEAD | PYTHONPATH=pps/src python3 -m pps.workspace affected)
-            if git diff --name-only HEAD^1 HEAD | grep -qE '^pps/docs/(sources/[^/]+/)?decisions/'; then
-              decisions=true
-            fi
-            if git diff --name-only HEAD^1 HEAD | grep -qE '^(pps/docs/sources/|orchestration/src/orchestration/dags/[^/]+/config\.yaml$)'; then
-              status=true
-            fi
-            changed=$(git diff --name-only HEAD^1 HEAD)
-            if grep -qE '^orchestration/(src/orchestration/utils/pps_pins|tests/test_pps_pins)\.py$' <<< "$changed"; then
-              pps_pins=all
-            else
-              pps_pins=$(sed -nE 's#^orchestration/(src/orchestration/dags/[^/]+)/(pps|config)\.yaml$#\1#p' <<< "$changed" | sort -u \
-                | while read -r dag; do if [[ -f "orchestration/$dag/pps.yaml" ]]; then echo "$dag"; fi; done | paste -sd ' ' -)
-            fi
-          elif jq -e 'any(. == "pps")' <<< "$packages" > /dev/null; then
-            pps=$(PYTHONPATH=pps/src python3 -m pps.workspace members)
-          elif jq -e 'any(startswith("pps-"))' <<< "$packages" > /dev/null; then
-            pps=$(jq -r '.[] | select(startswith("pps-"))' <<< "$packages" | PYTHONPATH=pps/src python3 -m pps.workspace dependants)
           else
-            pps='[]'
-          fi
-          if [[ "${{ github.event_name }}" != pull_request ]]; then
             peps=$(jq -c '[.[] | select(startswith("pep-")) | {dir: (if . == "pep-tools" then "tools" else "pipelines/" + (ltrimstr("pep-") | gsub("-"; "_")) end), name: .}]' <<< "$packages")
           fi
           echo "peps=$peps" >> "$GITHUB_OUTPUT"
           echo "pep_checks=$pep_checks" >> "$GITHUB_OUTPUT"
           echo "include=$include" >> "$GITHUB_OUTPUT"
           echo "has_pts=$has_pts" >> "$GITHUB_OUTPUT"
-          echo "pps=$pps" >> "$GITHUB_OUTPUT"
-          echo "decisions=$decisions" >> "$GITHUB_OUTPUT"
-          echo "status=$status" >> "$GITHUB_OUTPUT"
-          echo "pps_pins=$pps_pins" >> "$GITHUB_OUTPUT"
 
   test:
     needs: matrix
@@ -195,117 +156,6 @@ jobs:
           if [[ "${{ needs.matrix.outputs.has_pts }}" == "true" ]]; then
             [[ "${{ needs.test-pts.result }}" == "success" ]] || exit 1
           fi
-
-  test-pps:
-    needs: matrix
-    if: needs.matrix.outputs.pps != '[]'
-    name: Test pps ${{ matrix.member || 'core' }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.matrix.outputs.pps) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.13.13'
-          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
-
-      - name: Check the lockfile
-        working-directory: pps
-        run: uv lock --check
-
-      # spark tier tests need a JVM, only members with pyspark in their closure have them
-      - id: java
-        working-directory: pps
-        run: |
-          if uv export --frozen --no-hashes --package '${{ matrix.package }}' | grep -q '^pyspark=='; then
-            echo "needed=true" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        if: steps.java.outputs.needed == 'true'
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      # each member in an environment holding only its closure; `make test` includes the spark and network tiers
-      - name: Run tests
-        run: make -C pps test MEMBER='${{ matrix.member }}'
-
-      - name: Lint
-        run: make -C pps lint MEMBER='${{ matrix.member }}'
-
-      # PRs only, so a stale schema never blocks a release
-      - name: Check the settings schema
-        if: matrix.member != '' && github.event_name == 'pull_request'
-        run: make -C pps schema-check MEMBER='${{ matrix.member }}'
-
-  test-pps-gate:
-    name: Test pps
-    # stable context for branch protection; green when no pps member is affected
-    needs: [matrix, test-pps]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          if [[ '${{ needs.matrix.outputs.pps }}' != '[]' ]]; then
-            [[ "${{ needs.test-pps.result }}" == "success" ]] || exit 1
-          fi
-
-  check-pps-decisions:
-    needs: matrix
-    if: needs.matrix.outputs.decisions == 'true'
-    name: Check pps decision records
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.13.13'
-          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
-      - name: Check the decision records
-        working-directory: pps
-        run: uv run --frozen --no-dev pps adr check
-
-  check-pps-status:
-    needs: matrix
-    if: needs.matrix.outputs.status == 'true'
-    name: Check pps datasource status
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2 # the PR merge commit and its base parent, the version each status moves from
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.13.13'
-          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
-      - name: Check the status files against the PR base
-        working-directory: pps
-        run: uv run --frozen --no-dev pps status check --base HEAD^1
-
-  check-pps-pins:
-    needs: matrix
-    if: needs.matrix.outputs.pps_pins != ''
-    name: Check pps pins of the DAGs
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # the schema of each pin is read from its tag
-          fetch-tags: true
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: '0.13.13'
-          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
-      - name: Validate each pps.yaml against the settings schema at its pin
-        working-directory: orchestration
-        env:
-          DAGS: ${{ needs.matrix.outputs.pps_pins }} # `all`, or DAG folders relative to orchestration/
-        run: |
-          if [[ "$DAGS" == all ]]; then dags=(); else read -ra dags <<< "$DAGS"; fi
-          uv run --frozen --all-groups python -m orchestration.utils.pps_pins "${dags[@]}"
 
   test-pep:
     needs: matrix

@@ -8,7 +8,7 @@ from airflow.providers.standard.operators.python import PythonOperator
 from airflow.task.trigger_rule import TriggerRule
 
 from orchestration.operators.dataproc import CreateClusterOperator, DeleteClusterOperator
-from orchestration.operators.gcs import UploadFileOperator, UploadRemoteFileOperator, UploadStringOperator
+from orchestration.operators.gcs import UploadRemoteFileOperator, UploadStringOperator
 from orchestration.utils.common import GCP_PROJECT_GENETICS, GCP_REGION
 from orchestration.utils.image_build import build_image
 from orchestration.utils.labels import Labels
@@ -40,21 +40,17 @@ def run_resource_name(name: str) -> str:
     return f'{clean_name(name)}-{{{{ run_id | strhash }}}}'
 
 
-def staging_labels(dag_id: str, env: str, *, pps: tuple[str, str] | None = None, **extra: str) -> Labels:
+def staging_labels(dag_id: str, env: str, **extra: str) -> Labels:
     """Return the labels of a resource of a staging DAG: the genetics labels, the DAG, its environment, and `extra`.
 
-    `pps` is the package and the version of the pps steps of the resource, set as `pps_package` and
-    `pps_version`. The operators add the `run` label, the id of the DAG run, when the resource is created.
+    The operators add the `run` label, the id of the DAG run, when the resource is created.
 
     Examples:
         >>> labels = staging_labels('gwas_catalog_top_hits', 'prod', step='pics')
         >>> {key: labels[key] for key in ('subteam', 'created_by', 'dag', 'staging_env', 'step')}
         {'subteam': 'genetics', 'created_by': 'gentropy-pipelines', 'dag': 'gwas_catalog_top_hits', 'staging_env': 'prod', 'step': 'pics'}
-        >>> staging_labels('d', 'test', pps=('pps-smoke-spark', '0.0.0.dev1'))['pps_version']
-        '0-0-0-dev1'
     """  # noqa: E501
-    pps_labels = {'pps_package': pps[0], 'pps_version': pps[1]} if pps else {}
-    return Labels(project=GCP_PROJECT_GENETICS, extra={'dag': dag_id, 'staging_env': env, **pps_labels, **extra})
+    return Labels(project=GCP_PROJECT_GENETICS, extra={'dag': dag_id, 'staging_env': env, **extra})
 
 
 def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
@@ -66,11 +62,9 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
 
     The first tasks of a run upload the rendered config into the `config/` folder of the run,
     and the `setup` files, if any, into the `bin/` folder of the run, and build the `setup`
-    images missing from the registry. With pps steps, they
-    also upload the one-step config of each into `config/pps/`, and, with pps steps on
-    Dataproc, the pps entrypoint and init action into `bin/pps/`. Each cluster is
-    created before its first steps, once the steps that all of them depend on have ended,
-    and deleted after its last steps, as `<cluster>-<hash>`, a name distinct for each DAG run
+    images missing from the registry. Each cluster is created before its first steps, once
+    the steps that all of them depend on have ended, and deleted after its last steps, as
+    `<cluster>-<hash>`, a name distinct for each DAG run
     (`run_resource_name`). The first steps of a cluster are its steps with no step of the
     cluster before them, directly or indirectly, and its last steps those with no step of
     the cluster after them. A cluster whose only first step depends on a step of another
@@ -82,8 +76,7 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
     without a cluster and without dependencies follows the uploads. The order of the steps
     follows `depends_on`, and the tasks of each step are the task group of
     `definition.build()`. Every resource has the labels of `staging_labels`: the labels of a
-    step on the resources of the step, and the labels of a cluster on the cluster. The pps
-    labels are on the resources of pps steps, and on a cluster only when all its steps are pps steps.
+    step on the resources of the step, and the labels of a cluster on the cluster.
 
     Args:
         config (StagingDagConfig): The configuration of the DAG.
@@ -93,13 +86,8 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
     """
     steps = config.dag.steps
     env = config.environments.env
-    pps = (config.pps_package, config.pps_version) if config.pps_package and config.pps_version else None
-    pps_steps = set(config.pps_steps)
     tasks = {
-        name: step.definition.build(
-            name, staging_labels(config.dag_id, env, pps=pps if name in pps_steps else None, step=name)
-        )
-        for name, step in steps.items()
+        name: step.definition.build(name, staging_labels(config.dag_id, env, step=name)) for name, step in steps.items()
     }
 
     setup: list[BaseOperator] = [
@@ -118,37 +106,13 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
             for copy in config.dag.copies
         ),
         *(
+            # once: a retry would start a second build while the first runs on
             PythonOperator(
-                task_id=f'build_image_{clean_name(build.name)}', python_callable=build_image, op_args=[build]
+                task_id=f'build_image_{clean_name(build.name)}', python_callable=build_image, op_args=[build], retries=0
             )
             for build in config.dag.builds
         ),
     ]
-    if config.pps_dataproc_steps:
-        setup += [
-            UploadFileOperator(
-                task_id='upload_pps_init_action',
-                project_id=GCP_PROJECT_GENETICS,
-                src_path=config.pps_init_action_source,
-                dst_uri=config.pps_init_action_uri,
-            ),
-            UploadFileOperator(
-                task_id='upload_pps_entrypoint',
-                project_id=GCP_PROJECT_GENETICS,
-                src_path=config.pps_entrypoint_source,
-                dst_uri=config.pps_entrypoint_uri,
-            ),
-        ]
-    setup += [
-        UploadStringOperator(
-            task_id=f'upload_pps_config_{name}',
-            contents=config.pps_step_config(name),
-            dst_uri=config.pps_step_config_uri(name),
-            overwrite=True,
-        )
-        for name in config.pps_steps
-    ]
-
     for name, step in steps.items():
         for upstream in step.depends_on:
             tasks[upstream] >> tasks[name]
@@ -165,9 +129,7 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
             region=GCP_REGION,
             cluster_name=run_resource_name(cluster_name),
             cluster_config=config.cluster_config(cluster_name),
-            labels=staging_labels(
-                config.dag_id, env, pps=pps if on_cluster and on_cluster <= pps_steps else None, cluster=cluster_name
-            ),
+            labels=staging_labels(config.dag_id, env, cluster=cluster_name),
             deferrable=True,
         )
         delete = DeleteClusterOperator(

@@ -1,5 +1,5 @@
 ### HOUSEKEEPING TARGETS ###
-COMPONENTS := pis pps pts orchestration pos datamodels pep
+COMPONENTS := pis pts orchestration pos datamodels pep
 
 .PHONY: help clean test test-scripts dev versions
 
@@ -11,10 +11,6 @@ help:
 clean-%:
 	@rm -rf $*/.venv $*/coverage.xml $*/.coverage $*/.pytest_cache $*/.ruff_cache
 	@echo "cleaned $*"
-
-clean-pps:
-	@rm -rf pps/.venv pps/sources/*/.venv pps/.pytest_cache pps/sources/*/.pytest_cache pps/.ruff_cache
-	@echo "cleaned pps"
 
 clean-pep:
 	@rm -rf pep/tools/.venv pep/pipelines/*/.venv pep/tools/.pytest_cache pep/pipelines/*/.pytest_cache \
@@ -32,11 +28,6 @@ lint-%: %/pyproject.toml
 	@cd $* && uv run --frozen ruff check . && uv run --frozen ty check
 	@echo "lint completed for $*"
 
-# pps is a uv workspace: each member is linted and tested in its own environment (pps/makefile)
-lint-pps:
-	@$(MAKE) --no-print-directory -C pps lint-all
-	@echo "lint completed for pps"
-
 # pep: pep-tools and each pep are linted and tested in their own environment (pep/makefile)
 lint-pep:
 	@$(MAKE) --no-print-directory -C pep lint
@@ -51,10 +42,6 @@ versions:  ## Check ruff, ty and uv are pinned to one version everywhere
 test-%: dev-%
 	@cd $* && uv run --frozen pytest -rxs
 	@echo "tests completed for $*"
-
-test-pps: dev-pps
-	@$(MAKE) --no-print-directory -C pps test-all
-	@echo "tests completed for pps"
 
 test-pep: dev-pep
 	@$(MAKE) --no-print-directory -C pep test
@@ -79,10 +66,6 @@ test: $(addprefix test-,$(COMPONENTS)) test-scripts  ## Run tests for all compon
 dev-%: %/pyproject.toml .git/hooks/pre-commit
 	@cd $* && uv sync --frozen --all-groups --all-extras
 	@echo "dev dependencies installed for $*"
-
-dev-pps: pps/pyproject.toml .git/hooks/pre-commit
-	@$(MAKE) --no-print-directory -C pps sync-all
-	@echo "dev dependencies installed for pps"
 
 dev-pep: pep/tools/pyproject.toml .git/hooks/pre-commit
 	@$(MAKE) --no-print-directory -C pep dev

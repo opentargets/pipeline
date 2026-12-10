@@ -26,11 +26,6 @@
 #     pis@v26.6.0.dev6.my-branch.123abcd
 #     orchestration@v26.9.0.dev.another-branch.456efgh
 #
-# A pps workspace member is named by its distribution, with its version from its own
-# pyproject.toml (set with `uv version --package <member> <version>`):
-#
-#     pps-smoke-spark@v0.0.0.dev1.my-branch.123abcd
-#
 # RC/Final builds: (Must be created from main branch)
 # ---------------
 # (follows https://peps.python.org/pep-0440/#pre-releases)
@@ -41,22 +36,18 @@
 #    pos@v26.12.0
 #
 
-import importlib
 import re
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from types import ModuleType
 from typing import NoReturn
 
 from packaging.version import Version
 
-PACKAGES = ['orchestration', 'pis', 'pps', 'pts', 'pos', 'datamodels', 'pep-tools']
+PACKAGES = ['orchestration', 'pis', 'pts', 'pos', 'datamodels', 'pep-tools']
 FOLDERS = {'pep-tools': 'pep/tools'}
 """The folders of the packages not named after their folder."""
-WORKSPACE = 'pps'
-"""The uv workspace whose members, `pps-<member>`, are tagged on their own."""
 
 
 def list_to_str(lst, sep: str = '|') -> str:
@@ -73,28 +64,10 @@ def package_folder(package: str) -> Path:
     return Path(FOLDERS.get(package, package))
 
 
-def load_workspace() -> ModuleType:
-    """`pps.workspace` of this checkout: standard library only, so importable without installing pps."""
-    root = Path(subprocess_run(['git', 'rev-parse', '--show-toplevel']))
-    sys.path.insert(0, str(root / WORKSPACE / 'src'))
-    return importlib.import_module('pps.workspace')
-
-
-def member_dirs() -> dict[str, Path]:
-    """The folders of the pps workspace members, relative to the repo root, by distribution name."""
-    workspace = load_workspace()
-    return {m.package: Path(WORKSPACE) / m.path for m in workspace.members(workspace.ROOT) if m.name}
-
-
 def parse_args() -> str:
     if len(sys.argv) == 2 and sys.argv[1] in PACKAGES:
         return sys.argv[1]
-    if len(sys.argv) == 2 and sys.argv[1].startswith(f'{WORKSPACE}-'):
-        package = load_workspace().canonical_name(sys.argv[1])
-        if package in member_dirs():
-            return package
-        bail(f'{sys.argv[1]} is not a member of the {WORKSPACE} workspace: {list_to_str(member_dirs())}')
-    bail(f'usage: tag.py <{list_to_str(PACKAGES)}|{WORKSPACE}-<member>>')
+    bail(f'usage: tag.py <{list_to_str(PACKAGES)}>')
 
 
 def subprocess_run(cmd: list[str]) -> str:
@@ -152,7 +125,7 @@ def infer_type(v: Version) -> str:
 
 def get_package_version(package: str) -> Version:
     root = subprocess_run(['git', 'rev-parse', '--show-toplevel'])
-    folder = package_folder(package) if package in PACKAGES else member_dirs()[package]
+    folder = package_folder(package)
     try:
         data = tomllib.loads((Path(root) / folder / 'pyproject.toml').read_text())
     except Exception as e:
@@ -200,9 +173,6 @@ def main():
     current_sha = get_sha()
     package_version = get_package_version(package)
     build_type = infer_type(package_version)
-
-    if build_type != 'dev' and package not in PACKAGES:
-        bail(f'{package} {package_version}: tag.py builds only dev versions of workspace members')
 
     if build_type == 'dev':
         if current_branch == 'main':

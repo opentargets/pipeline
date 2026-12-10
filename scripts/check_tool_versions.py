@@ -10,8 +10,8 @@
 #
 # Fails if ruff, ty or uv are not pinned to the same version everywhere:
 #
-#   ruff, ty: the dev group of each package's pyproject.toml (and of each pps
-#             workspace member), each uv.lock and the pre-commit hook revs.
+#   ruff, ty: the dev group of each package's pyproject.toml, each uv.lock and
+#             the pre-commit hook revs.
 #             Each pep in pep/pipelines/ keeps the pins it was written with.
 #   uv:       the setup-uv steps in the workflows, the uv image in the
 #             Dockerfiles and the installer in the dev VM startup script.
@@ -27,7 +27,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGES = ('pis', 'pps', 'pts', 'orchestration', 'pos', 'datamodels', 'pep/tools')
+PACKAGES = ('pis', 'pts', 'orchestration', 'pos', 'datamodels', 'pep/tools')
 PYTHON_TOOLS = ('ruff', 'ty')
 HOOK_REPOS = {
     'https://github.com/astral-sh/ruff-pre-commit': 'ruff',
@@ -45,9 +45,8 @@ def rel(path: Path) -> str:
 
 
 def pyprojects() -> list[Path]:
-    """Each package's pyproject.toml, and those of the pps workspace members."""
-    paths = [ROOT / package / 'pyproject.toml' for package in PACKAGES]
-    return [*paths, *sorted((ROOT / 'pps' / 'sources').glob('*/pyproject.toml'))]
+    """Each package's pyproject.toml."""
+    return [ROOT / package / 'pyproject.toml' for package in PACKAGES]
 
 
 def pyproject_pins(found: dict[str, list[tuple[str, str]]]) -> None:
@@ -112,7 +111,7 @@ def installer_versions(found: dict[str, list[tuple[str, str]]]) -> None:
 
 def init_action_versions(found: dict[str, list[tuple[str, str]]]) -> None:
     assets = ROOT / 'orchestration' / 'src' / 'orchestration' / 'assets'
-    for path in (assets / 'install_dependencies_on_cluster.sh', assets / 'install_pps_on_cluster.sh'):
+    for path in (assets / 'install_dependencies_on_cluster.sh',):
         m = re.search(r'UV_VERSION=[\'"]?([^\'"\s]+)', path.read_text())
         found['uv'].append((rel(path), m.group(1) if m else MISSING))
 

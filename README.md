@@ -10,8 +10,9 @@ Generates an Open Targets Data Release.
 
 The Open Targets Data Pipeline is made up of five parts, each being a python package:
 
-- [pps](pps/README.md) — Pre-Pipeline Stage: ingests and harmonises datasources
-    that need heavy preprocessing before they become pipeline inputs.
+- [pep](pep/AGENTS.md) — Platform Ephemeral Pipelines: self-contained packages that
+    ingest and harmonise datasources needing heavy preprocessing before they become
+    pipeline inputs.
 - [pis](pis/README.md) — Pipeline Input Stage: fetches, validates, and arranges
     input data.
 - [pts](pts/README.md) — Pipeline Transformation Stage: transforms input data

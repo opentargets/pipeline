@@ -10,8 +10,6 @@ from pathlib import Path
 import yaml
 
 REGISTRY = 'europe-west1-docker.pkg.dev/open-targets-eu-dev/pipeline'
-PPS_REGISTRY = 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps'
-"""The registry of the pps member images, in the project every pps step runs in."""
 
 IMAGES = {'pis': ['pis'], 'pts': ['pts', 'pts-nlp'], 'pos': ['pos']}
 """The images each package publishes under one version."""
