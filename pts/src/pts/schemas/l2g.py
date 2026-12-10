@@ -8,6 +8,13 @@ otg_gold_standard_schema = {
 }
 """The fields the effector gene list reads from the legacy OTG gold standard curation (JSON lines)."""
 
+pegasus_study_schema = {
+    'accession_id': pl.String,
+    'metadata': pl.Struct({'mondo_id': pl.String}),
+    'files': pl.List(pl.Struct({'file_type': pl.String})),
+}
+"""The fields the effector gene list reads from the PEG Data Registry studies (JSON lines)."""
+
 effector_gene_list_schema = pl.Schema({
     'diseaseId': pl.String,
     'targetId': pl.String,

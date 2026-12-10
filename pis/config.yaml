@@ -1061,6 +1061,10 @@ steps:
     - name: copy_many l2g otg gold standard
       sources: gs://otar001-core/l2g/otgGoldStandard/${l2g_otg_gold_standard_version}/*.json
       destination: input/l2g/otg_gold_standard.json
+    # public PEGASUS studies of the PEG Data Registry, with their PEG list and matrix
+    - name: pegasus fetch
+      api_url: https://api.kpndataregistry.org
+      destination: input/l2g/pegasus
   ##################################################################################################
 
   #: L2G_PREDEFINED_TEST_FOR_SPLIT STEP :###########################################################

@@ -2037,6 +2037,8 @@ steps:
         clinical_precedence: output/evidence_clinical_precedence
         # legacy OTG gold standard curation with remapped disease ids; pis_l2g stages it
         gold_standard: input/l2g/otg_gold_standard.json
+        # public PEGASUS studies of the PEG Data Registry; pis_l2g fetches them
+        pegasus: input/l2g/pegasus
       destination: intermediate/l2g_effector_gene_list
       settings:
         # keeps the top tier of every curated source and ClinVar pathogenic calls with stated criteria
