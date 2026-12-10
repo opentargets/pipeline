@@ -10,8 +10,6 @@ Generation imports the steps, so it runs in the member's environment:
     make -C pps schema MEMBER=smoke_spark
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import sys
@@ -25,17 +23,6 @@ from pps.step import STEPS_MODULE, step_functions
 from pps.workspace import ROOT, canonical_name, dependencies, members
 
 SCHEMA_FILE = 'steps.schema.json'
-
-
-def _steps_module(name: str) -> ModuleType | None:
-    """The steps module of the member in `sources/<name>/`, or None if it has none."""
-    module_name = f'pps_{name.replace("-", "_")}.{STEPS_MODULE}'
-    try:
-        return import_module(module_name)
-    except ModuleNotFoundError as e:
-        if e.name == module_name:
-            return None
-        raise
 
 
 def member_schema(package: str, root: Path = ROOT) -> dict[str, Any]:
@@ -89,3 +76,14 @@ def main(argv: list[str]) -> int:
         print(f'{path} is stale: run `pps schema --package {member.package}`', file=sys.stderr)  # noqa: T201
         return 1
     return 0
+
+
+def _steps_module(name: str) -> ModuleType | None:
+    """The steps module of the member in `sources/<name>/`, or None if it has none."""
+    module_name = f'pps_{name.replace("-", "_")}.{STEPS_MODULE}'
+    try:
+        return import_module(module_name)
+    except ModuleNotFoundError as e:
+        if e.name == module_name:
+            return None
+        raise

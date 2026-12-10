@@ -10,8 +10,6 @@ The rules repeat those of the builder in orchestration, which pps does not impor
 golden files in `orchestration/tests/fixtures/pps_step_configs/` pin both equal.
 """
 
-from __future__ import annotations
-
 import argparse
 import sys
 import tempfile
@@ -36,11 +34,13 @@ def stringify(value: Any) -> Any:
         >>> [stringify(v) for v in (100, 0.5, True, 'x', None, ['a'])]
         ['100', '0.5', 'true', 'x', None, ['a']]
     """
-    if isinstance(value, bool):
-        return str(value).lower()
-    if isinstance(value, int | float):
-        return str(value)
-    return value
+    match value:
+        case bool():
+            return str(value).lower()
+        case int() | float():
+            return str(value)
+        case _:
+            return value
 
 
 def flatten(environment: dict[str, Any]) -> dict[str, Any]:
@@ -88,7 +88,7 @@ def local_output(output: str, now: datetime | None = None) -> str:
     return f'{output}/{LOCAL_FOLDER}/{(now or datetime.now(UTC)):%Y%m%dT%H%M%S}'
 
 
-def with_environment(argv: list[str]) -> list[str]:
+def with_environment(argv: list[str], now: datetime | None = None) -> list[str]:
     """Return the Otter arguments of a run with `--env`: its one-step config written to a temporary file.
 
     Raises:
@@ -105,7 +105,7 @@ def with_environment(argv: list[str]) -> list[str]:
         config = step_config(known.config_path, known.step, known.env)
     except PpsError as e:
         raise SystemExit(str(e)) from e
-    output = config['scratchpad']['output'] = local_output(config['scratchpad']['output'])
+    output = config['scratchpad']['output'] = local_output(config['scratchpad']['output'], now)
     print(f'pps: local run of {known.step} in {known.env}, output {output}', file=sys.stderr)  # noqa: T201
     path = Path(tempfile.mkdtemp(prefix='pps-')) / f'{known.step}.{known.env}.yaml'
     path.write_text(yaml.safe_dump(config, sort_keys=False))

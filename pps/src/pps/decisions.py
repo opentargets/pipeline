@@ -25,8 +25,6 @@ Every other bracketed text outside code counts as a citation too, except an inli
 supported.
 """
 
-from __future__ import annotations
-
 import argparse
 import datetime as dt
 import json
@@ -44,13 +42,21 @@ from pps.errors import InvalidDecisionRecordsError, OutsideRepositoryError, PpsE
 from pps.workspace import DOCS, ROOT, SOURCES, canonical_name
 
 FOLDERS = (f'{DOCS}/decisions', f'{DOCS}/{SOURCES}/*/decisions')
+
 SECTIONS = ('Context', 'Decision', 'Consequences')
+
 FILE_NAME = re.compile(r'(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md')
+
 EVIDENCE_ID = r'[a-z0-9][a-z0-9-]*'
+
 BRACKETED = re.compile(r'(?<!\\)\[([^\[\]\n]*)\](?!\()')
+
 """Bracketed text outside an inline link `[text](url)`: a citation, defined or not."""
+
 TASK_MARKER = re.compile(r'^(\s*[-*+]\s+)\[[ xX]\]', re.MULTILINE)
+
 CODE = re.compile(r'^(```|~~~).*?^\1[^\n]*$|`[^`\n]*`', re.MULTILINE | re.DOTALL)
+
 FRONTMATTER = re.compile(r'---\n(.*?)^---\n?(.*)', re.MULTILINE | re.DOTALL)
 
 
@@ -62,16 +68,19 @@ class Status(StrEnum):
     SUPERSEDED = 'superseded'
 
 
-class _Model(BaseModel):
-    model_config = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
+MODEL_CONFIG = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
+
+"""Config of every model here: frozen, closed, with field docstrings as descriptions."""
 
 
-class Evidence(_Model):
+class Evidence(BaseModel):
     """A claim a decision record cites, with the source it rests on.
 
     >>> Evidence(id='lockfile', source='pps/uv.lock', claim='The workspace has one lockfile.').id
     'lockfile'
     """
+
+    model_config = MODEL_CONFIG
 
     id: Annotated[str, Field(pattern=f'^{EVIDENCE_ID}$')]
     """Identifier the record's text cites in brackets, e.g. `[lockfile]`."""
@@ -81,12 +90,14 @@ class Evidence(_Model):
     """What the source states, in one sentence."""
 
 
-class Scope(_Model):
+class Scope(BaseModel):
     """The paths and members a decision record covers; at least one of the two.
 
     >>> Scope(members=['pps-spark']).members
     ['pps-spark']
     """
+
+    model_config = MODEL_CONFIG
 
     paths: list[str] = []
     """Globs relative to the repository root; `**` spans folders."""
@@ -95,12 +106,13 @@ class Scope(_Model):
 
     @model_validator(mode='after')
     def _not_empty(self) -> Self:
+        """Require at least one path or member."""
         if not self.paths and not self.members:
             raise ValueError('scope needs at least one path or member')
         return self
 
 
-class Frontmatter(_Model):
+class Frontmatter(BaseModel):
     """The YAML frontmatter of a decision record.
 
     >>> Frontmatter(
@@ -112,6 +124,8 @@ class Frontmatter(_Model):
     ... ).status
     <Status.ACCEPTED: 'accepted'>
     """
+
+    model_config = MODEL_CONFIG
 
     id: int
     """Number of the record, the four digits that start its file name."""
@@ -132,6 +146,7 @@ class Frontmatter(_Model):
 
     @model_validator(mode='after')
     def _consistent(self) -> Self:
+        """Require `superseded_by` exactly for a superseded record, and unique evidence ids."""
         if (self.status == Status.SUPERSEDED) != (self.superseded_by is not None):
             raise ValueError('superseded_by is required for, and only for, status superseded')
         evidence_ids = [e.id for e in self.evidence]
@@ -152,7 +167,93 @@ class Decision:
     """The Markdown after the frontmatter."""
 
 
+def load(root: Path = ROOT) -> tuple[list[Decision], list[str]]:
+    """Every readable record under the workspace `root`, and all problems as `<path>: <message>`."""
+    repo = root.parent
+    records: list[Decision] = []
+    problems: dict[Path, list[str]] = {}
+    for path in sorted(p for folder in FOLDERS for p in root.glob(f'{folder}/*.md')):
+        relative = path.relative_to(repo)
+        decision, problems[relative] = _parse(relative, path.read_text())
+        if decision:
+            records.append(decision)
+    for folder in sorted({d.path.parent for d in records}):
+        for path, found in _links(folder, [d for d in records if d.path.parent == folder]).items():
+            problems[path].extend(found)
+    return records, [f'{path}: {p}' for path, found in problems.items() for p in found]
+
+
+def owner(root: Path, path: str) -> str | None:
+    """The package owning a repository path.
+
+    A member owns `sources/<name>/` and `docs/sources/<name>/` of the workspace, core owns
+    the rest of the workspace outside `docs/`.
+    """
+    parts = Path(path).parts
+    if not parts or parts[0] != root.name:
+        return None
+    inner = parts[1:]
+    for prefix in ((SOURCES,), (DOCS, SOURCES)):
+        n = len(prefix)
+        if len(inner) > n and inner[:n] == prefix:
+            return canonical_name(f'pps-{inner[n]}')
+    return None if inner[:1] == (DOCS,) else canonical_name(root.name)
+
+
+def decisions_for(root: Path, path: str) -> list[Decision]:
+    """Accepted records whose scope covers `path`, relative to the repository root.
+
+    Raises:
+        InvalidDecisionRecordsError: If any record has a problem.
+    """
+    path = path.strip('/')
+    package = owner(root, path)
+    return [
+        d
+        for d in _valid(root)
+        if d.frontmatter.status == Status.ACCEPTED
+        and (package in d.frontmatter.scope.members or any(_glob(p).fullmatch(path) for p in d.frontmatter.scope.paths))
+    ]
+
+
+def export(root: Path = ROOT) -> str:
+    """Every record's path and frontmatter, as a JSON list.
+
+    Raises:
+        InvalidDecisionRecordsError: If any record has a problem.
+    """
+    rows: list[dict[str, Any]] = [{'path': str(d.path), **d.frontmatter.model_dump(mode='json')} for d in _valid(root)]
+    return json.dumps(rows, indent=2)
+
+
+def main(argv: list[str]) -> int:
+    """Run `pps adr {check|for <path>|export}`."""
+    parser = argparse.ArgumentParser(prog='pps adr', description='Check and query decision records.')
+    parser.add_argument('--root', type=Path, default=ROOT, help='pps workspace folder (default: %(default)s)')
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('check', help='validate every decision record')
+    commands.add_parser('for', help='list the accepted decisions covering a path').add_argument('path')
+    commands.add_parser('export', help='print every frontmatter as JSON')
+    args = parser.parse_args(argv)
+    root = args.root.resolve()
+
+    try:
+        match args.command:
+            case 'check':
+                print(f'{len(_valid(root))} decision record(s) valid')  # noqa: T201
+            case 'for':
+                for d in decisions_for(root, _repository_path(root.parent, args.path)):
+                    print(f'{d.path}: {d.frontmatter.title}')  # noqa: T201
+            case _:
+                print(export(root))  # noqa: T201
+    except PpsError as e:
+        print(e, file=sys.stderr)  # noqa: T201
+        return 1
+    return 0
+
+
 def _parse(path: Path, text: str) -> tuple[Decision | None, list[str]]:
+    """The record in `text`, read from `path`, or None, with the problems found."""
     match = FRONTMATTER.fullmatch(text)
     if not match:
         return None, ['no frontmatter between --- lines at the top']
@@ -205,23 +306,8 @@ def _links(folder: Path, records: list[Decision]) -> dict[Path, list[str]]:
     return problems
 
 
-def load(root: Path = ROOT) -> tuple[list[Decision], list[str]]:
-    """Every readable record under the workspace `root`, and all problems as `<path>: <message>`."""
-    repo = root.parent
-    records: list[Decision] = []
-    problems: dict[Path, list[str]] = {}
-    for path in sorted(p for folder in FOLDERS for p in root.glob(f'{folder}/*.md')):
-        relative = path.relative_to(repo)
-        decision, problems[relative] = _parse(relative, path.read_text())
-        if decision:
-            records.append(decision)
-    for folder in sorted({d.path.parent for d in records}):
-        for path, found in _links(folder, [d for d in records if d.path.parent == folder]).items():
-            problems[path].extend(found)
-    return records, [f'{path}: {p}' for path, found in problems.items() for p in found]
-
-
 def _valid(root: Path) -> list[Decision]:
+    """Every record under the workspace `root`, failing if any has a problem."""
     records, problems = load(root)
     if problems:
         raise InvalidDecisionRecordsError('\n'.join(problems))
@@ -229,52 +315,16 @@ def _valid(root: Path) -> list[Decision]:
 
 
 def _glob(pattern: str) -> re.Pattern[str]:
+    """A regular expression matching the paths of a scope glob, where `**` spans folders.
+
+    >>> bool(_glob('pps/sources/**').fullmatch('pps/sources/spark/src/pps_spark/session.py'))
+    True
+    >>> bool(_glob('pps/*.py').fullmatch('pps/src/pps/core.py'))
+    False
+    """
     tokens = {'/**': '(?:/.*)?', '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*', '?': '[^/]'}
     parts = re.split(r'(/\*\*$|\*\*/|\*\*|\*|\?)', pattern)
     return re.compile(''.join(tokens.get(p, re.escape(p)) for p in parts))
-
-
-def owner(root: Path, path: str) -> str | None:
-    """The package owning a repository path.
-
-    A member owns `sources/<name>/` and `docs/sources/<name>/` of the workspace, core owns
-    the rest of the workspace outside `docs/`.
-    """
-    parts = Path(path).parts
-    if not parts or parts[0] != root.name:
-        return None
-    inner = parts[1:]
-    for prefix in ((SOURCES,), (DOCS, SOURCES)):
-        n = len(prefix)
-        if len(inner) > n and inner[:n] == prefix:
-            return canonical_name(f'pps-{inner[n]}')
-    return None if inner[:1] == (DOCS,) else canonical_name(root.name)
-
-
-def decisions_for(root: Path, path: str) -> list[Decision]:
-    """Accepted records whose scope covers `path`, relative to the repository root.
-
-    Raises:
-        InvalidDecisionRecordsError: If any record has a problem.
-    """
-    path = path.strip('/')
-    package = owner(root, path)
-    return [
-        d
-        for d in _valid(root)
-        if d.frontmatter.status == Status.ACCEPTED
-        and (package in d.frontmatter.scope.members or any(_glob(p).fullmatch(path) for p in d.frontmatter.scope.paths))
-    ]
-
-
-def export(root: Path = ROOT) -> str:
-    """Every record's path and frontmatter, as a JSON list.
-
-    Raises:
-        InvalidDecisionRecordsError: If any record has a problem.
-    """
-    rows: list[dict[str, Any]] = [{'path': str(d.path), **d.frontmatter.model_dump(mode='json')} for d in _valid(root)]
-    return json.dumps(rows, indent=2)
 
 
 def _repository_path(repo: Path, path: str) -> str:
@@ -289,29 +339,3 @@ def _repository_path(repo: Path, path: str) -> str:
     if not resolved.is_relative_to(repo):
         raise OutsideRepositoryError(f'{path} is outside the repository {repo}')
     return resolved.relative_to(repo).as_posix()
-
-
-def main(argv: list[str]) -> int:
-    """Run `pps adr {check|for <path>|export}`."""
-    parser = argparse.ArgumentParser(prog='pps adr', description='Check and query decision records.')
-    parser.add_argument('--root', type=Path, default=ROOT, help='pps workspace folder (default: %(default)s)')
-    commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('check', help='validate every decision record')
-    commands.add_parser('for', help='list the accepted decisions covering a path').add_argument('path')
-    commands.add_parser('export', help='print every frontmatter as JSON')
-    args = parser.parse_args(argv)
-    root = args.root.resolve()
-
-    try:
-        match args.command:
-            case 'check':
-                print(f'{len(_valid(root))} decision record(s) valid')  # noqa: T201
-            case 'for':
-                for d in decisions_for(root, _repository_path(root.parent, args.path)):
-                    print(f'{d.path}: {d.frontmatter.title}')  # noqa: T201
-            case _:
-                print(export(root))  # noqa: T201
-    except PpsError as e:
-        print(e, file=sys.stderr)  # noqa: T201
-        return 1
-    return 0

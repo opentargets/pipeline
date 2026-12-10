@@ -23,12 +23,11 @@ starts at `verifying` with no history (a scaffold-only PR), or with the one entr
 `approved` (the verify PR, approved by its own merge).
 """
 
-from __future__ import annotations
-
 import argparse
 import datetime as dt
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import pairwise
@@ -41,11 +40,19 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from pps.workspace import DOCS, ROOT, SOURCES, canonical_name, members
 
 STATUS_FILE = 'status.yaml'
+
 DAGS = 'orchestration/src/orchestration/dags'
+
 """Folder of the DAG folders, relative to the repository root."""
+
 PIN_ENVIRONMENT = 'prod'
+
 PIN_KEY = 'pps_version'
+
 COLUMNS = ('source', 'kind', 'phase', 'member', 'dag', 'pin')
+
+Git = Callable[..., subprocess.CompletedProcess[str]]
+"""Runs git in a folder: `git(repo, *args)`."""
 
 
 class Kind(StrEnum):
@@ -68,21 +75,26 @@ class Phase(StrEnum):
 
 
 PHASES = tuple(Phase)
+
 """Phases in order; `frozen` only for a one-time source."""
+
 PINNED = frozenset({Phase.PRODUCTION, Phase.INTEGRATED, Phase.FROZEN})
+
 """Phases in which the member runs in production at `pin`."""
 
+MODEL_CONFIG = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
 
-class _Model(BaseModel):
-    model_config = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
+"""Config of every model here: frozen, closed, with field docstrings as descriptions."""
 
 
-class Approval(_Model):
+class Approval(BaseModel):
     """An approval PR in the history of a datasource.
 
     >>> Approval(phase='approved', pr=512, merged='2026-12-10').pr
     512
     """
+
+    model_config = MODEL_CONFIG
 
     phase: Phase
     """The phase the approval PR moved the datasource to."""
@@ -92,12 +104,14 @@ class Approval(_Model):
     """Day the approval PR was merged."""
 
 
-class Status(_Model):
+class Status(BaseModel):
     """The status file of a datasource: its kind, phase, member, DAG and pin.
 
     >>> Status(source='psychad', kind='one-time', phase='verifying').phase
     <Phase.VERIFYING: 'verifying'>
     """
+
+    model_config = MODEL_CONFIG
 
     source: str
     """Name of the datasource, its folder under `pps/docs/sources/`."""
@@ -116,6 +130,7 @@ class Status(_Model):
 
     @model_validator(mode='after')
     def _consistent(self) -> Self:
+        """Require a history that moves one phase at a time, ends at `phase`, and is merged in order."""
         if self.kind != Kind.ONE_TIME and Phase.FROZEN in {self.phase, *(a.phase for a in self.history)}:
             raise ValueError('only a one-time source can be frozen')
         for previous, current in pairwise([Phase.VERIFYING, *(a.phase for a in self.history)]):
@@ -134,18 +149,11 @@ class Status(_Model):
 
 @dataclass(frozen=True)
 class Datasource:
+    """A datasource's status, read from its status file."""
+
     path: Path
     """Of the status file, relative to the repository root."""
     status: Status
-
-
-def _validate(data: Any) -> tuple[Status | None, list[str]]:
-    if not isinstance(data, dict):
-        return None, ['the status must be a mapping']
-    try:
-        return Status.model_validate(data), []
-    except ValidationError as e:
-        return None, [f'{".".join(map(str, err["loc"])) or "status"}: {err["msg"]}' for err in e.errors()]
 
 
 def load(root: Path = ROOT) -> tuple[list[Datasource], list[str]]:
@@ -165,91 +173,24 @@ def load(root: Path = ROOT) -> tuple[list[Datasource], list[str]]:
     return found, problems
 
 
-def _prod_pin(config: Path) -> str | None:
-    """The `pps_version` of the prod environment of a DAG `config.yaml`."""
-    raw = yaml.safe_load(config.read_text()) or {}
-    environment = (raw.get('environments') or {}).get(PIN_ENVIRONMENT) or {}
-    pin = (environment.get('scratchpad') or {}).get(PIN_KEY)
-    return None if pin is None else str(pin)
-
-
-def _references(root: Path, datasource: Datasource, packages: set[str]) -> list[str]:
-    """Problems with the folder, member, DAG and pin a status names."""
-    status, problems = datasource.status, []
-    folder = datasource.path.parent.name
-    if status.source != folder:
-        problems.append(f'source {status.source} does not match the folder {folder}')
-    if status.member is not None and canonical_name(status.member) not in packages:
-        problems.append(f'member {status.member} is not a workspace member')
-    if status.dag is None:
-        return problems
-    dag_dir = root.parent / DAGS / status.dag
-    if not dag_dir.is_dir():
-        problems.append(f'dag {status.dag} has no folder {DAGS}/{status.dag}')
-    elif status.phase in PINNED:
-        config = dag_dir / 'config.yaml'
-        try:
-            prod_pin = _prod_pin(config) if config.exists() else None
-        except (yaml.YAMLError, AttributeError) as e:
-            prod_pin = f'unreadable ({type(e).__name__})'
-        if prod_pin != status.pin:
-            config_path = f'{DAGS}/{status.dag}/config.yaml'
-            where = f'the {PIN_ENVIRONMENT} {PIN_KEY} of {config_path}'
-            problems.append(f'pin {status.pin} differs from {prod_pin}, {where}')
-    return problems
-
-
-def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, check=False)
-
-
-def _base_paths(repo: Path, root: Path, base: str) -> set[str]:
-    """The status files at `base`, relative to the repository root."""
-    folder = f'{root.name}/{DOCS}/{SOURCES}/'
-    listed = _git(repo, 'ls-tree', '-r', '--name-only', base, '--', folder).stdout.splitlines()
-    return {p for p in listed if Path(p).parent.parent.as_posix() == folder.rstrip('/') and Path(p).name == STATUS_FILE}
-
-
-def _against_base(repo: Path, datasource: Datasource, base: str, base_paths: set[str]) -> list[str]:
-    """Problems with a status compared with its version at `base`; none for a file unreadable there."""
-    new = datasource.status
-    if datasource.path.as_posix() not in base_paths:
-        if [a.phase for a in new.history] not in ([], [Phase.APPROVED]):
-            return [f'is new since {base}, so it starts at verifying with no history, or at approved by its own PR']
-        return []
-    shown = _git(repo, 'show', f'{base}:{datasource.path.as_posix()}')
-    if shown.returncode != 0:
-        return []
-    try:
-        old, _ = _validate(yaml.safe_load(shown.stdout))
-    except yaml.YAMLError:
-        old = None
-    if old is None:
-        return []
-    if new.history[: len(old.history)] != old.history:
-        return [f'rewrites history entries merged at {base}: the history only grows']
-    if len(new.history) - len(old.history) > 1:
-        return [f'phase moves from {old.phase} to {new.phase} since {base}, more than one step']
-    return []
-
-
-def check(root: Path = ROOT, base: str | None = None) -> list[str]:
+def check(root: Path = ROOT, base: str | None = None, git: Git | None = None) -> list[str]:
     """Problems with the status files under the workspace `root`, as `<path>: <message>`.
 
     With `base`, a git revision, each file is also compared with its version there: a file
     there is never removed or renamed, and a file new since then starts at `verifying`, or
-    at `approved` by its own PR.
+    at `approved` by its own PR. `git` runs git in a folder; the default runs it for real.
     """
+    git = git or _git
     repo = root.parent
-    if base is not None and _git(repo, 'rev-parse', '--verify', '--quiet', f'{base}^{{commit}}').returncode != 0:
+    if base is not None and git(repo, 'rev-parse', '--verify', '--quiet', f'{base}^{{commit}}').returncode != 0:
         return [f'base revision {base} not found']
     datasources, problems = load(root)
     packages = {m.package for m in members(root) if m.name} if datasources else set()
-    base_paths = _base_paths(repo, root, base) if base is not None else set()
+    base_paths = _base_paths(git, repo, root, base) if base is not None else set()
     for datasource in datasources:
         found = _references(root, datasource, packages)
         if base is not None:
-            found += _against_base(repo, datasource, base, base_paths)
+            found += _against_base(git, repo, datasource, base, base_paths)
         problems.extend(f'{datasource.path}: {p}' for p in found)
     problems.extend(
         f'{path}: exists at {base} but is gone: a status file is never removed'
@@ -287,3 +228,82 @@ def main(argv: list[str]) -> int:
     for problem in problems:
         print(problem, file=sys.stderr)  # noqa: T201
     return 1 if problems else 0
+
+
+def _validate(data: Any) -> tuple[Status | None, list[str]]:
+    """The status in `data`, or None, with the problems found."""
+    if not isinstance(data, dict):
+        return None, ['the status must be a mapping']
+    try:
+        return Status.model_validate(data), []
+    except ValidationError as e:
+        return None, [f'{".".join(map(str, err["loc"])) or "status"}: {err["msg"]}' for err in e.errors()]
+
+
+def _prod_pin(config: Path) -> str | None:
+    """The `pps_version` of the prod environment of a DAG `config.yaml`."""
+    raw = yaml.safe_load(config.read_text()) or {}
+    environment = (raw.get('environments') or {}).get(PIN_ENVIRONMENT) or {}
+    pin = (environment.get('scratchpad') or {}).get(PIN_KEY)
+    return None if pin is None else str(pin)
+
+
+def _references(root: Path, datasource: Datasource, packages: set[str]) -> list[str]:
+    """Problems with the folder, member, DAG and pin a status names."""
+    status, problems = datasource.status, []
+    folder = datasource.path.parent.name
+    if status.source != folder:
+        problems.append(f'source {status.source} does not match the folder {folder}')
+    if status.member is not None and canonical_name(status.member) not in packages:
+        problems.append(f'member {status.member} is not a workspace member')
+    if status.dag is None:
+        return problems
+    dag_dir = root.parent / DAGS / status.dag
+    if not dag_dir.is_dir():
+        problems.append(f'dag {status.dag} has no folder {DAGS}/{status.dag}')
+    elif status.phase in PINNED:
+        config = dag_dir / 'config.yaml'
+        try:
+            prod_pin = _prod_pin(config) if config.exists() else None
+        except (yaml.YAMLError, AttributeError) as e:
+            prod_pin = f'unreadable ({type(e).__name__})'
+        if prod_pin != status.pin:
+            config_path = f'{DAGS}/{status.dag}/config.yaml'
+            where = f'the {PIN_ENVIRONMENT} {PIN_KEY} of {config_path}'
+            problems.append(f'pin {status.pin} differs from {prod_pin}, {where}')
+    return problems
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run `git` in `repo`, returning its result without raising on a failure."""
+    return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, check=False)
+
+
+def _base_paths(git: Git, repo: Path, root: Path, base: str) -> set[str]:
+    """The status files at `base`, relative to the repository root."""
+    folder = f'{root.name}/{DOCS}/{SOURCES}/'
+    listed = git(repo, 'ls-tree', '-r', '--name-only', base, '--', folder).stdout.splitlines()
+    return {p for p in listed if Path(p).parent.parent.as_posix() == folder.rstrip('/') and Path(p).name == STATUS_FILE}
+
+
+def _against_base(git: Git, repo: Path, datasource: Datasource, base: str, base_paths: set[str]) -> list[str]:
+    """Problems with a status compared with its version at `base`; none for a file unreadable there."""
+    new = datasource.status
+    if datasource.path.as_posix() not in base_paths:
+        if [a.phase for a in new.history] not in ([], [Phase.APPROVED]):
+            return [f'is new since {base}, so it starts at verifying with no history, or at approved by its own PR']
+        return []
+    shown = git(repo, 'show', f'{base}:{datasource.path.as_posix()}')
+    if shown.returncode != 0:
+        return []
+    try:
+        old, _ = _validate(yaml.safe_load(shown.stdout))
+    except yaml.YAMLError:
+        old = None
+    if old is None:
+        return []
+    if new.history[: len(old.history)] != old.history:
+        return [f'rewrites history entries merged at {base}: the history only grows']
+    if len(new.history) - len(old.history) > 1:
+        return [f'phase moves from {old.phase} to {new.phase} since {base}, more than one step']
+    return []

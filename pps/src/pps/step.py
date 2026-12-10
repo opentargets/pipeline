@@ -9,8 +9,6 @@ It is referenced from a task as `<member>.<function>`, e.g. `gwas_catalog.top_hi
 The session type belongs to the task that runs the step, e.g. `pps_spark.session.Session`.
 """
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from importlib import import_module
 from types import ModuleType

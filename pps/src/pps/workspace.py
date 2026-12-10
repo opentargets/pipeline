@@ -12,8 +12,6 @@ with an empty name for core; ``stages`` prints the named stages of the workspace
 Dockerfile.
 """
 
-from __future__ import annotations
-
 import json
 import re
 import sys
@@ -22,25 +20,44 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+
 SOURCES = 'sources'
+
 DOCS = 'docs'
+
 DOCKERFILE = 'Dockerfile'
+
 REPO_TRIGGERS = frozenset({'ruff.toml', '.github/workflows/check.yaml'})
+
 """Repository files outside the workspace whose change affects every member."""
+
 REPO_TRIGGER_FOLDERS = (
     'orchestration/tests/fixtures/pps_step_configs/',
     'orchestration/src/orchestration/dags/pps_smoke/',
     'orchestration/src/orchestration/dags/pps_smoke_batch/',
 )
+
 """Repository folders outside the workspace whose change affects every member: golden files and smoke DAGs."""
 
 
 def canonical_name(name: str) -> str:
+    """The canonical form of a distribution name (PEP 503).
+
+    >>> canonical_name('pps_Smoke.Spark')
+    'pps-smoke-spark'
+    """
     return re.sub(r'[-_.]+', '-', name).lower()
 
 
 @dataclass(frozen=True)
 class Member:
+    """A package of the pps workspace: core, or a member under `sources/`.
+
+    >>> spark = Member('spark', 'pps-spark', Path('sources/spark'), frozenset({'pps'}))
+    >>> spark.package
+    'pps-spark'
+    """
+
     name: str
     """Folder name under `sources/`, empty for core."""
     package: str
@@ -49,17 +66,6 @@ class Member:
     """Folder relative to the workspace root."""
     workspace_dependencies: frozenset[str]
     """Packages of the members it depends on."""
-
-
-def _member(root: Path, path: Path) -> Member:
-    pyproject = tomllib.loads((root / path / 'pyproject.toml').read_text())
-    sources = pyproject.get('tool', {}).get('uv', {}).get('sources', {})
-    return Member(
-        name=path.name if path != Path() else '',
-        package=canonical_name(pyproject['project']['name']),
-        path=path,
-        workspace_dependencies=frozenset(canonical_name(n) for n, s in sources.items() if s.get('workspace')),
-    )
 
 
 def members(root: Path = ROOT) -> list[Member]:
@@ -126,11 +132,8 @@ def affected(root: Path, changed: list[str]) -> list[Member]:
     return dependants(all_members, selected)
 
 
-def _print(selected: list[Member]) -> None:
-    print(json.dumps([{'member': m.name, 'package': m.package} for m in selected]))  # noqa: T201
-
-
 def main(argv: list[str]) -> int:
+    """Run `python -m pps.workspace {affected|members|dependants|stages}`, printing JSON."""
     match argv:
         case ['affected']:
             _print(affected(ROOT, [line.strip() for line in sys.stdin if line.strip()]))
@@ -145,6 +148,23 @@ def main(argv: list[str]) -> int:
             print('usage: python -m pps.workspace {affected|members|dependants|stages}', file=sys.stderr)  # noqa: T201
             return 2
     return 0
+
+
+def _member(root: Path, path: Path) -> Member:
+    """The member whose `pyproject.toml` is in `path` under the workspace `root`."""
+    pyproject = tomllib.loads((root / path / 'pyproject.toml').read_text())
+    sources = pyproject.get('tool', {}).get('uv', {}).get('sources', {})
+    return Member(
+        name=path.name if path != Path() else '',
+        package=canonical_name(pyproject['project']['name']),
+        path=path,
+        workspace_dependencies=frozenset(canonical_name(n) for n, s in sources.items() if s.get('workspace')),
+    )
+
+
+def _print(selected: list[Member]) -> None:
+    """Print `selected` as JSON objects of a member folder and its package."""
+    print(json.dumps([{'member': m.name, 'package': m.package} for m in selected]))  # noqa: T201
 
 
 if __name__ == '__main__':

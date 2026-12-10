@@ -11,8 +11,6 @@ the tag of its `pps_version`, which the member has only once its first PR is mer
 released. The DAG folder comes in a later PR, in the `developing` phase.
 """
 
-from __future__ import annotations
-
 import argparse
 import importlib
 import json
@@ -32,8 +30,11 @@ from pps.status import STATUS_FILE, Kind, Phase, Status
 from pps.workspace import DOCKERFILE, DOCS, ROOT, SOURCES, canonical_name
 
 NAME = re.compile(r'[a-z][a-z0-9]*(?:_[a-z0-9]+)*')
+
 SHARED = 'shared'
+
 KINDS = (*Kind, SHARED)
+
 UV_IMAGE = re.compile(r'ghcr\.io/astral-sh/uv:([^\s@]+)')
 
 PYPROJECT = """\
@@ -115,11 +116,6 @@ def test_example_writes_the_message(tmp_path: Path):
 STATUS_HEADER = '# phases: verifying, approved, developing, tested, production, integrated (+ frozen if one-time)\n'
 
 
-def _requirement(requirements: list[str], name: str) -> str:
-    """The requirement on `name` among `requirements`, e.g. `pydantic>=2.11.0`."""
-    return next(r for r in requirements if re.match(rf'{re.escape(name)}(?![\w.-])', r))
-
-
 def pyproject(core: dict[str, Any], package: str, description: str) -> str:
     """The `pyproject.toml` of a new member, with the tool pins, Python range and build backend of core."""
     project, groups = core['project'], core['dependency-groups']
@@ -133,25 +129,6 @@ def pyproject(core: dict[str, Any], package: str, description: str) -> str:
         build_requires=json.dumps(core['build-system']['requires']),
         build_backend=core['build-system']['build-backend'],
     )
-
-
-def _schema(root: Path, name: str, package: str) -> str:
-    """The settings schema of the new member, its steps imported from its source folder."""
-    src = str(root / SOURCES / name / 'src')
-    sys.path.insert(0, src)
-    importlib.invalidate_caches()
-    try:
-        return render(member_schema(package, root))
-    finally:
-        sys.path.remove(src)
-        for module in [m for m in sys.modules if m.split('.')[0] == f'pps_{name}']:
-            del sys.modules[module]
-
-
-def _write(files: dict[Path, str]) -> None:
-    for path, text in files.items():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
 
 
 def lock_command(root: Path) -> list[str]:
@@ -186,13 +163,6 @@ def check_new(root: Path, name: str, kind: str) -> None:
         raise MemberExistsError(f'{docs} exists')
 
 
-def _first_missing(root: Path, path: Path) -> Path:
-    """The outermost folder of `path` under `root` that does not exist yet."""
-    while path.parent != root and not path.parent.exists():
-        path = path.parent
-    return path
-
-
 def scaffold(root: Path, name: str, kind: str, lock: list[str] | None) -> list[Path]:
     """Write the member `name`, and the docs of a datasource, under the workspace `root`, then run `lock` there.
 
@@ -225,27 +195,6 @@ def scaffold(root: Path, name: str, kind: str, lock: list[str] | None) -> list[P
     return files
 
 
-def _write_member(root: Path, name: str, kind: str, member: Path, docs: Path) -> list[Path]:
-    package = canonical_name(f'pps-{name}')
-    core = tomllib.loads((root / 'pyproject.toml').read_text())
-    description = f'Steps of the {name} datasource' if kind != SHARED else f'{name}, shared by other members'
-    src = member / 'src' / f'pps_{name}'
-    files = {
-        member / 'pyproject.toml': pyproject(core, package, description),
-        src / '__init__.py': f'"""{description}."""\n',
-        src / 'steps.py': STEPS.format(package=package),
-        member / 'tests' / 'test_steps.py': TEST.format(name=name),
-    }
-    _write(files)
-    files[member / SCHEMA_FILE] = _schema(root, name, package)
-    if kind != SHARED:
-        status = Status(source=name, kind=Kind(kind), phase=Phase.VERIFYING, member=package)
-        files[docs / STATUS_FILE] = STATUS_HEADER + yaml.safe_dump(status.model_dump(mode='json'), sort_keys=False)
-        files[docs / 'decisions' / '.gitkeep'] = ''
-    _write(files)
-    return list(files)
-
-
 def main(argv: list[str]) -> int:
     """Run `pps scaffold <name> --kind one-time|incremental|shared`."""
     parser = argparse.ArgumentParser(prog='pps scaffold', description='Create a workspace member.')
@@ -266,3 +215,57 @@ def main(argv: list[str]) -> int:
         print(f'wrote {path.relative_to(root)}')  # noqa: T201
     print(f'relocked {root / "uv.lock"}')  # noqa: T201
     return 0
+
+
+def _requirement(requirements: list[str], name: str) -> str:
+    """The requirement on `name` among `requirements`, e.g. `pydantic>=2.11.0`."""
+    return next(r for r in requirements if re.match(rf'{re.escape(name)}(?![\w.-])', r))
+
+
+def _schema(root: Path, name: str, package: str) -> str:
+    """The settings schema of the new member, its steps imported from its source folder."""
+    src = str(root / SOURCES / name / 'src')
+    sys.path.insert(0, src)
+    importlib.invalidate_caches()
+    try:
+        return render(member_schema(package, root))
+    finally:
+        sys.path.remove(src)
+        for module in [m for m in sys.modules if m.split('.')[0] == f'pps_{name}']:
+            del sys.modules[module]
+
+
+def _write(files: dict[Path, str]) -> None:
+    """Write each file of `files`, creating its folders."""
+    for path, text in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+def _first_missing(root: Path, path: Path) -> Path:
+    """The outermost folder of `path` under `root` that does not exist yet."""
+    while path.parent != root and not path.parent.exists():
+        path = path.parent
+    return path
+
+
+def _write_member(root: Path, name: str, kind: str, member: Path, docs: Path) -> list[Path]:
+    """Write the member `name`, its settings schema and, for a datasource, its docs; the files written."""
+    package = canonical_name(f'pps-{name}')
+    core = tomllib.loads((root / 'pyproject.toml').read_text())
+    description = f'Steps of the {name} datasource' if kind != SHARED else f'{name}, shared by other members'
+    src = member / 'src' / f'pps_{name}'
+    files = {
+        member / 'pyproject.toml': pyproject(core, package, description),
+        src / '__init__.py': f'"""{description}."""\n',
+        src / 'steps.py': STEPS.format(package=package),
+        member / 'tests' / 'test_steps.py': TEST.format(name=name),
+    }
+    _write(files)
+    files[member / SCHEMA_FILE] = _schema(root, name, package)
+    if kind != SHARED:
+        status = Status(source=name, kind=Kind(kind), phase=Phase.VERIFYING, member=package)
+        files[docs / STATUS_FILE] = STATUS_HEADER + yaml.safe_dump(status.model_dump(mode='json'), sort_keys=False)
+        files[docs / 'decisions' / '.gitkeep'] = ''
+    _write(files)
+    return list(files)

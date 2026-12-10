@@ -15,8 +15,6 @@ string stays a string. The schema is read from git history, so no pps environmen
 Without a DAG folder, every DAG folder holding a `pps.yaml` is validated.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -35,17 +33,22 @@ from orchestration.models.staging_dag.pps import PPS_VERSION_KEY, PpsConfig
 from orchestration.models.staging_dag.pps_checks import OtterTemplate, canonical_name, dockerfile_stages
 
 DAGS = Path(__file__).resolve().parents[1] / 'dags'
-REPO = Path(__file__).resolve().parents[4]
-SOURCES = 'pps/sources'
-SCHEMA_FILE = 'steps.schema.json'
-DOCKERFILE = 'pps/Dockerfile'
 
+REPO = Path(__file__).resolve().parents[4]
+
+SOURCES = 'pps/sources'
+
+SCHEMA_FILE = 'steps.schema.json'
+
+DOCKERFILE = 'pps/Dockerfile'
 
 LAX_BOOLEANS = {
     **dict.fromkeys(('0', 'off', 'f', 'false', 'n', 'no'), False),
     **dict.fromkeys(('1', 'on', 't', 'true', 'y', 'yes'), True),
 }
+
 """The strings pydantic's lax mode reads as booleans, lowercased."""
+
 NUMERIC_KEYWORDS = ('minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf')
 
 
@@ -57,16 +60,6 @@ class Rendered(str):
 
 class PinError(ValueError):
     """A pin whose schema cannot be read."""
-
-
-def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, check=False)
-
-
-def _member_folder(repo: Path, tag: str, package: str) -> str:
-    """The folder of `package` under `pps/sources/` at `tag`, or a placeholder if it has none."""
-    folders = _git(repo, 'ls-tree', '--name-only', tag, f'{SOURCES}/').stdout.split()
-    return next((f for f in folders if canonical_name(f'pps-{Path(f).name}') == package), f'{SOURCES}/<member>')
 
 
 @cache
@@ -94,22 +87,18 @@ def has_image(repo: Path, package: str, version: str) -> bool:
     return Path(_member_folder(repo, tag, package)).name.lower() in stages
 
 
-def _normalise(reference: str) -> str:
-    """A step reference with the member as its folder name: `smoke-spark.f` is `smoke_spark.f`."""
-    member, _, function = reference.rpartition('.')
-    return f'{member.replace("-", "_")}.{function}'
-
-
 def closed(schema: Any) -> Any:
     """Return `schema` with every object schema declaring properties closed to other keys."""
-    if isinstance(schema, list):
-        return [closed(s) for s in schema]
-    if not isinstance(schema, dict):
-        return schema
-    result = {k: closed(v) for k, v in schema.items()}
-    if result.get('type') == 'object' and 'properties' in result and 'additionalProperties' not in result:
-        result['additionalProperties'] = False
-    return result
+    match schema:
+        case list():
+            return [closed(s) for s in schema]
+        case dict():
+            result = {k: closed(v) for k, v in schema.items()}
+            if result.get('type') == 'object' and 'properties' in result and 'additionalProperties' not in result:
+                result['additionalProperties'] = False
+            return result
+        case _:
+            return schema
 
 
 def render(value: Any, scratchpad: dict[str, Any]) -> Any:
@@ -118,15 +107,17 @@ def render(value: Any, scratchpad: dict[str, Any]) -> Any:
     Raises:
         KeyError: If a placeholder has no value in `scratchpad`.
     """
-    if isinstance(value, str):
-        template = OtterTemplate(value)
-        rendered = template.substitute(scratchpad)
-        return Rendered(rendered) if template.get_identifiers() else rendered
-    if isinstance(value, dict):
-        return {k: render(v, scratchpad) for k, v in value.items()}
-    if isinstance(value, list):
-        return [render(v, scratchpad) for v in value]
-    return value
+    match value:
+        case str():
+            template = OtterTemplate(value)
+            rendered = template.substitute(scratchpad)
+            return Rendered(rendered) if template.get_identifiers() else rendered
+        case dict():
+            return {k: render(v, scratchpad) for k, v in value.items()}
+        case list():
+            return [render(v, scratchpad) for v in value]
+        case _:
+            return value
 
 
 def lax_values(value: str) -> dict[str, Any]:
@@ -150,71 +141,6 @@ def lax_values(value: str) -> dict[str, Any]:
 
 
 Keyword = Callable[[Any, Any, Any, dict[str, Any]], Iterator[ValidationError]]
-
-
-def _lax_type(original: Keyword) -> Keyword:
-    def check(validator: Any, types: Any, instance: Any, schema: dict[str, Any]) -> Iterator[ValidationError]:
-        errors = list(original(validator, types, instance, schema))
-        if errors and isinstance(instance, Rendered):
-            values = lax_values(instance)
-            if any(t in values for t in ([types] if isinstance(types, str) else types)):
-                return
-        yield from errors
-
-    return check
-
-
-def _lax_numeric(original: Keyword) -> Keyword:
-    def check(validator: Any, value: Any, instance: Any, schema: dict[str, Any]) -> Iterator[ValidationError]:
-        if isinstance(instance, Rendered):
-            values = lax_values(instance)
-            instance = values.get('integer', values.get('number', instance))
-        yield from original(validator, value, instance, schema)
-
-    return check
-
-
-def _lax_choice(original: Keyword) -> Keyword:
-    def check(validator: Any, value: Any, instance: Any, schema: dict[str, Any]) -> Iterator[ValidationError]:
-        errors = list(original(validator, value, instance, schema))
-        if errors and isinstance(instance, Rendered):
-            for candidate in lax_values(instance).values():
-                if not list(original(validator, value, candidate, schema)):
-                    return
-        yield from errors
-
-    return check
-
-
-_KEYWORDS = Draft202012Validator.VALIDATORS
-LaxValidator = validators.extend(
-    Draft202012Validator,
-    {
-        'type': _lax_type(_KEYWORDS['type']),
-        'enum': _lax_choice(_KEYWORDS['enum']),
-        'const': _lax_choice(_KEYWORDS['const']),
-        **{k: _lax_numeric(_KEYWORDS[k]) for k in NUMERIC_KEYWORDS},
-    },
-)
-"""Draft 2020-12, reading the strings produced by placeholders as pydantic's lax mode does."""
-
-
-def _task_errors(schema: dict[str, Any], pin: str, task: dict[str, Any], scratchpad: dict[str, Any]) -> list[str]:
-    """The errors of one task: an unknown step, an unrendered placeholder, or settings breaking the schema."""
-    reference = task['step']
-    if _normalise(reference) not in schema:
-        return [f'{reference} is not a step of {pin} (steps: {", ".join(sorted(schema)) or "none"})']
-    try:
-        settings = render(task.get('settings') or {}, scratchpad)
-    except KeyError as e:
-        return [f'settings: ${{{e.args[0]}}} has no value']
-    except ValueError as e:  # a `$` Otter cannot read, e.g. `${x}`: names take two characters or more
-        return [f'settings: {e}']
-    validator = LaxValidator(closed(schema[_normalise(reference)]))
-    return [
-        f'{".".join(["settings", *map(str, error.absolute_path)])}: {error.message}'
-        for error in sorted(validator.iter_errors(settings), key=lambda e: list(map(str, e.absolute_path)))
-    ]
 
 
 def validate(dag_dir: Path, repo: Path = REPO) -> list[str]:
@@ -273,6 +199,96 @@ def main(argv: list[str]) -> int:
         else:
             print(f'{dag_dir}: valid')  # noqa: T201
     return 1 if failed else 0
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run `git` in `repo`, returning its result without raising on a failure."""
+    return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, check=False)
+
+
+def _member_folder(repo: Path, tag: str, package: str) -> str:
+    """The folder of `package` under `pps/sources/` at `tag`, or a placeholder if it has none."""
+    folders = _git(repo, 'ls-tree', '--name-only', tag, f'{SOURCES}/').stdout.split()
+    return next((f for f in folders if canonical_name(f'pps-{Path(f).name}') == package), f'{SOURCES}/<member>')
+
+
+def _normalise(reference: str) -> str:
+    """A step reference with the member as its folder name: `smoke-spark.f` is `smoke_spark.f`."""
+    member, _, function = reference.rpartition('.')
+    return f'{member.replace("-", "_")}.{function}'
+
+
+def _lax_type(original: Keyword) -> Keyword:
+    """The `type` keyword, accepting a rendered string that reads as one of the types."""
+
+    def check(validator: Any, types: Any, instance: Any, schema: dict[str, Any]) -> Iterator[ValidationError]:
+        errors = list(original(validator, types, instance, schema))
+        if errors and isinstance(instance, Rendered):
+            values = lax_values(instance)
+            if any(t in values for t in ([types] if isinstance(types, str) else types)):
+                return
+        yield from errors
+
+    return check
+
+
+def _lax_numeric(original: Keyword) -> Keyword:
+    """A numeric bound keyword, applied to the number a rendered string reads as."""
+
+    def check(validator: Any, value: Any, instance: Any, schema: dict[str, Any]) -> Iterator[ValidationError]:
+        if isinstance(instance, Rendered):
+            values = lax_values(instance)
+            instance = values.get('integer', values.get('number', instance))
+        yield from original(validator, value, instance, schema)
+
+    return check
+
+
+def _lax_choice(original: Keyword) -> Keyword:
+    """The `enum` or `const` keyword, accepting a rendered string whose reading is allowed."""
+
+    def check(validator: Any, value: Any, instance: Any, schema: dict[str, Any]) -> Iterator[ValidationError]:
+        errors = list(original(validator, value, instance, schema))
+        if errors and isinstance(instance, Rendered):
+            for candidate in lax_values(instance).values():
+                if not list(original(validator, value, candidate, schema)):
+                    return
+        yield from errors
+
+    return check
+
+
+@cache
+def _lax_validator() -> Any:
+    """Draft 2020-12, reading the strings produced by placeholders as pydantic's lax mode does."""
+    keywords = Draft202012Validator.VALIDATORS
+    return validators.extend(
+        Draft202012Validator,
+        {
+            'type': _lax_type(keywords['type']),
+            'enum': _lax_choice(keywords['enum']),
+            'const': _lax_choice(keywords['const']),
+            **{k: _lax_numeric(keywords[k]) for k in NUMERIC_KEYWORDS},
+        },
+    )
+
+
+def _task_errors(schema: dict[str, Any], pin: str, task: dict[str, Any], scratchpad: dict[str, Any]) -> list[str]:
+    """The errors of one task: an unknown step, an unrendered placeholder, or settings breaking the schema."""
+    reference = task['step']
+    if _normalise(reference) not in schema:
+        return [f'{reference} is not a step of {pin} (steps: {", ".join(sorted(schema)) or "none"})']
+    try:
+        settings = render(task.get('settings') or {}, scratchpad)
+    except KeyError as e:
+        return [f'settings: ${{{e.args[0]}}} has no value']
+    except ValueError as e:  # a `$` Otter cannot read, e.g. `${x}`: names take two characters or more
+        return [f'settings: {e}']
+    validator = _lax_validator()(closed(schema[_normalise(reference)]))
+    return [
+        f'{".".join(["settings", *map(str, error.absolute_path)])}: {error.message}'
+        for error in sorted(validator.iter_errors(settings), key=lambda e: list(map(str, e.absolute_path)))
+    ]
 
 
 if __name__ == '__main__':

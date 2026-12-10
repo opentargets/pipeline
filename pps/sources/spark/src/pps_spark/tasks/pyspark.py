@@ -51,6 +51,7 @@ class Pyspark(Task):
     """
 
     def __init__(self, spec: PysparkSpec, context: TaskContext) -> None:
+        """Resolve the step, validate its settings and check the session settings when the task is built."""
         super().__init__(spec, context)
         self.spec: PysparkSpec
         self.step, settings_model = resolve_step(spec.step)
@@ -59,6 +60,7 @@ class Pyspark(Task):
 
     @report
     def run(self) -> Self:
+        """Start the Spark session and run the step in it."""
         logger.info(f'running step {self.spec.step} with settings {self.settings}')
         session = Session(**self.session_kwargs)
         self.step(session, self.settings)

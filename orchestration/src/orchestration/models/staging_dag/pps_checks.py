@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from orchestration.models.staging_dag.pps import PpsConfig
 
 PPS_ROOT = Path(__file__).resolve().parents[5] / 'pps'
+
 """The pps workspace in the repository checkout, holding a member in each `sources/<name>/`."""
 
 
@@ -31,7 +32,9 @@ class OtterTemplate(Template):
 
 
 OWN_DEFINITION = {'dataproc': ('main', 'args'), 'batch': ('index', 'job'), 'vm': ('image', 'command')}
+
 """The definition fields of a step that runs its own program, by step kind."""
+
 PPS_STEP_INFRASTRUCTURE = {
     'dataproc': ('cluster',),
     'batch': (
@@ -44,14 +47,15 @@ PPS_STEP_INFRASTRUCTURE = {
         'exit_codes',
     ),
 }
+
 """The definition fields of a step linked to `pps.yaml`, by step kind: where it runs; the builder sets the rest."""
 
-
 BATCH_PROJECT_KEYS = ('project_id', 'project')
+
 """The keys a Batch pps step could name a project with: its job runs in the project of its operator, never another."""
 
-
 DOCKERFILE = 'Dockerfile'
+
 """The workspace Dockerfile, in `PPS_ROOT`: a member runs in a container only with a stage named after its folder."""
 
 
@@ -70,21 +74,13 @@ class PpsCheckError(ValueError):
     """A DAG breaks a rule linking its steps to `pps.yaml`."""
 
     def __init__(self, dag_id: str, message: str) -> None:
+        """Prefix `message` with the DAG id."""
         super().__init__(f'dag {dag_id}: {message}')
 
 
 def canonical_name(name: str) -> str:
     """Return the canonical form of a distribution name, as in `pps.workspace`."""
     return re.sub(r'[-_.]+', '-', name).lower()
-
-
-def _member_pyproject(package: str, root: Path) -> tuple[Path, dict[str, Any]] | None:
-    """The folder and the `pyproject.toml` of the workspace member `package`, or None if it is no member."""
-    for pyproject_path in sorted(root.glob('sources/*/pyproject.toml')):
-        pyproject = tomllib.loads(pyproject_path.read_text())
-        if canonical_name(pyproject['project']['name']) == package:
-            return pyproject_path.parent, pyproject
-    return None
 
 
 def workspace_dependencies(package: str, root: Path = PPS_ROOT) -> frozenset[str] | None:
@@ -220,3 +216,12 @@ def check_pps(dag_id: str, pps: PpsConfig, environment: StagingEnvironment, root
             raise PpsCheckError(dag_id, f'step {name}: ${{{missing[0]}}} has no value after the merge')
         if no_default := [p for p in used if p not in pps.scratchpad]:
             raise PpsCheckError(dag_id, f'step {name}: ${{{no_default[0]}}} has no default in the pps.yaml scratchpad')
+
+
+def _member_pyproject(package: str, root: Path) -> tuple[Path, dict[str, Any]] | None:
+    """The folder and the `pyproject.toml` of the workspace member `package`, or None if it is no member."""
+    for pyproject_path in sorted(root.glob('sources/*/pyproject.toml')):
+        pyproject = tomllib.loads(pyproject_path.read_text())
+        if canonical_name(pyproject['project']['name']) == package:
+            return pyproject_path.parent, pyproject
+    return None

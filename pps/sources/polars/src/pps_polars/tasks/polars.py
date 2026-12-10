@@ -27,6 +27,7 @@ class Polars(Task):
     """
 
     def __init__(self, spec: PolarsSpec, context: TaskContext) -> None:
+        """Resolve the step and validate its settings when the task is built."""
         super().__init__(spec, context)
         self.spec: PolarsSpec
         self.step, settings_model = resolve_step(spec.step)
@@ -34,6 +35,7 @@ class Polars(Task):
 
     @report
     def run(self) -> Self:
+        """Run the step with its settings."""
         logger.info(f'running step {self.spec.step} with settings {self.settings}')
         self.step(Session(), self.settings)
         return self
