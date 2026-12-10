@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from airflow.providers.standard.operators.python import PythonOperator
 from airflow.task.trigger_rule import TriggerRule
 
 from orchestration.operators.dataproc import CreateClusterOperator, DeleteClusterOperator
 from orchestration.operators.gcs import UploadFileOperator, UploadRemoteFileOperator, UploadStringOperator
 from orchestration.utils.common import GCP_PROJECT_GENETICS, GCP_REGION
+from orchestration.utils.image_build import build_image
 from orchestration.utils.labels import Labels
 from orchestration.utils.utils import clean_name
 
@@ -63,7 +65,8 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
     to the same run folder, so it is created with `max_active_runs=1`.
 
     The first tasks of a run upload the rendered config into the `config/` folder of the run,
-    and the `setup` files, if any, into the `bin/` folder of the run. With pps steps, they
+    and the `setup` files, if any, into the `bin/` folder of the run, and build the `setup`
+    images missing from the registry. With pps steps, they
     also upload the one-step config of each into `config/pps/`, and, with pps steps on
     Dataproc, the pps entrypoint and init action into `bin/pps/`. Each cluster is
     created before its first steps, once the steps that all of them depend on have ended,
@@ -112,7 +115,13 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
                 src_url=copy.source,
                 dst_uri=copy.to,
             )
-            for copy in config.dag.setup
+            for copy in config.dag.copies
+        ),
+        *(
+            PythonOperator(
+                task_id=f'build_image_{clean_name(build.name)}', python_callable=build_image, op_args=[build]
+            )
+            for build in config.dag.builds
         ),
     ]
     if config.pps_dataproc_steps:
