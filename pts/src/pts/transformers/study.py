@@ -102,14 +102,23 @@ def record_key(columns: list[str]) -> pl.Expr:
     return pl.struct(sorted(columns)).struct.json_encode()
 
 
-def validate_duplicated_studies(studies: pl.LazyFrame) -> pl.LazyFrame:
+def validate_duplicated_studies(studies: pl.LazyFrame, invalid_qc_reasons: list[QualityFlag]) -> pl.LazyFrame:
     """Keep one record of each study ID that several records hold, and flag the others.
 
-    The kept record is the first by `record_key`, after list columns are put in canonical order.
+    The kept record is the first valid one by `record_key`, or the first by `record_key` when none is
+    valid. List columns are put in canonical order first, and `qualityControls` is left out of the key.
     """
     logger.info('Validating study ID uniqueness')
     studies = studies.pipe(sort_study_collections)
-    later = record_key(studies.collect_schema().names()).rank('ordinal').over('studyId') > 1
+    invalid = (
+        pl
+        .col('qualityControls')
+        .list.eval(pl.element().is_in([reason.value for reason in invalid_qc_reasons]))
+        .list.any()
+        .fill_null(False)
+    )
+    content = record_key([name for name in studies.collect_schema().names() if name != 'qualityControls'])
+    later = pl.struct(invalid, content).rank('ordinal').over('studyId') > 1
     return flag_rows(studies, later, QualityFlag.DUPLICATED_STUDY)
 
 
@@ -285,22 +294,34 @@ def validate_superseded_studies(
 ) -> pl.DataFrame:
     """Flag each superseded study whose replacement is present and valid.
 
-    A superseded study absent from `studies` is skipped. One whose replacement is absent or carries
-    an invalidating flag is kept, and a warning names it.
+    A superseded study absent from `studies` is skipped, and an info message names it. One whose
+    replacement is absent or carries an invalidating flag is kept, and a warning names it. Only the
+    kept record of each study, the one without `DUPLICATED_STUDY`, is read.
+
+    Raises:
+        ValueError: when a study ID has several records without `DUPLICATED_STUDY`.
     """
     logger.info('Validating superseded studies')
-    invalidating = {reason.value for reason in invalid_qc_reasons} - {QualityFlag.SUPERSEDED_STUDY.value}
-    flags = dict(zip(studies['studyId'], studies['qualityControls'].fill_null([]).to_list(), strict=True))
-    superseded, kept = [], []
+    invalidating = {reason.value for reason in invalid_qc_reasons}
+    qc = pl.col('qualityControls').fill_null([])
+    records = studies.filter(~qc.list.contains(QualityFlag.DUPLICATED_STUDY.value))
+    if repeated := records.filter(pl.col('studyId').is_duplicated())['studyId'].unique().sort().to_list():
+        msg = f'these studies have several records without {QualityFlag.DUPLICATED_STUDY.name}: {repeated}'
+        raise ValueError(msg)
+    # {'pgc_adhd_2010_eur': ['CASE_CONTROL_SUM_NEQ_SAMPLE_SIZE', 'SMALL_NUMBER_OF_SNPS'], 'GCST006803': []}
+    study_qc = dict(zip(records['studyId'], records.select(qc)['qualityControls'].to_list(), strict=True))
+    superseded, kept, absent = [], [], []
     for study_id, replacement in superseded_studies.items():
-        if study_id not in flags:
-            continue
-        if replacement not in flags:
+        if study_id not in study_qc:
+            absent.append(study_id)
+        elif replacement not in study_qc:
             kept.append(f'{study_id} -> {replacement} (absent)')
-        elif failing := sorted(QualityFlag(flag).name for flag in invalidating.intersection(flags[replacement])):
+        elif failing := sorted(QualityFlag(flag).name for flag in invalidating.intersection(study_qc[replacement])):
             kept.append(f'{study_id} -> {replacement} ({", ".join(failing)})')
         else:
             superseded.append(study_id)
+    if absent:
+        logger.info('Skipping {} superseded studies absent from the run: {}', len(absent), ', '.join(absent))
     if kept:
         logger.warning('Keeping {} studies without a valid replacement: {}', len(kept), '; '.join(kept))
     return flag_rows(studies, pl.col('studyId').is_in(superseded), QualityFlag.SUPERSEDED_STUDY)
@@ -336,7 +357,6 @@ def study(
         pl
         .concat([scan_dataset(path) for path in sources.study], how='diagonal_relaxed')
         .pipe(strip_pubmed_ids)
-        .pipe(validate_duplicated_studies)
         .pipe(validate_study_type)
         .pipe(validate_project_id, options.deprecated_project_ids)
         .pipe(validate_target, target)
@@ -345,7 +365,8 @@ def study(
         .pipe(validate_analysis_flags)
         .pipe(validate_ccs)
         .pipe(collect_heritability, heritability)
-        .pipe(sort_study_collections)
+        # Last, so a valid record is kept over an invalid one; it also sorts list columns.
+        .pipe(validate_duplicated_studies, options.invalid_qc_reasons)
         .select(study_schema.names())
         # Sources carry different subsets of columns; check the result against the schema,
         # which also restores its struct field order.

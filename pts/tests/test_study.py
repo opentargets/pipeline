@@ -101,7 +101,7 @@ def test_validate_duplicated_studies_keeps_the_first_record_by_content(order):
         {'studyId': 's', 'geneId': 'ENSG3'},
         {'studyId': 'other', 'geneId': 'ENSG9'},
     ]
-    result = validate_duplicated_studies(studies_frame([rows[i] for i in order])).collect()
+    result = validate_duplicated_studies(studies_frame([rows[i] for i in order]), []).collect()
 
     assert sorted(result.select('studyId', 'geneId', 'qualityControls').rows()) == [
         ('other', 'ENSG9', []),
@@ -113,9 +113,27 @@ def test_validate_duplicated_studies_keeps_the_first_record_by_content(order):
 
 def test_validate_duplicated_studies_keeps_one_of_identical_records():
     """Identical records are still reduced to one kept record."""
-    result = validate_duplicated_studies(studies_frame([{'studyId': 's'}, {'studyId': 's'}])).collect()
+    result = validate_duplicated_studies(studies_frame([{'studyId': 's'}, {'studyId': 's'}]), []).collect()
 
     assert sorted(result['qualityControls'].to_list()) == [[], [QualityFlag.DUPLICATED_STUDY]]
+
+
+@pytest.mark.parametrize(
+    ('flags', 'kept'),
+    [
+        ({'ENSG1': [QualityFlag.UNRESOLVED_TARGET]}, 'ENSG2'),
+        ({'ENSG1': [QualityFlag.UNRESOLVED_TARGET], 'ENSG2': [QualityFlag.UNRESOLVED_TARGET]}, 'ENSG1'),
+        ({'ENSG1': [QualityFlag.CASE_CONTROL_STUDY_DESIGN]}, 'ENSG1'),
+    ],
+    ids=['valid-wins', 'all-invalid', 'non-invalidating-flag'],
+)
+def test_validate_duplicated_studies_keeps_a_valid_record_first(flags, kept):
+    """A valid record is kept over an invalid one; otherwise content decides, whatever other flags say."""
+    rows = [{'studyId': 's', 'geneId': gene, 'qualityControls': flags.get(gene, [])} for gene in ['ENSG1', 'ENSG2']]
+    result = validate_duplicated_studies(studies_frame(rows), [QualityFlag.UNRESOLVED_TARGET]).collect()
+
+    [record] = result.filter(~pl.col('qualityControls').list.contains(QualityFlag.DUPLICATED_STUDY)).rows(named=True)
+    assert record['geneId'] == kept
 
 
 @pytest.mark.parametrize(
@@ -184,10 +202,44 @@ def test_validate_superseded_studies_names_kept_studies_and_the_flags_of_their_r
 
 def test_validate_superseded_studies_ignores_studies_absent_from_the_run():
     """A listed study the run does not hold is skipped without a warning, whatever its replacement."""
-    flags, warnings = supersede([{'studyId': 'pgc'}], {'gcst': 'pgc', 'other': 'pgc_missing'})
+    messages = []
+    handler = logger.add(lambda message: messages.append(message.record['message']), level='INFO')
+    try:
+        flags, warnings = supersede([{'studyId': 'pgc'}], {'gcst': 'pgc', 'other': 'pgc_missing'})
+    finally:
+        logger.remove(handler)
 
     assert flags == {'pgc': []}
     assert warnings == []
+    assert 'Skipping 2 superseded studies absent from the run: gcst, other' in messages
+
+
+@pytest.mark.parametrize(
+    ('kept_flags', 'duplicate_flags', 'superseded'),
+    [([], [QualityFlag.UNRESOLVED_DISEASE], True), ([QualityFlag.UNRESOLVED_DISEASE], [], False)],
+    ids=['kept-record-valid', 'kept-record-invalid'],
+)
+def test_validate_superseded_studies_reads_the_kept_record_of_a_replacement(kept_flags, duplicate_flags, superseded):
+    """Only the replacement's kept record decides, whatever its duplicates carry and wherever they sit."""
+    rows = [
+        {'studyId': 'gcst'},
+        {'studyId': 'pgc', 'qualityControls': kept_flags},
+        {'studyId': 'pgc', 'qualityControls': [QualityFlag.DUPLICATED_STUDY, *duplicate_flags]},
+    ]
+    for ordered in (rows, rows[::-1]):
+        result = validate_superseded_studies(
+            studies_frame(ordered).collect(), {'gcst': 'pgc'}, [QualityFlag.UNRESOLVED_DISEASE]
+        )
+        [gcst] = result.filter(pl.col('studyId') == 'gcst')['qualityControls'].to_list()
+        assert (QualityFlag.SUPERSEDED_STUDY in gcst) is superseded
+
+
+def test_validate_superseded_studies_rejects_a_study_with_several_kept_records():
+    """Duplicates must be resolved first: two records without DUPLICATED_STUDY raise."""
+    studies = studies_frame([{'studyId': 'pgc'}, {'studyId': 'pgc'}]).collect()
+
+    with pytest.raises(ValueError, match=r"\['pgc'\]"):
+        validate_superseded_studies(studies, {'gcst': 'pgc'}, [])
 
 
 def test_validate_superseded_studies_without_a_mapping_leaves_studies_unchanged():
