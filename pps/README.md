@@ -22,7 +22,7 @@ CI validates each DAG's `pps.yaml` against the schema at the DAG's pin. The chec
 schema: it rejects a settings key that the step's settings model does not declare, as a
 renamed or removed setting. This is stricter than a run, where pydantic ignores the key.
 
-`uv run pps scaffold <name> --kind one-time|incremental|shared` creates the member
+`uv run pps scaffold <name> --kind one-time|incremental|shared --engine polars|spark` creates the member
 `sources/<name>/` with an example step, its test and its schema, and relocks the
 workspace. A datasource also gets `docs/sources/<name>/`: `status.yaml` in phase
 `verifying` and an empty `decisions/` folder. The DAG folder comes later, once the member

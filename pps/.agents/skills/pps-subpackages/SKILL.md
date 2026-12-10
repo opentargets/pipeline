@@ -14,7 +14,7 @@ has one lockfile, `uv.lock`. The ingestion process is in
 
 ## Creating a member
 
-1. From `pps/`, run `uv run --frozen pps scaffold <name> --kind one-time|incremental|shared`.
+1. From `pps/`, run `uv run --frozen pps scaffold <name> --kind one-time|incremental|shared --engine polars|spark`.
    It writes the member with an example step, its test and its settings schema, relocks
    `uv.lock`, and for a datasource (`one-time`, `incremental`) writes
    `docs/sources/<name>/`. A `shared` member holds code that other members depend on.
@@ -32,10 +32,11 @@ type that runs the step, so the member depends on the member of that task:
   `pps_polars.session.Session`;
 - `pps-spark` for a `pyspark` task, run on Dataproc, with `pps_spark.session.Session`.
 
-The example step of the scaffold takes `session: Any` and writes with `pathlib`, to local
-paths only: a `gs://` destination becomes a local `gs:/` folder. Give the step the session
-type of its task, and write through polars or fsspec, which accept `gs://` paths; the member
-declares the one it imports.
+`--engine` of the scaffold makes the member depend on `pps-polars` or `pps-spark`, and a
+polars member also gets its stage in `pps/Dockerfile`. The example step takes `session: Any`
+and writes with `pathlib`, to local paths only: a `gs://` destination becomes a local `gs:/`
+folder. Give the step the session type of its engine, and write through polars or fsspec,
+which accept `gs://` paths; the member declares the one it imports.
 
 ## Dependencies
 

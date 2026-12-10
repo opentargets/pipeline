@@ -40,7 +40,7 @@ phase. Label each PR with the datasource by hand
 A one-time source moves from `integrated` to `frozen` when a person asks for it.
 
 1. **Verify.** Create the member and the docs folder with
-   `uv run --frozen pps scaffold <name> --kind one-time|incremental`. Fetch the publication
+   `uv run --frozen pps scaffold <name> --kind one-time|incremental --engine polars|spark`. Fetch the publication
    and the source tables with code in the member. Write a summary and a metadata JSON
    (tables, row counts, columns, versions) in the docs folder. In the new status file,
    append the entry `approved` and set `phase: approved`. Open a PR. **Stop.**

@@ -45,7 +45,7 @@ core's has neither the member's settings models nor its task types. Use
 - `pps adr check` validates every decision record; `pps adr for <path>` lists the
   accepted decisions covering a path (relative to the working directory);
   `pps adr export` prints every frontmatter as JSON.
-- `pps scaffold <name> --kind one-time|incremental|shared` creates a member
+- `pps scaffold <name> --kind one-time|incremental|shared --engine polars|spark` creates a member
   (`pps-subpackages`).
 - `pps schema --package pps-<name>` writes the member's settings schema; with `--check`
   it fails when the committed schema is stale.
