@@ -39,6 +39,9 @@ evidence:
 - id: pps-registry
   source: orchestration/src/orchestration/utils/images.py
   claim: PPS_REGISTRY is europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps, the registry the DAG builder runs Batch pps steps from.
+- id: manual-retag
+  source: pps/README.md, Re-tagging a member release by hand
+  claim: When the tree or lockfile at a member's last release tag is unusable, scripts/pr.py fails the bump; a person then sets the next date version with uv version in a PR and tags its merge commit by SHA.
 - id: tag-workflow
   source: .github/workflows/tag.yaml
   claim: The publish-member job pushes the member image and its build cache to europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps, authenticated as github-actions@open-targets-eu-dev through workload identity.
@@ -59,6 +62,7 @@ its folder, a member it depends on, its own lockfile export (`uv export --frozen
 Changes to `docs/`, `.agents/` and Markdown files never release a member.
 A member version is the UTC date `YYYY.M.D`, PEP 440 normalised, with a `.N` suffix for further releases on the same day.
 Only `scripts/pr.py` writes member versions, together with their lockfile entries.
+The one exception is the manual re-tag: when the tree or lockfile at a member's last release tag is unusable, `scripts/pr.py` fails the bump, and a person writes the next date version in a PR and tags its merge commit [manual-retag].
 One push releases every affected member in a single bump commit, with one tag `pps-<member>@v<version>` each.
 Members have no rc numbers, finals or GitHub releases, and the release scripts find members from the workspace.
 An image is built only for a released member with a Dockerfile stage, and published to Artifact Registry only [spec-images].

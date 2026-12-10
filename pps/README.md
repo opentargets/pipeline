@@ -111,8 +111,14 @@ and no package is bumped until someone tags a usable commit by hand:
    `uvx uv@0.13.13 export --frozen --no-dev --package pps-<name>` succeeds. Commit
    `sources/<name>/pyproject.toml` and `uv.lock` and merge the PR. The bump workflow fails
    once more on the merge.
-3. Tag the merge commit and push the tag, which builds the member image:
-   `git fetch origin main && git tag pps-<name>@v<version> origin/main && git push origin refs/tags/pps-<name>@v<version>`.
+3. Tag the merge commit of that PR by its SHA, not the tip of `main`, which may hold later
+   merges, and push the tag, which builds the member image:
+
+   ```sh
+   sha=$(gh pr view <pr> --json mergeCommit --jq .mergeCommit.oid)
+   git fetch origin main && git tag "pps-<name>@v<version>" "$sha"
+   git push origin "refs/tags/pps-<name>@v<version>"
+   ```
 4. Rerun the bump workflow, `gh workflow run bump.yaml`, to release the packages the failed
    runs skipped.
 
