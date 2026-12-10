@@ -13,7 +13,13 @@ from orchestration.dags.config.app_config import AppConfig
 from orchestration.models.staging_dag import StagingDagConfigModel, StagingEnvironments
 from orchestration.models.staging_dag.placeholders import check_rendered
 from orchestration.models.staging_dag.pps import PPS_VERSION_KEY, PpsConfig
-from orchestration.models.staging_dag.pps_checks import check_images, check_placeholder_syntax, check_pps, check_steps
+from orchestration.models.staging_dag.pps_checks import (
+    check_images,
+    check_placeholder_syntax,
+    check_pps,
+    check_projects,
+    check_steps,
+)
 from orchestration.models.staging_dag.step import StepKind
 from orchestration.utils.images import PPS_REGISTRY
 
@@ -146,6 +152,7 @@ class StagingDagConfig:
             check_pps(self.dag_id, self.pps, self.environment)
 
         raw = {k: v for k, v in self.app_config.config.items() if k not in StagingEnvironments.model_fields}
+        check_projects(self.dag_id, raw, self.pps)
         check_steps(self.dag_id, raw.get('steps') or {}, self.pps)
         check_images(self.dag_id, raw.get('steps') or {}, self.pps)
         self.dag = StagingDagConfigModel.model_validate(self._link_pps_steps(raw))

@@ -13,6 +13,7 @@ from string import Template
 from typing import TYPE_CHECKING, Any
 
 from orchestration.models.staging_dag.placeholders import nested_strings
+from orchestration.utils.common import GCP_PROJECT_GENETICS
 
 if TYPE_CHECKING:
     from orchestration.models.staging_dag.environment import StagingEnvironment
@@ -43,6 +44,10 @@ PPS_STEP_INFRASTRUCTURE = {
     ),
 }
 """The definition fields of a step linked to `pps.yaml`, by step kind: where it runs; the builder sets the rest."""
+
+
+BATCH_PROJECT_KEYS = ('project_id', 'project')
+"""The keys a Batch pps step could name a project with: its job runs in the project of its operator, never another."""
 
 
 DOCKERFILE = 'Dockerfile'
@@ -108,6 +113,35 @@ def check_images(dag_id: str, steps: dict[str, Any], pps: PpsConfig | None, root
         raise PpsCheckError(
             dag_id, f'step {batch[0]} runs on batch, but {pps.package} has no stage {folder} in {dockerfile}'
         )
+
+
+def check_projects(dag_id: str, config: dict[str, Any], pps: PpsConfig | None) -> None:
+    """Check that every step of `pps.yaml` runs in the genetics project, where the member images are.
+
+    A Dataproc pps step runs in the project of its cluster. A Batch pps step runs in the
+    project of its operator, the genetics project, and its definition names no project.
+
+    Raises:
+        PpsCheckError: If a pps step runs on a cluster in another project, or its Batch
+            definition names a project.
+    """
+    if pps is None:
+        return
+    rule = f'a pps step runs in {GCP_PROJECT_GENETICS}'
+    clusters = (config.get('infrastructure') or {}).get('clusters') or {}
+    for name, step in (config.get('steps') or {}).items():
+        if name not in pps.steps or not isinstance(step, dict):
+            continue
+        definition = step.get('definition') or {}
+        match step.get('kind'):
+            case 'dataproc':
+                cluster = definition.get('cluster')
+                project = (clusters.get(cluster) or {}).get('project_id', GCP_PROJECT_GENETICS)
+                if project != GCP_PROJECT_GENETICS:
+                    raise PpsCheckError(dag_id, f'step {name} runs on cluster {cluster} in project {project}: {rule}')
+            case 'batch':
+                if key := next((k for k in BATCH_PROJECT_KEYS if k in definition), None):
+                    raise PpsCheckError(dag_id, f'step {name} sets {key} {definition[key]} for its batch job: {rule}')
 
 
 def check_placeholder_syntax(dag_id: str, config_text: str, pps_text: str) -> None:

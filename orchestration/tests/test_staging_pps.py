@@ -8,8 +8,12 @@ from typing import Any
 import pytest
 import yaml
 from airflow.sdk import DAG, BaseOperator
+from pydantic import ValidationError
 
 from orchestration.dags.config.staging_pipeline import StagingDagConfig
+from orchestration.models.staging_dag.pps import PpsConfig
+from orchestration.models.staging_dag.pps_checks import PpsCheckError, check_projects
+from orchestration.models.staging_dag.step import BatchStep
 from orchestration.utils import strhash
 from orchestration.utils.staging import build_staging_dag
 
@@ -373,6 +377,81 @@ class TestImportChecks:
         StagingDagConfig(write_dag(tmp_path, pps=pps))
 
 
+class TestPpsProject:
+    """Every pps step runs in open-targets-genetics-dev; a standalone step is not checked."""
+
+    RULE = r'a pps step runs in open-targets-genetics-dev'
+
+    def test_rejects_a_dataproc_pps_step_on_a_cluster_in_another_project(self, tmp_path: Path) -> None:
+        config = CONFIG.replace(
+            '    main:\n      num_workers: 2\n',
+            '    main:\n      project_id: open-targets-eu-dev\n      num_workers: 2\n',
+        )
+        with pytest.raises(
+            PpsCheckError,
+            match=rf'dag a_dag: step smoke runs on cluster main in project open-targets-eu-dev: {self.RULE}',
+        ):
+            broken(tmp_path, config=config)
+
+    @pytest.mark.parametrize('key', ['project_id', 'project'])
+    def test_rejects_a_batch_pps_step_setting_its_project(self, tmp_path: Path, key: str) -> None:
+        """A Batch job runs in the project of its operator; a pps step's definition cannot move it."""
+        config = BATCH_CONFIG.replace(BATCH_DEFINITION, BATCH_DEFINITION + f'      {key}: open-targets-eu-dev\n')
+        with pytest.raises(
+            PpsCheckError,
+            match=rf'dag a_dag: step smoke sets {key} open-targets-eu-dev for its batch job: {self.RULE}',
+        ):
+            broken(tmp_path, config=config, pps=BATCH_PPS)
+
+    def test_a_batch_step_has_no_project(self) -> None:
+        """A Batch step of any kind cannot set a project: its job runs in the operator default, the genetics project."""
+        definition = {
+            'job': {
+                'job': {
+                    'task_group': {
+                        'parallelism': 1,
+                        'task_environments': {'environments': [{}]},
+                        'task_config': {
+                            'instance_resource_spec': {'cpu_milli': 2000, 'memory_mib': 4096, 'boot_disk_mib': 20000},
+                            'runnable_spec': {
+                                'image_uri': 'europe-west1-docker.pkg.dev/p/r/i:1',
+                                'inline_commands': [],
+                            },
+                        },
+                    },
+                    'allocation': {'instance': {}},
+                    'logs': {},
+                }
+            }
+        }
+        BatchStep.model_validate(definition)
+        with pytest.raises(ValidationError, match='Extra inputs are not permitted'):
+            BatchStep.model_validate({**definition, 'project_id': 'open-targets-eu-dev'})
+
+    def test_batch_pps_job_runs_in_the_genetics_project(self, tmp_path: Path) -> None:
+        tasks = TestPpsBatchStep.build(tmp_path)
+        assert tasks['smoke.job'].project_id == 'open-targets-genetics-dev'
+
+    def test_ignores_a_standalone_step_on_a_cluster_in_another_project(self) -> None:
+        """The rule is for pps steps: a standalone step answers to the rules of its own runtime only."""
+        raw = yaml.safe_load(CONFIG)
+        raw['infrastructure']['clusters']['other'] = {'project_id': 'open-targets-eu-dev'}
+        raw['steps']['standalone']['definition']['cluster'] = 'other'
+        check_projects('a_dag', raw, PpsConfig.model_validate(yaml.safe_load(PPS)))
+        check_projects('a_dag', raw, None)
+
+    def test_accepts_a_dataproc_pps_step_on_a_cluster_in_the_genetics_project(self, tmp_path: Path) -> None:
+        config = CONFIG.replace(
+            '    main:\n      num_workers: 2\n',
+            '    main:\n      project_id: open-targets-genetics-dev\n      num_workers: 2\n',
+        )
+        assert StagingDagConfig(write_dag(tmp_path, config)).pps_steps == ['smoke', 'smoke_again']
+
+    @pytest.mark.parametrize('dag', ['pps_smoke', 'pps_smoke_batch'])
+    def test_the_smoke_dags_import(self, dag: str) -> None:
+        assert StagingDagConfig(DAGS / dag).pps_steps == ['smoke']
+
+
 class TestPlaceholderRules:
     """`{{…}}` only in config.yaml, `${…}` only in pps.yaml, and a pps.yaml default for every `${…}`."""
 
@@ -588,6 +667,7 @@ def test_smoke_batch_dag_runs_the_member_image_at_its_pin() -> None:
     assert container.image_uri == (
         f'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/pps-smoke-polars:{version}'
     )
+    assert built['smoke.job'].project_id == 'open-targets-genetics-dev'
     assert list(container.commands) == ['-s', 'smoke', '-c', '/mnt/pps/smoke.yaml']
     labels = dict(built['smoke.job'].labels)
     assert (labels['pps_package'], labels['pps_version']) == ('pps-smoke-polars', version.replace('.', '-'))
