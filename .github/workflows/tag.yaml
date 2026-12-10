@@ -80,7 +80,7 @@ jobs:
   publish-member:
     name: Build & push member image
     needs: [decide, check]
-    # a member image is its stage of pps/Dockerfile, in Artifact Registry only
+    # a member image is its stage of pps/Dockerfile, in the pps repository of open-targets-genetics-dev only
     if: needs.decide.outputs.member == 'true' && needs.decide.outputs.image == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -115,10 +115,10 @@ jobs:
           platforms: linux/amd64
           push: true
           target: ${{ needs.decide.outputs.stage }}
-          cache-from: type=registry,ref=europe-west1-docker.pkg.dev/open-targets-eu-dev/${{ github.event.repository.name }}/buildcache:${{ needs.decide.outputs.package }}
-          cache-to: type=registry,ref=europe-west1-docker.pkg.dev/open-targets-eu-dev/${{ github.event.repository.name }}/buildcache:${{ needs.decide.outputs.package }},mode=max,image-manifest=true,oci-mediatypes=true
+          cache-from: type=registry,ref=europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/buildcache:${{ needs.decide.outputs.package }}
+          cache-to: type=registry,ref=europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/buildcache:${{ needs.decide.outputs.package }},mode=max,image-manifest=true,oci-mediatypes=true
           tags: |
-            europe-west1-docker.pkg.dev/open-targets-eu-dev/${{ github.event.repository.name }}/${{ needs.decide.outputs.package }}:${{ needs.decide.outputs.version }}
+            europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/${{ needs.decide.outputs.package }}:${{ needs.decide.outputs.version }}
 
   release:
     needs: [decide, publish]
