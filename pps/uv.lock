@@ -1807,7 +1807,7 @@ test = [
 
 [[package]]
 name = "pps-smoke-polars"
-version = "0.0.0.dev2"
+version = "0.0.0.dev3"
 source = { editable = "sources/smoke_polars" }
 dependencies = [
     { name = "polars" },
@@ -1846,7 +1846,7 @@ test = [
 
 [[package]]
 name = "pps-smoke-spark"
-version = "0.0.0.dev2"
+version = "0.0.0.dev3"
 source = { editable = "sources/smoke_spark" }
 dependencies = [
     { name = "pps-spark" },

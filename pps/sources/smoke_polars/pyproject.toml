@@ -1,6 +1,6 @@
 [project]
 name = "pps-smoke-polars"
-version = "0.0.0.dev2"
+version = "0.0.0.dev3"
 description = "Smoke test member: a polars step writing a tiny dataset, run in its own image"
 authors = [{ name = "Open Targets Core Team", email = "devs@opentargets.net" }]
 requires-python = ">=3.11,<3.14"

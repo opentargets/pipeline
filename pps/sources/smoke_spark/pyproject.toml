@@ -1,6 +1,6 @@
 [project]
 name = "pps-smoke-spark"
-version = "0.0.0.dev2"
+version = "0.0.0.dev3"
 description = "Smoke test member: a pyspark step writing a tiny dataset"
 authors = [{ name = "Open Targets Core Team", email = "devs@opentargets.net" }]
 requires-python = ">=3.11,<3.14"
