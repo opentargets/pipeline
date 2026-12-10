@@ -24,7 +24,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = 'sources'
 DOCS = 'docs'
-TASKS_ENTRY_POINT_GROUP = 'pps.tasks'
 DOCKERFILE = 'Dockerfile'
 REPO_TRIGGERS = frozenset({'ruff.toml', '.github/workflows/check.yaml'})
 """Repository files outside the workspace whose change affects every member."""
@@ -48,31 +47,18 @@ class Member:
     """Canonical distribution name, e.g. `pps-spark`."""
     path: Path
     """Folder relative to the workspace root."""
-    requirements: tuple[str, ...]
-    """Declared dependencies, as in `project.dependencies`."""
     workspace_dependencies: frozenset[str]
     """Packages of the members it depends on."""
-    task_types: frozenset[str]
-    """Otter task types in its `pps.tasks` entry points: the modules of each declared package."""
-
-
-def _task_types(src: Path, packages: list[str]) -> frozenset[str]:
-    """Module names in each task package, found in `src` without importing anything."""
-    folders = [src / package.replace('.', '/') for package in packages]
-    return frozenset(m.stem for folder in folders for m in folder.glob('*.py') if m.stem != '__init__')
 
 
 def _member(root: Path, path: Path) -> Member:
     pyproject = tomllib.loads((root / path / 'pyproject.toml').read_text())
     sources = pyproject.get('tool', {}).get('uv', {}).get('sources', {})
-    task_packages = list(pyproject['project'].get('entry-points', {}).get(TASKS_ENTRY_POINT_GROUP, {}).values())
     return Member(
         name=path.name if path != Path() else '',
         package=canonical_name(pyproject['project']['name']),
         path=path,
-        requirements=tuple(pyproject['project'].get('dependencies', [])),
         workspace_dependencies=frozenset(canonical_name(n) for n, s in sources.items() if s.get('workspace')),
-        task_types=_task_types(root / path / 'src', task_packages),
     )
 
 
@@ -80,18 +66,6 @@ def members(root: Path = ROOT) -> list[Member]:
     """Core, then every folder in `sources/` holding a `pyproject.toml`, by name."""
     paths = sorted(p.parent.relative_to(root) for p in (root / SOURCES).glob('*/pyproject.toml'))
     return [_member(root, Path()), *(_member(root, p) for p in paths)]
-
-
-def task_type_collisions(root: Path = ROOT) -> dict[str, list[str]]:
-    """Task types declared by more than one member, with the packages declaring them.
-
-    Otter keys tasks by module name, so one would silently override the other.
-    """
-    declaring: dict[str, list[str]] = {}
-    for member in members(root):
-        for task_type in member.task_types:
-            declaring.setdefault(task_type, []).append(member.package)
-    return {t: packages for t, packages in sorted(declaring.items()) if len(packages) > 1}
 
 
 def dependencies(all_members: list[Member], package: str) -> set[str]:

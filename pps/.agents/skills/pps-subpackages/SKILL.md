@@ -61,15 +61,16 @@ test belongs to one tier:
 
 - the default unit tier: no JVM, no network;
 - `spark`: the test starts a JVM;
-- `network`: the test reads the package index (core only);
-- `e2e`: the test runs a real step against the test environment and never runs in CI.
+- `network`: the test reads the package index (core only).
+
+A real step run against the test environment is a DAG run (`pps-dag-run`), not a test.
 
 There are two entry points:
 
-- `make -C pps test MEMBER=<name>` runs every tier but `e2e`, in the member's own
-  environment, as CI does. Leave out `MEMBER` for core.
-- `make -C pps test MEMBER=<name> MARKERS='not spark and not e2e and not network'` runs
-  the default tier only. For core, `uv run --frozen pytest` from `pps/` runs it too.
+- `make -C pps test MEMBER=<name>` runs every tier, in the member's own environment, as
+  CI does. Leave out `MEMBER` for core.
+- `make -C pps test MEMBER=<name> MARKERS='not spark and not network'` runs the default
+  tier only. For core, `uv run --frozen pytest` from `pps/` runs it too.
 
 ## Settings schema
 

@@ -9,7 +9,7 @@ DIR     := $(if $(MEMBER),sources/$(MEMBER),.)
 PACKAGE := $(if $(MEMBER),pps-$(MEMBER),pps)
 # `make build MEMBER=<name>` tags a member's dev version, `pps-<name>@v<version>...`
 PKG     := $(PACKAGE)
-MARKERS ?= not e2e
+MARKERS ?=
 UV_RUN  := UV_PROJECT_ENVIRONMENT='$(CURDIR)/$(DIR)/.venv' uv run --frozen --exact --all-groups --package $(PACKAGE) --directory $(DIR)
 
 .PHONY: sync lint test schema schema-check sync-all lint-all test-all

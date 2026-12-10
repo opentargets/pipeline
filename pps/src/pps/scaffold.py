@@ -59,11 +59,6 @@ build-backend = "{build_backend}"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-m 'not spark and not e2e'"
-markers = [
-  "spark: the test starts a JVM",
-  "e2e: the test runs a real step against the test environment, never in CI",
-]
 
 [tool.ruff]
 extend = "../../../ruff.toml"
@@ -116,10 +111,6 @@ def _requirement(requirements: list[str], name: str) -> str:
     return next(r for r in requirements if re.match(rf'{re.escape(name)}(?![\w.-])', r))
 
 
-def _toml_list(items: list[str]) -> str:
-    return json.dumps(items)
-
-
 def pyproject(core: dict[str, Any], package: str, description: str) -> str:
     """The `pyproject.toml` of a new member, with the tool pins, Python range and build backend of core."""
     project, groups = core['project'], core['dependency-groups']
@@ -127,10 +118,10 @@ def pyproject(core: dict[str, Any], package: str, description: str) -> str:
         package=package,
         description=description,
         requires_python=project['requires-python'],
-        dependencies=_toml_list(['pps', _requirement(project['dependencies'], 'pydantic')]),
-        dev=_toml_list(groups['dev']),
-        test=_toml_list([_requirement(groups['test'], 'pytest')]),
-        build_requires=_toml_list(core['build-system']['requires']),
+        dependencies=json.dumps(['pps', _requirement(project['dependencies'], 'pydantic')]),
+        dev=json.dumps(groups['dev']),
+        test=json.dumps([_requirement(groups['test'], 'pytest')]),
+        build_requires=json.dumps(core['build-system']['requires']),
         build_backend=core['build-system']['build-backend'],
     )
 

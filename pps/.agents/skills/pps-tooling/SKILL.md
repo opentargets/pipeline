@@ -25,8 +25,8 @@ name a target: the default target of `pps/makefile` is `build`.
 
 - `make -C pps sync MEMBER=<name>` installs the member and its dependencies.
 - `make -C pps lint MEMBER=<name>` runs ruff and ty.
-- `make -C pps test MEMBER=<name>` runs every test tier but `e2e`; add
-  `MARKERS='not spark and not e2e and not network'` for the default tier only.
+- `make -C pps test MEMBER=<name>` runs every test tier; add
+  `MARKERS='not spark and not network'` for the default tier only.
 - `make -C pps schema MEMBER=<name>` writes `steps.schema.json`;
   `make -C pps schema-check MEMBER=<name>` fails when it is stale.
 - `make -C pps sync-all`, `make -C pps lint-all` and `make -C pps test-all` run core and

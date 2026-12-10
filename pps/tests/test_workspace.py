@@ -23,7 +23,6 @@ from pps.workspace import (
     dependencies,
     dockerfile_stages,
     members,
-    task_type_collisions,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -263,21 +262,41 @@ def _declare_tasks(root: Path, path: str, package: str, modules: tuple[str, ...]
     (folder / 'helpers').mkdir()
 
 
+def _pyproject(root: Path, member: Member) -> dict:
+    return tomllib.loads((root / member.path / 'pyproject.toml').read_text())
+
+
+def _task_types(root: Path, member: Member) -> frozenset[str]:
+    """Otter task types of `member`: the modules of each package in its `pps.tasks` entry points."""
+    packages = _pyproject(root, member)['project'].get('entry-points', {}).get('pps.tasks', {}).values()
+    folders = [root / member.path / 'src' / package.replace('.', '/') for package in packages]
+    return frozenset(m.stem for folder in folders for m in folder.glob('*.py') if m.stem != '__init__')
+
+
+def _task_type_collisions(root: Path) -> dict[str, list[str]]:
+    """Task types declared by more than one member, with the packages declaring them."""
+    declaring: dict[str, list[str]] = {}
+    for member in members(root):
+        for task_type in _task_types(root, member):
+            declaring.setdefault(task_type, []).append(member.package)
+    return {t: packages for t, packages in sorted(declaring.items()) if len(packages) > 1}
+
+
 def test_task_type_collisions_name_the_members_declaring_a_task_type_twice(workspace: Path):
     _declare_tasks(workspace, 'sources/a', 'pps_a.tasks', ('pyspark', 'fetch'))
     _declare_tasks(workspace, 'sources/b', 'pps_b.tasks', ('pyspark',))
     _declare_tasks(workspace, 'sources/d', 'pps_d.tasks', ('helpers_task',))
 
-    assert task_type_collisions(workspace) == {'pyspark': ['pps-a', 'pps-b']}
+    assert _task_type_collisions(workspace) == {'pyspark': ['pps-a', 'pps-b']}
 
 
 def test_no_two_members_declare_the_same_task_type():
     """Otter keys tasks by module name, so a duplicate would silently override another task."""
-    assert task_type_collisions(ROOT) == {}
+    assert _task_type_collisions(ROOT) == {}
 
 
 def test_the_spark_member_declares_the_pyspark_task():
-    assert {m.package: m for m in members(ROOT)}['pps-spark'].task_types == frozenset({'pyspark'})
+    assert _task_types(ROOT, {m.package: m for m in members(ROOT)}['pps-spark']) == frozenset({'pyspark'})
 
 
 def _export(package: str) -> set[str]:
@@ -311,7 +330,7 @@ def _declared_closure(member: Member) -> set[str]:
     """`member`, its declared dependencies and the dependencies of their extras, through workspace members."""
     by_package = {m.package: m for m in members(ROOT)}
     closure = {member.package}
-    for requirement in map(Requirement, member.requirements):
+    for requirement in map(Requirement, _pyproject(ROOT, member)['project'].get('dependencies', [])):
         name = canonicalize_name(requirement.name)
         if name in member.workspace_dependencies:
             closure |= _declared_closure(by_package[name])

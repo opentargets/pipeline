@@ -11,7 +11,6 @@ from otter.manifest.model import Result
 
 from pps import decisions, scaffold, schema, status
 from pps.local import ENV_OPTION, with_environment
-from pps.workspace import TASKS_ENTRY_POINT_GROUP
 
 TOOLS: dict[str, Callable[[list[str]], int]] = {
     'adr': decisions.main,
@@ -20,6 +19,8 @@ TOOLS: dict[str, Callable[[list[str]], int]] = {
     'status': status.main,
 }
 """Tooling subcommands, picked by the first argument; each takes the remaining arguments."""
+TASKS_ENTRY_POINT_GROUP = 'pps.tasks'
+"""Entry-point group in which an installed member declares its package of Otter task types."""
 
 
 def task_packages() -> list[str]:

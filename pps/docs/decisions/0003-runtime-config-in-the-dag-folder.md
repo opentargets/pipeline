@@ -10,7 +10,6 @@ scope:
   - orchestration/src/orchestration/dags/*/config.yaml
   - orchestration/src/orchestration/dags/*/pps.yaml
   - orchestration/src/orchestration/dags/config/staging_pipeline.py
-  - pps/config.yaml
   members: []
 evidence:
 - id: spec-problem

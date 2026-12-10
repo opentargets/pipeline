@@ -66,7 +66,6 @@ def _conf(spark_submit: bool, monkeypatch: pytest.MonkeyPatch, **features: bool)
     return dict(conf.getAll())
 
 
-@pytest.mark.no_shared_spark
 class TestJarConfiguration:
     def test_delta(self, monkeypatch: pytest.MonkeyPatch) -> None:
         conf = _conf(spark_submit=False, monkeypatch=monkeypatch, add_delta_lake=True)

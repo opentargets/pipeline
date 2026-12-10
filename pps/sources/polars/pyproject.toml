@@ -24,11 +24,6 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-m 'not spark and not e2e'"
-markers = [
-  "spark: the test starts a JVM",
-  "e2e: the test runs a real step against the test environment, never in CI",
-]
 
 [tool.ruff]
 extend = "../../../ruff.toml"

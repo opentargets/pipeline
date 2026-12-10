@@ -24,11 +24,6 @@ repos:
         files: ^pps/(?!sources/)
         always_run: false
       - id: ty
-        name: ty pps-spark
-        args: [--directory, pps/sources/spark]
-        files: ^pps/sources/spark/
-        always_run: false
-      - id: ty
         name: ty pts
         args: [--directory, pts]
         files: ^pts/
@@ -43,6 +38,17 @@ repos:
         args: [--directory, datamodels]
         files: ^datamodels/
         always_run: false
+
+  - repo: local
+    hooks:
+      # uv check runs ty in the workspace root environment, which is core's; a member is
+      # checked in its own environment, as `make lint` does
+      - id: ty-pps-spark
+        name: ty pps-spark
+        entry: make -C pps lint MEMBER=spark
+        language: system
+        files: ^pps/sources/spark/
+        pass_filenames: false
 
   - repo: https://github.com/google/yamlfmt
     rev: v0.21.0

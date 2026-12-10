@@ -180,11 +180,6 @@ def load(root: Path = ROOT) -> tuple[list[Decision], list[str]]:
     return records, [f'{path}: {p}' for path, found in problems.items() for p in found]
 
 
-def check(root: Path = ROOT) -> list[str]:
-    """Problems with the records under the workspace `root`, as `<path>: <message>`."""
-    return load(root)[1]
-
-
 def _valid(root: Path) -> list[Decision]:
     records, problems = load(root)
     if problems:

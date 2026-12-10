@@ -7,7 +7,12 @@ import pytest
 import yaml
 
 from pps.core import main
-from pps.decisions import check, decisions_for, export
+from pps.decisions import decisions_for, export, load
+
+
+def check(root: Path) -> list[str]:
+    """Problems with the records under `root`, as `<path>: <message>`."""
+    return load(root)[1]
 
 PPS_SCRIPT = Path(sys.executable).parent / 'pps'
 PPS_WIDE = 'docs/decisions'

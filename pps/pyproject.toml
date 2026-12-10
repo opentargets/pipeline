@@ -32,12 +32,8 @@ members = ["sources/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-m 'not spark and not e2e and not network'"
-markers = [
-  "spark: the test starts a JVM",
-  "e2e: the test runs a real step against the test environment, never in CI",
-  "network: the test reads the package index; CI runs it through `make test`",
-]
+addopts = "-m 'not network'"
+markers = ["network: the test reads the package index; CI runs it through `make test`"]
 
 [tool.ruff]
 extend = "../ruff.toml"

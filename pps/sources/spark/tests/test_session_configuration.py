@@ -99,7 +99,6 @@ def _conf_dict(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.no_shared_spark
 class TestS3ConnectorConfiguration:
     """_build_config sets the correct S3A Hadoop keys when add_s3_connector=True."""
 
@@ -162,7 +161,6 @@ class TestS3ConnectorConfiguration:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.no_shared_spark
 class TestGCSConnectorConfiguration:
     """_build_config sets the correct GCS Hadoop connector keys when add_gcs_connector=True."""
 
@@ -234,7 +232,6 @@ def _requested_conf(**session_kwargs: Any) -> dict[str, str]:
     return requested
 
 
-@pytest.mark.no_shared_spark
 @pytest.mark.usefixtures('_no_spark_session')
 class TestGCSConnectorByDefault:
     """A Session that starts its own JVM reads and writes gs:// paths; one under spark-submit uses the cluster's."""
