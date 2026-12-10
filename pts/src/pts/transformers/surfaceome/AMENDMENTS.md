@@ -470,3 +470,21 @@ Checklist, 2026-12-10 (`validate-pipeline-step`, on the 50-gene staging snapshot
   code the step imports or the pis sources of its inputs.
 - Tests: pts 5,338 passed, 172 skipped; pis 22; orchestration DAG validation and staging config 20;
   pos Croissant 25; datamodels 2,072. Ruff check clean; four branch files reformatted.
+
+Full run, 2026-12-10: the `surfaceome_staging` DAG on every candidate, code `0a3bcf5a` (pts image
+`26.12.0.dev1.surfaceome-staging.fef063d`), Haiku 5.5, `max_compute: 6000`. Snapshot
+`gs://surfaceome_staging/26.12/surfaceome_literature/claude-haiku-5-5-pe3954a6d/`. The pts step took
+2.5 hours: the sentence pass, then six batches of up to 1,000 genes, about 20 minutes each, sent one
+after another. Cost about $9 (Haiku about $4, the VM about $5); both VMs were deleted.
+
+- 6,539 rows: 5,747 answered, 792 `no_sentences`. 14 genes are missing: every attempt (53 in all)
+  ended in a refusal. They are TYRO3, CLEC4M, STX2, EFNB2, LDLR, THBS1, PCDH10, SV2A, PDPN, LDLRAD3,
+  CLEC4G, TMPRSS2, PSG5 and EFNA4, mostly virus entry receptors. The candidate run of 2026-12-08 answered
+  all 14 from the same requests, model, prompt and effort.
+- Verdicts: 2,087 `no`, 2,086 `yes`, 974 `contextual`, 1,392 `insufficient_evidence` (792 never sent);
+  11 demoted by the quote check. Claims: 27,478 of 27,960 kept (256 `doc_not_shown`, 226
+  `quote_not_in_sentence`).
+- Against the candidate run: 5,190 of 5,745 verdicts agree (90.3%), the run-to-run spread.
+- Against their release, answered genes: 4,038 of 5,088 agree (79.4%), kappa 0.67, as in the candidate
+  run (79%, 0.67).
+- The snapshot is write-once, so a rerun that answers the 14 genes conflicts with it.
