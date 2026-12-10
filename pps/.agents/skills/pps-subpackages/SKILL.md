@@ -8,7 +8,7 @@ description: Create or change a pps workspace member (`pps/sources/<name>/`) - i
 A **member** is a package of the uv workspace `pps/`: folder `sources/<name>/`,
 distribution `pps-<name>`, import package `pps_<name>`, with its own `pyproject.toml`,
 `src/` and `tests/`. **Core** is the root package `pps`: the CLI, the Otter runner, step
-resolution, and the transfer I/O of `src/pps/io/` and `src/pps/external/`. The workspace
+resolution, local runs and the tooling. The workspace
 has one lockfile, `uv.lock`. The ingestion process is in
 [pps/AGENTS.md](../../../AGENTS.md). Run the commands below from the repository root.
 
