@@ -28,8 +28,12 @@ TASKS_ENTRY_POINT_GROUP = 'pps.tasks'
 DOCKERFILE = 'Dockerfile'
 REPO_TRIGGERS = frozenset({'ruff.toml', '.github/workflows/check.yaml'})
 """Repository files outside the workspace whose change affects every member."""
-REPO_TRIGGER_FOLDERS = ('orchestration/tests/fixtures/pps_step_configs/',)
-"""Repository folders outside the workspace whose change affects every member: local-run golden files."""
+REPO_TRIGGER_FOLDERS = (
+    'orchestration/tests/fixtures/pps_step_configs/',
+    'orchestration/src/orchestration/dags/pps_smoke/',
+    'orchestration/src/orchestration/dags/pps_smoke_batch/',
+)
+"""Repository folders outside the workspace whose change affects every member: golden files and smoke DAGs."""
 
 
 def canonical_name(name: str) -> str:

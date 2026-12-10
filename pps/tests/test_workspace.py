@@ -117,7 +117,6 @@ def test_spark_member_depends_on_core():
         (['pps/sources/gone/pyproject.toml'], []),
         (['pis/src/pis/core.py', 'pps-like/file'], []),
         (['pps/docs/decisions/0001-use-a-uv-workspace.md', 'pps/docs/sources/a/status.yaml'], []),
-        (['orchestration/src/orchestration/dags/pps_smoke/config.yaml'], []),
     ],
 )
 def test_a_member_change_selects_the_member_and_its_dependants(
@@ -137,6 +136,8 @@ def test_a_member_change_selects_the_member_and_its_dependants(
         'ruff.toml',
         '.github/workflows/check.yaml',
         'orchestration/tests/fixtures/pps_step_configs/pps_smoke.smoke.yaml',
+        'orchestration/src/orchestration/dags/pps_smoke/config.yaml',
+        'orchestration/src/orchestration/dags/pps_smoke_batch/pps.yaml',
     ],
 )
 def test_a_shared_change_selects_every_member(workspace: Path, changed: str):
