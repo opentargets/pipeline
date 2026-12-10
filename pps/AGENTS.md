@@ -66,6 +66,11 @@ A one-time source moves from `integrated` to `frozen` when a person asks for it.
   is a separate PR.
 - Before changing a path, run `uv run --frozen pps adr for <path>` and follow the
   accepted decisions it lists.
+- Every pps step, on Dataproc or Batch, runs in the project `open-targets-genetics-dev`.
+  Member images are published there, to the Artifact Registry repository `pps`
+  (`europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/pps-<name>:<version>`).
+  A pps step on a cluster in another project, or a Batch pps step that names a project,
+  fails DAG import.
 
 ## Skills
 

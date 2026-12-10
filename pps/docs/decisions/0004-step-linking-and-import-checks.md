@@ -33,6 +33,12 @@ evidence:
 - id: spec-testing
   source: 'vault: Projects/pre-pipeline-stage/PRD/2026-12-09-pps-foundations.md, Testing Decisions'
   claim: Orchestration unit tests cover each import-time check with a broken config, and a DagBag-style test covers a DAG mixing pps and standalone steps.
+- id: decision-genetics-project
+  source: 'User decision of 2026-12-10, pps genetics-dev registry slice (branch feat/pps-genetics-registry)'
+  claim: Every pps step, on Dataproc or Batch, runs in open-targets-genetics-dev, the project of the member images; a pps step whose cluster or Batch job is in another project fails DAG import, naming the DAG, the step and the rule; standalone steps are unaffected.
+- id: check-projects
+  source: orchestration/src/orchestration/models/staging_dag/pps_checks.py
+  claim: check_projects rejects a Dataproc pps step whose cluster project_id is not open-targets-genetics-dev and a Batch pps step whose definition names project_id or project; a Batch job runs in the operator default project, open-targets-genetics-dev.
 ---
 
 # DAG steps link to pps.yaml by name and fail at import when inconsistent
@@ -40,6 +46,7 @@ evidence:
 ## Context
 
 A typo in a step name, a step defined twice, dead config and a call into code that is not installed each pass silently unless DAG import rejects them [spec-import-checks].
+The member images live in `open-targets-genetics-dev`, and a pps step is to run in that project [decision-genetics-project].
 Step resolution maps `<member>.<function>` to the function in `pps_<member>.steps` and validates its settings model [step-module].
 
 ## Decision
@@ -54,6 +61,9 @@ The builder runs five import-time checks [spec-five]. DAG import fails when:
 - a step of `pps.yaml` is used by no DAG step [spec-import-checks];
 - a function lies outside the member that `pps.yaml` declares and that member's workspace dependencies [spec-import-checks];
 - a `${…}` used by a step has no value after the merge, or has no default in `pps.yaml` [spec-placeholders].
+
+DAG import also fails when a pps step runs outside `open-targets-genetics-dev`, the project of the member images: a Dataproc pps step on a cluster in another project, or a Batch pps step whose definition names a project [decision-genetics-project] [check-projects].
+A standalone step is not checked by this rule.
 
 DAG import also enforces the placeholder rules of decision 5: `{{…}}` only in `config.yaml`, and `${…}` only in `pps.yaml` [spec-placeholders].
 

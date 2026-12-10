@@ -50,7 +50,8 @@ Placeholders are `${name}` or `$name`. Every placeholder has a default in `scrat
 A step of `config.yaml` whose name is a step of `pps.yaml` runs that pps step. Its
 `definition` holds only where it runs:
 
-- `kind: dataproc`: `cluster`;
+- `kind: dataproc`: `cluster`, a cluster in `open-targets-genetics-dev` (no `project_id`,
+  or that project);
 - `kind: batch`: `instance_resource_spec` (required), and any of `instance`,
   `service_account_email`, `service_account_scopes`, `max_run_duration`,
   `max_retry_count`, `exit_codes`. The member needs its `Dockerfile` stage
@@ -90,7 +91,10 @@ Parsing the DAG fails, naming the DAG, the step and the rule, when:
   dependencies;
 - a `${…}` has no value after the merge, or no default in the `pps.yaml` scratchpad;
 - `pps.yaml` contains `{{`, or `config.yaml` contains `${`;
-- a `batch` pps step runs a member with no `Dockerfile` stage.
+- a `batch` pps step runs a member with no `Dockerfile` stage;
+- a pps step runs outside `open-targets-genetics-dev`: a `dataproc` pps step on a cluster
+  with another `project_id`, or a `batch` pps step whose definition names `project_id` or
+  `project`. A Batch job runs in `open-targets-genetics-dev` already.
 
 Run the checks from `orchestration/`, after `make dev-orchestration` from the repository
 root (pytest is in the `test` group):

@@ -7,7 +7,9 @@ description: Run a pps step locally, build a member dev version, or run a pps st
 
 A pps DAG is a staging DAG whose folder has a `pps.yaml` (`pps-dag-config`). Its pps steps
 run the member version pinned by `pps_version`: a Dataproc cluster installs the member from
-its git tag, and a Google Batch step runs the member image of that tag. The root skill
+its git tag, and a Google Batch step runs the member image of that tag, from
+`europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/pps-<name>:<version>`. Every pps
+step runs in `open-targets-genetics-dev`. The root skill
 [`staging-dag-run`](../../../../.agents/skills/staging-dag-run/SKILL.md) covers the generic
 parts: logins, quota, running `dag.test()` from a laptop, watching Dataproc jobs and
 deleting clusters. This skill adds the pps parts. The ingestion process is in
@@ -42,7 +44,7 @@ A **dev version** is `<version>.dev<N>` in the member's `pyproject.toml`; its ta
    unpushed commit.
 2. From the repository root, run `make -C pps build MEMBER=<name>` and answer `y`. It pushes the tag, and the tag
    workflow checks the member and, for a member with a `Dockerfile` stage, publishes its
-   image.
+   image to the `pps` repository of `open-targets-genetics-dev`.
 3. Set `pps_version` of the `test` environment to `0.0.0.dev<N>.<branch>.<sha>`, as the
    tag printed it.
 

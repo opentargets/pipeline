@@ -86,6 +86,12 @@ member on core:
 docker build --target smoke_polars -t pps-smoke-polars .
 ```
 
+The tag workflow publishes a member image to the Artifact Registry repository `pps` of
+`open-targets-genetics-dev`, as
+`europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/pps-<name>:<version>`. Every pps
+step, on Dataproc or Batch, runs in `open-targets-genetics-dev`, and a staging DAG whose pps
+step runs in another project fails to import.
+
 
 ## Development
 

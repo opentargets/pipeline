@@ -87,7 +87,9 @@ fails when it is stale; member CI runs it on PRs. Orchestration CI validates a D
 - A member is released when its folder, a member it depends on, its lockfile export or its
   `Dockerfile` stage changed since its last tag. Docs, `.agents/` and Markdown never
   release it.
-- A member with a `Dockerfile` stage gets an image in Artifact Registry at each release.
+- A member with a `Dockerfile` stage gets an image at each release, in the Artifact
+  Registry repository `pps` of `open-targets-genetics-dev`:
+  `europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/pps-<name>:<version>`.
 - Core `pps` follows the rc/final versions of the other packages and is bumped only by
   core changes. A change only to core's tests, `pps/tests/`, releases nothing.
 
