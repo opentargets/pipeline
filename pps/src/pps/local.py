@@ -21,6 +21,8 @@ from typing import Any
 
 import yaml
 
+from pps.errors import PpsError, UnknownEnvironmentError, UnknownStepError
+
 ENV_OPTION = '--env'
 """The option selecting the environment of `config.yaml` a local run takes its values from."""
 LOCAL_FOLDER = 'local'
@@ -59,15 +61,16 @@ def step_config(pps_path: Path, step: str, env: str) -> dict[str, Any]:
     """Return the one-step config of `step` with the values of `env`, from the `config.yaml` next to `pps_path`.
 
     Raises:
-        ValueError: If `env` is not an environment of `config.yaml`, or `step` not a step of `pps.yaml`.
+        UnknownEnvironmentError: If `env` is not an environment of `config.yaml`.
+        UnknownStepError: If `step` is not a step of `pps.yaml`.
     """
     pps = yaml.safe_load(pps_path.read_text())
     config_path = pps_path.parent / 'config.yaml'
     environments = yaml.safe_load(config_path.read_text()).get('environments') or {}
     if env not in environments:
-        raise ValueError(f'environment {env} is not in {config_path}: {sorted(environments)}')
+        raise UnknownEnvironmentError(f'environment {env} is not in {config_path}: {sorted(environments)}')
     if step not in pps.get('steps', {}):
-        raise ValueError(f'step {step} is not in {pps_path}: {sorted(pps.get("steps", {}))}')
+        raise UnknownStepError(f'step {step} is not in {pps_path}: {sorted(pps.get("steps", {}))}')
     defaults = {
         key: [stringify(item) for item in value] if isinstance(value, list) else stringify(value)
         for key, value in (pps.get('scratchpad') or {}).items()
@@ -100,7 +103,7 @@ def with_environment(argv: list[str]) -> list[str]:
         raise SystemExit(f'{ENV_OPTION} needs -c <dag folder>/pps.yaml')
     try:
         config = step_config(known.config_path, known.step, known.env)
-    except ValueError as e:
+    except PpsError as e:
         raise SystemExit(str(e)) from e
     output = config['scratchpad']['output'] = local_output(config['scratchpad']['output'])
     print(f'pps: local run of {known.step} in {known.env}, output {output}', file=sys.stderr)  # noqa: T201

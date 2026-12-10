@@ -18,13 +18,11 @@ from typing import Any, get_type_hints
 
 from pydantic import BaseModel
 
+from pps.errors import InvalidStepError
+
 STEPS_MODULE = 'steps'
 
 StepFunction = Callable[[Any, Any], None]
-
-
-class InvalidStepError(ValueError):
-    """A step reference does not resolve to a valid step function."""
 
 
 def resolve_step(reference: str) -> tuple[StepFunction, type[BaseModel]]:

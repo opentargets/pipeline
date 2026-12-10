@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from pps_spark.connectors import S3Config, parse_endpoint_url
+from pps_spark.errors import InvalidEndpointError, MissingEnvironmentVariableError
 
 S3_CONFIG_FILE = Path(__file__).parent / 'data_samples' / 'example_s3_config.json'
 
@@ -78,7 +79,7 @@ def test_from_env() -> None:
 def test_from_env_missing_variable(s3_env: pytest.MonkeyPatch, name: str) -> None:
     s3_env.delenv(name)
 
-    with pytest.raises(ValueError, match=f'{name} environment variable is not set'):
+    with pytest.raises(MissingEnvironmentVariableError, match=f'{name} environment variable is not set'):
         S3Config.from_env()
 
 
@@ -107,21 +108,21 @@ def test_parse_endpoint_url(endpoint: str, host: str, port: int) -> None:
     ],
 )
 def test_parse_endpoint_url_rejects_invalid_endpoints(endpoint: str, message: str) -> None:
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(InvalidEndpointError, match=message):
         parse_endpoint_url(endpoint)
 
 
 def test_from_env_rejects_an_invalid_endpoint(s3_env: pytest.MonkeyPatch) -> None:
     s3_env.setenv('AWS_ENDPOINT_URL', 'http://s3.my-domain.com:9000')
 
-    with pytest.raises(ValueError, match='only connects over https'):
+    with pytest.raises(InvalidEndpointError, match='only connects over https'):
         S3Config.from_env()
 
 
 def test_from_env_rejects_an_empty_endpoint(s3_env: pytest.MonkeyPatch) -> None:
     s3_env.setenv('AWS_ENDPOINT_URL', '')
 
-    with pytest.raises(ValueError, match='AWS_ENDPOINT_URL environment variable is not set'):
+    with pytest.raises(MissingEnvironmentVariableError, match='AWS_ENDPOINT_URL environment variable is not set'):
         S3Config.from_env()
 
 

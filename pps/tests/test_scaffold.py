@@ -22,6 +22,7 @@ import yaml
 from pps import scaffold as scaffold_module
 from pps import status
 from pps.core import TOOLS
+from pps.errors import RelockError
 from pps.scaffold import main, scaffold
 from pps.workspace import ROOT, affected, members
 
@@ -189,7 +190,7 @@ def test_a_failed_relock_removes_what_the_scaffold_wrote(tmp_path: Path):
     root = workspace_copy(tmp_path)
     lockfile = (root / 'uv.lock').read_text()
 
-    with pytest.raises(ValueError, match='`false` failed'):
+    with pytest.raises(RelockError, match='`false` failed'):
         scaffold(root, NAME, 'incremental', lock=['false'])
 
     assert not (root / 'sources' / NAME).exists()
@@ -207,7 +208,7 @@ def test_a_failed_schema_generation_removes_what_the_scaffold_wrote(tmp_path: Pa
 
     monkeypatch.setattr(scaffold_module, 'member_schema', broken)
 
-    with pytest.raises(ValueError, match='import failed'):
+    with pytest.raises(RuntimeError, match='import failed'):
         scaffold(root, NAME, 'one-time', lock=None)
     assert not (root / 'sources' / NAME).exists()
     assert list((root / 'docs' / 'sources').iterdir()) == []

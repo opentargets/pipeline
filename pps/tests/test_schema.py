@@ -12,8 +12,9 @@ import pytest
 from pydantic import BaseModel
 
 from pps.core import TOOLS
+from pps.errors import InvalidStepError, NotAMemberError
 from pps.schema import main, member_schema
-from pps.step import InvalidStepError, resolve_step
+from pps.step import resolve_step
 
 
 class BaseSettings(BaseModel):
@@ -104,7 +105,7 @@ def test_a_member_without_steps_has_an_empty_schema(root: Path):
 
 
 def test_core_has_no_schema(root: Path):
-    with pytest.raises(ValueError, match='pps is not a workspace member'):
+    with pytest.raises(NotAMemberError, match='pps is not a workspace member'):
         member_schema('pps', root)
 
 

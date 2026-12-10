@@ -26,6 +26,7 @@ from typing import Any
 
 import yaml
 
+from pps.errors import InvalidMemberNameError, MemberExistsError, NoUvPinError, PpsError, RelockError
 from pps.schema import SCHEMA_FILE, member_schema, render
 from pps.status import STATUS_FILE, Kind, Phase, Status
 from pps.workspace import DOCKERFILE, DOCS, ROOT, SOURCES, canonical_name
@@ -149,11 +150,11 @@ def lock_command(root: Path) -> list[str]:
     """`uv lock` with the uv of the workspace Dockerfile: through uvx unless the uv on PATH is that one.
 
     Raises:
-        ValueError: If the Dockerfile names no uv image.
+        NoUvPinError: If the Dockerfile names no uv image.
     """
     found = UV_IMAGE.search((root / DOCKERFILE).read_text()) if (root / DOCKERFILE).exists() else None
     if not found:
-        raise ValueError(f'{root / DOCKERFILE} names no ghcr.io/astral-sh/uv image to pin uv')
+        raise NoUvPinError(f'{root / DOCKERFILE} names no ghcr.io/astral-sh/uv image to pin uv')
     pin = found[1]
     try:
         current = subprocess.run(['uv', '--version'], capture_output=True, text=True, check=False).stdout.split()
@@ -166,14 +167,15 @@ def check_new(root: Path, name: str, kind: str) -> None:
     """Check that `name` can be scaffolded under the workspace `root`.
 
     Raises:
-        ValueError: If the name is no snake_case identifier, or the member or its docs exist.
+        InvalidMemberNameError: If the name is no snake_case identifier.
+        MemberExistsError: If the member or its docs exist.
     """
     if not NAME.fullmatch(name):
-        raise ValueError(f'{name!r} is not a snake_case name, e.g. gwas_catalog')
+        raise InvalidMemberNameError(f'{name!r} is not a snake_case name, e.g. gwas_catalog')
     if (member := root / SOURCES / name).exists():
-        raise ValueError(f'{member} exists')
+        raise MemberExistsError(f'{member} exists')
     if kind != SHARED and (docs := root / DOCS / SOURCES / name).exists():
-        raise ValueError(f'{docs} exists')
+        raise MemberExistsError(f'{docs} exists')
 
 
 def _first_missing(root: Path, path: Path) -> Path:
@@ -187,26 +189,31 @@ def scaffold(root: Path, name: str, kind: str, lock: list[str] | None) -> list[P
     """Write the member `name`, and the docs of a datasource, under the workspace `root`, then run `lock` there.
 
     `lock` is the relock command (`lock_command`); None skips the relock. On any failure,
-    the folders the scaffold created are removed. Returns the files written.
+    the folders the scaffold created are removed and the failure propagates. Returns the
+    files written.
 
     Raises:
-        ValueError: If `check_new` fails, or writing, schema generation or the relock fails.
+        InvalidMemberNameError: If the name is no snake_case identifier.
+        MemberExistsError: If the member or its docs exist.
+        RelockError: If the relock fails.
     """
     check_new(root, name, kind)
     member = root / SOURCES / name
     docs = root / DOCS / SOURCES / name
     created = [_first_missing(root, member), *([_first_missing(root, docs)] if kind != SHARED else [])]
+    succeeded = False
     try:
         files = _write_member(root, name, kind, member, docs)
         if lock is not None:
             locked = subprocess.run(lock, cwd=root, capture_output=True, text=True, check=False)
             if locked.returncode != 0:
-                raise ValueError(f'`{" ".join(lock)}` failed in {root}:\n{locked.stderr}')
-    except Exception as e:
-        for folder in created:
-            shutil.rmtree(folder, ignore_errors=True)
-        removed = ', '.join(str(f.relative_to(root)) for f in created)
-        raise ValueError(f'{e}\nscaffold of {name} failed; removed {removed}') from e
+                raise RelockError(f'`{" ".join(lock)}` failed in {root}:\n{locked.stderr}')
+        succeeded = True
+    finally:
+        if not succeeded:
+            for folder in created:
+                if folder.exists():
+                    shutil.rmtree(folder)
     return files
 
 
@@ -244,7 +251,7 @@ def main(argv: list[str]) -> int:
         check_new(root, args.name, args.kind)
         command = lock_command(root)
         written = scaffold(root, args.name, args.kind, command)
-    except ValueError as e:
+    except PpsError as e:
         print(e, file=sys.stderr)  # noqa: T201
         return 1
     for path in written:

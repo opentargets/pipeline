@@ -9,6 +9,7 @@ from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 from pps.step import resolve_step
 
+from pps_spark.errors import InvalidSessionSettingsError
 from pps_spark.session import Session
 
 
@@ -31,14 +32,14 @@ def session_kwargs(session: dict[str, Any]) -> dict[str, Any]:
     dataproc job), and local otherwise.
 
     Raises:
-        ValueError: If an argument is not accepted by `Session`.
+        InvalidSessionSettingsError: If an argument is not accepted by `Session`.
     """
     spark_uri = 'yarn' if 'PYSPARK_GATEWAY_PORT' in os.environ else 'local[*]'
     kwargs = {'spark_uri': spark_uri, 'app_name': 'pps', **session}
     try:
         inspect.signature(Session).bind(**kwargs)
     except TypeError as e:
-        raise ValueError(f'invalid session settings {session}: {e}') from e
+        raise InvalidSessionSettingsError(f'invalid session settings {session}: {e}') from e
     return kwargs
 
 

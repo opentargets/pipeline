@@ -15,6 +15,8 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, SecretStr, model_validator
 
+from pps_spark.errors import InvalidEndpointError, MissingEnvironmentVariableError
+
 DEFAULT_ENDPOINT_URL = 'https://s3.amazonaws.com'
 """AWS S3 endpoint used when `AWS_ENDPOINT_URL` is not set."""
 HTTPS_PORT = 443
@@ -174,14 +176,14 @@ class S3Config(BaseModel):
         """
         endpoint_url = os.getenv('AWS_ENDPOINT_URL', DEFAULT_ENDPOINT_URL)
         if not endpoint_url:
-            raise ValueError('AWS_ENDPOINT_URL environment variable is not set.')
+            raise MissingEnvironmentVariableError('AWS_ENDPOINT_URL environment variable is not set.')
         host, port = parse_endpoint_url(endpoint_url)
         access_key_id = os.getenv('AWS_ACCESS_KEY_ID')
         if access_key_id is None:
-            raise ValueError('AWS_ACCESS_KEY_ID environment variable is not set.')
+            raise MissingEnvironmentVariableError('AWS_ACCESS_KEY_ID environment variable is not set.')
         secret_access_key = os.getenv('AWS_SECRET_ACCESS_KEY')
         if secret_access_key is None:
-            raise ValueError('AWS_SECRET_ACCESS_KEY environment variable is not set.')
+            raise MissingEnvironmentVariableError('AWS_SECRET_ACCESS_KEY environment variable is not set.')
         return cls(
             s3_host_port=port,
             s3_host_url=host,
@@ -203,11 +205,11 @@ def parse_endpoint_url(endpoint_url: str) -> tuple[str, int]:
     invalid = f"AWS_ENDPOINT_URL '{endpoint_url}' must be 'host[:port]' or 'https://host[:port]'"
     url = urlsplit(endpoint_url if '://' in endpoint_url else f'https://{endpoint_url}')
     if url.scheme != 'https':
-        raise ValueError(f'{invalid}: the S3 connector only connects over https.')
+        raise InvalidEndpointError(f'{invalid}: the S3 connector only connects over https.')
     if url.path not in ('', '/') or url.query or url.fragment or url.username or not url.hostname:
-        raise ValueError(f'{invalid}.')
+        raise InvalidEndpointError(f'{invalid}.')
     try:
         port = url.port
     except ValueError as e:
-        raise ValueError(f'{invalid}: the port must be an integer.') from e
+        raise InvalidEndpointError(f'{invalid}: the port must be an integer.') from e
     return url.hostname, port or HTTPS_PORT

@@ -7,7 +7,8 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from pps.step import InvalidStepError, resolve_step
+from pps.errors import InvalidStepError
+from pps.step import resolve_step
 
 
 class ExampleSettings(BaseModel):

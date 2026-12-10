@@ -40,6 +40,7 @@ from typing import Annotated, Any, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from pps.errors import InvalidDecisionRecordsError, OutsideRepositoryError, PpsError
 from pps.workspace import DOCS, ROOT, SOURCES, canonical_name
 
 FOLDERS = (f'{DOCS}/decisions', f'{DOCS}/{SOURCES}/*/decisions')
@@ -183,7 +184,7 @@ def load(root: Path = ROOT) -> tuple[list[Decision], list[str]]:
 def _valid(root: Path) -> list[Decision]:
     records, problems = load(root)
     if problems:
-        raise ValueError('\n'.join(problems))
+        raise InvalidDecisionRecordsError('\n'.join(problems))
     return records
 
 
@@ -214,7 +215,7 @@ def decisions_for(root: Path, path: str) -> list[Decision]:
     """Accepted records whose scope covers `path`, relative to the repository root.
 
     Raises:
-        ValueError: If any record has a problem.
+        InvalidDecisionRecordsError: If any record has a problem.
     """
     path = path.strip('/')
     package = owner(root, path)
@@ -230,7 +231,7 @@ def export(root: Path = ROOT) -> str:
     """Every record's path and frontmatter, as a JSON list.
 
     Raises:
-        ValueError: If any record has a problem.
+        InvalidDecisionRecordsError: If any record has a problem.
     """
     rows: list[dict[str, Any]] = [{'path': str(d.path), **d.frontmatter.model_dump(mode='json')} for d in _valid(root)]
     return json.dumps(rows, indent=2)
@@ -242,11 +243,11 @@ def _repository_path(repo: Path, path: str) -> str:
     The path is absolute or relative to the working directory, and need not exist.
 
     Raises:
-        ValueError: If the path lies outside the repository.
+        OutsideRepositoryError: If the path lies outside the repository.
     """
     resolved = Path(path).resolve()
     if not resolved.is_relative_to(repo):
-        raise ValueError(f'{path} is outside the repository {repo}')
+        raise OutsideRepositoryError(f'{path} is outside the repository {repo}')
     return resolved.relative_to(repo).as_posix()
 
 
@@ -270,7 +271,7 @@ def main(argv: list[str]) -> int:
                     print(f'{d.path}: {d.frontmatter.title}')  # noqa: T201
             case _:
                 print(export(root))  # noqa: T201
-    except ValueError as e:
+    except PpsError as e:
         print(e, file=sys.stderr)  # noqa: T201
         return 1
     return 0

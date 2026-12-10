@@ -20,6 +20,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from pps.errors import NotAMemberError, PpsError
 from pps.step import STEPS_MODULE, step_functions
 from pps.workspace import ROOT, canonical_name, dependencies, members
 
@@ -44,13 +45,13 @@ def member_schema(package: str, root: Path = ROOT) -> dict[str, Any]:
     whose `settings` argument is annotated with a pydantic model.
 
     Raises:
-        ValueError: If `package` is not a workspace member.
+        NotAMemberError: If `package` is not a workspace member.
     """
     all_members = members(root)
     by_package = {m.package: m for m in all_members if m.name}
     package = canonical_name(package)
     if package not in by_package:
-        raise ValueError(f'{package} is not a workspace member in {root / "sources"}')
+        raise NotAMemberError(f'{package} is not a workspace member in {root / "sources"}')
     schema: dict[str, Any] = {}
     for p in sorted({package, *dependencies(all_members, package)} & set(by_package)):
         name = by_package[p].name
@@ -76,7 +77,7 @@ def main(argv: list[str]) -> int:
 
     try:
         text = render(member_schema(args.package, root))
-    except ValueError as e:
+    except PpsError as e:
         print(e, file=sys.stderr)  # noqa: T201
         return 1
     member = next(m for m in members(root) if m.package == canonical_name(args.package))

@@ -1,5 +1,6 @@
 import pytest
 
+from pps_spark.errors import InvalidSessionSettingsError
 from pps_spark.tasks.pyspark import session_kwargs
 
 
@@ -26,5 +27,5 @@ def test_session_kwargs_keep_an_explicit_master(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_session_kwargs_reject_unknown_settings():
-    with pytest.raises(ValueError, match='invalid session settings'):
+    with pytest.raises(InvalidSessionSettingsError, match='invalid session settings'):
         session_kwargs({'start_hial': True})
