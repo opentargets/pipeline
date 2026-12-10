@@ -26,6 +26,14 @@
 			"path": "pos"
 		},
 		{
+			"name": "pep: smoke_dataproc",
+			"path": "pep/pipelines/smoke_dataproc"
+		},
+		{
+			"name": "pep: smoke_batch",
+			"path": "pep/pipelines/smoke_batch"
+		},
+		{
 			"name": "pipeline (root)",
 			"path": "."
 		}
