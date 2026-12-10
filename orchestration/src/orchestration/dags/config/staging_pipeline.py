@@ -15,7 +15,7 @@ from orchestration.models.staging_dag.placeholders import check_rendered
 from orchestration.models.staging_dag.pps import PPS_VERSION_KEY, PpsConfig
 from orchestration.models.staging_dag.pps_checks import check_images, check_placeholder_syntax, check_pps, check_steps
 from orchestration.models.staging_dag.step import StepKind
-from orchestration.utils.images import REGISTRY
+from orchestration.utils.images import PPS_REGISTRY
 
 if TYPE_CHECKING:
     from orchestration.models.staging_dag import StagingClusterConfig, StagingEnvironment
@@ -211,7 +211,7 @@ class StagingDagConfig:
     @property
     def pps_image(self) -> str:
         """The image of the member the Batch pps steps run, at its pinned version."""
-        return f'{REGISTRY}/{self.pps_package}:{self.pps_version}'
+        return f'{PPS_REGISTRY}/{self.pps_package}:{self.pps_version}'
 
     @property
     def pps_dataproc_steps(self) -> list[str]:

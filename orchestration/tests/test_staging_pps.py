@@ -485,7 +485,7 @@ class TestPpsBatchStep:
     def test_runs_the_member_image_at_the_pinned_version(self, tasks: dict[str, Any]) -> None:
         container = self.task_spec(tasks).runnables[0].container
         assert container.image_uri == (
-            f'europe-west1-docker.pkg.dev/open-targets-eu-dev/pipeline/pps-smoke-polars:{PPS_VERSION}'
+            f'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/pps-smoke-polars:{PPS_VERSION}'
         )
         assert container.entrypoint == 'pps'
         assert list(container.commands) == ['-s', 'smoke', '-c', '/mnt/pps/smoke.yaml']
@@ -585,7 +585,9 @@ def test_smoke_batch_dag_runs_the_member_image_at_its_pin() -> None:
     built: dict[str, Any] = {task.task_id: task for task in dag.tasks if isinstance(task, BaseOperator)}
     version = config.environment.scratchpad['pps_version']
     container = built['smoke.job'].job.task_groups[0].task_spec.runnables[0].container
-    assert container.image_uri == f'europe-west1-docker.pkg.dev/open-targets-eu-dev/pipeline/pps-smoke-polars:{version}'
+    assert container.image_uri == (
+        f'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/pps-smoke-polars:{version}'
+    )
     assert list(container.commands) == ['-s', 'smoke', '-c', '/mnt/pps/smoke.yaml']
     labels = dict(built['smoke.job'].labels)
     assert (labels['pps_package'], labels['pps_version']) == ('pps-smoke-polars', version.replace('.', '-'))
