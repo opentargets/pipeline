@@ -9,6 +9,8 @@ license = { text = "Apache-2.0" }
 dependencies = [
   "delta-spark==3.2.0",
   "hail==0.2.139",
+  "loguru>=0.7.3",
+  "opentargets-otter>=26.9.1",
   "pandas>=2.2.0",
   "pps",
   "pydantic>=2.11.0",
@@ -20,7 +22,7 @@ spark = "pps_spark.tasks"
 
 [dependency-groups]
 dev = ["ruff==0.17.6", "ty==0.0.115"]
-test = ["pyarrow>=21.0.0", "pytest>=9.0.3"]
+test = ["polars[deltalake]>=2.0.0,<3", "pyarrow>=21.0.0", "pytest>=9.0.3"]
 
 [tool.uv.sources]
 pps = { workspace = true }

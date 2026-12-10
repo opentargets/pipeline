@@ -8,15 +8,10 @@ requires-python = ">=3.11,<3.14"
 license = { text = "Apache-2.0" }
 
 dependencies = [
-  "aioftp>=0.25.1",
-  "gcsfs>=2025.7.0",
-  "google-cloud-storage>=3.11.0",
   "loguru>=0.7.3",
   "opentargets-otter>=26.9.1",
-  "polars[deltalake,fsspec]>=2.0.0,<3",
   "pydantic>=2.11.0",
   "pyyaml>=6.0.2",
-  "tqdm>=4.67.1",
 ]
 
 [dependency-groups]

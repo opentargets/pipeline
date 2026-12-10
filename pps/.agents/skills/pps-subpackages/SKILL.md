@@ -34,7 +34,8 @@ type that runs the step, so the member depends on the member of that task:
 
 The example step of the scaffold takes `session: Any` and writes with `pathlib`, to local
 paths only: a `gs://` destination becomes a local `gs:/` folder. Give the step the session
-type of its task, and write through polars or fsspec, which accept `gs://` paths.
+type of its task, and write through polars or fsspec, which accept `gs://` paths; the member
+declares the one it imports.
 
 ## Dependencies
 

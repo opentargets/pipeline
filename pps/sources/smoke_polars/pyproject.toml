@@ -10,9 +10,10 @@ dependencies = ["polars>=2.0.0,<3", "pps-polars", "pydantic>=2.11.0"]
 
 [dependency-groups]
 dev = ["ruff==0.17.6", "ty==0.0.115"]
-test = ["pytest>=9.0.3"]
+test = ["pps", "pytest>=9.0.3", "pyyaml>=6.0.2"]
 
 [tool.uv.sources]
+pps = { workspace = true }
 pps-polars = { workspace = true }
 
 [build-system]
