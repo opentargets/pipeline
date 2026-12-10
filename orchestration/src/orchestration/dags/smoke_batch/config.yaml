@@ -14,8 +14,8 @@ environments:
     input: {}
     output: gs://ot_orchestration/test/pep_smoke_batch/test/20261210T222638
     scratchpad:
-      pep_ref: '0000000000000000000000000000000000000000' # the full commit SHA of the branch under test, quoted
-      image_tag: '0000000'
+      pep_ref: '537adea956feda6d0e14a4f105a8601d27892d52' # the full commit SHA of the branch under test, quoted
+      image_tag: '537adea'
 
 setup:
   - build:
