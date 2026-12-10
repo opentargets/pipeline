@@ -6,12 +6,12 @@ env: test
 environments:
   prod:
     input: {}
-    output: gs://ot_orchestration/test/pps_smoke_batch/prod/20261210T095017
+    output: gs://ot_orchestration/test/pps_smoke_batch/prod/20261210T101534
     scratchpad:
       pps_version: 0.0.0.dev2.run-pps-smoke-batch.c77004c
   test:
     input: {}
-    output: gs://ot_orchestration/test/pps_smoke_batch/test/20261210T095017
+    output: gs://ot_orchestration/test/pps_smoke_batch/test/20261210T101534
     scratchpad:
       pps_version: 0.0.0.dev2.run-pps-smoke-batch.c77004c
 
