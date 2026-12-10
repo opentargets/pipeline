@@ -11,9 +11,7 @@ from airflow.models import DagBag
 from orchestration.dags.config.surfaceome_staging import SurfaceomeStagingConfig
 from orchestration.operators.gce import ComputeEngineRunContainerizedWorkloadSensor
 
-STAGING_CONFIG = (
-    Path(__file__).parents[1] / 'src' / 'orchestration' / 'dags' / 'config' / 'surfaceome_staging.yaml'
-)
+STAGING_CONFIG = Path(__file__).parents[1] / 'src' / 'orchestration' / 'dags' / 'config' / 'surfaceome_staging.yaml'
 REGISTRY = 'europe-west1-docker.pkg.dev/open-targets-eu-dev/pipeline'
 
 

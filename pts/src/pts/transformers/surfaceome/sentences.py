@@ -49,8 +49,20 @@ MATCH_COLUMNS = ['pmid', 'pmcid', 'section', 'year', 'type', 'mappedId', 'label'
 HASH_SEED = 7
 
 ROW_COLUMNS = [
-    'targetId', 'category', 'pub', 'pmid', 'pmcid', 'section', 'year', 'label', 'text', 'h', 'categories', 'score',
-    'cscore', 'title_drop',
+    'targetId',
+    'category',
+    'pub',
+    'pmid',
+    'pmcid',
+    'section',
+    'year',
+    'label',
+    'text',
+    'h',
+    'categories',
+    'score',
+    'cscore',
+    'title_drop',
 ]
 """Columns of a kept sentence, one row per category it is kept for. ``categories`` lists every category it
 matches; ``score`` is their best weight (ours, for carry-forward); ``cscore`` is their snippet score in
@@ -256,10 +268,7 @@ def select_sentences(
     by, descending = RANK
     ranked = (
         sentences
-        .filter(
-            ~pl.col('title_drop')
-            | (pl.col('pub').n_unique().over('targetId') < keywords['title_min_papers'])
-        )
+        .filter(~pl.col('title_drop') | (pl.col('pub').n_unique().over('targetId') < keywords['title_min_papers']))
         .sort(
             ['targetId', 'category', 'text', *by, 'pub', 'section'],
             descending=[False, False, False, *descending, False, False],

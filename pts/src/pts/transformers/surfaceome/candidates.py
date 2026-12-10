@@ -156,24 +156,20 @@ def candidates(
         )
         .with_columns(pl.col('surfaceCalls').cast(pl.List(SURFACE_CALL)))
     )
-    labels = (
-        targets
-        .select(
-            targetId='id',
-            approvedSymbol='approvedSymbol',
-            symbols=pl.concat_list(
-                pl.col('symbolSynonyms').list.eval(pl.element().struct.field('label')),
-                pl.col('obsoleteSymbols').list.eval(pl.element().struct.field('label')),
-            ),
-            uniprotIds=pl.col('proteinIds').list.eval(
-                pl.element().filter(pl.element().struct.field('source') == 'uniprot_swissprot').struct.field('id')
-            ),
-            functionDescriptions='functionDescriptions',
-        )
-        .with_columns(
-            symbols=pl.col('symbols').list.set_difference(pl.concat_list('approvedSymbol')).list.unique().list.sort(),
-            uniprotIds=pl.col('uniprotIds').list.unique().list.sort(),
-        )
+    labels = targets.select(
+        targetId='id',
+        approvedSymbol='approvedSymbol',
+        symbols=pl.concat_list(
+            pl.col('symbolSynonyms').list.eval(pl.element().struct.field('label')),
+            pl.col('obsoleteSymbols').list.eval(pl.element().struct.field('label')),
+        ),
+        uniprotIds=pl.col('proteinIds').list.eval(
+            pl.element().filter(pl.element().struct.field('source') == 'uniprot_swissprot').struct.field('id')
+        ),
+        functionDescriptions='functionDescriptions',
+    ).with_columns(
+        symbols=pl.col('symbols').list.set_difference(pl.concat_list('approvedSymbol')).list.unique().list.sort(),
+        uniprotIds=pl.col('uniprotIds').list.unique().list.sort(),
     )
     return (
         labels

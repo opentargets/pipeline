@@ -313,9 +313,7 @@ def bench_metrics(scored: pl.DataFrame, comparison: str = 'surfacebench') -> lis
     for subset, frame in (('all', scored), ('candidates', scored.filter(pl.col('candidate')))):
         answered = frame.filter(pl.col('verdict').is_in(ANSWERED))
         correct = answered.filter(pl.col('verdict') == pl.col('truthVerdict')).height
-        surface = answered.filter(
-            pl.col('verdict').is_in(SURFACE) == pl.col('truthVerdict').is_in(SURFACE)
-        ).height
+        surface = answered.filter(pl.col('verdict').is_in(SURFACE) == pl.col('truthVerdict').is_in(SURFACE)).height
         reason = answered.filter(pl.col('reason') == pl.col('truthReason')).height
         rows += [
             _rate(comparison, subset, 'coverage', answered.height, frame.height),
@@ -428,9 +426,12 @@ def judge_summary(judgements: pl.DataFrame, genes: pl.DataFrame) -> pl.DataFrame
     schema = {'set': pl.String, 'question': pl.String, 'answer': pl.String, 'n': pl.UInt32}
     if not frames:
         return pl.DataFrame(schema=schema)
-    return pl.concat(frames).select(
-        'set', 'question', 'answer', pl.col('n').cast(pl.UInt32)
-    ).sort('set', 'question', 'answer')
+    return (
+        pl
+        .concat(frames)
+        .select('set', 'question', 'answer', pl.col('n').cast(pl.UInt32))
+        .sort('set', 'question', 'answer')
+    )
 
 
 def judge_calibration(judgements: pl.DataFrame, scored: pl.DataFrame) -> pl.DataFrame:
