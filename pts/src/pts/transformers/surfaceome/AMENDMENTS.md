@@ -33,6 +33,13 @@ Only candidate genes: a target that UniProt, HPA or GO already places at the cel
 - The HPA and GO calls (source, isoform, location) are passed to the model as context. UniProt's are in the
   UniProt block instead (section 1.6), with every other UniProt location of the gene.
 - Ids come from the input release's target dataset, so they can lag the release being built by one.
+- A candidate with no selected sentence is not sent to the model (decided 2026-12-09). It is published as
+  `insufficient_evidence`, reason `other`, confidence `low`, with no claims and a null model verdict, and
+  marked `no_sentences` in `genes.parquet`. Theirs sent every gene, so their release answers most of these
+  from the model's own knowledge. In 26.12 they are 792 of 6,553 candidates: only 28 are absent from the
+  literature match; the rest are named only in gene lists (GWAS hits, expression signatures), mostly
+  olfactory receptors (345) and Ig/TCR gene segments (about 180). Their release answers 559 of them
+  (142 `yes`, 245 `contextual`, 172 `no`); this is a coverage gap against theirs, stated in the docs.
 
 ### 1.3 Verdict (done)
 
@@ -222,20 +229,23 @@ Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per catego
   "strong keyword" in place of the MoA mechanism cue).
 - Test runs: `target_ids` and `sample_size` limit the genes; `max_compute` aborts before any batch. A
   limited run publishes under its own suffixed snapshot path.
-- Output: `data.parquet` (one row per gene), `claims.parquet` (every claim, valid or not, with its
-  source sentence) and `genes.parquet` (every gene sent, extracted or failed, carried or not).
+- Output: `data.parquet` (one row per candidate), `claims.parquet` (every claim, valid or not, with its
+  source sentence) and `genes.parquet` (every candidate: extracted, failed or no_sentences, carried or
+  not).
 
 ### 2.4 Where it runs (done: pis and pts config; planned: DAG)
 
 - Its own staging DAG, `surfaceome_staging`, and its own bucket, `gs://surfaceome_staging`. Not in the
   release pipeline.
 - Inputs are copied by pis from the latest published release (`surfaceome_literature` step):
-  literature match, target, and `uniprot_locations.tsv.gz` from that release's pipeline run.
+  literature match, target, and `uniprot_locations.tsv.gz` from that release's pipeline run. Set to
+  release 26.12 and run `do/platform-2612-3`, the inputs of the evaluation runs (2026-12-09).
 - Release (written; not yet in the `unified_pipeline` DAG): pis copies the pinned snapshot
   (`surfaceome_release`, `surfaceome_tag`), and `surfaceome.target_surface_accessibility` checks its tag
   and writes `output/target_surface_accessibility`. One row per target, with valid claims nested (PubMed or
   PMC id, section, year, claim type, direction, evidence type) and no quotes (D7). Every answered gene
-  is in it, `insufficient_evidence` included; targets not in the release's target dataset are dropped.
+  is in it, `insufficient_evidence` included (also for a candidate with no sentence, section 1.2);
+  targets not in the release's target dataset are dropped.
   It is loaded for the Platform and PPP, with its own Croissant record set.
 - The release steps go into the `unified_pipeline` DAG in a follow-up PR, once the full snapshot is staged
   and pinned, so no release fails on a placeholder.

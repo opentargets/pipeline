@@ -199,7 +199,8 @@ class TargetSurfaceAccessibility(DatasetModel):
     verdict: Annotated[SurfaceVerdict, PolarsDtype(pl.Enum)] = Field(
         description=(
             'Whether the protein is reachable from outside the cell: yes, contextual (only in some cells or '
-            'states), no, or insufficient_evidence when the sentences do not settle it or no claim was found in them'
+            'states), no, or insufficient_evidence when the sentences do not settle it, no claim was found in them, '
+            'or no sentence about its location was found (then claims is empty)'
         )
     )
     reason: SurfaceReason = Field(description='The mechanism behind the verdict (e.g. gpi_anchored, secreted_only)')

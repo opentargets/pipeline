@@ -101,6 +101,32 @@ def gene_row(
     }
 
 
+def no_sentence_row(gene: Mapping[str, Any]) -> dict:
+    """The published answer of a gene no sentence was selected for, with ``GENE_SCHEMA`` fields.
+
+    It is never sent to the model: ``insufficient_evidence`` and ``other``, no claims, no model verdict.
+    """
+    return {
+        'targetId': gene['targetId'],
+        'approvedSymbol': gene['approvedSymbol'],
+        'verdict': DEMOTED_VERDICT,
+        'reason': DEMOTED_REASON,
+        'modelVerdict': None,
+        'modelReason': None,
+        'reasonFitsVerdict': None,
+        'topology': 'unknown',
+        'restrictions': [],
+        'risks': [],
+        'confidence': 'low',
+        'claims': [],
+        'validClaims': 0,
+        'droppedClaims': 0,
+        'docIds': [],
+        'sentences': 0,
+        'carried': False,
+    }
+
+
 def claim_frame(rows: list[dict]) -> pl.DataFrame:
     """Claim rows as a frame of ``CLAIM_SCHEMA``."""
     return pl.DataFrame(rows, schema=CLAIM_SCHEMA)

@@ -44,10 +44,10 @@ scratchpad:
   moa_tag: claude-opus-5-5-p4e6708cf
   moa_literature_tag: claude-opus-5-5-p15139b69
   moa_literature_input_release: '26.09'
-  # TODO: the latest published release, and the pipeline run that built it; the surfaceome_staging DAG
+  # the latest published release, and the pipeline run that built it; the surfaceome_staging DAG
   # sets both from its own yaml when it stages
-  surfaceome_input_release: '<latest published release>'
-  surfaceome_input_run: '<run of surfaceome_input_release>'
+  surfaceome_input_release: '26.12'
+  surfaceome_input_run: 'do/platform-2612-3'
   # TODO: the staged surfaceome snapshot the release copies,
   # gs://surfaceome_staging/<surfaceome_release>/surfaceome_literature/<surfaceome_tag>; the tag must be the one
   # pts computes for the model and effort of its target_surface_accessibility step

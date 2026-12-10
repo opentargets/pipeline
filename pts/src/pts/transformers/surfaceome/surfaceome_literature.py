@@ -6,7 +6,8 @@ that release's literature match. Each gene is a record in the store, keyed by it
 gene whose selection did not change is not sent again, and a changed selection without a new strong
 sentence carries the previous answer forward. Every answer, computed or carried, has its quotes checked
 against the gene's current sentences before it is published as a write-once snapshot beneath the release
-it was read from.
+it was read from. A candidate with no selected sentence is not sent and is published as
+``insufficient_evidence`` with no claims.
 """
 
 from __future__ import annotations
@@ -207,6 +208,18 @@ def stage_surfaceome_literature(
             grounding.gene_row(genes[row['targetId']], extraction, claims, literature_count(sentences), carried)
         )
 
+    asked = set(requests['targetId'].to_list())
+    unasked = in_scope.filter(~pl.col('targetId').is_in(asked)).sort('targetId').to_dicts()
+    for gene in unasked:
+        status_rows.append({
+            'targetId': gene['targetId'],
+            'approvedSymbol': gene['approvedSymbol'],
+            'sentences': 0,
+            'status': 'no_sentences',
+            'carried': False,
+        })
+        gene_rows.append(grounding.no_sentence_row(gene))
+
     data = grounding.gene_frame(gene_rows)
     claims_df = grounding.claim_frame(claim_rows)
     uri = f'{destination.rstrip("/")}/{settings.input_release}/{staging.NAME}/{tag}{_scope_suffix(settings, ids)}'
@@ -220,6 +233,7 @@ def stage_surfaceome_literature(
         'in_scope': len(ids),
         'sentences': kept.height,
         'requests': requests.height,
+        'no_sentences': len(unasked),
         'carried': carried_records.height,
         'computed': mapped.computed,
         'failed': mapped.failed,

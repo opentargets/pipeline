@@ -2,10 +2,10 @@
 # The date of the run. Names the directory the step configs and input copies are written to.
 staging_version: '2026-12-04'
 
-# TODO: the published release whose literature match and target dataset are read, and the pipeline run
-# that built it (for the UniProt location vocabulary). Both are set into the pis and pts scratchpads.
-input_release: '<latest published release>'
-input_run: '<run of input_release>'
+# The published release whose literature match and target dataset are read, and the pipeline run that
+# built it (for the UniProt location vocabulary). Both are set into the pis and pts scratchpads.
+input_release: '26.12'
+input_run: 'do/platform-2612-3'
 
 # Where the input copies, the record store and the snapshots live
 bucket: 'gs://surfaceome_staging'

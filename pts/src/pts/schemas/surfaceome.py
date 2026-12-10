@@ -57,7 +57,9 @@ GENE_SCHEMA = pl.Schema({
     'carried': pl.Boolean,
 })
 """One gene's published answer. ``verdict`` and ``reason`` are the model's unless no claim survived the quote
-check, when they are ``insufficient_evidence`` and ``other``; ``modelVerdict`` and ``modelReason`` are the model's."""
+check, when they are ``insufficient_evidence`` and ``other``; ``modelVerdict`` and ``modelReason`` are the model's.
+A gene with no selected sentence is never sent: ``insufficient_evidence`` and ``other``, no claims, and null
+``modelVerdict``, ``modelReason`` and ``reasonFitsVerdict``."""
 
 STATUS_SCHEMA = pl.Schema({
     'targetId': pl.String,
@@ -66,4 +68,5 @@ STATUS_SCHEMA = pl.Schema({
     'status': pl.String,
     'carried': pl.Boolean,
 })
-"""One row per gene sent to the model: ``extracted`` or ``failed``, and whether its answer was carried forward."""
+"""One row per candidate gene: ``extracted`` or ``failed`` when sent to the model, ``no_sentences`` when no sentence
+was selected, and whether its answer was carried forward."""

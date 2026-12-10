@@ -11,8 +11,8 @@ scratchpad:
   # the bucket the surfaceome staging step keeps its record store and snapshots in;
   # the `surfaceome_staging` DAG sets it from its own `bucket`
   surfaceome_staging: gs://surfaceome_staging
-  # TODO: the latest published release; must equal surfaceome_input_release in pis/config.yaml
-  surfaceome_input_release: '<latest published release>'
+  # the latest published release; must equal surfaceome_input_release in pis/config.yaml
+  surfaceome_input_release: '26.12'
 
 steps:
   #: VARIANT PPP STEP :############################################################################

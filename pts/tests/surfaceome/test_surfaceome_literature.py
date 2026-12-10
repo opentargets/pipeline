@@ -151,6 +151,36 @@ def test_a_run_publishes_grounded_answers(tmp_path: Path) -> None:
     assert (stats['computed'], stats['demoted'], stats['published']) == (2, 1, True)
 
 
+def test_a_gene_without_sentences_is_published_unasked(tmp_path: Path) -> None:
+    match, target, slterms = _inputs(tmp_path / 'inputs')
+    part = Path(match) / 'part-0000.parquet'
+    pl.read_parquet(part).filter(pl.col('mappedId') == 'ENSG01').write_parquet(part)
+    batches = FakeBatches()
+
+    stats = stage_surfaceome_literature(
+        match,
+        target,
+        slterms,
+        str(tmp_path / 'out'),
+        SurfaceomeLiteratureSettings(store_uri=str(tmp_path / 'store'), input_release='26.12', workers=1),
+        Config(step='test', steps=['test'], work_path=tmp_path / 'work'),
+        client=SimpleNamespace(messages=SimpleNamespace(batches=batches)),
+    )
+
+    snapshot = tmp_path / 'out' / '26.12' / 'surfaceome_literature' / TAG
+    data = pl.read_parquet(snapshot / 'data.parquet')
+    assert batches.symbols == ['AAA']
+    unasked = data.filter(pl.col('targetId') == 'ENSG02').row(0, named=True)
+    assert (unasked['verdict'], unasked['reason'], unasked['modelVerdict']) == ('insufficient_evidence', 'other', None)
+    assert (unasked['claims'], unasked['sentences'], unasked['confidence']) == ([], 0, 'low')
+    status = pl.read_parquet(snapshot / 'genes.parquet')
+    assert dict(zip(status['targetId'], status['status'], strict=True)) == {
+        'ENSG01': 'extracted',
+        'ENSG02': 'no_sentences',
+    }
+    assert (stats['requests'], stats['no_sentences'], stats['published_genes']) == (1, 1, 2)
+
+
 def test_a_second_run_sends_nothing(tmp_path: Path) -> None:
     _stage(tmp_path, FakeBatches())
     again = FakeBatches()
