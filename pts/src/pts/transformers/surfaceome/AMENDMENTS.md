@@ -433,3 +433,19 @@ Opus 5.5 judge on run 5's requests, and one Haiku answer for the 772 candidates 
   surface proteins (GPNMB, NRROS, MC1R) to `contextual`. The 772 genes cannot show that side effect,
   since they were all `contextual` before. Judge: `verdictSupported` yes for 132 of 139 (run 5: 133).
 - Decision, 2026-12-08: the rule is reverted and prompt tests stop here. The full run uses run 5's prompts.
+
+Staging run, 2026-12-10: the real step in the `surfaceome_staging` DAG, code `fef063d0` (pts image
+`26.12.0.dev1.surfaceome-staging.fef063d`, pis `26.12.0rc17`), Haiku 5.5, `sample_size: 50`,
+`max_compute: 100`. Run with `airflow dags test` from the orchestration environment (a scratch Airflow
+home with a sqlite database, after `airflow dags reserialize`): this laptop's Docker has no compose plugin.
+Snapshot `gs://surfaceome_staging/26.12/surfaceome_literature/claude-haiku-5-5-pe3954a6d-n50-1e1ac76c/`.
+The pis copy took 2 minutes and the pts step 12 minutes; both VMs were deleted. Cost under $1.
+
+- Every task succeeded: pis copied the 26.12 inputs, pts wrote 45 records to the store, the batch id file,
+  and the snapshot (`data`, `claims`, `genes`, `metadata.json`).
+- 45 genes sent, 5 published as `no_sentences` (GAGE1, OR2G6, OR4S2, TRAV16, TRBV12-3). Claims: 244 of 245
+  pass the quote check (1 `quote_not_in_sentence`); no verdict demoted.
+- The step's requests equal the scan's: all 45 content keys match the 2026-12-08 scan (`1ef1b24d`).
+  Verdicts agree with the candidate run for 42 of 45; CGAS, SH2B1 and MAS1L differ, the run-to-run
+  spread seen in the replicates.
+- Not yet exercised: carry-forward and a second run over the same store.
