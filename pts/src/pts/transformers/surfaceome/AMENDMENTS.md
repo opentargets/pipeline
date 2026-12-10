@@ -240,6 +240,8 @@ Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per catego
 - Inputs are copied by pis from the latest published release (`surfaceome_literature` step):
   literature match, target, and `uniprot_locations.tsv.gz` from that release's pipeline run. Set to
   release 26.12 and run `do/platform-2612-3`, the inputs of the evaluation runs (2026-12-09).
+- The DAG runs pts dev image `26.12.0.dev1.surfaceome-staging.fef063d`, built by the tag workflow from
+  `pts@v26.12.0.dev1.surfaceome-staging.fef063d` (2026-12-10). A code change to the step needs a new tag.
 - Release (written; not yet in the `unified_pipeline` DAG): pis copies the pinned snapshot
   (`surfaceome_release`, `surfaceome_tag`), and `surfaceome.target_surface_accessibility` checks its tag
   and writes `output/target_surface_accessibility`. One row per target, with valid claims nested (PubMed or
