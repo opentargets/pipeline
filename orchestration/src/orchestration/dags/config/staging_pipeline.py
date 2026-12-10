@@ -31,8 +31,11 @@ PPS_ENTRYPOINT = 'dataproc_pps_run.py'
 """The Dataproc job file of the pps steps, in `assets/`."""
 PPS_INIT_ACTION = 'install_pps_on_cluster.sh'
 """The init action of the clusters of the pps steps, in `assets/`."""
-PPS_CONFIG_MOUNT = '/mnt/pps'
-"""Where a Batch pps step mounts the folder of the one-step configs of the run, read-only."""
+PPS_CONFIG_MOUNT = '/mnt/disks/pps'
+"""Where a Batch pps step mounts the folder of the one-step configs of the run, read-only.
+
+Batch VMs run Container-Optimized OS, where only `/mnt/disks/` is writable for mount points.
+"""
 PPS_ALLOCATION_KEYS = ('instance', 'service_account_email', 'service_account_scopes')
 """The infrastructure keys of a Batch pps step that go to the allocation of its job; the others go to its task."""
 

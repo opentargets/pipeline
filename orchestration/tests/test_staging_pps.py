@@ -567,12 +567,12 @@ class TestPpsBatchStep:
             f'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/pps-smoke-polars:{PPS_VERSION}'
         )
         assert container.entrypoint == 'pps'
-        assert list(container.commands) == ['-s', 'smoke', '-c', '/mnt/pps/smoke.yaml']
+        assert list(container.commands) == ['-s', 'smoke', '-c', '/mnt/disks/pps/smoke.yaml']
 
     def test_mounts_the_folder_of_the_step_configs(self, tasks: dict[str, Any]) -> None:
         (volume,) = self.task_spec(tasks).volumes
         assert volume.gcs.remote_path == 'data_bucket/test/20261209T100000/config/pps'
-        assert volume.mount_path == '/mnt/pps'
+        assert volume.mount_path == '/mnt/disks/pps'
 
     def test_runs_one_task_on_the_infrastructure_of_its_definition(self, tasks: dict[str, Any]) -> None:
         job = tasks['smoke.job'].job
@@ -668,7 +668,7 @@ def test_smoke_batch_dag_runs_the_member_image_at_its_pin() -> None:
         f'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pps/pps-smoke-polars:{version}'
     )
     assert built['smoke.job'].project_id == 'open-targets-genetics-dev'
-    assert list(container.commands) == ['-s', 'smoke', '-c', '/mnt/pps/smoke.yaml']
+    assert list(container.commands) == ['-s', 'smoke', '-c', '/mnt/disks/pps/smoke.yaml']
     labels = dict(built['smoke.job'].labels)
     assert (labels['pps_package'], labels['pps_version']) == ('pps-smoke-polars', version.replace('.', '-'))
     assert config.environment.output.startswith('gs://ot_orchestration/test/')
