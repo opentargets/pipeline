@@ -1,8 +1,8 @@
 # AGENTS.md
 
 The **Open Targets Data Pipeline** monorepo generates an Open Targets data release.
-It holds six independent Python packages, each with its own `pyproject.toml`,
-`uv.lock` and `Dockerfile`:
+It holds six independent parts. Five are Python packages, each with its own
+`pyproject.toml`, `uv.lock` and `Dockerfile`; `pep` is a folder of such packages:
 
 - **`pis`** (Pipeline Input Stage) fetches, validates and arranges input data.
 - **`pts`** (Pipeline Transformation Stage) turns inputs into the release datasets.
@@ -12,12 +12,13 @@ It holds six independent Python packages, each with its own `pyproject.toml`,
   descriptor). It runs from an image against running servers.
 - **`datamodels`** holds the dataset models (`ot_datamodels`). It is a library with no image; a change
   there bumps and tests pts and pos too.
-- **`pps`** (Pre-Pipeline Stage) ingests and harmonises the datasources that need heavy
-  preprocessing before they become pipeline inputs. It is a uv workspace of members, run
-  by staging DAGs, and agents maintain it ([`pps/AGENTS.md`](pps/AGENTS.md)).
+- **`pep`** (Platform Ephemeral Pipelines) ingests and harmonises the datasources that
+  need heavy preprocessing before they become pipeline inputs. Each pep is a
+  self-contained uv project in `pep/pipelines/<name>/`, run by a staging DAG, and
+  agents build them ([`pep/AGENTS.md`](pep/AGENTS.md)).
 
 Before changing a package, read its own `AGENTS.md` (`pis/`, `pts/`, `orchestration/`,
-`pos/`, `datamodels/`, `pps/`).
+`pos/`, `datamodels/`, `pep/`).
 
 ## Commands
 
@@ -82,11 +83,10 @@ Versions are per package, and tags name the package (`pts@v26.12.0rc48`).
 - **rc versions come from CI.** `.github/workflows/bump.yaml` runs `scripts/pr.py` on
   every push to `main`: it bumps each package changed since its last tag, commits,
   tags and pushes, and the tag builds the image. Merging a PR is how an rc is cut.
-- **pps workspace members get date versions from CI.** The same script releases each
-  member (`pps-<member>@v2026.12.9`, `.1` for a later same-day release) when its folder,
-  a member it depends on, its `uv export` or its `pps/Dockerfile` stage changed; docs,
-  `.agents/` and Markdown never count. Core `pps` keeps the rc cycle, bumped only for
-  core changes. `make test-scripts` tests the release scripts.
+- **Peps get date versions from CI.** The same script releases each pep
+  (`pep-<name>@v2026.12.9`, `.1` for a later same-day release) when its folder changed
+  outside Markdown; CI builds no pep image, as a pep's DAG builds it. pep-tools keeps
+  the rc cycle. `make test-scripts` tests the release scripts.
 - **A dev image comes from a dev version.** On a feature branch, set one with
   `uv --directory <package> version <base>.dev<N>` (`scripts/tag.py` builds only dev
   versions off `main`), then run `make build` inside the package directory. It pushes
