@@ -1448,8 +1448,8 @@ steps:
   #: SURFACEOME_LITERATURE STEP :##################################################################
   # Not part of a release. Runs in the `surfaceome_staging` DAG; reads the copies pis makes of the
   # literature match, target and UniProt location vocabulary of the input release and publishes a snapshot
-  # under gs://surfaceome_staging/<input release>/surfaceome_literature/<tag>. The first runs are Haiku on a
-  # sample; the full run is Haiku too (decided 2026-12-08, AMENDMENTS 2.3).
+  # under gs://surfaceome_staging/<input release>/surfaceome_literature/<tag>. The test run was Haiku on a
+  # sample (sample_size: 50, max_compute: 100); the full run is Haiku too (decided 2026-12-08, AMENDMENTS 2.3).
   surfaceome_literature:
     - name: transform surfaceome_literature
       transformer: surfaceome.surfaceome_literature
@@ -1464,8 +1464,8 @@ steps:
         input_release: ${surfaceome_input_release}
         model: claude-haiku-5-5
         effort: medium
-        sample_size: 50
-        max_compute: 100
+        # full run (2026-12-10): every candidate; 5,761 have sentences
+        max_compute: 6000
   ##################################################################################################
 
   #: CLINICAL_MINING_MODELS STEP :#################################################################
