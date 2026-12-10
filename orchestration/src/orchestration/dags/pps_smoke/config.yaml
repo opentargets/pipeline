@@ -11,9 +11,9 @@ environments:
       pps_version: 0.0.0.dev2.feat-pps-agent-guidance.9d9606c
   test:
     input: {}
-    output: gs://ot_orchestration/test/pps_smoke/test/20261210T005241
+    output: gs://ot_orchestration/test/pps_smoke/test/20261210T140708
     scratchpad:
-      pps_version: 0.0.0.dev2.feat-pps-agent-guidance.9d9606c
+      pps_version: 0.0.0.dev3.feat-pps-cleanup.6217671
 
 infrastructure:
   clusters:

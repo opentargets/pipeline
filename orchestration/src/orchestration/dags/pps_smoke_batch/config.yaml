@@ -11,9 +11,9 @@ environments:
       pps_version: 0.0.0.dev2.run-pps-smoke-batch.c77004c
   test:
     input: {}
-    output: gs://ot_orchestration/test/pps_smoke_batch/test/20261210T101534
+    output: gs://ot_orchestration/test/pps_smoke_batch/test/20261210T140708
     scratchpad:
-      pps_version: 0.0.0.dev2.run-pps-smoke-batch.c77004c
+      pps_version: 0.0.0.dev3.feat-pps-cleanup.6217671
 
 steps:
   # in pps.yaml: runs the pps step in the member image, on its Batch infrastructure
