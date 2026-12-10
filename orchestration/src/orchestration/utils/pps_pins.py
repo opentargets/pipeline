@@ -30,7 +30,7 @@ from jsonschema import Draft202012Validator, ValidationError, validators
 from orchestration.dags.config.app_config import AppConfig
 from orchestration.models.staging_dag import StagingEnvironments
 from orchestration.models.staging_dag.pps import PPS_VERSION_KEY, PpsConfig
-from orchestration.models.staging_dag.pps_checks import OtterTemplate, canonical_name, dockerfile_stages
+from orchestration.models.staging_dag.pps_checks import OtterTemplate, canonical_name, member_has_stage
 
 DAGS = Path(__file__).resolve().parents[1] / 'dags'
 
@@ -83,8 +83,9 @@ def read_schema(repo: Path, package: str, version: str) -> dict[str, Any]:
 def has_image(repo: Path, package: str, version: str) -> bool:
     """Whether the workspace Dockerfile at the tag of `version` has the stage of `package`, so the tag has an image."""
     tag = f'{package}@v{version}'
-    stages = dockerfile_stages(_git(repo, 'show', f'{tag}:{DOCKERFILE}').stdout)
-    return Path(_member_folder(repo, tag, package)).name.lower() in stages
+    return member_has_stage(
+        _git(repo, 'show', f'{tag}:{DOCKERFILE}').stdout, Path(_member_folder(repo, tag, package)).name
+    )
 
 
 def closed(schema: Any) -> Any:

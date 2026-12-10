@@ -70,6 +70,18 @@ def dockerfile_stages(text: str) -> frozenset[str]:
     return frozenset(m.group(1).lower() for line in text.splitlines() if (m := pattern.match(line)) and m.group(1))
 
 
+def member_has_stage(dockerfile: str, folder: str) -> bool:
+    r"""Whether the Dockerfile text `dockerfile` has the stage of the member in `folder`, so the member has an image.
+
+    Examples:
+        >>> member_has_stage('FROM python:3.11-slim AS base\nFROM base AS smoke_polars\n', 'smoke_polars')
+        True
+        >>> member_has_stage('FROM python:3.11-slim AS base\n', 'smoke_spark')
+        False
+    """
+    return folder.lower() in dockerfile_stages(dockerfile)
+
+
 class PpsCheckError(ValueError):
     """A DAG breaks a rule linking its steps to `pps.yaml`."""
 
@@ -106,7 +118,7 @@ def check_images(dag_id: str, steps: dict[str, Any], pps: PpsConfig | None, root
     found = _member_pyproject(pps.package, root)
     folder = found[0].name if found else pps.package.removeprefix('pps-').replace('-', '_')
     dockerfile = root / DOCKERFILE
-    if folder.lower() not in dockerfile_stages(dockerfile.read_text() if dockerfile.exists() else ''):
+    if not member_has_stage(dockerfile.read_text() if dockerfile.exists() else '', folder):
         raise PpsCheckError(
             dag_id, f'step {batch[0]} runs on batch, but {pps.package} has no stage {folder} in {dockerfile}'
         )
