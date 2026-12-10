@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import re
 from pathlib import PurePosixPath
-from typing import Self
+from typing import Annotated, Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
-COMMIT_OR_RELEASE_TAG = re.compile(r'[0-9a-f]{7,40}|[a-z0-9][a-z0-9-]*@v[0-9][0-9A-Za-z.]*')
-"""A commit SHA, or a release tag of the repository such as `pep-ukb-ppp@v2026.12.10` or `pts@v27.3.0rc10`."""
+COMMIT = re.compile(r'[0-9a-f]{40}')
+"""A full commit SHA: Cloud Build fetches a commit only by its full SHA."""
+RELEASE_TAG = re.compile(r'[a-z0-9][a-z0-9-]*@v[0-9][0-9A-Za-z.]*')
+"""A release tag of the repository, such as `pep-ukb-ppp@v2026.12.10` or `pts@v27.3.0rc10`."""
 ARTIFACT_REGISTRY_IMAGE = re.compile(
-    r'[a-z0-9-]+-docker\.pkg\.dev/[a-z0-9-]+/[a-z0-9_-]+/[a-z0-9._/-]+:(?!latest$)[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}'
+    r'[a-z0-9-]+-docker\.pkg\.dev/[a-z][a-z0-9-]*[a-z0-9]/[a-z][a-z0-9-]*'
+    r'(/[a-z0-9]+([._-][a-z0-9]+)*)+:(?!latest$)[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}'
 )
 """An image `<region>-docker.pkg.dev/<project>/<repository>/<image>:<tag>`, tagged other than latest."""
 
@@ -66,8 +69,9 @@ class SetupCopy(BaseModel):
 class ImageBuild(BaseModel):
     """A container image built from the Dockerfile of a repository folder, at a fixed ref.
 
-    The ref is a commit or a release tag, so an image already in the registry is the image
-    of that ref, and the build is skipped.
+    The ref is a full commit SHA or a release tag, so it cannot move: an image already in
+    the registry is the image of that ref, and the build is skipped. The build context is
+    the folder alone.
 
     Examples:
         >>> build = ImageBuild(
@@ -82,24 +86,39 @@ class ImageBuild(BaseModel):
     model_config = ConfigDict(extra='forbid', frozen=True, use_attribute_docstrings=True)
 
     ref: str
-    """The commit SHA or release tag of the repository to build, e.g. `3f9c2a1`."""
+    """The full commit SHA or the release tag of the repository to build, e.g. `pep-ukb-ppp@v2026.12.10`."""
     folder: str
     """The folder of the repository holding the Dockerfile, the build context."""
     image: str
-    """The image to push, with its tag, e.g. `europe-west1-docker.pkg.dev/<project>/pep/pep-ukb-ppp:3f9c2a1`."""
+    """The image to push, with its tag, e.g. `europe-west1-docker.pkg.dev/<project>/pep/pep-ukb-ppp:2026.12.10`."""
 
     @model_validator(mode='after')
     def _validate(self) -> Self:
-        if not COMMIT_OR_RELEASE_TAG.fullmatch(self.ref):
+        if not (COMMIT.fullmatch(self.ref) or RELEASE_TAG.fullmatch(self.ref)):
             raise ValueError(
-                f'ref {self.ref!r} is not a commit SHA or a release tag: a branch moves, so its image would go stale'
+                f'ref {self.ref!r} is not a full commit SHA or a release tag: a branch moves, so its image goes stale'
             )
-        path = PurePosixPath(self.folder)
-        if not self.folder or path.is_absolute() or '..' in path.parts:
+        parts = self.folder.split('/')
+        if PurePosixPath(self.folder).is_absolute() or any(part in {'', '.', '..'} for part in parts):
             raise ValueError(f'folder {self.folder!r} is not a relative folder of the repository')
+        if '@' in self.image.rsplit(':', 1)[-1]:
+            raise ValueError(f'image {self.image!r} has a tag with @, which a docker tag cannot hold: use the version')
         if not ARTIFACT_REGISTRY_IMAGE.fullmatch(self.image):
             raise ValueError(f'image {self.image!r} is not an Artifact Registry image with a tag other than latest')
         return self
+
+    @property
+    def revision(self) -> str:
+        """The revision Cloud Build fetches: the commit SHA, or the tag as `refs/tags/<tag>`, never a branch.
+
+        >>> ImageBuild(
+        ...     ref='pts@v27.3.0rc10',
+        ...     folder='pts',
+        ...     image='europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pts:27.3.0rc10',
+        ... ).revision
+        'refs/tags/pts@v27.3.0rc10'
+        """
+        return self.ref if COMMIT.fullmatch(self.ref) else f'refs/tags/{self.ref}'
 
     @property
     def name(self) -> str:
@@ -112,7 +131,7 @@ class SetupBuild(BaseModel):
 
     Examples:
         >>> SetupBuild.model_validate({'build': {
-        ...     'ref': '3f9c2a1',
+        ...     'ref': '3f9c2a1d8e7b6c5a4f3e2d1c0b9a8f7e6d5c4b3a',
         ...     'folder': 'pep/pipelines/ukb_ppp',
         ...     'image': 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-ukb-ppp:3f9c2a1',
         ... }}).build.name
@@ -123,3 +142,18 @@ class SetupBuild(BaseModel):
 
     build: ImageBuild
     """The image to build."""
+
+
+def setup_kind(entry: Any) -> str:
+    """The kind of a setup entry, `build` or `copy`, so validation reports the errors of that kind only.
+
+    >>> setup_kind({'build': {}}), setup_kind({'from': 'https://example.com/cli.py', 'to': 'gs://b/bin/cli.py'})
+    ('build', 'copy')
+    """
+    return 'build' if isinstance(entry, SetupBuild) or (isinstance(entry, dict) and 'build' in entry) else 'copy'
+
+
+SetupEntry = Annotated[
+    Annotated[SetupCopy, Tag('copy')] | Annotated[SetupBuild, Tag('build')], Discriminator(setup_kind)
+]
+"""A setup entry: a file copy, or an image build."""

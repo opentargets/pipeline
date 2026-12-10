@@ -4,6 +4,10 @@
 registry and the builder, whether the image exists, and builds it only when it does not.
 `GoogleImages` answers from Artifact Registry and builds with Cloud Build, from the git
 repository at the ref, so the build needs no checkout.
+
+The task runs once, without retries: a retry would start a second build while the first
+one runs on. Two DAG runs that build the same missing image at once both push it, with
+the same content.
 """
 
 from __future__ import annotations
@@ -31,6 +35,8 @@ MANIFEST_TYPES = ', '.join([
     'application/vnd.docker.distribution.manifest.v2+json',
 ])
 """The manifest types a registry may hold for an image, accepted when asking for one."""
+REGISTRY_TIMEOUT = 30.0
+"""Seconds to wait for the registry to answer whether an image exists."""
 CLOUD_PLATFORM_SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
 """The OAuth scope of the registry requests."""
 
@@ -45,7 +51,7 @@ class Response(Protocol):
 class Session(Protocol):
     """An authorized HTTP session."""
 
-    def get(self, url: str, headers: dict[str, str]) -> Response:
+    def get(self, url: str, headers: dict[str, str], timeout: float) -> Response:
         """Send a GET request."""
         ...
 
@@ -121,7 +127,9 @@ class GoogleImages:
         """
         repository, tag = image.rsplit(':', 1)
         host, path = repository.split('/', 1)
-        response = self.session.get(f'https://{host}/v2/{path}/manifests/{tag}', headers={'Accept': MANIFEST_TYPES})
+        response = self.session.get(
+            f'https://{host}/v2/{path}/manifests/{tag}', headers={'Accept': MANIFEST_TYPES}, timeout=REGISTRY_TIMEOUT
+        )
         match response.status_code:
             case 200:
                 return True
@@ -137,7 +145,7 @@ class GoogleImages:
             ImageBuildError: If the build fails.
         """
         spec = {
-            'source': {'git_source': {'url': REPOSITORY_URL, 'dir': build.folder, 'revision': build.ref}},
+            'source': {'git_source': {'url': REPOSITORY_URL, 'dir': build.folder, 'revision': build.revision}},
             'steps': [{'name': DOCKER_BUILDER, 'args': ['build', '--tag', build.image, '.']}],
             'images': [build.image],
         }

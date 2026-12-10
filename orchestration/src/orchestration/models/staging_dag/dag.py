@@ -9,7 +9,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from orchestration.models.staging_dag.infrastructure import StagingInfrastructure
-from orchestration.models.staging_dag.setup import ImageBuild, SetupBuild, SetupCopy
+from orchestration.models.staging_dag.setup import ImageBuild, SetupBuild, SetupCopy, SetupEntry
 from orchestration.models.staging_dag.step import StagingStep
 
 MAX_STEP_NAME_LENGTH = 38
@@ -127,7 +127,7 @@ class StagingDagConfigModel(BaseModel):
 
     description: str
     """Description of the DAG."""
-    setup: list[SetupCopy | SetupBuild] = []
+    setup: list[SetupEntry] = []
     """What the run prepares before the steps: files copied into its `bin/` folder, and
     container images built. Optional: required only when a cluster or a step refers to a
     file of `bin/` or to an image no one else builds."""
