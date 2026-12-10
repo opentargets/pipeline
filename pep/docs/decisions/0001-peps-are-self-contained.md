@@ -10,7 +10,7 @@ paths = ["pep/pipelines/**", "pep/docs/*/**"]
 [[evidence]]
 id = "spec-problem"
 source = "vault: Projects/pre-pipeline-stage/PRD/2026-12-10-pep.md, Problem Statement"
-claim = "The pps core, shared engines and one shared lock coupled every member to every other."
+claim = "A shared core package, shared engines and one shared lock couple every pipeline to every other."
 
 [[evidence]]
 id = "spec-one-lock"
@@ -30,7 +30,7 @@ claim = "A standalone project resolves pts from a git tag with the @ percent-enc
 
 ## Context
 
-pps shared a core package, two engines and one lock across its members, so one member could block another and a core release re-released all of them [spec-problem].
+A shared core package, shared engines and one lock across the pipelines would let one pipeline block another, and a release of the core would release all of them [spec-problem].
 
 ## Decision
 

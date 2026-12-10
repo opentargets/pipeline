@@ -15,7 +15,7 @@ _Avoid_: subpackage, workspace member
 
 **pep-tools**:
 The package that scaffolds peps and checks their status files and decision records.
-_Avoid_: pep core, pps
+_Avoid_: pep core
 
 **Datasource**:
 A source of data a pep ingests, such as a publication or a catalogue.
@@ -41,7 +41,7 @@ _Avoid_: version (for a commit), branch
 
 **Pin**:
 The ref the prod environment of a pep runs, always a release tag.
-_Avoid_: pps version, tag (alone)
+_Avoid_: version (for a pin), tag (alone)
 
 **Test run**:
 A run of a pep's DAG on the test environment, at a pushed commit.

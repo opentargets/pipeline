@@ -30,7 +30,7 @@ claim = "CI tags and tests, and builds no images."
 
 ## Context
 
-A Batch or VM step runs an image. pps built member images in CI on tags only, so every experiment needed a dev tag.
+A Batch or VM step runs an image. Images built in CI on tags only would need a dev tag for every experiment.
 
 ## Decision
 

@@ -20,7 +20,7 @@ claim = "Orchestration holds no pep-specific code."
 
 ## Context
 
-The staging DAGs already run arbitrary Dataproc jobs, Batch jobs and VMs; pps added a run contract that orchestration had to mirror.
+The staging DAGs already run arbitrary Dataproc jobs, Batch jobs and VMs; a run contract of pep's own would have to be mirrored in orchestration.
 
 ## Decision
 
