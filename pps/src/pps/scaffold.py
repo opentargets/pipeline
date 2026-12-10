@@ -27,7 +27,7 @@ import yaml
 from pps.errors import InvalidMemberNameError, MemberExistsError, NoUvPinError, PpsError, RelockError
 from pps.schema import SCHEMA_FILE, member_schema, render
 from pps.status import STATUS_FILE, Kind, Phase, Status
-from pps.workspace import DOCKERFILE, DOCS, ROOT, SOURCES, canonical_name
+from pps.workspace import DOCKERFILE, DOCS, ROOT, SOURCES, MemberName
 
 NAME = re.compile(r'[a-z][a-z0-9]*(?:_[a-z0-9]+)*')
 
@@ -231,7 +231,7 @@ def _schema(root: Path, name: str, package: str) -> str:
         return render(member_schema(package, root))
     finally:
         sys.path.remove(src)
-        for module in [m for m in sys.modules if m.split('.')[0] == f'pps_{name}']:
+        for module in [m for m in sys.modules if m.split('.')[0] == MemberName.of(name).module]:
             del sys.modules[module]
 
 
@@ -251,10 +251,11 @@ def _first_missing(root: Path, path: Path) -> Path:
 
 def _write_member(root: Path, name: str, kind: str, member: Path, docs: Path) -> list[Path]:
     """Write the member `name`, its settings schema and, for a datasource, its docs; the files written."""
-    package = canonical_name(f'pps-{name}')
+    member_name = MemberName.of(name)
+    package = member_name.package
     core = tomllib.loads((root / 'pyproject.toml').read_text())
     description = f'Steps of the {name} datasource' if kind != SHARED else f'{name}, shared by other members'
-    src = member / 'src' / f'pps_{name}'
+    src = member / 'src' / member_name.module
     files = {
         member / 'pyproject.toml': pyproject(core, package, description),
         src / '__init__.py': f'"""{description}."""\n',

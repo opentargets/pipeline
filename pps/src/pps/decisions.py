@@ -39,7 +39,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from pps.errors import InvalidDecisionRecordsError, OutsideRepositoryError, PpsError
-from pps.workspace import DOCS, ROOT, SOURCES, canonical_name
+from pps.workspace import DOCS, ROOT, SOURCES, MemberName, canonical_name
 
 FOLDERS = (f'{DOCS}/decisions', f'{DOCS}/{SOURCES}/*/decisions')
 
@@ -196,7 +196,7 @@ def owner(root: Path, path: str) -> str | None:
     for prefix in ((SOURCES,), (DOCS, SOURCES)):
         n = len(prefix)
         if len(inner) > n and inner[:n] == prefix:
-            return canonical_name(f'pps-{inner[n]}')
+            return MemberName.of(inner[n]).package
     return None if inner[:1] == (DOCS,) else canonical_name(root.name)
 
 

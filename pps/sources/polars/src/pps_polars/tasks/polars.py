@@ -1,22 +1,16 @@
 """Task to run a pps step function in-process, without Spark."""
 
-from typing import Any, Self
+from typing import Self
 
 from loguru import logger
-from otter.task.model import Spec, Task, TaskContext
+from otter.task.model import Task, TaskContext
 from otter.task.task_reporter import report
-from pps.step import resolve_step
+from pps.step import StepSpec
 
 from pps_polars.session import Session
 
-
-class PolarsSpec(Spec):
-    """Specification for a polars task."""
-
-    step: str
-    """The step to run, as `<member>.<function>`, e.g. `smoke_polars.write_smoke`."""
-    settings: dict[str, Any] = {}
-    """Settings for the step, validated against the step's settings model."""
+PolarsSpec = StepSpec
+"""The spec of a polars task: the step and its settings."""
 
 
 class Polars(Task):
@@ -26,16 +20,15 @@ class Polars(Task):
     misconfigured step fails before any work starts.
     """
 
-    def __init__(self, spec: PolarsSpec, context: TaskContext) -> None:
+    def __init__(self, spec: StepSpec, context: TaskContext) -> None:
         """Resolve the step and validate its settings when the task is built."""
         super().__init__(spec, context)
-        self.spec: PolarsSpec
-        self.step, settings_model = resolve_step(spec.step)
-        self.settings = settings_model.model_validate(spec.settings)
+        self.spec: StepSpec
+        self.run_step = spec.bound()
 
     @report
     def run(self) -> Self:
-        """Run the step with its settings."""
-        logger.info(f'running step {self.spec.step} with settings {self.settings}')
-        self.step(Session(), self.settings)
+        """Run the step in a polars session."""
+        logger.info(f'running step {self.spec.step} with settings {self.spec.settings}')
+        self.run_step(Session())
         return self

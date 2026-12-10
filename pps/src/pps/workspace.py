@@ -18,6 +18,7 @@ import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,6 +48,36 @@ def canonical_name(name: str) -> str:
     'pps-smoke-spark'
     """
     return re.sub(r'[-_.]+', '-', name).lower()
+
+
+@dataclass(frozen=True)
+class MemberName:
+    """The name of a workspace member, in each of its forms: folder, distribution and module.
+
+    >>> name = MemberName.of('pps-smoke-spark')
+    >>> name.folder, name.package, name.module
+    ('smoke_spark', 'pps-smoke-spark', 'pps_smoke_spark')
+    >>> MemberName.of('smoke_spark') == MemberName.of('Smoke.Spark') == name
+    True
+    """
+
+    folder: str
+    """Folder under `sources/`, snake_case."""
+
+    @classmethod
+    def of(cls, name: str) -> Self:
+        """The member named by its folder, its distribution name or its module name."""
+        return cls(canonical_name(name).removeprefix('pps-').replace('-', '_'))
+
+    @property
+    def package(self) -> str:
+        """Canonical distribution name, e.g. `pps-smoke-spark`."""
+        return canonical_name(f'pps-{self.folder}')
+
+    @property
+    def module(self) -> str:
+        """Import package name, e.g. `pps_smoke_spark`."""
+        return f'pps_{self.folder}'
 
 
 @dataclass(frozen=True)

@@ -13,13 +13,11 @@ Generation imports the steps, so it runs in the member's environment:
 import argparse
 import json
 import sys
-from importlib import import_module
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 from pps.errors import NotAMemberError, PpsError
-from pps.step import STEPS_MODULE, step_functions
+from pps.step import step_functions, steps_module
 from pps.workspace import ROOT, canonical_name, dependencies, members
 
 SCHEMA_FILE = 'steps.schema.json'
@@ -42,7 +40,7 @@ def member_schema(package: str, root: Path = ROOT) -> dict[str, Any]:
     schema: dict[str, Any] = {}
     for p in sorted({package, *dependencies(all_members, package)} & set(by_package)):
         name = by_package[p].name
-        module = _steps_module(name)
+        module = steps_module(name)
         for function, settings_model in (step_functions(module) if module else {}).items():
             schema[f'{name}.{function}'] = settings_model.model_json_schema()
     return schema
@@ -76,14 +74,3 @@ def main(argv: list[str]) -> int:
         print(f'{path} is stale: run `pps schema --package {member.package}`', file=sys.stderr)  # noqa: T201
         return 1
     return 0
-
-
-def _steps_module(name: str) -> ModuleType | None:
-    """The steps module of the member in `sources/<name>/`, or None if it has none."""
-    module_name = f'pps_{name.replace("-", "_")}.{STEPS_MODULE}'
-    try:
-        return import_module(module_name)
-    except ModuleNotFoundError as e:
-        if e.name == module_name:
-            return None
-        raise
