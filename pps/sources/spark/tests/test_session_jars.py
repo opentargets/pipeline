@@ -18,6 +18,7 @@ from unittest import mock
 from unittest.mock import MagicMock
 
 import pytest
+from py4j.protocol import Py4JJavaError
 from pyspark.conf import SparkConf
 from pyspark.sql import SparkSession
 
@@ -107,7 +108,7 @@ class TestCheckJars:
 
         def load_class(name: str) -> MagicMock:
             if name == class_name:
-                raise RuntimeError(f'ClassNotFoundException: {name}')
+                raise Py4JJavaError(f'ClassNotFoundException: {name}', MagicMock())
             return MagicMock(**{'getPackage.return_value.getImplementationVersion.return_value': None})
 
         loader.loadClass.side_effect = load_class

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 import pandas as pd
+from py4j.protocol import Py4JJavaError
 from pyspark.conf import SparkConf
 from pyspark.sql import SparkSession
 
@@ -19,10 +20,12 @@ if TYPE_CHECKING:
     from pyspark.sql import DataFrame
     from pyspark.sql.types import StructType
 
-
 DELTA_EXTENSION = 'io.delta.sql.DeltaSparkSessionExtension'
+
 DELTA_CATALOG = 'org.apache.spark.sql.delta.catalog.DeltaCatalog'
+
 BGZIP_CODEC = 'org.seqdoop.hadoop_bam.util.BGZFEnhancedGzipCodec'
+
 HAIL_KRYO_REGISTRATOR = 'is.hail.kryo.HailKryoRegistrator'
 
 
@@ -35,23 +38,8 @@ def jvm_launched_by_spark_submit() -> bool:
     return 'PYSPARK_GATEWAY_PORT' in os.environ
 
 
-def _local_gcs_configuration() -> dict[str, Any]:
-    """GCS settings from the environment, with application default credentials unless `GCS_AUTH_TYPE` is set.
-
-    Application default credentials are the gcloud login on a laptop and the service account on a VM.
-    """
-    conf = GCSConfig.from_env()
-    if 'GCS_AUTH_TYPE' not in os.environ:
-        conf = conf.model_copy(update={'auth_type': GCSAuthType.APPLICATION_DEFAULT})
-    return dict(conf)
-
-
-def _minor(v: str) -> tuple[str, ...]:
-    """The major and minor parts of a version."""
-    return tuple(v.split('.')[:2])
-
-
 _SENSITIVE_CONF_KEY = re.compile(r'secret|password|token|access\.key|credential|keyfile', re.IGNORECASE)
+
 """Spark configuration keys whose values are credentials, never to be logged."""
 
 
@@ -60,7 +48,6 @@ class NativeFileFormat(StrEnum):
 
     PARQUET = 'parquet'
     CSV = 'csv'
-    TSV = 'tsv'
     JSON = 'json'
     DELTA = 'delta'
 
@@ -107,7 +94,7 @@ class Session:
     !!! info "Custom Spark Configuration"
         -  **Output configuration**: write_mode and output_partitions, these set of parameters is stored respectively
             under `spark.gentropy.writeMode` and `spark.gentropy.outputPartitions`.
-            Both parameters are used when writing datasets in gentropy steps. The `writeMode` will reflect on how Spark
+            Both parameters are used when steps write datasets. The `writeMode` will reflect on how Spark
             should handle existing data at the output path,
             while `outputPartitions` will determine the number of partitions to use when writing out datasets
             (typically, excluding studyIndex datasets). For exact usage check the respective step implementation.
@@ -130,8 +117,8 @@ class Session:
         must be provided by the cluster, the Session only configures their use, and checks they are loaded.
 
     Note:
-        The custom configuration parameters for gentropy are prefixed with `spark.gentropy.` to avoid conflicts with
-        other Spark applications.
+        The custom configuration parameters are prefixed with `spark.gentropy.`, the prefix of the gentropy session
+        this one comes from, to avoid conflicts with other Spark applications.
 
     Examples:
         Create a new Spark Session on local machine with 4 executors, 4 cores and 8g of memory per executor
@@ -357,12 +344,10 @@ class Session:
         self._s3_configuration_path = s3_configuration_path
         self._gcs_configuration = gcs_configuration or {}
         self._gcs_configuration_path = gcs_configuration_path
-        self._add_s3_connector = add_s3_connector
         if add_gcs_connector is None:
             add_gcs_connector = not jvm_launched_by_spark_submit()
             if add_gcs_connector and not self._gcs_configuration and not gcs_configuration_path:
                 self._gcs_configuration = _local_gcs_configuration()
-        self._add_gcs_connector = add_gcs_connector
         # Build the requested config, small overhead, but we
         # can report if existing session is up to date with provided configuration.
         _c = self._build_config(
@@ -487,7 +472,7 @@ class Session:
                 continue
             try:
                 cls = loader.loadClass(class_name)
-            except Exception as e:
+            except Py4JJavaError as e:
                 hint = (
                     f'list `{feature}` in the jars of the cluster running the step'
                     if jvm_launched_by_spark_submit()
@@ -760,7 +745,6 @@ class Session:
             2. `gcs_configuration` provided as a path to json file
             3. Environment variables (see `GCSConfig.from_env` for more details)
         """
-        # Hydra passes DictConfig (OmegaConf) objects which don't inherit from dict
         if gcs_configuration is not None and not isinstance(gcs_configuration, (dict, str)):
             gcs_configuration = dict(gcs_configuration)
 
@@ -1159,3 +1143,19 @@ class Log4j:
             message (str): Information message to write to log
         """
         self.logger.info(message)
+
+
+def _local_gcs_configuration() -> dict[str, Any]:
+    """GCS settings from the environment, with application default credentials unless `GCS_AUTH_TYPE` is set.
+
+    Application default credentials are the gcloud login on a laptop and the service account on a VM.
+    """
+    conf = GCSConfig.from_env()
+    if 'GCS_AUTH_TYPE' not in os.environ:
+        conf = conf.model_copy(update={'auth_type': GCSAuthType.APPLICATION_DEFAULT})
+    return dict(conf)
+
+
+def _minor(v: str) -> tuple[str, ...]:
+    """The major and minor parts of a version."""
+    return tuple(v.split('.')[:2])

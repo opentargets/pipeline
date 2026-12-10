@@ -1,7 +1,6 @@
 """Task to run a pps step function in a spark session."""
 
 import inspect
-import os
 from typing import Any, Self
 
 from loguru import logger
@@ -10,7 +9,7 @@ from otter.task.task_reporter import report
 from pps.step import StepSpec
 
 from pps_spark.errors import InvalidSessionSettingsError
-from pps_spark.session import Session
+from pps_spark.session import Session, jvm_launched_by_spark_submit
 
 
 class PysparkSpec(StepSpec):
@@ -30,7 +29,7 @@ def session_kwargs(session: dict[str, Any]) -> dict[str, Any]:
     Raises:
         InvalidSessionSettingsError: If an argument is not accepted by `Session`.
     """
-    spark_uri = 'yarn' if 'PYSPARK_GATEWAY_PORT' in os.environ else 'local[*]'
+    spark_uri = 'yarn' if jvm_launched_by_spark_submit() else 'local[*]'
     kwargs = {'spark_uri': spark_uri, 'app_name': 'pps', **session}
     try:
         inspect.signature(Session).bind(**kwargs)
