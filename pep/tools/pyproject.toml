@@ -1,0 +1,29 @@
+[project]
+name = "pep-tools"
+version = "27.3.0rc0"
+description = "Tools of the Open Targets platform ephemeral pipelines: scaffold, status and decision checks"
+authors = [{ name = "Open Targets Core Team", email = "devs@opentargets.net" }]
+requires-python = ">=3.12,<3.14"
+license = { text = "Apache-2.0" }
+dependencies = []
+
+[dependency-groups]
+dev = ["ruff==0.17.6", "ty==0.0.115"]
+test = ["pytest>=9.0.3"]
+
+[project.scripts]
+pep = "pep_tools.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+default-groups = ["dev", "test"]
+
+[tool.pytest.ini_options]
+testpaths = ["src", "tests"]
+addopts = "--doctest-modules"
+
+[tool.ruff]
+extend = "../../ruff.toml"
