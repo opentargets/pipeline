@@ -17,7 +17,7 @@ from pep_tools.errors import InvalidPepNameError
 SNAKE_CASE = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*')
 """A snake_case name: lowercase words of letters and digits joined by single underscores."""
 RESERVED = frozenset({'tools'})
-"""Names whose distribution, `pep-<name>`, is another package: `pep-tools`."""
+"""Names whose distribution, `pep-<kebab-name>`, is another package: `pep-tools`."""
 MAX_LENGTH = 40
 """The longest pep name: it is also a DAG id, kept short enough for resource names and labels."""
 DATE_VERSION = re.compile(r'(?P<year>\d{4})\.(?P<month>[1-9]\d?)\.(?P<day>[1-9]\d?)(\.[1-9]\d*)?')

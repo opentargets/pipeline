@@ -48,6 +48,9 @@ WORKSPACE = """\
 """
 
 
+RUFF_RULES = "line-length = 120\n\n[format]\nquote-style = 'single'\n"
+
+
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, check=True).stdout
 
@@ -66,6 +69,7 @@ def repo(tmp_path: Path) -> Path:
     (tmp_path / 'pep' / 'tools').mkdir(parents=True)
     (tmp_path / 'pep' / 'tools' / 'pyproject.toml').write_text(TOOLS_PYPROJECT)
     (tmp_path / 'pipeline.code-workspace').write_text(WORKSPACE)
+    (tmp_path / 'ruff.toml').write_text(RUFF_RULES)
     (tmp_path / DAGS).mkdir(parents=True)
     git(tmp_path, 'add', '-A')
     git(tmp_path, 'commit', '-q', '-m', 'repository')
@@ -79,6 +83,7 @@ def test_a_scaffold_writes_the_module_the_dag_folder_and_the_status(repo: Path) 
     module = repo / 'pep' / 'pipelines' / 'ukb_ppp'
     assert {p.relative_to(repo).as_posix() for p in created} == {
         'pep/pipelines/ukb_ppp/pyproject.toml',
+        'pep/pipelines/ukb_ppp/ruff.toml',
         'pep/pipelines/ukb_ppp/uv.lock',
         'pep/pipelines/ukb_ppp/src/pep_ukb_ppp/__init__.py',
         'pep/pipelines/ukb_ppp/tests/test_pep_ukb_ppp.py',
@@ -92,7 +97,8 @@ def test_a_scaffold_writes_the_module_the_dag_folder_and_the_status(repo: Path) 
     assert pyproject['project']['dependencies'] == []
     assert pyproject['dependency-groups'] == {'dev': ['ruff==0.17.6', 'ty==0.0.115'], 'test': ['pytest>=9.0.3']}
     assert pyproject['build-system']['requires'] == ['uv_build>=0.13.13,<0.14.0']
-    assert pyproject['tool']['ruff']['extend'] == '../../../ruff.toml'
+    assert 'ruff' not in pyproject['tool']
+    assert (module / 'ruff.toml').read_text() == RUFF_RULES
     assert check(repo).problems == ()
 
 

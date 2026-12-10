@@ -8,8 +8,8 @@ environments:
     input: {}
     output: gs://ot_orchestration/test/pep_smoke_batch/prod/20261210T222638
     scratchpad:
-      pep_ref: pep-smoke-batch@v2026.12.10 # the release tag prod runs
-      image_tag: '2026.12.10'
+      pep_ref: '' # the release tag prod runs, set in step 3
+      image_tag: '' # the date version of that tag
   test:
     input: {}
     output: gs://ot_orchestration/test/pep_smoke_batch/test/20261210T222638

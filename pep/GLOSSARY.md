@@ -48,7 +48,7 @@ A run of a pep's DAG on the test environment, at a pushed commit.
 _Avoid_: dev run, dev build
 
 **Release**:
-A date-versioned tag of a pep, `pep-<name>@v<date>`, cut when a merge changes the pep.
+A date-versioned tag of a pep, `pep-<kebab-name>@v<date>`, cut when a merge changes the pep.
 _Avoid_: rc, dev version
 
 ## Process

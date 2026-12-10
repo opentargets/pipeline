@@ -34,7 +34,7 @@
   customManagers: [
     {
       customType: 'regex',
-      description: 'uv in the dataproc init actions',
+      description: 'uv in the dataproc init action',
       managerFilePatterns: ['/^orchestration/src/orchestration/assets/install_dependencies_on_cluster\\.sh$/'],
       matchStrings: ['UV_VERSION="(?<currentValue>[^"]+)"'],
       depNameTemplate: 'astral-sh/uv',
@@ -88,6 +88,11 @@
       matchFileNames: ['pep/**'],
       commitMessagePrefix: 'pep:',
       additionalBranchPrefix: 'pep-',
+    },
+    {
+      description: 'a pep keeps the dependencies it was released with; an update would release it',
+      matchFileNames: ['pep/pipelines/**'],
+      enabled: false,
     },
     {
       matchFileNames: ['pts/**'],

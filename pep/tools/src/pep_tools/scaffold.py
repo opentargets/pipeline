@@ -3,7 +3,8 @@
 A scaffold writes, for the snake_case `<name>`:
 
 - the module `pep/pipelines/<name>/`: its `pyproject.toml` with the repository's ruff, ty
-  and pytest pins, its lock, its package `pep_<name>` and one test;
+  and pytest pins, a copy of the repository's ruff rules, its lock, its package
+  `pep_<name>` and one test;
 - the DAG folder `orchestration/src/orchestration/dags/<name>/`: `config.yaml` with every
   top-level field empty, the DAG module, and an `.airflowignore` that hides the folder from
   Airflow until `config.yaml` is filled in;
@@ -32,6 +33,8 @@ PIPELINES = 'pep/pipelines'
 """Folder of the pep modules, relative to the repository root."""
 TOOLS_PYPROJECT = 'pep/tools/pyproject.toml'
 """The pyproject of pep-tools, whose tool pins a new pep copies."""
+RUFF_CONFIG = 'ruff.toml'
+"""The ruff rules of the repository, which a new pep copies as its own."""
 WORKSPACE = 'pipeline.code-workspace'
 """The VS Code workspace of the repository, relative to its root."""
 WORKSPACE_ANCHOR = r'"name"\s*:\s*"pipeline \(root\)"'
@@ -64,9 +67,6 @@ default-groups = ["dev", "test"]
 [tool.pytest.ini_options]
 testpaths = ["src", "tests"]
 addopts = "--doctest-modules"
-
-[tool.ruff]
-extend = "../../../ruff.toml"
 """
 
 PACKAGE = '''"""{name}: a platform ephemeral pipeline."""
@@ -250,6 +250,7 @@ def _files(repo: Path, pep: PepName, tools: dict[str, Any], dependencies: list[s
             test=_array(tools['dependency-groups']['test']),
             build=_array(tools['build-system']['requires']),
         ),
+        module / RUFF_CONFIG: _ruff_rules(repo),
         module / 'src' / pep.module / '__init__.py': PACKAGE.format(name=pep.folder),
         module / 'tests' / f'test_{pep.module}.py': TEST.format(module=pep.module),
         dag / 'config.yaml': CONFIG.format(distribution=pep.distribution),
@@ -265,6 +266,14 @@ def _tools(repo: Path) -> dict[str, Any]:
     if not path.exists():
         raise RepositoryError(f'{repo} has no {TOOLS_PYPROJECT} to copy the tool pins from')
     return tomllib.loads(path.read_text())
+
+
+def _ruff_rules(repo: Path) -> str:
+    """The ruff rules of the repository, which a pep keeps as its own from its scaffold on."""
+    path = repo / RUFF_CONFIG
+    if not path.exists():
+        raise RepositoryError(f'{repo} has no {RUFF_CONFIG} to copy the ruff rules from')
+    return path.read_text()
 
 
 def _uv_pin(tools: dict[str, Any]) -> str:

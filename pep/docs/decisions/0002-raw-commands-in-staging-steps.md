@@ -1,6 +1,6 @@
 +++
 id = 2
-title = "Staging steps run a pep with raw commands, and orchestration knows nothing of pep"
+title = "Staging steps run a pep with raw commands, and orchestration holds no pep code"
 status = "accepted"
 date = 2026-12-10
 

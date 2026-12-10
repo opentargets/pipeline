@@ -3103,7 +3103,6 @@ dev = [
     { name = "ty" },
 ]
 test = [
-    { name = "jsonschema" },
     { name = "pytest" },
 ]
 
@@ -3127,10 +3126,7 @@ dev = [
     { name = "ruff", specifier = "==0.17.6" },
     { name = "ty", specifier = "==0.0.115" },
 ]
-test = [
-    { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "pytest", specifier = ">=9.1.1" },
-]
+test = [{ name = "pytest", specifier = ">=9.1.1" }]
 
 [[package]]
 name = "ordered-set"

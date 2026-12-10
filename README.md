@@ -8,7 +8,7 @@ Generates an Open Targets Data Release.
 
 ## Packages
 
-The Open Targets Data Pipeline is made up of five parts, each being a python package:
+The Open Targets Data Pipeline is made up of five parts: four python packages, and pep, a folder of them.
 
 - [pep](pep/AGENTS.md) — Platform Ephemeral Pipelines: self-contained packages that
     ingest and harmonise datasources needing heavy preprocessing before they become

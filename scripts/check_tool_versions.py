@@ -44,13 +44,9 @@ def rel(path: Path) -> str:
     return str(path.relative_to(ROOT))
 
 
-def pyprojects() -> list[Path]:
-    """Each package's pyproject.toml."""
-    return [ROOT / package / 'pyproject.toml' for package in PACKAGES]
-
-
 def pyproject_pins(found: dict[str, list[tuple[str, str]]]) -> None:
-    for path in pyprojects():
+    for package in PACKAGES:
+        path = ROOT / package / 'pyproject.toml'
         dev = tomllib.loads(path.read_text()).get('dependency-groups', {}).get('dev', [])
         for tool in PYTHON_TOOLS:
             specs = [d for d in dev if re.match(rf'{tool}\s*[=<>!~]', d)]
@@ -110,10 +106,9 @@ def installer_versions(found: dict[str, list[tuple[str, str]]]) -> None:
 
 
 def init_action_versions(found: dict[str, list[tuple[str, str]]]) -> None:
-    assets = ROOT / 'orchestration' / 'src' / 'orchestration' / 'assets'
-    for path in (assets / 'install_dependencies_on_cluster.sh',):
-        m = re.search(r'UV_VERSION=[\'"]?([^\'"\s]+)', path.read_text())
-        found['uv'].append((rel(path), m.group(1) if m else MISSING))
+    path = ROOT / 'orchestration' / 'src' / 'orchestration' / 'assets' / 'install_dependencies_on_cluster.sh'
+    m = re.search(r'UV_VERSION=[\'"]?([^\'"\s]+)', path.read_text())
+    found['uv'].append((rel(path), m.group(1) if m else MISSING))
 
 
 def main() -> int:

@@ -5,10 +5,12 @@ datasources needing heavy preprocessing before they become pis or pts inputs. Ag
 build and run them; people approve each step by merging a PR. Terms are defined in
 [GLOSSARY.md](GLOSSARY.md), and the design decisions in [docs/decisions/](docs/decisions/).
 
-A **pep** is one pipeline, in three folders named after it (`<name>`, snake_case):
+A **pep** is one pipeline, in three folders named after it. Its name, `<name>`, is
+snake_case (`ukb_ppp`); its distribution and release tags use the kebab-case spelling,
+`pep-<kebab-name>` (`pep-ukb-ppp`).
 
-- `pep/pipelines/<name>/`: a uv project of its own, with its own `uv.lock`, distribution
-  `pep-<name>` and package `pep_<name>`. It shares no code with any other pep; it may
+- `pep/pipelines/<name>/`: a uv project of its own, with its own `uv.lock`, ruff rules,
+  distribution `pep-<kebab-name>` and package `pep_<name>`. It shares no code with any other pep; it may
   depend on released packages, pts included, from their git tags.
 - `orchestration/src/orchestration/dags/<name>/`: an ordinary staging DAG that runs it.
 - `pep/docs/<name>/`: its summary, metadata, decision records and `status.toml`.
@@ -53,9 +55,10 @@ the merge is the approval. Each approval PR appends one `[[history]]` entry to
 2. **Develop and test.** On a branch, write the pep's code and its DAG (below), push the
    branch, and run the DAG on the `test` environment at the pushed commit. Delete the
    `.airflowignore`. Report the results against the step-1 metadata in the PR and append
-   `tested`. **Stop.** The merge releases the pep as `pep-<name>@v<date>`.
+   `tested`. **Stop.** Its merge releases the tested code as `pep-<kebab-name>@v<date>`;
+   every merge that changes the pep folder, outside Markdown, cuts such a release.
 3. **Production.** Set `pep_ref` of the `prod` environment and `pin` in `status.toml` to
-   that release tag, append `production`, and open a PR. **Stop.** After the merge, run
+   that release tag, the same in both, append `production`, and open a PR. **Stop.** After the merge, run
    the DAG on prod and report the results and the cost in the PR's issue.
 4. **Hand-off.** When a person asks for it, open a PR adding the outputs as pis or pts
    inputs, and append `integrated`.
@@ -63,9 +66,17 @@ the merge is the approval. Each approval PR appends one `[[history]]` entry to
 A **rerun** starts a new cycle at step 2: change the pep on a branch, test it, and
 append `tested` after `integrated`. The pep and its DAG stay in the repository.
 
-`pep status check --base <PR base>` fails a skipped or backward phase, a history entry
-rewritten, a pin changed without a new `production` entry, or a pin that is no release
-tag of the pep.
+`pep status check --base <PR base>` enforces these rules:
+
+- the history moves one phase per approval PR, in merge order, and only grows;
+- a new status file starts at `verifying`, or at `approved` by its own PR, and a status
+  file stays once added;
+- the pin is an existing release tag of the pep, set with the first `production` entry
+  and changed only with a new one;
+- the DAG folder exists, and from `tested` on it holds no `.airflowignore`.
+
+The prod `pep_ref` of the DAG config and the `pin` of the status file are kept equal by
+hand.
 
 ## Building a pep
 
@@ -86,7 +97,7 @@ with their DAG folders of the same names.
     - build:
         ref: '{{pep_ref}}'
         folder: pep/pipelines/<name>
-        image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-<dist>:{{image_tag}}
+        image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-<kebab-name>:{{image_tag}}
   ```
 
   The step names the same image. A Batch runnable runs `/bin/bash` with its

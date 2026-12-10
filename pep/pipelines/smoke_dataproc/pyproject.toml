@@ -19,6 +19,3 @@ default-groups = ["dev", "test"]
 [tool.pytest.ini_options]
 testpaths = ["src", "tests"]
 addopts = "--doctest-modules"
-
-[tool.ruff]
-extend = "../../../ruff.toml"

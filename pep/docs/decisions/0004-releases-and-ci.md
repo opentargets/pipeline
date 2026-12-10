@@ -19,7 +19,7 @@ A pep runs rarely and is often left as it is after hand-off.
 
 ## Decision
 
-A PR lints and tests only the peps whose folder it touches, each in its own environment [spec-ci]. A merge that changes a pep folder, outside Markdown, tags `pep-<name>@v<date>`, with `.1`, `.2` for later releases the same day. A test run uses a pushed commit, so there are no dev versions. Peps keep the ruff and ty versions they were written with. pep-tools follows the rc and final cycle of pis and pts, with no image.
+A PR lints and tests only the peps whose folder it touches, each in its own environment [spec-ci]. A merge that changes a pep folder, outside Markdown, tags `pep-<kebab-name>@v<date>`, with `.1`, `.2` for later releases the same day. A test run uses a pushed commit, so there are no dev versions. Peps keep the ruff and ty versions and the ruff rules they were written with, and Renovate leaves them as they are. pep-tools follows the rc and final cycle of pis and pts, with no image.
 
 ## Consequences
 

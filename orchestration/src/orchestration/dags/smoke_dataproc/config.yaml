@@ -8,7 +8,7 @@ environments:
     input: {}
     output: gs://ot_orchestration/test/pep_smoke_dataproc/prod/20261210T222556
     scratchpad:
-      pep_ref: pep-smoke-dataproc@v2026.12.10 # the release tag prod runs
+      pep_ref: '' # the release tag prod runs, set in step 3
   test:
     input: {}
     output: gs://ot_orchestration/test/pep_smoke_dataproc/test/20261210T222556

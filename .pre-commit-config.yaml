@@ -4,6 +4,7 @@ repos:
     rev: v0.17.6
     hooks:
       - id: ruff-check
+        exclude: ^pep/pipelines/ # each pep lints with its own ruff pin and rules
 
   - repo: https://github.com/astral-sh/ty-pre-commit
     rev: v0.0.115

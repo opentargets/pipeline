@@ -19,7 +19,7 @@ People approve the work of agents by merging PRs, and a pep may need to run agai
 
 ## Decision
 
-Each pep has a status file, `pep/docs/<name>/status.toml`. Each merged approval PR appends one history entry: `approved` (verify), `tested` (develop and test, whose merge releases the pep), `production` (the pin) and `integrated` (hand-off) [spec-process]. A rerun appends `tested` after `integrated`. The pin is the release tag prod runs; it appears with the first `production` entry and changes only with a new one. `pep status check` enforces the order against the PR base.
+Each pep has a status file, `pep/docs/<name>/status.toml`. Each merged approval PR appends one history entry: `approved` (verify), `tested` (develop and test, whose merge releases the pep), `production` (the pin) and `integrated` (hand-off) [spec-process]. A rerun appends `tested` after `integrated`. The pin is the release tag prod runs; it appears with the first `production` entry and changes only with a new one. The DAG folder is the pep's name, so the status file holds no DAG field, and the prod `pep_ref` of the DAG config equals the pin by hand, since pep-tools reads no YAML. `pep status check` enforces the order against the PR base.
 
 ## Consequences
 

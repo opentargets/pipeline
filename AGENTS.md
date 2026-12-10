@@ -84,7 +84,7 @@ Versions are per package, and tags name the package (`pts@v26.12.0rc48`).
   every push to `main`: it bumps each package changed since its last tag, commits,
   tags and pushes, and the tag builds the image. Merging a PR is how an rc is cut.
 - **Peps get date versions from CI.** The same script releases each pep
-  (`pep-<name>@v2026.12.9`, `.1` for a later same-day release) when its folder changed
+  (`pep-<kebab-name>@v2026.12.9`, `.1` for a later same-day release) when its folder changed
   outside Markdown; CI builds no pep image, as a pep's DAG builds it. pep-tools keeps
   the rc cycle. `make test-scripts` tests the release scripts.
 - **A dev image comes from a dev version.** On a feature branch, set one with

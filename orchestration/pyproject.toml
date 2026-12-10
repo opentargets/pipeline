@@ -22,7 +22,7 @@ dependencies = [
 
 [dependency-groups]
 dev = ["graphviz>=0.21", "ruff==0.17.6", "ty==0.0.115"]
-test = ["jsonschema>=4.26.0", "pytest>=9.1.1"]
+test = ["pytest>=9.1.1"]
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]

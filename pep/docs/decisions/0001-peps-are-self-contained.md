@@ -34,7 +34,7 @@ pps shared a core package, two engines and one lock across its members, so one m
 
 ## Decision
 
-A pep is a uv project of its own, with its own `uv.lock`, dependencies and tests [spec-one-lock], in `pep/pipelines/<name>/` [scaffold-layout]. There is no workspace, no core and no shared code. A pep that reuses pts depends on it from a git tag [fact-pts-tag]. The folder, docs folder and DAG folder are `<name>`; the distribution is `pep-<name>`; the import package is `pep_<name>`.
+A pep is a uv project of its own, with its own `uv.lock`, dependencies and tests [spec-one-lock], in `pep/pipelines/<name>/` [scaffold-layout]. There is no workspace, no core and no shared code. A pep that reuses pts depends on it from a git tag [fact-pts-tag]. The folder, docs folder and DAG folder are the snake_case `<name>`; the distribution is `pep-<kebab-name>`; the import package is `pep_<name>`. Each pep keeps its own copy of the ruff rules.
 
 ## Consequences
 
