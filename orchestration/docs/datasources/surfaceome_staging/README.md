@@ -33,7 +33,8 @@ Each step runs on its own short-lived GCE VM, as in `clinical_staging`.
    (requester pays, billed to `open-targets-eu-dev`) and `uniprot_locations.tsv.gz` of `input_run`.
 2. `pts_surfaceome_literature` (n2d-highmem-32, service account `clinical-staging-llm`, at most 30 hours):
    - Candidates: targets UniProt, HPA or GO place at the cell surface.
-   - Sentences: keyword-filtered match sentences, at most 60 per gene and 3 per publication.
+   - Sentences: keyword-filtered match sentences, per gene the 5 best papers of each keyword category and
+     3 sentences per paper.
    - Claude: one Message Batches request per gene whose sentences the store does not hold.
    - Quote check, then publish.
 
@@ -49,10 +50,10 @@ Each step runs on its own short-lived GCE VM, as in `clinical_staging`.
 
 ## Runs
 
-- First runs: Haiku 5.5 on a sample (`sample_size: 50`, `max_compute: 100` in `pts/config.yaml`), to check
-  the pipeline end to end.
-- Then ask before moving to Sonnet 5.5.
-- The final run is Opus 5.5, without `sample_size` and with `max_compute` raised to the candidate count.
+- Test runs: Haiku 5.5 on a sample (`sample_size: 50`, `max_compute: 100` in `pts/config.yaml`), to check
+  the pipeline end to end. The first one ran on 2026-12-10.
+- The full run is Haiku 5.5 too (decided 2026-12-08), without `sample_size` and with `max_compute` raised
+  to the candidate count. Sonnet and Opus stay allowed by the settings.
 
 ## Evaluation
 

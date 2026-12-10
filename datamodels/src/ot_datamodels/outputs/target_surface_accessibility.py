@@ -136,8 +136,9 @@ class Claim(StructModel):
     section: str | None = Field(
         min_length=1,
         description=(
-            'Europe PMC section label of the sentence, e.g. results; uniprot_location or uniprot_function for a '
-            'line of the UniProt annotation, which has no pmid, pmcid or year'
+            'Europe PMC section label of the sentence, e.g. results, or several comma-separated (results,discuss); '
+            'uniprot_location or uniprot_function for a line of the UniProt annotation, which has no pmid, pmcid '
+            'or year'
         ),
     )
     year: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(ge=0, description='Publication year')

@@ -449,3 +449,24 @@ The pis copy took 2 minutes and the pts step 12 minutes; both VMs were deleted. 
   Verdicts agree with the candidate run for 42 of 45; CGAS, SH2B1 and MAS1L differ, the run-to-run
   spread seen in the replicates.
 - Not yet exercised: carry-forward and a second run over the same store.
+
+Checklist, 2026-12-10 (`validate-pipeline-step`, on the 50-gene staging snapshot and the 26.12 inputs):
+
+- Release step on real data: `target_surface_accessibility` on the snapshot and the 26.12 target dataset
+  writes 50 rows, one per `targetId`, all in the target dataset (foreign key resolves); every enum value
+  is in its vocabulary; UniProt claims (50) have no pmid; only the 5 `no_sentences` rows have no claims.
+- Candidates: the UniProt rule follows `is a` and `part of` down from Cell membrane (22 terms, all plasma
+  membrane subregions); GO uses direct annotations only; NOT-qualified GO rows are dropped upstream in
+  `target` (#215, in the pts that built 26.12).
+- `section` can hold several Europe PMC labels (`results,discuss`, 2 of 244 claims): the column's
+  description now says so.
+- Not measurable yet: targets dropped for the one-release id lag (D13), since 26.12 is the newest run.
+- Kept as designed: claims nested in one row per target (D7); `topology` `unknown` and `reason` `other`
+  are their vocabulary values, not placeholders turned into null.
+- Open for review: the step reuses MoA helpers (`read_parquet_dir`, `clean_quote`, `wilson`, the batch
+  runner) from `clinical_mira.moa`, and copies five of their private helpers into `storage.py`; moving them
+  to `pts/transformers/utils/` would change MoA code, so it is left to the reviewers.
+- Main merges without conflicts (trial merge on `origin/main` cb49a218); main did not change the shared
+  code the step imports or the pis sources of its inputs.
+- Tests: pts 5,338 passed, 172 skipped; pis 22; orchestration DAG validation and staging config 20;
+  pos Croissant 25; datamodels 2,072. Ruff check clean; four branch files reformatted.
