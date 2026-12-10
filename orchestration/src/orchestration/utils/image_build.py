@@ -1,9 +1,8 @@
 """Image builds of the staging DAG setups: build an image at a ref, unless the registry has it.
 
-`build_image` is the callable of the setup task of each `ImageBuild`. It asks `Images`, the
-registry and the builder, whether the image exists, and builds it only when it does not.
-`GoogleImages` answers from Artifact Registry and builds with Cloud Build, from the git
-repository at the ref, so the build needs no checkout.
+`build_image` is the callable of the setup task of each `ImageBuild`. `GoogleImages` asks
+Artifact Registry whether the image exists, and builds it only when it does not, with
+Cloud Build, from the git repository at the ref, so the build needs no checkout.
 
 The task runs once, without retries: a retry would start a second build while the first
 one runs on. Two DAG runs that build the same missing image at once both push it, with
@@ -77,25 +76,13 @@ class ImageBuildError(Exception):
     """
 
 
-class Images(Protocol):
-    """A registry of images, and a builder that pushes to it."""
+def build_image(build: ImageBuild, session: Session | None = None, cloud_build: CloudBuild | None = None) -> bool:
+    """Whether the image of `build` was built: it is built only when the registry lacks it.
 
-    def exists(self, image: str) -> bool:
-        """Whether the registry holds `image`, a full image reference with its tag."""
-        ...
-
-    def build(self, build: ImageBuild) -> None:
-        """Build the image of `build` and push it; raise `ImageBuildError` when the build fails."""
-        ...
-
-
-def build_image(build: ImageBuild, images: Images | None = None) -> bool:
-    """Build the image of `build` unless the registry holds it; return whether it was built.
-
-    `images` is the registry and builder; the default is `GoogleImages`, created when the
-    task runs.
+    `session` and `cloud_build` reach the registry and Cloud Build; the defaults use the
+    application default credentials of the task.
     """
-    images = images or GoogleImages()
+    images = GoogleImages(session, cloud_build)
     if images.exists(build.image):
         return False
     images.build(build)

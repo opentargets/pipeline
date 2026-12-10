@@ -7,7 +7,7 @@ import pytest
 
 from pep_tools.cli import main
 from pep_tools.errors import RepositoryError
-from pep_tools.status import DAGS, check, summary
+from pep_tools.status import DAGS, check, load, summary
 
 TAG = 'pep-ukb-ppp@v2026.12.10'
 THROUGH_TESTED = ('approved', 'tested')
@@ -175,7 +175,7 @@ def test_an_unknown_base_is_reported(repo: Path) -> None:
 def test_the_summary_lists_each_pep_with_its_phase_and_pin(repo: Path) -> None:
     git(repo, 'tag', TAG)
     write(repo, toml(phases=THROUGH_INTEGRATED, pin=TAG))
-    assert summary(repo).splitlines() == [
+    assert summary(load(repo)[0]).splitlines() == [
         'pep      phase       pin',
         f'ukb_ppp  integrated  {TAG}',
     ]
@@ -282,3 +282,13 @@ def test_the_summary_exits_non_zero_on_an_invalid_file(repo: Path, capsys: pytes
     captured = capsys.readouterr()
     assert captured.out == 'pep  phase  pin\n'
     assert 'history moves from approved to production' in captured.err
+
+
+def test_from_tested_on_the_dag_folder_has_no_airflowignore(repo: Path) -> None:
+    (repo / DAGS / 'ukb_ppp' / '.airflowignore').write_text('*\n')
+    write(repo, toml(phases=THROUGH_TESTED))
+    assert problems(repo) == [
+        f'pep/docs/ukb_ppp/status.toml: phase tested runs the DAG: delete {DAGS}/ukb_ppp/.airflowignore'
+    ]
+    write(repo, toml(phases=('approved',)))
+    assert problems(repo) == []

@@ -56,6 +56,7 @@ class SetupCopy(BaseModel):
 
     @model_validator(mode='after')
     def _validate(self) -> Self:
+        """The copy, if its source is an http(s) URL."""
         if not re.fullmatch(r'https?://\S+', self.source):
             raise ValueError(f'the setup source is not an http(s) URL: {self.source!r}')
         return self
@@ -94,6 +95,7 @@ class ImageBuild(BaseModel):
 
     @model_validator(mode='after')
     def _validate(self) -> Self:
+        """The build, if its ref cannot move, its folder is inside the repository and its image is tagged."""
         if not (COMMIT.fullmatch(self.ref) or RELEASE_TAG.fullmatch(self.ref)):
             raise ValueError(
                 f'ref {self.ref!r} is not a full commit SHA or a release tag: a branch moves, so its image goes stale'
@@ -122,7 +124,15 @@ class ImageBuild(BaseModel):
 
     @property
     def name(self) -> str:
-        """The name of the image, without its registry path and tag, e.g. `pep-ukb-ppp`."""
+        """The name of the image, without its registry path and tag.
+
+        >>> ImageBuild(
+        ...     ref='pep-ukb-ppp@v2026.12.10',
+        ...     folder='pep/pipelines/ukb_ppp',
+        ...     image='europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-ukb-ppp:2026.12.10',
+        ... ).name
+        'pep-ukb-ppp'
+        """
         return self.image.rsplit(':', 1)[0].rsplit('/', 1)[-1]
 
 

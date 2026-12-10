@@ -16,6 +16,7 @@ A failed scaffold removes every file it wrote and restores the workspace file.
 """
 
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -27,10 +28,8 @@ from typing import Any
 
 from pep_tools.errors import LockError, NoReleaseError, PepExistsError, RepositoryError
 from pep_tools.names import PepName
-from pep_tools.status import DAGS, DOCS, STATUS_FILE, Git
+from pep_tools.repository import AIRFLOWIGNORE, DAGS, DOCS, PIPELINES, STATUS_FILE, git
 
-PIPELINES = 'pep/pipelines'
-"""Folder of the pep modules, relative to the repository root."""
 TOOLS_PYPROJECT = 'pep/tools/pyproject.toml'
 """The pyproject of pep-tools, whose tool pins a new pep copies."""
 RUFF_CONFIG = 'ruff.toml'
@@ -134,7 +133,7 @@ if __name__ == '__main__':
     dag.test()
 '''
 
-AIRFLOWIGNORE = """\
+AIRFLOWIGNORE_TEXT = """\
 # Airflow skips this DAG folder while config.yaml is a skeleton.
 # Delete this file once config.yaml is filled in, in step 2 (develop and test).
 *
@@ -163,13 +162,11 @@ class Scaffolded:
     """The folder entry to add to the VS Code workspace by hand, when the file has no repository root folder."""
 
 
-def scaffold(
-    repo: Path, name: str, add_pts: bool = False, lock: Lock | None = None, git: Git | None = None
-) -> Scaffolded:
+def scaffold(repo: Path, name: str, add_pts: bool = False, lock: Lock | None = None) -> Scaffolded:
     """Scaffold the pep `name` in `repo`, and add it to the VS Code workspace.
 
     `lock` locks the new module; the default runs `uv lock` with the uv the repository
-    pins. `git` runs git; the default runs it for real.
+    pins.
 
     Raises:
         InvalidPepNameError: If `name` is not snake_case.
@@ -179,7 +176,6 @@ def scaffold(
         LockError: If the lock fails.
     """
     pep = PepName.of(name)
-    git = git or _git
     module = repo / PIPELINES / name
     folders = (module, repo / DAGS / name, repo / DOCS / name)
     if existing := [f for f in folders if f.exists()]:
@@ -188,7 +184,7 @@ def scaffold(
         raise PepExistsError(f'{dag} defines the DAG {name}')
     tools = _tools(repo)
     lock = lock or partial(_uv_lock, uv=_uv_pin(tools))
-    files = _files(repo, pep, tools, [_pts_requirement(repo, git)] if add_pts else [])
+    files = _files(repo, pep, tools, [_pts_requirement(repo)] if add_pts else [])
     workspace = repo / WORKSPACE
     original = workspace.read_bytes() if workspace.exists() else None
     created = [f for f in _parents(repo, folders) if not f.exists()]
@@ -197,24 +193,25 @@ def scaffold(
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
         lock(module)
-        entry = add_to_workspace(repo, name)
+        entry = _add_to_workspace(repo, name)
     except BaseException:
         # a teardown: remove what the scaffold created, restore the workspace, then let the failure through
         for folder in sorted(created, key=lambda f: len(f.parts), reverse=True):
             if folder.exists():
-                _remove_tree(folder)
+                shutil.rmtree(folder)
         if original is not None:
             workspace.write_bytes(original)
         raise
     return Scaffolded((*files, module / 'uv.lock'), entry)
 
 
-def add_to_workspace(repo: Path, name: str) -> str | None:
-    """Add the pep `name` as a root folder of the VS Code workspace, before the repository root.
+def _add_to_workspace(repo: Path, name: str) -> str | None:
+    """The folder entry of the pep `name` left to add by hand, once the VS Code workspace has it if it can.
 
-    The workspace file is edited as text, so its comments, line endings and indentation
-    stay as they are. Return None when the folder was added or was there, and the folder
-    entry to add by hand when the file has no repository root folder.
+    The pep goes in as a root folder before the repository root. The workspace file is
+    edited as text, so its comments, line endings and indentation stay as they are. The
+    entry is None when the folder was added or was there, and the entry text when the file
+    has no repository root folder.
     """
     path = repo / WORKSPACE
     entry_path = f'{PIPELINES}/{name}'
@@ -255,7 +252,7 @@ def _files(repo: Path, pep: PepName, tools: dict[str, Any], dependencies: list[s
         module / 'tests' / f'test_{pep.module}.py': TEST.format(module=pep.module),
         dag / 'config.yaml': CONFIG.format(distribution=pep.distribution),
         dag / '__init__.py': DAG_MODULE.format(name=pep.folder),
-        dag / '.airflowignore': AIRFLOWIGNORE,
+        dag / AIRFLOWIGNORE: AIRFLOWIGNORE_TEXT,
         repo / DOCS / pep.folder / STATUS_FILE: STATUS.format(name=pep.folder),
     }
 
@@ -304,7 +301,7 @@ def _parents(repo: Path, folders: tuple[Path, ...]) -> list[Path]:
     return sorted({p for folder in folders for p in (folder, *folder.parents) if p != repo and repo in p.parents})
 
 
-def _pts_requirement(repo: Path, git: Git) -> str:
+def _pts_requirement(repo: Path) -> str:
     """The requirement on pts at its latest release, installed from the git repository.
 
     The latest release is the highest version, a final above its own release candidates.
@@ -346,18 +343,3 @@ def _uv_lock(folder: Path, uv: str) -> None:
     done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         raise LockError(f'uv lock failed in {folder}: {done.stderr.strip()}')
-
-
-def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """Run `git` in `repo`, returning its result without raising on a failure."""
-    return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, check=False)
-
-
-def _remove_tree(folder: Path) -> None:
-    """Remove `folder` and everything in it."""
-    for path in sorted(folder.rglob('*'), key=lambda p: len(p.parts), reverse=True):
-        if path.is_dir() and not path.is_symlink():
-            path.rmdir()
-        else:
-            path.unlink()
-    folder.rmdir()

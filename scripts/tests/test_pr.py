@@ -19,7 +19,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 PACKAGES = ('orchestration', 'pis', 'pts', 'pos', 'datamodels')
 INITIAL = '1.0.0rc1'
-MEMBER_INITIAL = '2026.1.1'
+PEP_INITIAL = '2026.1.1'
 PEPS = ('alpha', 'beta')
 """Peps of the throwaway repository, each its own uv project in pep/pipelines/."""
 TODAY = '2030-06-05'
@@ -101,7 +101,7 @@ def repo(tmp_path: Path, uv: str) -> Path:
             '.gitignore': '.venv/\n__pycache__/\n',
             **{f'{p}/pyproject.toml': pyproject(p, INITIAL, []) for p in PACKAGES},
             'pep/tools/pyproject.toml': pyproject('pep-tools', INITIAL, []),
-            **{f'pep/pipelines/{name}/pyproject.toml': pyproject(f'pep-{name}', MEMBER_INITIAL, []) for name in PEPS},
+            **{f'pep/pipelines/{name}/pyproject.toml': pyproject(f'pep-{name}', PEP_INITIAL, []) for name in PEPS},
         },
     )
     for package in (*PACKAGES, 'pep/tools', *(f'pep/pipelines/{name}' for name in PEPS)):
@@ -112,7 +112,7 @@ def repo(tmp_path: Path, uv: str) -> Path:
         run(repo, 'git', 'tag', f'{package}@v{INITIAL}')
     run(repo, 'git', 'tag', f'pep-tools@v{INITIAL}')
     for name in PEPS:
-        run(repo, 'git', 'tag', f'pep-{name}@v{MEMBER_INITIAL}')
+        run(repo, 'git', 'tag', f'pep-{name}@v{PEP_INITIAL}')
     run(repo, 'git', 'push', '-q', '--tags', 'origin', 'HEAD:main')
     run(repo, 'git', 'fetch', '-q', 'origin')
     return repo
@@ -166,7 +166,7 @@ def test_a_pep_change_releases_that_pep_with_a_date_version(repo: Path):
     assert bump(repo) == {f'pep-alpha@v{DATE}'}
     assert version_of(repo, 'pep/pipelines/alpha') == DATE
     assert pep_lock_version(repo, 'alpha') == DATE
-    assert version_of(repo, 'pep/pipelines/beta') == MEMBER_INITIAL
+    assert version_of(repo, 'pep/pipelines/beta') == PEP_INITIAL
 
 
 def test_a_second_pep_release_the_same_day_takes_a_suffix(repo: Path):
@@ -195,7 +195,7 @@ def test_a_pep_tools_change_takes_the_next_rc(repo: Path):
 
 
 def test_a_pep_named_apart_from_its_folder_fails_the_bump(repo: Path):
-    commit(repo, {'pep/pipelines/alpha/pyproject.toml': pyproject('pep_alpha', MEMBER_INITIAL, [])})
+    commit(repo, {'pep/pipelines/alpha/pyproject.toml': pyproject('pep_alpha', PEP_INITIAL, [])})
     result = subprocess.run([sys.executable, 'scripts/pr.py'], cwd=repo, capture_output=True, text=True, env=ENV)
     assert result.returncode == 1
     assert 'names the pep pep_alpha, not pep-alpha, the name of its folder' in result.stderr
@@ -204,3 +204,13 @@ def test_a_pep_named_apart_from_its_folder_fails_the_bump(repo: Path):
 def test_markdown_beside_code_in_a_pep_releases_it(repo: Path):
     commit(repo, {'pep/pipelines/beta/README.md': '# beta\n', 'pep/pipelines/beta/run.sh': 'echo beta\n'})
     assert bump(repo) == {f'pep-beta@v{DATE}'}
+
+
+@pytest.mark.parametrize('folder', ['ukb_ppp', 'smoke_batch', 'gwas2_catalog'])
+def test_the_release_script_names_a_pep_as_pep_tools_does(folder: str):
+    # the script and pep-tools are imported from the checkout, as pytest runs here without either installed
+    sys.path[:0] = [str(REPO / 'scripts'), str(REPO / 'pep' / 'tools' / 'src')]
+    from pep_tools.names import PepName
+    from pr import pep_distribution
+
+    assert pep_distribution(folder) == PepName.of(folder).distribution

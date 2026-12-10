@@ -22,24 +22,6 @@ IMAGE = 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-ukb-ppp:3
 BUILD = ImageBuild(ref=SHA, folder='pep/pipelines/ukb_ppp', image=IMAGE)
 
 
-@dataclass
-class FakeImages:
-    """Images that answer like the registry and Cloud Build: a set of existing images, and the builds run."""
-
-    existing: set[str] = field(default_factory=set)
-    built: list[ImageBuild] = field(default_factory=list)
-    fail: bool = False
-
-    def exists(self, image: str) -> bool:
-        return image in self.existing
-
-    def build(self, build: ImageBuild) -> None:
-        if self.fail:
-            raise ImageBuildError(f'Cloud Build of {build.image} failed: step 0 exited with 1')
-        self.built.append(build)
-        self.existing.add(build.image)
-
-
 @pytest.mark.parametrize(
     ('ref', 'accepted'),
     [
@@ -91,23 +73,6 @@ def test_cloud_build_fetches_a_tag_as_a_tag_and_a_commit_by_its_sha() -> None:
 def test_a_folder_is_a_path_inside_the_repository(folder: str) -> None:
     with pytest.raises(ValidationError, match='is not a relative folder of the repository'):
         ImageBuild(ref=SHA, folder=folder, image=IMAGE)
-
-
-def test_a_missing_image_is_built() -> None:
-    images = FakeImages()
-    assert build_image(BUILD, images) is True
-    assert images.built == [BUILD]
-
-
-def test_an_existing_image_is_not_built_again() -> None:
-    images = FakeImages(existing={IMAGE})
-    assert build_image(BUILD, images) is False
-    assert images.built == []
-
-
-def test_a_failed_build_fails_the_task() -> None:
-    with pytest.raises(ImageBuildError, match=r'Cloud Build of \S+ failed'):
-        build_image(BUILD, FakeImages(fail=True))
 
 
 @dataclass
@@ -249,3 +214,34 @@ def test_a_setup_build_runs_before_the_steps(tmp_path: Path) -> None:
     assert build.op_args == [BUILD]
     assert build.retries == 0
     assert 'build_image_pep-ukb-ppp' in dag.task_dict['check.run'].get_flat_relative_ids(upstream=True)
+
+
+def test_a_missing_image_is_built() -> None:
+    cloud_build = FakeCloudBuild()
+    assert build_image(BUILD, session=FakeSession(404), cloud_build=cloud_build) is True
+    assert [spec['images'] for spec, _ in cloud_build.builds] == [[IMAGE]]
+
+
+def test_an_existing_image_is_not_built_again() -> None:
+    cloud_build = FakeCloudBuild()
+    assert build_image(BUILD, session=FakeSession(200), cloud_build=cloud_build) is False
+    assert cloud_build.builds == []
+
+
+def test_a_failed_build_fails_the_task() -> None:
+    with pytest.raises(ImageBuildError, match=r'Cloud Build b-123 of \S+ failed'):
+        build_image(BUILD, session=FakeSession(404), cloud_build=FakeCloudBuild(fail=True))
+
+
+def test_two_builds_whose_task_ids_clash_are_rejected(tmp_path: Path) -> None:
+    dag_dir = tmp_path / 'ukb_ppp'
+    dag_dir.mkdir()
+    clash = CONFIG.replace(
+        '      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-ukb-ppp:{{pep_image_tag}}\nsteps:',
+        '      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-ukb-ppp:{{pep_image_tag}}\n'
+        "  - build:\n      ref: '{{pep_ref}}'\n      folder: pep/pipelines/ukb_ppp\n"
+        '      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep.ukb.ppp:{{pep_image_tag}}\nsteps:',
+    )
+    (dag_dir / 'config.yaml').write_text(clash)
+    with pytest.raises(ValidationError, match='are built more than once, as the names of their tasks'):
+        StagingDagConfig(dag_dir)

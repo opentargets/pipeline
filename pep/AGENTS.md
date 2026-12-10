@@ -97,15 +97,15 @@ with their DAG folders of the same names.
     - build:
         ref: '{{pep_ref}}'
         folder: pep/pipelines/<name>
-        image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-<kebab-name>:{{image_tag}}
+        image: '{{image}}' # europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-<kebab-name>:<tag>
   ```
 
-  The step names the same image. A Batch runnable runs `/bin/bash` with its
+  The step names the same `{{image}}`, a scratchpad value of each environment. A Batch runnable runs `/bin/bash` with its
   `inline_commands`, e.g. `[-c, 'python -m pep_<name> --output {{output}}/output']`.
 
 `pep_ref` is a full 40-character commit SHA, quoted in YAML (an all-digit SHA is read as
-a number), or a release tag. A Docker tag holds no `@`, so `image_tag` is the short SHA
-on test and the date version on prod. Each test run writes to a new, empty `output`
+a number), or a release tag. A Docker tag holds no `@`, so the tag of `image` is the
+short SHA on test and the date version on prod. Each test run writes to a new, empty `output`
 folder ending in `date -u +%Y%m%dT%H%M%S`. Run a DAG as the `staging-dag-run` skill
 describes.
 

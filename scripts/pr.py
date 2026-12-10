@@ -110,12 +110,17 @@ def get_next_date_version(versions: list[Version]) -> Version:
     return Version(f'{version}.{max(same_day) + 1}') if same_day else version
 
 
+def pep_distribution(folder: str) -> str:
+    """The distribution of the pep in `folder`, `pep-<folder in kebab case>`, as pep-tools names it."""
+    return 'pep-' + folder.replace('_', '-')
+
+
 def pep_folders() -> dict[str, Path]:
     """The folder of each pep, by distribution name, which is `pep-<folder in kebab case>`."""
     found = {}
     for folder in sorted(path.parent for path in PEPS.glob('*/pyproject.toml')):
         name = tomllib.loads((folder / 'pyproject.toml').read_text())['project']['name']
-        if name != (expected := 'pep-' + folder.name.replace('_', '-')):
+        if name != (expected := pep_distribution(folder.name)):
             bail(f'{folder}/pyproject.toml names the pep {name}, not {expected}, the name of its folder')
         found[name] = folder
     return found

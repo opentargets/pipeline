@@ -4,6 +4,7 @@
 'ukb_ppp'
 """
 
+import datetime as dt
 from enum import StrEnum
 from typing import Any
 
@@ -11,7 +12,7 @@ from pep_tools.errors import InvalidTableError
 
 
 def keys(mapping: dict[str, Any], required: set[str], optional: set[str]) -> None:
-    """Require the `required` keys in `mapping`, and no key outside `required` and `optional`.
+    """The check that `mapping` holds the `required` keys, and no key outside `required` and `optional`.
 
     >>> keys({'pep': 'ukb_ppp'}, required={'pep', 'phase'}, optional=set())  # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
@@ -47,3 +48,37 @@ def choice[E: StrEnum](value: Any, enum: type[E], key: str) -> E:
     if not isinstance(value, str) or value not in enum:
         raise InvalidTableError(f'{key} {value} is none of {", ".join(enum)}')
     return enum(value)
+
+
+def array(value: Any, key: str) -> list[Any]:
+    """The TOML array `value` at `key`.
+
+    >>> array([1, 2], 'supersedes')
+    [1, 2]
+    """
+    if not isinstance(value, list):
+        raise InvalidTableError(f'{key} must be an array, not {value!r}')
+    return value
+
+
+def positive_integer(value: Any, key: str) -> int:
+    """The positive integer `value` at `key`; a boolean is none.
+
+    >>> positive_integer(True, 'pr')  # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+    pep_tools.errors.InvalidTableError: pr must be a positive integer, not True
+    """
+    if type(value) is not int or value <= 0:
+        raise InvalidTableError(f'{key} must be a positive integer, not {value!r}')
+    return value
+
+
+def date(value: Any, key: str) -> dt.date:
+    """The TOML date `value` at `key`; a date with a time of day is none.
+
+    >>> date(dt.date(2026, 12, 10), 'merged')
+    datetime.date(2026, 12, 10)
+    """
+    if type(value) is not dt.date:
+        raise InvalidTableError(f'{key} must be a date, e.g. 2026-12-10, not {value!r}')
+    return value

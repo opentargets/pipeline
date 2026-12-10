@@ -107,7 +107,7 @@ def test_frontmatter_needs_plus_lines_and_valid_toml(repo: Path) -> None:
 
 
 def test_unknown_keys_and_a_bad_status_are_reported(repo: Path) -> None:
-    write(repo, record(extra='members = ["pps"]\n'))
+    write(repo, record(extra='members = ["pep-tools"]\n'))
     write(repo, record(number=2, status='draft'), name='0002-draft.md')
     assert problems(repo) == [
         f'{PEP_WIDE}/0001-own-lock.md: frontmatter: unknown key members',

@@ -9,19 +9,19 @@ environments:
     output: gs://ot_orchestration/test/pep_smoke_batch/prod/20261210T222638
     scratchpad:
       pep_ref: '' # the release tag prod runs, set in step 3
-      image_tag: '' # the date version of that tag
+      image: '' # pep-smoke-batch tagged with the date version of that tag
   test:
     input: {}
     output: gs://ot_orchestration/test/pep_smoke_batch/test/20261210T222638
     scratchpad:
       pep_ref: '537adea956feda6d0e14a4f105a8601d27892d52' # the full commit SHA of the branch under test, quoted
-      image_tag: '537adea'
+      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-smoke-batch:537adea
 
 setup:
   - build:
       ref: '{{pep_ref}}'
       folder: pep/pipelines/smoke_batch
-      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-smoke-batch:{{image_tag}}
+      image: '{{image}}'
 
 steps:
   smoke:
@@ -36,7 +36,7 @@ steps:
               instance_resource_spec: {cpu_milli: 2000, memory_mib: 4096, boot_disk_mib: 20000}
               max_run_duration: 1200s
               runnable_spec:
-                image_uri: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-smoke-batch:{{image_tag}}
+                image_uri: '{{image}}'
                 inline_commands: [-c, 'python -m pep_smoke_batch --output {{output}}/output/smoke.parquet']
           allocation: {instance: {machine_type: n2-standard-2, provisioning_model: STANDARD}}
           logs: {}

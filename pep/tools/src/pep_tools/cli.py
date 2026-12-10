@@ -5,12 +5,12 @@ current folder.
 """
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 
-from pep_tools import decisions, scaffold, status
-from pep_tools.errors import PepToolsError, RepositoryError
+from pep_tools import decisions, repository, scaffold, status
+from pep_tools.checks import CheckResult
+from pep_tools.errors import PepToolsError
 
 
 def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> int:
@@ -36,31 +36,21 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
     decisions_commands.add_parser('check', parents=[repo_option], help='validate every decision record')
     args = parser.parse_args(argv)
     try:
-        repo = repository(getattr(args, 'repo', Path.cwd()))
-        match args.command:
-            case 'scaffold':
+        repo = repository.root(getattr(args, 'repo', Path.cwd()))
+        match args.command, args.action if args.command != 'scaffold' else None:
+            case 'scaffold', _:
                 return _scaffold(repo, args.name, args.add_pts, lock)
-            case 'decisions':
-                return _decisions(repo)
+            case 'decisions', _:
+                return _report(decisions.check(repo), 'decision record(s)')
+            case 'status', 'check':
+                return _report(status.check(repo, args.base), 'status file(s)')
             case _:
-                return _status(repo, args.action, getattr(args, 'base', None))
+                peps, problems = status.load(repo)
+                print(status.summary(peps))  # noqa: T201
+                return _report(CheckResult(len(peps), tuple(problems)), None)
     except PepToolsError as e:
         print(f'pep: {e}', file=sys.stderr)  # noqa: T201
         return 1
-
-
-def repository(folder: Path) -> Path:
-    """The root of the git repository holding `folder`.
-
-    Raises:
-        RepositoryError: If `folder` is not in a git repository.
-    """
-    found = subprocess.run(
-        ['git', '-C', str(folder), 'rev-parse', '--show-toplevel'], capture_output=True, text=True, check=False
-    )
-    if found.returncode != 0:
-        raise RepositoryError(f'{folder} is not in a git repository')
-    return Path(found.stdout.strip())
 
 
 def _scaffold(repo: Path, name: str, add_pts: bool, lock: scaffold.Lock | None) -> int:
@@ -73,26 +63,10 @@ def _scaffold(repo: Path, name: str, add_pts: bool, lock: scaffold.Lock | None) 
     return 0
 
 
-def _decisions(repo: Path) -> int:
-    """Check the decision records; 1 when a problem is found."""
-    result = decisions.check(repo)
-    if result.ok:
-        print(f'{result.valid} decision record(s) valid')  # noqa: T201
+def _report(result: CheckResult, counted: str | None) -> int:
+    """Print the problems of `result`, or the count of `counted` files when it has none; 1 on a problem."""
+    if result.ok and counted:
+        print(f'{result.valid} {counted} valid')  # noqa: T201
     for problem in result.problems:
         print(problem, file=sys.stderr)  # noqa: T201
     return 0 if result.ok else 1
-
-
-def _status(repo: Path, action: str | None, base: str | None) -> int:
-    """Print the summary, or check the status files; 1 when a problem is found."""
-    if action == 'check':
-        result = status.check(repo, base)
-        problems = list(result.problems)
-        if result.ok:
-            print(f'{result.valid} status file(s) valid')  # noqa: T201
-    else:
-        print(status.summary(repo))  # noqa: T201
-        problems = status.load(repo)[1]
-    for problem in problems:
-        print(problem, file=sys.stderr)  # noqa: T201
-    return 1 if problems else 0

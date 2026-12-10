@@ -24,33 +24,22 @@ entry; a file is never removed. A new file, or a file invalid at `<rev>`, starts
 from __future__ import annotations
 
 import datetime as dt
-import subprocess
 import tomllib
-from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Self
 
+from pep_tools import repository
 from pep_tools.checks import CheckResult
 from pep_tools.errors import InvalidPepNameError, InvalidStatusError, InvalidTableError, RepositoryError
 from pep_tools.names import PepName
-from pep_tools.tables import choice, keys, string
+from pep_tools.repository import AIRFLOWIGNORE, DAGS, DOCS, STATUS_FILE, Git
+from pep_tools.tables import array, choice, date, keys, positive_integer, string
 
-DOCS = 'pep/docs'
-"""Folder of the docs folders of the peps, relative to the repository root."""
-STATUS_FILE = 'status.toml'
-"""Name of the status file in the docs folder of a pep."""
-DAGS = 'orchestration/src/orchestration/dags'
-"""Folder of the DAG folders, relative to the repository root."""
-AIRFLOWIGNORE = '.airflowignore'
-"""The file that hides a DAG folder from Airflow while its config is a skeleton."""
 COLUMNS = ('pep', 'phase', 'pin')
 """Columns of the summary table."""
-
-Git = Callable[..., subprocess.CompletedProcess[str]]
-"""Runs git in a repository: `git(repo, *args)`."""
 
 
 class Phase(StrEnum):
@@ -154,9 +143,7 @@ class Status:
             raise InvalidStatusError(f'not valid TOML: {e}') from e
         try:
             keys(data, required={'pep', 'phase'}, optional={'pin', 'history'})
-            history = data.get('history', [])
-            if not isinstance(history, list):
-                raise InvalidTableError('history must be an array of tables')
+            history = array(data.get('history', []), 'history')
             status = cls(
                 pep=PepName.of(string(data, 'pep')).folder,
                 phase=choice(data['phase'], Phase, 'phase'),
@@ -171,7 +158,7 @@ class Status:
         return status
 
     def _check_history(self) -> None:
-        """Require a history that moves one phase at a time in merge order to `phase`, and a pin from production on.
+        """The check of the history: one phase at a time, in merge order, up to `phase`, with a pin from production on.
 
         >>> Status('ukb_ppp', Phase.VERIFYING, 'pep-ukb-ppp@v2026.12.9', ())._check_history()
         Traceback (most recent call last):
@@ -219,7 +206,7 @@ def load(repo: Path) -> tuple[list[PepStatus], list[str]]:
     return found, problems
 
 
-def check(repo: Path, base: str | None = None, git: Git | None = None) -> CheckResult:
+def check(repo: Path, base: str | None = None, git: Git = repository.git) -> CheckResult:
     """Check the status files of `repo`.
 
     Each status must match its folder and name an existing DAG folder, and a pin must be an
@@ -229,7 +216,6 @@ def check(repo: Path, base: str | None = None, git: Git | None = None) -> CheckR
     Raises:
         RepositoryError: If git cannot list the status files at `base`.
     """
-    git = git or _git
     if base is not None and git(repo, 'rev-parse', '--verify', '--quiet', f'{base}^{{commit}}').returncode != 0:
         return CheckResult(0, (f'base revision {base} not found',))
     peps, problems = load(repo)
@@ -247,18 +233,14 @@ def check(repo: Path, base: str | None = None, git: Git | None = None) -> CheckR
     return CheckResult(len(peps), tuple(problems))
 
 
-def summary(repo: Path) -> str:
-    """A table of every valid status file of `repo`: pep, phase and pin."""
-    return table(sorted((p.status for p in load(repo)[0]), key=lambda s: s.pep))
+def summary(peps: list[PepStatus]) -> str:
+    """A table of `peps`, one row of pep, phase and pin each under a header, sorted by pep.
 
-
-def table(statuses: list[Status]) -> str:
-    """A table of `statuses`: one row of pep, phase and pin each, under a header.
-
-    >>> print(table([Status('ukb_ppp', Phase.TESTED, None, ())]))
+    >>> print(summary([PepStatus('pep/docs/ukb_ppp/status.toml', Status('ukb_ppp', Phase.TESTED, None, ()))]))
     pep      phase   pin
     ukb_ppp  tested  -
     """
+    statuses = sorted((p.status for p in peps), key=lambda s: s.pep)
     rows = [list(COLUMNS), *([str(getattr(s, c) or '-') for c in COLUMNS] for s in statuses)]
     widths = [max(len(row[i]) for row in rows) for i in range(len(COLUMNS))]
     return '\n'.join('  '.join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip() for row in rows)
@@ -273,12 +255,11 @@ def _approval(entry: Any) -> Approval:
     if not isinstance(entry, dict):
         raise InvalidTableError('each history entry must be a table')
     keys(entry, required={'phase', 'pr', 'merged'}, optional=set())
-    pr, merged = entry['pr'], entry['merged']
-    if type(pr) is not int or pr <= 0:
-        raise InvalidTableError(f'history pr must be a positive integer, not {pr!r}')
-    if type(merged) is not dt.date:
-        raise InvalidTableError(f'history merged must be a date, e.g. 2026-12-10, not {merged!r}')
-    return Approval(choice(entry['phase'], Phase, 'phase'), pr, merged)
+    return Approval(
+        choice(entry['phase'], Phase, 'phase'),
+        positive_integer(entry['pr'], 'history pr'),
+        date(entry['merged'], 'history merged'),
+    )
 
 
 def _references(git: Git, repo: Path, pep: PepStatus) -> list[str]:
@@ -298,11 +279,6 @@ def _references(git: Git, repo: Path, pep: PepStatus) -> list[str]:
     elif git(repo, 'rev-parse', '--verify', '--quiet', f'refs/tags/{status.pin}').returncode != 0:
         problems.append(f'pin {status.pin} is not a tag of the repository')
     return problems
-
-
-def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """Run `git` in `repo`, returning its result without raising on a failure."""
-    return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, check=False)
 
 
 def _base_paths(git: Git, repo: Path, base: str) -> set[str]:

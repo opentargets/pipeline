@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from orchestration.models.staging_dag.infrastructure import StagingInfrastructure
 from orchestration.models.staging_dag.setup import ImageBuild, SetupBuild, SetupCopy, SetupEntry
 from orchestration.models.staging_dag.step import StagingStep
+from orchestration.utils.utils import clean_name
 
 MAX_STEP_NAME_LENGTH = 38
 """Maximum length of a step name, for the names of the resources of the step, at most 63 characters.
@@ -192,9 +193,9 @@ class StagingDagConfigModel(BaseModel):
         copied = [copy.file_name for copy in self.copies]
         if duplicated := sorted({name for name in copied if copied.count(name) > 1}):
             raise ValueError(f'setup files {duplicated} are listed more than once')
-        built = [build.name for build in self.builds]
+        built = [clean_name(build.name) for build in self.builds]
         if duplicated := sorted({name for name in built if built.count(name) > 1}):
-            raise ValueError(f'setup images {duplicated} are built more than once')
+            raise ValueError(f'setup images {duplicated} are built more than once, as the names of their tasks')
         return self
 
     @property

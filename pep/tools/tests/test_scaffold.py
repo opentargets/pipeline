@@ -163,18 +163,6 @@ def test_the_command_line_rejects_a_name_that_is_not_snake_case(repo: Path, caps
     assert capsys.readouterr().err == "pep: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp\n"
 
 
-def test_a_pep_from_tested_on_has_a_live_dag_folder(repo: Path) -> None:
-    scaffold(repo, 'ukb_ppp', lock=fake_lock)
-    status = repo / 'pep' / 'docs' / 'ukb_ppp' / 'status.toml'
-    status.write_text(
-        'pep = "ukb_ppp"\nphase = "tested"\n\n[[history]]\nphase = "approved"\npr = 1\nmerged = 2026-12-10\n'
-        '\n[[history]]\nphase = "tested"\npr = 2\nmerged = 2026-12-11\n'
-    )
-    assert check(repo).problems == (
-        f'pep/docs/ukb_ppp/status.toml: phase tested runs the DAG: delete {DAGS}/ukb_ppp/.airflowignore',
-    )
-
-
 def test_the_dag_config_has_one_space_before_a_comment_as_yamlfmt_writes(repo: Path) -> None:
     scaffold(repo, 'ukb_ppp', lock=fake_lock)
     assert '  #' not in (repo / DAGS / 'ukb_ppp' / 'config.yaml').read_text()

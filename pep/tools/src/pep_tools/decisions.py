@@ -41,7 +41,7 @@ from typing import Any, Self
 
 from pep_tools.checks import CheckResult
 from pep_tools.errors import InvalidDecisionError, InvalidTableError
-from pep_tools.tables import choice, keys, string
+from pep_tools.tables import array, choice, date, keys, positive_integer, string
 
 FOLDERS = ('pep/docs/decisions', 'pep/docs/*/decisions')
 """Folders of the records, relative to the repository root."""
@@ -136,14 +136,18 @@ class Frontmatter:
                 raise InvalidTableError('scope must be a table')
             keys(scope, {'paths'}, set())
             frontmatter = cls(
-                id=_integer(data['id'], 'id'),
+                id=positive_integer(data['id'], 'id'),
                 title=string(data, 'title'),
                 status=choice(data['status'], RecordStatus, 'status'),
-                date=_date(data['date']),
-                supersedes=tuple(_integer(i, 'supersedes') for i in _array(data.get('supersedes', []), 'supersedes')),
-                superseded_by=_integer(data['superseded_by'], 'superseded_by') if 'superseded_by' in data else None,
-                paths=tuple(_glob(p) for p in _array(scope['paths'], 'scope.paths')),
-                evidence=tuple(_evidence(e) for e in _array(data.get('evidence', []), 'evidence')),
+                date=date(data['date'], 'date'),
+                supersedes=tuple(
+                    positive_integer(i, 'supersedes') for i in array(data.get('supersedes', []), 'supersedes')
+                ),
+                superseded_by=positive_integer(data['superseded_by'], 'superseded_by')
+                if 'superseded_by' in data
+                else None,
+                paths=tuple(_glob(p) for p in array(scope['paths'], 'scope.paths')),
+                evidence=tuple(_evidence(e) for e in array(data.get('evidence', []), 'evidence')),
             )
         except InvalidTableError as e:
             raise InvalidDecisionError(f'frontmatter: {e}') from e
@@ -151,7 +155,7 @@ class Frontmatter:
         return frontmatter
 
     def _check(self) -> None:
-        """Require a path, `superseded_by` exactly for a superseded record, and unique evidence ids.
+        """The check of the frontmatter: a path, `superseded_by` exactly for a superseded record, unique evidence ids.
 
         >>> Frontmatter(1, 'Own lock', RecordStatus.ACCEPTED, dt.date(2026, 12, 10), (), None, (), ())._check()
         Traceback (most recent call last):
@@ -213,7 +217,11 @@ def check(repo: Path) -> CheckResult:
 
 
 def _parse(path: str, text: str) -> tuple[Frontmatter | None, list[str]]:
-    """The frontmatter of the record `text` at `path`, or None, with the problems of the record."""
+    """The frontmatter of the record `text` at `path`, or None, with the problems of the record.
+
+    >>> _parse('pep/docs/decisions/0001-own-lock.md', '## Context')
+    (None, ['no TOML frontmatter between +++ lines at the top'])
+    """
     match = FRONTMATTER.fullmatch(text)
     if not match:
         return None, ['no TOML frontmatter between +++ lines at the top']
@@ -236,7 +244,15 @@ def _parse(path: str, text: str) -> tuple[Frontmatter | None, list[str]]:
 
 
 def _links(folder: str, decisions: list[Decision]) -> dict[str, list[str]]:
-    """Problems with ids and supersede links among the valid records of one folder."""
+    r"""Problems with ids and supersede links among the valid records of one folder.
+
+    >>> old = Frontmatter.from_toml(
+    ...     'id = 1\ntitle = "Own lock"\nstatus = "superseded"\nsuperseded_by = 2\ndate = 2026-12-10\n'
+    ...     '[scope]\npaths = ["pep/**"]\n'
+    ... )
+    >>> _links('pep/docs/decisions', [Decision('pep/docs/decisions/0001-own-lock.md', old)])
+    {'pep/docs/decisions/0001-own-lock.md': ['superseded by 2, which is no valid record in pep/docs/decisions']}
+    """
     problems: dict[str, list[str]] = {}
     by_id: dict[int, list[Frontmatter]] = {}
     for d in decisions:
@@ -273,29 +289,6 @@ def _evidence(entry: Any) -> Evidence:
     return Evidence(evidence_id, string(entry, 'source'), string(entry, 'claim'))
 
 
-def _array(value: Any, key: str) -> list[Any]:
-    """The TOML array `value` at `key`.
-
-    >>> _array([1, 2], 'supersedes')
-    [1, 2]
-    """
-    if not isinstance(value, list):
-        raise InvalidTableError(f'{key} must be an array, not {value!r}')
-    return value
-
-
-def _integer(value: Any, key: str) -> int:
-    """The positive integer `value` at `key`, a boolean excluded.
-
-    >>> _integer(True, 'id')  # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-    pep_tools.errors.InvalidTableError: id must be a positive integer, not True
-    """
-    if type(value) is not int or value <= 0:
-        raise InvalidTableError(f'{key} must be a positive integer, not {value!r}')
-    return value
-
-
 def _glob(value: Any) -> str:
     """The glob `value` of `scope.paths`, a non-empty string.
 
@@ -304,15 +297,4 @@ def _glob(value: Any) -> str:
     """
     if not isinstance(value, str) or not value:
         raise InvalidTableError(f'scope.paths must hold non-empty globs, not {value!r}')
-    return value
-
-
-def _date(value: Any) -> dt.date:
-    """The TOML date `value` of the record, a time of day excluded.
-
-    >>> _date(dt.date(2026, 12, 10))
-    datetime.date(2026, 12, 10)
-    """
-    if type(value) is not dt.date:
-        raise InvalidTableError(f'date must be a date, e.g. 2026-12-10, not {value!r}')
     return value
