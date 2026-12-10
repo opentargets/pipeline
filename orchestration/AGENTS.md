@@ -20,7 +20,9 @@ the main DAG that runs the full pipeline; other DAGs handle ingestion/harmonisat
 - Custom `operators/` (dataproc, gcs, gce, batch, diff, and `operators/differs/`)
   wrap the cloud calls; `models/` holds the typed specs (`pts_step`, `batch`, `secret`).
 - `assets/dataproc_pts_run.py` is the Dataproc cluster entrypoint, excluded from
-  ruff and ty.
+  ruff and ty. `assets/install_dependencies_on_cluster.sh` is the pts cluster init
+  action, uploaded per unified-pipeline run; pps clusters run their own,
+  `assets/install_pps_on_cluster.sh`.
 
 Local dev spins Airflow via Docker Compose (`make local-airflow` from this
 directory, UI at `localhost:8080`, creds `airflow`/`airflow`). New DAGs under

@@ -51,11 +51,15 @@ A step of `config.yaml` whose name is a step of `pps.yaml` runs that pps step. I
 `definition` holds only where it runs:
 
 - `kind: dataproc`: `cluster`, a cluster in `open-targets-genetics-dev` (no `project_id`,
-  or that project);
+  or that project). The cluster runs the init action `install_pps_on_cluster.sh` first,
+  which installs the member from the metadata keys `PPS_PACKAGE_REF` (its tag) and
+  `PPS_MEMBER`;
 - `kind: batch`: `instance_resource_spec` (required), and any of `instance`,
   `service_account_email`, `service_account_scopes`, `max_run_duration`,
   `max_retry_count`, `exit_codes`. The member needs its `Dockerfile` stage
-  (`pps-subpackages`).
+  (`pps-subpackages`). The job runs `pps -s <step> -c /mnt/disks/pps/<step>.yaml` in the
+  member image, with the folder of the one-step configs of the run mounted read-only at
+  /mnt/disks/pps, a writable mount point on the Container-Optimized OS of Batch VMs.
 
 Every other step of `config.yaml` has its own definition (`main`/`args`, `index`/`job`,
 `image`/`command`).
@@ -70,7 +74,9 @@ value a string. A key only in the environment is passed through.
 version, or a dev version (`<version>.<branch>.<sha>`, from `pps-dag-run`) while
 developing. CI validates the `pps.yaml` of a changed DAG folder against
 `steps.schema.json` at the tag `pps-<name>@v<pps_version>` of every environment, `prod`
-included, so each pin names an existing tag holding `steps.schema.json`. Until the
+included, so each pin names an existing tag holding `steps.schema.json`. The check closes
+the schema: it rejects a settings key that the step's settings model does not declare, as a
+renamed or removed setting. This is stricter than a run, where pydantic ignores the key. Until the
 production run, pin `prod` to the same dev or date version as `test`. From the
 `production` phase on, the `prod` pin equals `pin` in the status file.
 
@@ -91,10 +97,13 @@ Parsing the DAG fails, naming the DAG, the step and the rule, when:
   dependencies;
 - a `${…}` has no value after the merge, or no default in the `pps.yaml` scratchpad;
 - `pps.yaml` contains `{{`, or `config.yaml` contains `${`;
+- the selected environment has no `pps_version`;
 - a `batch` pps step runs a member with no `Dockerfile` stage;
 - a pps step runs outside `open-targets-genetics-dev`: a `dataproc` pps step on a cluster
   with another `project_id`, or a `batch` pps step whose definition names `project_id` or
-  `project`. A Batch job runs in `open-targets-genetics-dev` already.
+  `project`. The cluster model already restricts every staging cluster, pps or not, to
+  `open-targets-genetics-dev`; this check adds an error naming the pps step. A Batch job
+  runs in `open-targets-genetics-dev` already.
 
 Run the checks from `orchestration/`, after `make dev-orchestration` from the repository
 root (pytest is in the `test` group):
