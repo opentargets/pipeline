@@ -44,6 +44,8 @@ STATUS_FILE = 'status.toml'
 """Name of the status file in the docs folder of a pep."""
 DAGS = 'orchestration/src/orchestration/dags'
 """Folder of the DAG folders, relative to the repository root."""
+AIRFLOWIGNORE = '.airflowignore'
+"""The file that hides a DAG folder from Airflow while its config is a skeleton."""
 COLUMNS = ('pep', 'phase', 'pin')
 """Columns of the summary table."""
 
@@ -82,6 +84,15 @@ class Phase(StrEnum):
                 return Phase.INTEGRATED
             case Phase.INTEGRATED:
                 return Phase.TESTED
+
+    @property
+    def runs(self) -> bool:
+        """Whether the DAG of the pep runs in this phase: from the test run of step 2 on.
+
+        >>> Phase.TESTED.runs, Phase.APPROVED.runs
+        (True, False)
+        """
+        return self in {Phase.TESTED, Phase.PRODUCTION, Phase.INTEGRATED}
 
     @property
     def pinned(self) -> bool:
@@ -277,6 +288,8 @@ def _references(git: Git, repo: Path, pep: PepStatus) -> list[str]:
         problems.append(f'pep {status.pep} does not match the folder {folder}')
     if not (repo / DAGS / status.pep).is_dir():
         problems.append(f'pep {status.pep} has no DAG folder {DAGS}/{status.pep}')
+    elif status.phase.runs and (repo / DAGS / status.pep / AIRFLOWIGNORE).exists():
+        problems.append(f'phase {status.phase} runs the DAG, so {DAGS}/{status.pep}/{AIRFLOWIGNORE} is gone')
     if status.pin is None:
         return problems
     name = PepName.of(status.pep)

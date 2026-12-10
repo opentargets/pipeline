@@ -18,6 +18,10 @@
 			"path": "pts"
 		},
 		{
+			"name": "pep-tools",
+			"path": "pep/tools"
+		},
+		{
 			"name": "pos",
 			"path": "pos"
 		},
@@ -35,6 +39,7 @@
 			"*.egg-info": true,
 			"pis": true,
 			"pps": true,
+			"pep": true,
 			"pts": true,
 			"orchestration": true,
 			"pos": true

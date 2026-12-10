@@ -59,3 +59,30 @@ class RepositoryError(PepToolsError):
     Traceback (most recent call last):
     pep_tools.errors.RepositoryError: /tmp/x is not a git repository
     """
+
+
+class PepExistsError(PepToolsError):
+    """A pep whose folder already exists.
+
+    >>> raise PepExistsError('pep/pipelines/ukb_ppp exists')
+    Traceback (most recent call last):
+    pep_tools.errors.PepExistsError: pep/pipelines/ukb_ppp exists
+    """
+
+
+class LockError(PepToolsError):
+    """A lock of a new pep that failed.
+
+    >>> raise LockError('uv lock failed in pep/pipelines/ukb_ppp: No solution found')
+    Traceback (most recent call last):
+    pep_tools.errors.LockError: uv lock failed in pep/pipelines/ukb_ppp: No solution found
+    """
+
+
+class NoReleaseError(PepToolsError):
+    """A package with no release tag in the repository.
+
+    >>> raise NoReleaseError('no pts release tag pts@v<version> in the repository: fetch the tags')
+    Traceback (most recent call last):
+    pep_tools.errors.NoReleaseError: no pts release tag pts@v<version> in the repository: fetch the tags
+    """

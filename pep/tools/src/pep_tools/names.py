@@ -52,6 +52,15 @@ class PepName:
         """
         return 'pep-' + self.folder.replace('_', '-')
 
+    @property
+    def module(self) -> str:
+        """The import package.
+
+        >>> PepName.of('ukb_ppp').module
+        'pep_ukb_ppp'
+        """
+        return f'pep_{self.folder}'
+
     def is_release_tag(self, tag: str) -> bool:
         """Whether `tag` is a release tag of this pep, `<distribution>@v<date version>`.
 
