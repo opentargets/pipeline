@@ -10,7 +10,7 @@ dataset, its test reads it back, and the DAG's setup and step run it.
 
 >>> files = runner_files(PepName.of('ukb_ppp'), (Runner.DATAPROC, Runner.VM))
 >>> sorted(files)
-['.dockerignore', 'Dockerfile', 'install.sh', 'src/pep_ukb_ppp/__main__.py', 'tests/test_pep_ukb_ppp.py']
+['.dockerignore', 'Dockerfile', 'install.sh', 'src/pep_ukb_ppp/__main__.py', 'test/test_pep_ukb_ppp.py']
 """
 
 from collections.abc import Iterable
@@ -304,7 +304,7 @@ def runner_files(pep: PepName, runners: tuple[Runner, ...], uv: str = '0.13.13')
         .replace('__WRITERS__', ''.join(WRITER[e] for e in engines))
         .replace('__TABLE__', ', '.join(f"'{e}': write_{e}" for e in engines))
         .replace('__ENGINES__', ', '.join(f'`{e}` on {_runs(e, runners)}' for e in engines)),
-        f'tests/test_{pep.module}.py': TEST.replace('__IMPORTS__', _imports(TEST_IMPORTS[e] for e in engines)).replace(
+        f'test/test_{pep.module}.py': TEST.replace('__IMPORTS__', _imports(TEST_IMPORTS[e] for e in engines)).replace(
             '__TESTS__', ''.join(TEST_CASE[e] for e in engines)
         ),
     }

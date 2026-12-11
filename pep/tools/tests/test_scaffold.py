@@ -1,5 +1,6 @@
 """Tests for scaffolding a pep: `pep scaffold <name> [--add-pts]`."""
 
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 
 from pep_tools.cli import main
 from pep_tools.errors import InvalidPepNameError, LockError, PepExistsError
-from pep_tools.repository import DAGS, FILES
+from pep_tools.repository import DAGS
 from pep_tools.runners import Runner
 from pep_tools.scaffold import scaffold
 from pep_tools.status import check
@@ -50,6 +51,22 @@ WORKSPACE = """\
 """
 
 
+SKELETON = {
+    'facts.md',
+    'decisions.md',
+    'status.toml',
+    'readme.md',
+    'Makefile',
+    'pyproject.toml',
+    'ruff.toml',
+    'uv.lock',
+    'src/pep_ukb_ppp/__init__.py',
+    'docs/.gitkeep',
+    'assets/.gitkeep',
+    'data/.gitkeep',
+}
+"""The files of a member scaffolded without runners, its test aside."""
+
 RUFF_RULES = "line-length = 120\n\n[format]\nquote-style = 'single'\n"
 
 
@@ -80,22 +97,11 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_a_scaffold_writes_the_module_the_dag_folder_and_the_status(repo: Path) -> None:
+def test_a_scaffold_writes_the_member_layout(repo: Path) -> None:
     created = scaffold(repo, 'ukb_ppp', lock=fake_lock).files
     module = repo / 'pep' / 'pipelines' / 'ukb_ppp'
-    assert {p.relative_to(repo).as_posix() for p in created} == {
-        'pep/pipelines/ukb_ppp/pyproject.toml',
-        'pep/pipelines/ukb_ppp/ruff.toml',
-        'pep/pipelines/ukb_ppp/uv.lock',
-        'pep/pipelines/ukb_ppp/src/pep_ukb_ppp/__init__.py',
-        'pep/pipelines/ukb_ppp/tests/test_pep_ukb_ppp.py',
-        f'{DAGS}/ukb_ppp/config.yaml',
-        f'{DAGS}/ukb_ppp/__init__.py',
-        f'{DAGS}/ukb_ppp/.airflowignore',
-        'pep/pipelines/ukb_ppp/status.toml',
-        'pep/pipelines/ukb_ppp/facts.md',
-        'pep/pipelines/ukb_ppp/decisions.md',
-    }
+    assert {p.relative_to(module).as_posix() for p in created} == {*SKELETON, 'test/test_pep_ukb_ppp.py'}
+    assert not (repo / DAGS / 'ukb_ppp').exists()
     pyproject = tomllib.loads((module / 'pyproject.toml').read_text())
     assert pyproject['project']['name'] == 'pep-ukb-ppp'
     assert pyproject['project']['dependencies'] == []
@@ -106,16 +112,26 @@ def test_a_scaffold_writes_the_module_the_dag_folder_and_the_status(repo: Path) 
     assert check(repo).problems == ()
 
 
-def test_the_dag_config_has_every_top_level_field_empty(repo: Path) -> None:
+def test_the_member_starts_at_due_diligence_with_a_makefile_for_ci(repo: Path) -> None:
     scaffold(repo, 'ukb_ppp', lock=fake_lock)
+    module = repo / 'pep' / 'pipelines' / 'ukb_ppp'
+    assert 'phase = "due-diligence"' in (module / 'status.toml').read_text()
+    targets = re.findall(r'(?m)^([a-z]+):', (module / 'Makefile').read_text())
+    assert targets == ['dev', 'test', 'lint']
+    assert '## Data' in (module / 'facts.md').read_text()
+    assert 'data/' in (module / 'facts.md').read_text()
+
+
+def test_the_dag_config_of_a_runner_has_its_environments_empty(repo: Path) -> None:
+    scaffold(repo, 'ukb_ppp', runs_on=(Runner.VM,), lock=fake_lock)
     config = (repo / DAGS / 'ukb_ppp' / 'config.yaml').read_text()
-    for line in ("description: ''", 'env: test', '  prod:', '  test:', "      pep_ref: ''", 'setup: []', 'steps: {}'):
+    for line in ("description: ''", 'env: test', '  prod:', '  test:', "      pep_ref: ''", "    output: ''"):
         assert f'\n{line}' in config
     assert 'build_staging_dag(config)' in (repo / DAGS / 'ukb_ppp' / '__init__.py').read_text()
 
 
 def test_airflow_skips_the_dag_folder_until_its_config_is_filled_in(repo: Path) -> None:
-    scaffold(repo, 'ukb_ppp', lock=fake_lock)
+    scaffold(repo, 'ukb_ppp', runs_on=(Runner.BATCH,), lock=fake_lock)
     ignore = (repo / DAGS / 'ukb_ppp' / '.airflowignore').read_text()
     assert ignore.splitlines()[-1] == '*'
 
@@ -168,8 +184,8 @@ def test_the_command_line_rejects_a_name_that_is_not_snake_case(repo: Path, caps
 
 
 def test_the_dag_config_has_one_space_before_a_comment_as_yamlfmt_writes(repo: Path) -> None:
-    scaffold(repo, 'ukb_ppp', lock=fake_lock)
-    assert '  #' not in (repo / DAGS / 'ukb_ppp' / 'config.yaml').read_text()
+    scaffold(repo, 'ukb_ppp', runs_on=tuple(Runner), lock=fake_lock)
+    assert not re.search(r'\S  +#', (repo / DAGS / 'ukb_ppp' / 'config.yaml').read_text())
 
 
 def test_a_failed_workspace_edit_leaves_no_partial_pep(repo: Path) -> None:
@@ -268,11 +284,8 @@ def test_each_runner_adds_its_files_and_dependencies(
     scaffold(repo, 'ukb_ppp', runs_on=tuple(Runner(r) for r in runners), lock=fake_lock)
     module = repo / 'pep' / 'pipelines' / 'ukb_ppp'
     written = {p.relative_to(module).as_posix() for p in module.rglob('*') if p.is_file()}
-    assert written - {'pyproject.toml', 'ruff.toml', 'uv.lock', 'src/pep_ukb_ppp/__init__.py', *FILES} == {
-        'src/pep_ukb_ppp/__main__.py',
-        'tests/test_pep_ukb_ppp.py',
-        *files,
-    }
+    assert written - SKELETON == {'src/pep_ukb_ppp/__main__.py', 'test/test_pep_ukb_ppp.py', *files}
+    assert (repo / DAGS / 'ukb_ppp' / 'config.yaml').exists()
     assert tomllib.loads((module / 'pyproject.toml').read_text())['project']['dependencies'] == dependencies
 
 

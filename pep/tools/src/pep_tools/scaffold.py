@@ -1,21 +1,23 @@
-"""Scaffold a pep: `pep scaffold <name> [--add-pts] [--runs-on <runner>]…`.
+"""Scaffold a member: `pep scaffold <member> [--add-pts] [--runs-on <runner>]…`.
 
-A scaffold writes, for the snake_case `<name>`:
+A scaffold writes, for the snake_case `<member>`, the folder `pep/pipelines/<member>/`:
 
-- the module `pep/pipelines/<name>/`: its `pyproject.toml` with the repository's ruff, ty
-  and pytest pins, a copy of the repository's ruff rules, its lock, its package
-  `pep_<name>` and one test;
-- the DAG folder `orchestration/src/orchestration/dags/<name>/`: `config.yaml` with every
-  top-level field empty, the DAG module, and an `.airflowignore` that hides the folder from
-  Airflow until `config.yaml` is filled in;
-- `facts.md`, `decisions.md` and `status.toml`, at `due-diligence`, in the member folder;
-- a root folder of the pep in `pipeline.code-workspace`, before the repository root.
+- `facts.md`, `decisions.md` and `status.toml` at `due-diligence`, the files every
+  member holds, with suggested headings;
+- `readme.md`, a `Makefile` with the targets `dev`, `test` and `lint`, `pyproject.toml`
+  with the repository's ruff, ty and pytest pins, a copy of the repository's ruff rules,
+  its lock, the package `src/pep_<member>/`, one test in `test/`, and the empty folders
+  `docs/`, `assets/` and `data/`;
 
-`--add-pts` makes the pep depend on pts at its latest release tag, from the git repository.
-Each `--runs-on dataproc|batch|vm` adds a working example step on that runner: the
-command line `python -m pep_<name>`, its test, an install script or a Dockerfile, and the
-DAG config's setup, cluster and step (see `pep_tools.runners`).
-A failed scaffold removes every file it wrote and restores the workspace file.
+and a folder of the member in `pipeline.code-workspace`, before the repository root.
+
+`--add-pts` makes the member depend on pts at its latest release tag, from the git
+repository. Each `--runs-on dataproc|batch|vm` adds a working example step on that
+runner: the command line `python -m pep_<member>`, its test, an install script or a
+Dockerfile, and the DAG folder `orchestration/src/orchestration/dags/<member>/` with the
+step, its setup and its cluster (see `pep_tools.runners`). The agent keeps what the
+member needs. A failed scaffold removes every file it wrote and restores the workspace
+file.
 """
 
 import re
@@ -31,7 +33,7 @@ from typing import Any
 
 from pep_tools.errors import LockError, NoReleaseError, PepExistsError, RepositoryError
 from pep_tools.names import PepName
-from pep_tools.repository import AIRFLOWIGNORE, DAGS, PIPELINES, STATUS_FILE, git
+from pep_tools.repository import AIRFLOWIGNORE, DAGS, MAKEFILE, PIPELINES, STATUS_FILE, git
 from pep_tools.runners import Runner, dag_config, dependencies, runner_files
 
 TOOLS_PYPROJECT = 'pep/tools/pyproject.toml'
@@ -68,7 +70,7 @@ build-backend = "uv_build"
 default-groups = ["dev", "test"]
 
 [tool.pytest.ini_options]
-testpaths = ["src", "tests"]
+testpaths = ["src", "test"]
 addopts = "--doctest-modules"
 """
 
@@ -126,15 +128,73 @@ phase = "due-diligence"
 FACTS = """\
 # {name}: facts
 
-The due diligence on the source: what it is, where its data lives, and whether it can be
-ingested.
+The due diligence on the source, as facts. Metadata collected from publications or
+supplements goes into `data/` as structured files (TSV, CSV, JSON, Parquet), which this
+file links to and summarises.
+
+## Source
+
+The study or resource, the release or data freeze ingested, and the day it was accessed.
+
+## Publications
+
+- <link to the publication>
+
+## Data
+
+| Name | Location | Format | Size or rows | Genome build | Notes |
+| ---- | -------- | ------ | ------------ | ------------ | ----- |
+| | | | | | |
+
+## Feasibility
+
+Whether the data can be ingested, how, and at what cost and risk.
+
+## Open questions
+
+- <question>
 """
 
 DECISIONS = """\
 # {name}: decisions
 
-The calls made on the data, newest last.
+The calls made on the data, newest last. Each entry is dated, states the decision and
+why, and cites its evidence: a link, a count, a sample, or a pointer into `facts.md`.
+
+## <YYYY-MM-DD> <the decision, as a title>
+
+Decision: <what was decided>.
+Why: <the reason>, citing <the evidence>.
 """
+
+README = """\
+# {name}
+
+`{distribution}`, a member of pep: see `facts.md` for the source, `decisions.md` for the
+calls made on its data, and `status.toml` for its phase.
+
+```sh
+make dev test lint
+uv run python -m {module} --help
+```
+"""
+
+MAKEFILE_TEXT = """\
+# The targets CI runs on every PR that touches this member, from development on.
+.PHONY: dev test lint
+
+dev:  ## Install the member with every dependency group
+\tuv sync --locked --all-groups
+
+test:  ## Run the tests and doctests
+\tuv run --frozen pytest -rxs
+
+lint:  ## Lint and type-check
+\tuv run --frozen ruff check . && uv run --frozen ty check
+"""
+
+KEEP = ''
+"""The text of the `.gitkeep` file that keeps an empty folder in git."""
 
 FOLDER_ENTRY = '{{\n\t"name": "pep: {name}",\n\t"path": "{path}"\n}},\n'
 """The workspace folder of a pep, indented by the indent of the folders."""
@@ -238,6 +298,12 @@ def _files(
     module = repo / PIPELINES / pep.folder
     dag = repo / DAGS / pep.folder
     files = {
+        module / STATUS_FILE: STATUS.format(name=pep.folder),
+        module / 'facts.md': FACTS.format(name=pep.folder),
+        module / 'decisions.md': DECISIONS.format(name=pep.folder),
+        module / 'readme.md': README.format(name=pep.folder, distribution=pep.distribution, module=pep.module),
+        module / MAKEFILE: MAKEFILE_TEXT,
+        **{module / folder / '.gitkeep': KEEP for folder in ('docs', 'assets', 'data')},
         module / 'pyproject.toml': PYPROJECT.format(
             distribution=pep.distribution,
             dependencies=', '.join(f'"{d}"' for d in [*requirements, *dependencies(runners)]),
@@ -247,15 +313,15 @@ def _files(
         ),
         module / RUFF_CONFIG: _ruff_rules(repo),
         module / 'src' / pep.module / '__init__.py': PACKAGE.format(name=pep.folder),
-        module / 'tests' / f'test_{pep.module}.py': TEST.format(module=pep.module),
-        dag / 'config.yaml': dag_config(pep, runners),
-        dag / '__init__.py': DAG_MODULE.format(name=pep.folder),
-        dag / AIRFLOWIGNORE: AIRFLOWIGNORE_TEXT,
-        module / STATUS_FILE: STATUS.format(name=pep.folder),
-        module / 'facts.md': FACTS.format(name=pep.folder),
-        module / 'decisions.md': DECISIONS.format(name=pep.folder),
+        module / 'test' / f'test_{pep.module}.py': TEST.format(module=pep.module),
     }
-    files.update({module / path: text for path, text in runner_files(pep, runners, uv).items()} if runners else {})
+    if runners:
+        files |= {module / path: text for path, text in runner_files(pep, runners, uv).items()}
+        files |= {
+            dag / 'config.yaml': dag_config(pep, runners),
+            dag / '__init__.py': DAG_MODULE.format(name=pep.folder),
+            dag / AIRFLOWIGNORE: AIRFLOWIGNORE_TEXT,
+        }
     return files
 
 
