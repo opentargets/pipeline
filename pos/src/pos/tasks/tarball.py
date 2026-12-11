@@ -11,7 +11,7 @@ from otter.manifest.model import Artifact
 from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
 from otter.util.errors import OtterError
-from otter.util.fs import check_destination
+from otter.util.fs import check_dir
 
 from pos import rclone
 
@@ -49,7 +49,7 @@ class Tarball(Task):
         if not self.source.exists():
             raise TarballError(f'{self.source} does not exist')
         if not self.remote_uri:
-            check_destination(self.local_path, delete=True)
+            check_dir(self.local_path.parent)
         threads = self.spec.threads or os.cpu_count() or 1
         stream_tarball(self.source, str(self.destination), threads)
         self.artifacts = [Artifact(source=str(self.source), destination=str(self.destination))]
@@ -66,10 +66,28 @@ def tarball_commands(source: Path | str, destination: str, threads: int) -> list
 
 
 def stream_tarball(source: Path | str, destination: str, threads: int) -> None:
-    """Archive `source` to `destination`; raise if any pipe stage exits non-zero."""
-    logger.debug(f'archiving {source} to {destination}')
-    run_pipeline(tarball_commands(source, destination, threads))
+    """Archive `source` to `destination`; raise if any pipe stage exits non-zero.
+
+    The archive is written as `<destination>.partial` and moved to `destination` only once every stage exited 0, so a
+    failure leaves any earlier archive at `destination` as it was.
+    """
+    partial = rclone.partial(destination)
+    logger.debug(f'archiving {source} to {partial}')
+    try:
+        run_pipeline(tarball_commands(source, partial, threads))
+        rclone.moveto(partial, destination)
+    except Exception:
+        discard(partial)
+        raise
     logger.info(f'archived {source} to {destination}')
+
+
+def discard(partial: str) -> None:
+    """Delete a partial archive; a failure to is logged, not raised, so the original error stands."""
+    try:
+        rclone.deletefile(partial)
+    except rclone.RcloneError as e:
+        logger.warning(f'{partial} not deleted (it may not exist): {e}')
 
 
 def run_pipeline(commands: list[list[str]]) -> None:

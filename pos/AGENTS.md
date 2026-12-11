@@ -32,7 +32,7 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 | --- | --- | --- |
 | `backend_clickhouse` | syncs `view/` to the work dir, creates and loads the ClickHouse database | ClickHouse `:8123` on an empty disk: it fails if the database has tables |
 | `backend_opensearch` | syncs `output/` and `search/` to the work dir, writes `croissant.json` to `release_uri`, creates and loads the OpenSearch indices | OpenSearch `:9200` on an empty disk: it fails if an index exists; a complete `output/` (every dataset another dataset references must be present, or croissant generation fails) |
-| `tarballs` | streams `/mnt/clickhouse` and `/mnt/opensearch` through tar, pigz and `rclone rcat` to `<release_uri>/disk_images/` | the two disks, restored from snapshots |
+| `tarballs` | streams `/mnt/clickhouse` and `/mnt/opensearch` through tar, pigz and `rclone rcat` to `<release_uri>/disk_images/<x>.tgz.partial`, moved to `<x>.tgz` once every stage exited 0; on a failure it deletes the `.partial` and leaves an earlier `<x>.tgz` as it was (`rcat` commits whatever it got at EOF) | the two disks, restored from snapshots |
 | `bigquery` | loads every modelled output into `platform_staging`, then swaps each table into `platform` (Platform only) | BigQuery access |
 | `gcs_sync` | `<release_uri>` to the public release bucket, except `view/` | |
 | `aws_sync` | `rclone sync` to S3 of only what `config/aws_sync.txt` lists: `croissant.json`, `output/`, `manifest.json` and `release_data_integrity*`; no `view/`, `search/`, `disk_images/` or anything else (Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
@@ -41,7 +41,7 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 | `scratch_cleanup` | scratch mode only: drops the scratch BigQuery datasets (Platform only; for PPP it does nothing and exits 0) | BigQuery access |
 
 - `backend_opensearch` writes nothing to the release buckets besides `croissant.json`.
-- Every rclone call goes through `pos.rclone` (`copy`, `sync`, `copyto`, `rcat_command`), the only place that
+- Every rclone call goes through `pos.rclone` (`copy`, `sync`, `copyto`, `moveto`, `deletefile`, `rcat_command`), the only place that
   knows rclone's flags, `config/rclone.conf` and its remote syntax. Tasks and `config.yaml` pass plain `gs://`
   or `s3://` URIs, or local paths; `tests/test_rclone.py` pins the command lines.
 - The two backend steps are independent, each needs only its own server: run them on separate VMs or one after the other on one.

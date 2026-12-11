@@ -87,6 +87,20 @@ def test_copyto(run):
     assert _argv(run) == [*BASE, 'copyto', 'gcs:a/b/manifest.json', 'aws:c/d/manifest.json', *STATS]
 
 
+def test_moveto(run):
+    rclone.moveto('gs://b/r/disk_images/x.tgz.partial', 'gs://b/r/disk_images/x.tgz')
+    assert _argv(run) == [*BASE, 'moveto', 'gcs:b/r/disk_images/x.tgz.partial', 'gcs:b/r/disk_images/x.tgz', *STATS]
+
+
+def test_deletefile(run):
+    rclone.deletefile('gs://b/r/disk_images/x.tgz.partial')
+    assert _argv(run) == [*BASE, 'deletefile', 'gcs:b/r/disk_images/x.tgz.partial']
+
+
+def test_partial():
+    assert rclone.partial('gs://b/r/disk_images/x.tgz') == 'gs://b/r/disk_images/x.tgz.partial'
+
+
 def test_rcat_command():
     assert rclone.rcat_command('gs://b/r/disk_images/clickhouse.tgz') == [
         *BASE, 'rcat', 'gcs:b/r/disk_images/clickhouse.tgz',
@@ -120,3 +134,9 @@ def test_raises_with_exit_code_and_stderr_tail(mocker):
     assert 'ERROR : line 79' in message
     assert 'ERROR : line 30' in message
     assert 'ERROR : line 29' not in message
+
+
+def test_killed_by_a_signal_raises(mocker):
+    mocker.patch('subprocess.run', return_value=subprocess.CompletedProcess([], -9, '', ''))
+    with pytest.raises(RcloneError, match='exited -9'):
+        rclone.copyto('gs://a/b/manifest.json', 'gs://c/d/manifest.json')

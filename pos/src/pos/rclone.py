@@ -15,6 +15,8 @@ REMOTES = {'gs://': 'gcs', 's3://': 'aws'}
 # a NOTICE stats line every minute and one at the end, without -v's line per file
 STATS_FLAGS = ['--stats', '1m', '--stats-one-line', '--stats-log-level', 'NOTICE']
 TAIL_LINES = 50
+# a file still being written, renamed to its own name once whole
+PARTIAL_SUFFIX = '.partial'
 
 
 class RcloneError(OtterError):
@@ -59,8 +61,23 @@ def copyto(source: str | Path, destination: str | Path) -> CompletedProcess:
     return _run(_command('copyto', path(source), path(destination), *STATS_FLAGS), f'copyto {source} {destination}')
 
 
+def moveto(source: str | Path, destination: str | Path) -> CompletedProcess:
+    """Move one file to the given name, replacing it; server-side within a bucket."""
+    return _run(_command('moveto', path(source), path(destination), *STATS_FLAGS), f'moveto {source} {destination}')
+
+
+def deletefile(uri: str | Path) -> CompletedProcess:
+    """Delete one file."""
+    return _run(_command('deletefile', path(uri)), f'deletefile {uri}')
+
+
+def partial(destination: str | Path) -> str:
+    """The name a file is written under until it is whole."""
+    return f'{destination}{PARTIAL_SUFFIX}'
+
+
 def rcat_command(destination: str | Path) -> list[str]:
-    """The argv that writes its stdin to `destination`."""
+    """The argv that writes its stdin to `destination`; rclone commits the object at EOF, whole or not."""
     return _command('rcat', path(destination))
 
 
