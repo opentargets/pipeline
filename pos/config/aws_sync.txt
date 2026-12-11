@@ -1,4 +1,5 @@
 /croissant.json
+/metadata.json
 /output/**
 /manifest.json
 /release_data_integrity*

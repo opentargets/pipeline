@@ -1,4 +1,4 @@
-"""The OpenSearch indices come from the search models, and croissant's from pos."""
+"""The OpenSearch indices come from the search models, and croissant's and the metadata's from pos."""
 
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -16,6 +16,7 @@ ROOT = Path(__file__).parents[1]
 #: dataset: (index, input_dir, mappings, document id) -- what datasets.yaml held, the facet folders renamed
 EXPECTED = {
     'croissant': ('downloads', 'croissant', 'config/opensearch/default.json', 'croissant'),
+    'metadata': ('metadata', 'metadata', 'config/opensearch/stored.json', 'metadata'),
     'facet_search_disease': (
         'facet_search_disease',
         'search/facet_search_disease',

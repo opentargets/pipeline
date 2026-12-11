@@ -88,6 +88,7 @@ def test_prepare_checks_every_index():
         'platform2612_downloads',
         'platform2612_facet_search_disease',
         'platform2612_facet_search_target',
+        'platform2612_metadata',
         'platform2612_search_disease',
         'platform2612_search_drug',
         'platform2612_search_study',

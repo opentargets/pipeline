@@ -10,13 +10,13 @@ from pos.clickhouse_ddl import input_dir, served_views
 from pos.opensearch_indices import indices
 
 ROOT = Path(__file__).parents[1]
-#: the OpenSearch loads: the search datasets, derived from their models, and croissant
+#: the OpenSearch loads: the search datasets, derived from their models, croissant and the metadata
 OPENSEARCH = {name: {'input_dir': index.input_dir} for name, index in indices().items()}
 #: the ClickHouse loads: the served views, derived from their models
 CLICKHOUSE = {name: {'input_dir': input_dir(model)} for name, model in served_views().items()}
 PTS_PREFIXES = ('output', 'view', 'search')
-# written by pos itself: the croissant doc by ot_croissant
-POS_WRITTEN = ('croissant',)
+# written by pos itself: the croissant doc by ot_croissant, the metadata doc by ot_metadata
+POS_WRITTEN = ('croissant', 'metadata')
 
 
 def _repo_root() -> Path:
@@ -84,7 +84,7 @@ def test_contract_search(dataset, path):
 
 
 def test_search_indices_read_search():
-    search = {n: e['input_dir'] for n, e in OPENSEARCH.items() if n != 'croissant'}
+    search = {n: e['input_dir'] for n, e in OPENSEARCH.items() if n not in POS_WRITTEN}
     assert len(search) == 7
     assert search == {n: f'search/{n}' for n in search}
 

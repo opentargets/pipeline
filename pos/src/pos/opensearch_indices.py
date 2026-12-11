@@ -1,8 +1,10 @@
-"""The OpenSearch indices of a release: one per search dataset model (`opensearch = Indexed(...)`), and croissant.
+"""The OpenSearch indices of a release: one per search dataset model (`opensearch = Indexed(...)`), and pos's own.
 
 A search dataset's index is named after its `dataset_name`, prefixed with the release namespace; it loads the JSON-lines
 documents in `search/<dataset_name>` and is created from `config/opensearch/<mappings>.json`. Croissant's metadata,
-which pos itself writes, is one document under a fixed id in the `downloads` index.
+which pos itself writes, is one document under a fixed id in the `downloads` index. The release metadata document,
+which pos writes too, is one document under a fixed id in the `metadata` index, stored but not indexed: the document
+is fetched whole, never searched.
 """
 
 from dataclasses import dataclass
@@ -41,6 +43,11 @@ CROISSANT = Index(
     name='downloads', input_dir='croissant', mappings=MAPPINGS_DIR / 'default.json', document_id='croissant'
 )
 
+#: The release metadata document, written by `ot_metadata` to `metadata/`.
+METADATA = Index(
+    name='metadata', input_dir='metadata', mappings=MAPPINGS_DIR / 'stored.json', document_id='metadata'
+)
+
 
 def indexed_search_datasets(product: str | None = None) -> dict[str, type[DatasetModel]]:
     """Every indexed search dataset model (`opensearch` set), by `dataset_name`; for `product`, only those it loads.
@@ -70,5 +77,6 @@ def search_index(model: type[DatasetModel]) -> Index:
 
 
 def indices(product: str | None = None) -> dict[str, Index]:
-    """Every index a product loads, by dataset: croissant's, then the search datasets'."""
-    return {'croissant': CROISSANT} | {name: search_index(m) for name, m in indexed_search_datasets(product).items()}
+    """Every index a product loads, by dataset: croissant's, the metadata's, then the search datasets'."""
+    search = {name: search_index(model) for name, model in indexed_search_datasets(product).items()}
+    return {'croissant': CROISSANT, 'metadata': METADATA} | search

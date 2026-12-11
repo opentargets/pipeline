@@ -31,6 +31,7 @@ ot-datamodels = { path = "../datamodels", editable = true }
 
 [project.scripts]
 ot_croissant = "pos.croissant.app:main"
+ot_metadata = "pos.metadata.app:main"
 pos = "pos.core:main"
 pos-ddl = "pos.clickhouse_ddl:main"
 
