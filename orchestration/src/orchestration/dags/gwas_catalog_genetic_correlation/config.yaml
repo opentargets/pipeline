@@ -5,21 +5,23 @@ env: prod
 environments:
   prod:
     input:
-      # the platform release whose study index the representatives are chosen from
-      platform: gs://open-targets-data-releases/26.09
-      # LDSC heritability estimates of the GWAS with summary statistics
+      # the platform release whose study index and credible sets the representatives are chosen from
+      platform: gs://open-targets-data-releases/26.12
+      # LDSC heritability estimates of the GWAS Catalog summary statistics
       heritability: gs://gwas_catalog_sumstats_susie/heritability_estimates
-      # gnomAD r2.1.1 LD scores per ancestry, those the heritability estimates use
+      # gnomAD r2.1.1 LD scores per ancestry, those of the heritability estimates
       ldscore: gs://genetics-portal-dev-analysis/xg1/LDSC_pyspark/inputs/custom_panel
       sumstats: gs://gwas_catalog_inputs/harmonised_summary_statistics
-    output: gs://gwas_catalog_genetic_correlation/prod/20261119T120000
+    output: gs://gwas_catalog_genetic_correlation/prod/20261211T000000
     scratchpad:
-      # the pipeline ref pts is installed from on the cluster, and the setup files are read at
+      # tag, branch or commit of this repository that pts is installed from on the cluster, and
+      # that the setup files are read at
       pipeline_ref: feat/genetic-correlation
-      # billed for the requester-pays release and summary statistics buckets
+      # billed for the requester pays release and summary statistics buckets
       billing_project: open-targets-genetics-dev
-      # the output/ folder of the previous run, whose munged studies and pairs are reused where
-      # nothing changed and whose dropped pairs are kept as deprecated; empty for a first run
+      # output/ folder of the previous run: its munged studies, heritabilities and pairs are
+      # reused where nothing changed, and its pairs of a study no longer correlated are kept as
+      # deprecated. Empty for a first run
       previous_run: ''
 
 setup:
@@ -30,35 +32,38 @@ setup:
 
 infrastructure:
   clusters:
-    otg-genetic-correlation:
+    otg-gwascatalog-genetic-correlation:
       project_id: open-targets-genetics-dev
       # as the pts clusters of the unified pipeline
       image_version: '3.0.3-debian13'
+      # the master chooses the representatives, in polars, and collects the pairs
       master_machine_type: n2d-highmem-8
       master_disk_size: 128
-      num_workers: 4
+      num_workers: 16
       worker_machine_type: n2d-highmem-16
       worker_disk_size: 128
       idle_delete_ttl: 1800
-      # the init action installs pts from GitHub and PyPI
-      internal_ip_only: false
       metadata:
         PTS_REF: '{{pipeline_ref}}'
       properties:
         'spark:spark.sql.ansi.enabled': 'false'
-        # every Spark task is one Python worker running polars and numpy, of up to about 2.5 GB:
-        # four per executor, with their memory outside the JVM
+        # a Spark task is one Python worker running polars and numpy on one core, outside the
+        # JVM: four to an executor, with 3 GB each
         'spark:spark.executor.cores': '4'
         'spark:spark.executor.memory': '2g'
         'spark:spark.executor.memoryOverhead': '12g'
         'spark:spark.executorEnv.POLARS_MAX_THREADS': '1'
+        'spark:spark.executorEnv.OMP_NUM_THREADS': '1'
+        'spark:spark.executorEnv.OPENBLAS_NUM_THREADS': '1'
         'spark:spark.task.maxFailures': '4'
+        # the driver collects one row per pair
+        'spark:spark.driver.maxResultSize': '4g'
       init_actions_uris:
         - '{{output}}/bin/install_dependencies_on_cluster.sh'
 
 steps:
   # the study index, credible sets and excluded studies of the release and the heritability
-  # estimates, from requester-pays buckets, and the LD scores, copied into input/ of the run
+  # estimates, from requester pays buckets, and the LD scores, copied into input/ of the run
   stage:
     kind: vm
     definition:
@@ -66,30 +71,34 @@ steps:
       machine_type: e2-standard-2
       command: |
         sh -c 'set -eu; \
-          gcloud storage cp -r --billing-project={{billing_project}} {{input.platform}}/output/study {{output}}/input/; \
-          gcloud storage cp -r --billing-project={{billing_project}} {{input.platform}}/output/credible_set {{output}}/input/; \
-          gcloud storage cp -r --billing-project={{billing_project}} {{input.platform}}/excluded/study {{output}}/input/excluded/; \
-          gcloud storage cp -r --billing-project={{billing_project}} {{input.heritability}} {{output}}/input/; \
-          gcloud storage cp -r {{input.ldscore}} {{output}}/input/ldscore'
+          copy() { gcloud storage rsync -r --billing-project={{billing_project}} "$1" "{{output}}/input/$2"; }; \
+          copy {{input.platform}}/output/study study; \
+          copy {{input.platform}}/output/credible_set credible_set; \
+          copy {{input.platform}}/output/credible_set_variant credible_set_variant; \
+          copy {{input.platform}}/excluded/study excluded/study; \
+          copy {{input.heritability}} heritability_estimates; \
+          copy {{input.ldscore}} ldscore'
 
   representatives:
     depends_on: [stage]
     kind: dataproc
     definition:
-      cluster: otg-genetic-correlation
+      cluster: otg-gwascatalog-genetic-correlation
       main: '{{output}}/bin/dataproc_pts_task_run.py'
       args: |
         transformer genetic_correlation.representatives '{
           "source": {
             "study": "{{output}}/input/study",
-            "heritability": "{{output}}/input/heritability_estimates",
             "credible_set": "{{output}}/input/credible_set",
+            "credible_set_variant": "{{output}}/input/credible_set_variant",
             "excluded_study": "{{output}}/input/excluded/study",
+            "heritability": "{{output}}/input/heritability_estimates",
             "previous_output": "{{previous_run}}"
           },
           "destination": {
             "representatives": "{{output}}/output/representatives",
-            "changes": "{{output}}/output/representative_changes"
+            "changes": "{{output}}/output/representative_changes",
+            "missing_heritability": "{{output}}/output/missing_heritability"
           },
           "settings": {"ancestries": ["nfe"]}
         }'
@@ -100,7 +109,7 @@ steps:
     depends_on: [representatives]
     kind: dataproc
     definition:
-      cluster: otg-genetic-correlation
+      cluster: otg-gwascatalog-genetic-correlation
       main: '{{output}}/bin/dataproc_pts_task_run.py'
       args: |
         pyspark genetic_correlation_munge '{
@@ -122,7 +131,7 @@ steps:
     depends_on: [munge]
     kind: dataproc
     definition:
-      cluster: otg-genetic-correlation
+      cluster: otg-gwascatalog-genetic-correlation
       main: '{{output}}/bin/dataproc_pts_task_run.py'
       args: |
         pyspark genetic_correlation_pairs '{
@@ -133,6 +142,7 @@ steps:
             "previous_output": "{{previous_run}}"
           },
           "destination": {
+            "heritability": "{{output}}/output/heritability",
             "genetic_correlation": "{{output}}/output/genetic_correlation",
             "parameters": "{{output}}/output/parameters"
           }

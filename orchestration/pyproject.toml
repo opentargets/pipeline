@@ -42,4 +42,5 @@ exclude = [
 [tool.ty.src]
 exclude = [
   "src/orchestration/assets/dataproc_pts_run.py", # this is the dataproc cluster entrypoint file
+  "src/orchestration/assets/dataproc_pts_task_run.py", # imports pts, which only the cluster has
 ]
