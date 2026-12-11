@@ -4,7 +4,7 @@ from typing import Any
 
 import polars as pl
 
-from pts.transformers.literature_work import components, edges, works
+from pts.transformers.literature_work import base_doi, components, edges, works
 
 XREFS = pl.List(pl.Struct({'id': pl.String, 'source': pl.String}))
 LINKS = pl.List(pl.Struct({'type': pl.String, 'source': pl.String, 'id': pl.String}))
@@ -41,10 +41,10 @@ RECORDS = [
     _record('MED', '1', TITLE, dois=['10.1101/x'], types=['PREPRINT']),
     # two versions of a Research Square preprint, the second indexed by PubMed as well
     _record('PPR', 'PPR2', 'Gut microbes in mice', dois=['10.21203/a/v1'], types=['PREPRINT'], versions=['PPR3']),
-    _record('PPR', 'PPR3', 'Gut microbes in mice, revised', dois=['10.21203/a/v2'], types=['PREPRINT'],
+    _record('PPR', 'PPR3', 'Microbiome of laboratory rodents', dois=['10.21203/a/v2'], types=['PREPRINT'],
             versions=['PPR2']),
-    _record('MED', '2', 'Gut microbes in mice, revised', dois=['10.21203/a/v2'], types=['PREPRINT']),
-    # unrelated articles listing each other as versions (an F1000Research source error)
+    _record('MED', '2', 'Microbiome of laboratory rodents', dois=['10.21203/a/v2'], types=['PREPRINT']),
+    # unrelated articles listing each other as versions (an F1000Research source error): their DOIs differ
     _record('PPR', 'PPR4', 'Malaria vaccine trial', dois=['10.12688/f1000research.1.1'], versions=['PPR5']),
     _record('PPR', 'PPR5', 'Kidney transplant outcomes', dois=['10.12688/f1000research.2.1'], versions=['PPR4']),
     # an F1000Research article, its PPR copy linked to the MED article
@@ -78,7 +78,7 @@ def test_edges() -> None:
         ('MED:1', 'PPR:PPR1', 'ppr_med_doi'): (True, 'med_preprint'),
         ('PPR:PPR2', 'PPR:PPR3', 'version'): (True, 'version'),
         ('MED:2', 'PPR:PPR3', 'ppr_med_doi'): (True, 'med_preprint'),
-        ('PPR:PPR4', 'PPR:PPR5', 'version'): (False, 'version_titles_differ'),
+        ('PPR:PPR4', 'PPR:PPR5', 'version'): (False, 'version_ids_differ'),
         ('MED:3', 'PPR:PPR6', 'ppr_med_doi'): (True, 'linked'),
         ('MED:4', 'PPR:PPR7', 'ppr_med_doi'): (True, 'single_copy'),
         ('MED:5', 'PPR:PPR7', 'ppr_med_doi'): (False, 'not_the_copy'),
@@ -131,13 +131,57 @@ def test_works() -> None:
     }
 
 
-def test_a_work_with_two_published_records_is_rejected() -> None:
+def test_base_doi() -> None:
+    dois = {
+        '10.20944/preprints202207.0399.v91': '10.20944/preprints202207.0399',
+        '10.21203/rs.3.rs-10089387/v2': '10.21203/rs.3.rs-10089387',
+        '10.26434/chemrxiv-2023-abc12-v2': '10.26434/chemrxiv-2023-abc12',
+        '10.7287/peerj.preprints.1437v2': '10.7287/peerj.preprints.1437',
+        '10.32388/onkxwc': '10.32388/onkxwc',
+        '10.32388/onkxwc.2': '10.32388/onkxwc',
+        '10.32388/5lr8v1': '10.32388/5lr8v1',
+        '10.12688/f1000research.8182.2': '10.12688/f1000research.8182',
+        '10.12688/f1000research.2-166.v2': '10.12688/f1000research.2-166',
+        '10.12688/f1000research.4518': '10.12688/f1000research.4518',
+        '10.3310/nihropenres.13678.2': '10.3310/nihropenres.13678',
+        '10.1101/2023.10.10.561715': '10.1101/2023.10.10.561715',
+    }
+    found = pl.select(base=base_doi(pl.Series(list(dois)))).to_series().to_list()
+    assert dict(zip(dois, found, strict=True)) == dois
+
+
+def test_a_version_without_a_doi_is_rejected() -> None:
+    records = pl.LazyFrame(
+        [_record('PPR', 'PPR1', 'A', dois=['10.1/a.v1'], versions=['PPR2']), _record('PPR', 'PPR2', 'A')],
+        schema=SCHEMA,
+        orient='row',
+    )
+    assert edges(records).select('accepted', 'reason').row(0) == (False, 'no_version_id')
+
+
+def test_published_versions_of_one_platform_article_are_one_work() -> None:
     records = pl.LazyFrame(
         [
-            _record('PPR', 'PPR1', 'A', dois=['10.1/a'], versions=['PPR2']),
-            _record('PPR', 'PPR2', 'A', dois=['10.1/b'], versions=['PPR1']),
-            _record('MED', '1', 'A', dois=['10.1/a']),
-            _record('MED', '2', 'A', dois=['10.1/b']),
+            _record('PPR', 'PPR1', 'A', dois=['10.12688/f.5.1'], versions=['PPR2']),
+            _record('PPR', 'PPR2', 'A', dois=['10.12688/f.5.2'], versions=['PPR1']),
+            _record('MED', '1', 'A', dois=['10.12688/f.5.1']),
+            _record('MED', '2', 'A', dois=['10.12688/f.5.2']),
+        ],
+        schema=SCHEMA,
+        orient='row',
+    )
+    found = works(edges(records), records)
+    assert found.get_column('reason').is_null().all()
+    assert (found.get_column('workSize') == 4).all()
+
+
+def test_a_work_with_two_unrelated_published_records_is_rejected() -> None:
+    records = pl.LazyFrame(
+        [
+            _record('PPR', 'PPR1', 'A', dois=['10.12688/f.5.1'], versions=['PPR2']),
+            _record('PPR', 'PPR2', 'A', dois=['10.12688/f.5.2', '10.9/z'], versions=['PPR1']),
+            _record('MED', '1', 'A', dois=['10.12688/f.5.1']),
+            _record('MED', '2', 'A', dois=['10.9/z']),
         ],
         schema=SCHEMA,
         orient='row',
