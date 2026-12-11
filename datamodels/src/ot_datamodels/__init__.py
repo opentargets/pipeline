@@ -9,6 +9,7 @@
 * `derive` -- view columns copied from output columns (`from_output`, `row_of`).
 * `serving` -- how a view is served in ClickHouse (`Serving`, `ClickHouseDictionary`).
 * `indexing` -- how a search dataset is indexed in OpenSearch (`Indexed`).
+* `metadata` -- the release metadata document (`metadata.Metadata`).
 """
 
 from ot_datamodels.base import (
