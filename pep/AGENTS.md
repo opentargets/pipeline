@@ -3,7 +3,7 @@
 pep (Platform Ephemeral Pipelines) holds the pipelines that ingest and harmonise
 datasources needing heavy preprocessing before they become pis or pts inputs. Agents
 build and run them; people approve each step by merging a PR. Terms are defined in
-[GLOSSARY.md](GLOSSARY.md), and the design decisions in [docs/decisions/](docs/decisions/).
+[GLOSSARY.md](GLOSSARY.md).
 
 A **pep** is one pipeline, in three folders named after it. Its name, `<name>`, is
 snake_case (`ukb_ppp`); its distribution and release tags use the kebab-case spelling,
@@ -23,8 +23,7 @@ fails CI.
 
 **up** is the unified-pipeline packages: pis, pts and datamodels, with pep-tools among
 them. They are libraries with strong opinions, maintained for as long as their features
-exist; a pep is short-lived code. Dependencies go one way, from a pep to up
-([decision 0009](docs/decisions/0009-dependencies-go-from-pep-to-up.md)):
+exist; a pep is short-lived code. Dependencies go one way, from a pep to up:
 
 - A pep may depend on an up package from its release tag (`pep scaffold --add-pts`). An
   up package never depends on a pep; a test in `scripts/tests` fails when one does.
@@ -69,10 +68,11 @@ the merge is the approval. Each approval PR appends one `[[history]]` entry to
 
 1. **Verify.** Run `pep scaffold <name>`. Fetch the publication and the source tables
    with code in the pep. Write a summary and a metadata JSON (tables, row counts,
-   columns, versions) in `pep/docs/<name>/`. Append `approved` and open a PR. **Stop.**
-2. **Develop and test.** On a branch, write the pep's code and its DAG (below), push the
-   branch, and run the DAG on the `test` environment at the pushed commit. Delete the
-   `.airflowignore`. Report the results against the step-1 metadata in the PR and append
+   columns, versions) in `pep/docs/<name>/`, and a decision record for each judgement
+   call about the source. Append `approved` and open a PR. **Stop.**
+2. **Develop and test.** On a branch, write the pep's code and its DAG with the `pep-run`
+   skill, and run the DAG on the `test` environment at the pushed commit. Write a
+   decision record for each judgement call about the data. Report the results against the step-1 metadata in the PR and append
    `tested`. **Stop.** Its merge releases the tested code as `pep-<kebab-name>@v<date>`;
    every merge that changes the pep folder, outside Markdown, cuts such a release.
 3. **Production.** Set `pep_ref` of the `prod` environment and `pin` in `status.toml` to
@@ -100,36 +100,25 @@ hand.
 
 ## Building a pep
 
-A pep's DAG is a staging DAG whose steps carry raw commands. Three examples run on test:
-[smoke_dataproc](pipelines/smoke_dataproc), [smoke_batch](pipelines/smoke_batch) and
-[smoke_vm](pipelines/smoke_vm), with their DAG folders of the same names.
+Use the `pep-run` skill to write a pep's command line, ship it for Dataproc, Batch or a
+VM, wire its DAG and run it on test.
 
-- **On Dataproc.** The pep ships an init action (`install.sh`) that installs it, at the
-  ref in the cluster metadata key `PEP_REF`, into the Python PySpark jobs run under; its
-  job is a Python file of the pep. The DAG's `setup` copies both from
-  `https://raw.githubusercontent.com/opentargets/pipeline/{{pep_ref}}/pep/pipelines/<name>/…`
-  into the run's `bin/`.
-- **On Batch or a VM.** The pep ships a `Dockerfile` in its folder, the build context.
-  The DAG's `setup` builds it before the steps and skips the build when the image exists:
+## Decision records
 
-  ```yaml
-  setup:
-    - build:
-        ref: '{{pep_ref}}'
-        folder: pep/pipelines/<name>
-        image: '{{image}}' # europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-<kebab-name>:<tag>
-  ```
+A decision record states one judgement call a pep makes about its data, with the
+evidence behind it: which release of the source it ingests, how it maps a column, which
+rows it drops and why, which genome build it harmonises to. The records of a pep live in
+`pep/docs/<name>/decisions/`, are written in the step that makes the call (verify, or
+develop and test), and are approved by that step's PR. `pep decisions check` validates
+them.
 
-  The build is a Cloud Build task, deferred while it runs. The step names the same
-  `{{image}}`, a scratchpad value of each environment. A VM step runs its `command` in the
-  image as the container's command. A Batch runnable runs `/bin/bash` with its
-  `inline_commands`, e.g. `[-c, 'python -m pep_<name> --output {{output}}/output']`.
-
-`pep_ref` is a full 40-character commit SHA, quoted in YAML (an all-digit SHA is read as
-a number), or a release tag. A Docker tag holds no `@`, so the tag of `image` is the
-short SHA on test and the date version on prod. Each test run writes to a new, empty `output`
-folder ending in `date -u +%Y%m%dT%H%M%S`. Run a DAG as the `staging-dag-run` skill
-describes.
+A record is `NNNN-<kebab-slug>.md`, numbered within the pep: TOML frontmatter between
+`+++` lines (`id`, `title`, `status`, `date`, `[scope] paths`, `[[evidence]]` entries of
+`id`, `source`, `claim`), then the sections `## Context`, `## Decision` and
+`## Consequences`. The body cites each claim as `[<evidence id>]`; an evidence source is
+the publication, the source's documentation, or a count or sample of its data. A later
+call replaces a record with a new one: the new record lists the old in `supersedes`, and
+the old one turns `superseded`, naming the new in `superseded_by`.
 
 ## Rules
 
@@ -137,6 +126,3 @@ describes.
   package such as pts.
 - A pep keeps the ruff and ty pins it was scaffolded with; CI lints and tests a pep only
   when a PR changes its folder.
-- Decisions about pep are records in `docs/decisions/`; those of one pep are in
-  `pep/docs/<name>/decisions/`. Replace an accepted record with a new one that
-  supersedes it.

@@ -67,6 +67,7 @@ same folder):
 - `port-pyspark-to-polars`: moving a pts step from Spark to polars.
 - `staging-dag-run`: test-running a staging DAG (datasource ingestion, fine-mapping)
   on Dataproc from a laptop.
+- `pep-run`: building a pep's DAG (Dataproc, Batch or a VM) and test-running it.
 
 ## Style
 

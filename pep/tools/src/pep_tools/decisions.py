@@ -1,27 +1,28 @@
-"""Decision records: Markdown files with TOML frontmatter, `pep decisions check`.
+"""Decision records of the peps: Markdown files with TOML frontmatter, `pep decisions check`.
 
-Records live in `pep/docs/decisions/` (pep-wide) and `pep/docs/<name>/decisions/` (one
-pep), named `NNNN-<kebab-slug>.md` and numbered per folder:
+A decision record states one judgement call a pep makes about its data, with the evidence
+behind it. The records of a pep live in `pep/docs/<name>/decisions/`, named
+`NNNN-<kebab-slug>.md` and numbered within the pep:
 
     +++
     id = 1
-    title = "Each pep has its own lock"
+    title = "Ingest the UKB PPP release of 131650"
     status = "accepted"
-    date = 2026-12-10
+    date = 2026-12-11
     supersedes = []            # optional
     superseded_by = 2          # only with status "superseded"
 
     [scope]
-    paths = ["pep/pipelines/**"]
+    paths = ["pep/pipelines/ukb_ppp/**"]
 
     [[evidence]]
-    id = "one-lock"
-    source = "vault: Projects/pre-pipeline-stage/PRD/2026-12-10-pep.md"
-    claim = "Each pep is its own uv project with its own lock."
+    id = "freeze"
+    source = "https://www.synapse.org/ukb-ppp, release notes"
+    claim = "Release 131650 is the frozen release of the UKB PPP summary statistics."
     +++
 
     ## Context
-    Peps share nothing [one-lock].
+    The UKB PPP data are frozen at release 131650 [freeze].
     ## Decision
     ## Consequences
 
@@ -43,8 +44,8 @@ from pep_tools.checks import CheckResult
 from pep_tools.errors import InvalidDecisionError, InvalidTableError
 from pep_tools.tables import array, choice, date, keys, positive_integer, string
 
-FOLDERS = ('pep/docs/decisions', 'pep/docs/*/decisions')
-"""Folders of the records, relative to the repository root."""
+FOLDERS = ('pep/docs/*/decisions',)
+"""Folders of the records, one per pep, relative to the repository root."""
 SECTIONS = ('Context', 'Decision', 'Consequences')
 """Sections every record has, as `## <section>` headings."""
 FILE_NAME = re.compile(r'(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md')
@@ -178,10 +179,10 @@ class Frontmatter:
 class Decision:
     r"""A decision record with a valid frontmatter, read from its file.
 
-    >>> Decision('pep/docs/decisions/0001-own-lock.md', Frontmatter.from_toml(
+    >>> Decision('pep/docs/ukb_ppp/decisions/0001-own-lock.md', Frontmatter.from_toml(
     ...     'id = 1\ntitle = "Own lock"\nstatus = "accepted"\ndate = 2026-12-10\n[scope]\npaths = ["pep/**"]\n'
     ... )).folder
-    'pep/docs/decisions'
+    'pep/docs/ukb_ppp/decisions'
     """
 
     path: str
@@ -219,7 +220,7 @@ def check(repo: Path) -> CheckResult:
 def _parse(path: str, text: str) -> tuple[Frontmatter | None, list[str]]:
     """The frontmatter of the record `text` at `path`, or None, with the problems of the record.
 
-    >>> _parse('pep/docs/decisions/0001-own-lock.md', '## Context')
+    >>> _parse('pep/docs/ukb_ppp/decisions/0001-own-lock.md', '## Context')
     (None, ['no TOML frontmatter between +++ lines at the top'])
     """
     match = FRONTMATTER.fullmatch(text)
@@ -250,8 +251,9 @@ def _links(folder: str, decisions: list[Decision]) -> dict[str, list[str]]:
     ...     'id = 1\ntitle = "Own lock"\nstatus = "superseded"\nsuperseded_by = 2\ndate = 2026-12-10\n'
     ...     '[scope]\npaths = ["pep/**"]\n'
     ... )
-    >>> _links('pep/docs/decisions', [Decision('pep/docs/decisions/0001-own-lock.md', old)])
-    {'pep/docs/decisions/0001-own-lock.md': ['superseded by 2, which is no valid record in pep/docs/decisions']}
+    >>> folder = 'pep/docs/ukb_ppp/decisions'
+    >>> _links(folder, [Decision(f'{folder}/0001-own-lock.md', old)])[f'{folder}/0001-own-lock.md']
+    ['superseded by 2, which is no valid record in pep/docs/ukb_ppp/decisions']
     """
     problems: dict[str, list[str]] = {}
     by_id: dict[int, list[Frontmatter]] = {}

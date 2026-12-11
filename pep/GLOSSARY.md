@@ -92,7 +92,7 @@ _Avoid_: gate, pause
 ## Decisions
 
 **Decision record**:
-A versioned statement of one design decision, with its context, the decision and its consequences, accepted by merging its PR.
+A statement of one judgement call a pep makes about its data, with its context, the decision, its consequences and cited evidence, accepted by merging the PR of the step that makes it.
 _Avoid_: ADR (in prose), design doc
 
 **Evidence**:

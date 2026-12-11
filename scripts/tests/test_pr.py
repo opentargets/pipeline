@@ -218,7 +218,7 @@ def test_the_release_script_names_a_pep_as_pep_tools_does(folder: str):
 
 
 def test_no_package_of_the_unified_pipeline_depends_on_a_pep():
-    """Dependencies go from a pep to up only (pep/docs/decisions/0009)."""
+    """Dependencies go from a pep to up only, as pep/AGENTS.md states."""
     sys.path[:0] = [str(REPO / 'scripts')]
     from tag import PACKAGES, package_folder
 

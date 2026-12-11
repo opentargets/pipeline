@@ -8,7 +8,8 @@ import pytest
 from pep_tools.cli import main
 from pep_tools.decisions import check
 
-PEP_WIDE = 'pep/docs/decisions'
+RECORDS = 'pep/docs/ukb_ppp/decisions'
+"""The decision records of the pep ukb_ppp."""
 
 
 def record(
@@ -53,7 +54,7 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def write(repo: Path, text: str, name: str = '0001-own-lock.md', folder: str = PEP_WIDE) -> None:
+def write(repo: Path, text: str, name: str = '0001-own-lock.md', folder: str = RECORDS) -> None:
     path = repo / folder / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -69,19 +70,21 @@ def test_a_complete_record_is_valid(repo: Path) -> None:
     assert check(repo).valid == 1
 
 
-def test_a_record_of_one_pep_lives_in_its_docs_folder(repo: Path) -> None:
-    write(repo, record(), folder='pep/docs/ukb_ppp/decisions')
+def test_records_live_in_the_docs_folder_of_a_pep(repo: Path) -> None:
+    write(repo, record(), folder='pep/docs/decisions')
+    assert check(repo).valid == 0
+    write(repo, record())
     assert check(repo).valid == 1
 
 
 def test_a_missing_section_is_reported(repo: Path) -> None:
     write(repo, record().replace('## Consequences\n', '## Outcome\n'))
-    assert problems(repo) == [f'{PEP_WIDE}/0001-own-lock.md: missing section "## Consequences"']
+    assert problems(repo) == [f'{RECORDS}/0001-own-lock.md: missing section "## Consequences"']
 
 
 def test_an_undefined_citation_is_reported(repo: Path) -> None:
     write(repo, record(body='Peps share nothing [one-lock], see [missing] and [the docs](https://docs.astral.sh).\n'))
-    assert problems(repo) == [f'{PEP_WIDE}/0001-own-lock.md: undefined evidence reference [missing]']
+    assert problems(repo) == [f'{RECORDS}/0001-own-lock.md: undefined evidence reference [missing]']
 
 
 def test_brackets_in_code_and_task_markers_are_not_citations(repo: Path) -> None:
@@ -93,8 +96,8 @@ def test_a_file_name_and_its_id_must_agree(repo: Path) -> None:
     write(repo, record(number=2))
     write(repo, record(), name='Own lock.md')
     assert problems(repo) == [
-        f'{PEP_WIDE}/0001-own-lock.md: id 2 does not match the file name number 0001',
-        f'{PEP_WIDE}/Own lock.md: file name must be NNNN-<kebab-slug>.md',
+        f'{RECORDS}/0001-own-lock.md: id 2 does not match the file name number 0001',
+        f'{RECORDS}/Own lock.md: file name must be NNNN-<kebab-slug>.md',
     ]
 
 
@@ -102,22 +105,22 @@ def test_frontmatter_needs_plus_lines_and_valid_toml(repo: Path) -> None:
     write(repo, record().replace('+++', '---'))
     write(repo, record().replace('id = 1', 'id = '), name='0002-broken.md')
     found = problems(repo)
-    assert found[0] == f'{PEP_WIDE}/0001-own-lock.md: no TOML frontmatter between +++ lines at the top'
-    assert found[1].startswith(f'{PEP_WIDE}/0002-broken.md: frontmatter is not valid TOML:')
+    assert found[0] == f'{RECORDS}/0001-own-lock.md: no TOML frontmatter between +++ lines at the top'
+    assert found[1].startswith(f'{RECORDS}/0002-broken.md: frontmatter is not valid TOML:')
 
 
 def test_unknown_keys_and_a_bad_status_are_reported(repo: Path) -> None:
     write(repo, record(extra='members = ["pep-tools"]\n'))
     write(repo, record(number=2, status='draft'), name='0002-draft.md')
     assert problems(repo) == [
-        f'{PEP_WIDE}/0001-own-lock.md: frontmatter: unknown key members',
-        f'{PEP_WIDE}/0002-draft.md: frontmatter: status draft is none of proposed, accepted, superseded',
+        f'{RECORDS}/0001-own-lock.md: frontmatter: unknown key members',
+        f'{RECORDS}/0002-draft.md: frontmatter: status draft is none of proposed, accepted, superseded',
     ]
 
 
 def test_a_scope_needs_a_path(repo: Path) -> None:
     write(repo, record().replace('paths = ["pep/pipelines/**"]', 'paths = []'))
-    assert problems(repo) == [f'{PEP_WIDE}/0001-own-lock.md: frontmatter: scope needs at least one path']
+    assert problems(repo) == [f'{RECORDS}/0001-own-lock.md: frontmatter: scope needs at least one path']
 
 
 def test_supersede_links_go_both_ways(repo: Path) -> None:
@@ -125,23 +128,23 @@ def test_supersede_links_go_both_ways(repo: Path) -> None:
     write(repo, record(number=2, title='Peps share one lock', extra='supersedes = [1]\n'), name='0002-one-lock.md')
     assert problems(repo) == []
     write(repo, record(number=2, title='Peps share one lock'), name='0002-one-lock.md')
-    assert problems(repo) == [f'{PEP_WIDE}/0001-own-lock.md: superseded by 2, but 2 does not list 1 in supersedes']
+    assert problems(repo) == [f'{RECORDS}/0001-own-lock.md: superseded by 2, but 2 does not list 1 in supersedes']
 
 
 def test_superseded_by_comes_exactly_with_status_superseded(repo: Path) -> None:
     write(repo, record(extra='superseded_by = 2\n'))
     assert problems(repo) == [
-        f'{PEP_WIDE}/0001-own-lock.md: frontmatter: superseded_by is set for, and only for, status superseded'
+        f'{RECORDS}/0001-own-lock.md: frontmatter: superseded_by is set for, and only for, status superseded'
     ]
 
 
-def test_ids_are_unique_per_folder(repo: Path) -> None:
+def test_ids_are_unique_per_pep(repo: Path) -> None:
     write(repo, record())
     write(repo, record(), name='0001-again.md')
-    write(repo, record(), folder='pep/docs/ukb_ppp/decisions')
+    write(repo, record(), folder='pep/docs/finngen/decisions')
     assert problems(repo) == [
-        f'{PEP_WIDE}/0001-again.md: id 1 is used by more than one record in {PEP_WIDE}',
-        f'{PEP_WIDE}/0001-own-lock.md: id 1 is used by more than one record in {PEP_WIDE}',
+        f'{RECORDS}/0001-again.md: id 1 is used by more than one record in {RECORDS}',
+        f'{RECORDS}/0001-own-lock.md: id 1 is used by more than one record in {RECORDS}',
     ]
 
 
@@ -153,7 +156,7 @@ def test_the_command_line_reports_problems_and_counts_valid_records(
     assert capsys.readouterr().out == '1 decision record(s) valid\n'
     write(repo, record().replace('## Context\n', ''))
     assert main(['decisions', 'check', '--repo', str(repo)]) == 1
-    assert capsys.readouterr().err == f'{PEP_WIDE}/0001-own-lock.md: missing section "## Context"\n'
+    assert capsys.readouterr().err == f'{RECORDS}/0001-own-lock.md: missing section "## Context"\n'
 
 
 def test_footnotes_reference_links_images_and_comments_are_not_citations(repo: Path) -> None:
@@ -172,21 +175,21 @@ def test_supersede_links_are_checked_against_every_record_sharing_an_id(repo: Pa
     write(repo, record(number=2, title='Replacement', extra='supersedes = [1]\n'), name='0002-c.md')
     found = problems(repo)
     assert not any('does not list 1' in p for p in found)
-    assert f'{PEP_WIDE}/0002-b.md: id 2 is used by more than one record in {PEP_WIDE}' in found
+    assert f'{RECORDS}/0002-b.md: id 2 is used by more than one record in {RECORDS}' in found
 
 
 def test_links_to_missing_records_are_reported(repo: Path) -> None:
     write(repo, record(status='superseded', extra='superseded_by = 3\nsupersedes = [7]\n'))
     assert problems(repo) == [
-        f'{PEP_WIDE}/0001-own-lock.md: superseded by 3, which is no valid record in {PEP_WIDE}',
-        f'{PEP_WIDE}/0001-own-lock.md: supersedes 7, which is no valid record in {PEP_WIDE}',
+        f'{RECORDS}/0001-own-lock.md: superseded by 3, which is no valid record in {RECORDS}',
+        f'{RECORDS}/0001-own-lock.md: supersedes 7, which is no valid record in {RECORDS}',
     ]
 
 
 def test_a_supersede_link_back_that_is_missing_is_reported(repo: Path) -> None:
     write(repo, record())
     write(repo, record(number=2, title='Peps share one lock', extra='supersedes = [1]\n'), name='0002-one-lock.md')
-    assert problems(repo) == [f'{PEP_WIDE}/0002-one-lock.md: supersedes 1, but 1 is not superseded by 2']
+    assert problems(repo) == [f'{RECORDS}/0002-one-lock.md: supersedes 1, but 1 is not superseded by 2']
 
 
 @pytest.mark.parametrize(
@@ -198,7 +201,7 @@ def test_a_supersede_link_back_that_is_missing_is_reported(repo: Path) -> None:
 )
 def test_a_record_cannot_supersede_itself_or_a_record_twice(repo: Path, extra: str, message: str) -> None:
     write(repo, record(extra=extra))
-    assert problems(repo) == [f'{PEP_WIDE}/0001-own-lock.md: frontmatter: {message}']
+    assert problems(repo) == [f'{RECORDS}/0001-own-lock.md: frontmatter: {message}']
 
 
 @pytest.mark.parametrize(
@@ -222,7 +225,7 @@ def test_frontmatter_types_are_checked(repo: Path, change: tuple[str, str], mess
 
 
 def test_a_record_that_is_not_utf8_is_reported(repo: Path) -> None:
-    path = repo / PEP_WIDE / '0001-own-lock.md'
+    path = repo / RECORDS / '0001-own-lock.md'
     path.parent.mkdir(parents=True)
     path.write_bytes(b'+++\nid = 1\ntitle = "\xff"\n+++\n')
-    assert problems(repo) == [f'{PEP_WIDE}/0001-own-lock.md: is not UTF-8 text']
+    assert problems(repo) == [f'{RECORDS}/0001-own-lock.md: is not UTF-8 text']
