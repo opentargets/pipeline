@@ -12,10 +12,10 @@ environments:
       image: '' # pep-smoke-vm tagged with the date version of that tag
   test:
     input: {}
-    output: gs://ot_orchestration/test/pep_smoke_vm/test/20261211T080717
+    output: gs://ot_orchestration/test/pep_smoke_vm/test/20261211T080746
     scratchpad:
-      pep_ref: '0000000000000000000000000000000000000000' # the full commit SHA of the branch under test, quoted
-      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-smoke-vm:0000000
+      pep_ref: '92d3d92feb341071a813da4fcc5599c6ec6f3ba3' # the full commit SHA of the branch under test, quoted
+      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-smoke-vm:92d3d92
 
 setup:
   - build:
