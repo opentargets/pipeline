@@ -28,9 +28,10 @@ jobs:
       - id: compute
         # pts has far more tests than the other packages, so it's sharded
         # separately across 4 runners with pytest-split to cut CI wall time.
-        # A PR tests pep-tools when it changes pep/tools/ or the core points of the pep documents, and each pep whose folder it changes;
-        # a call tests pep-tools and the peps (pep-<name>) it names. A PR changing pep/ or a DAG
-        # folder runs the pep status and decision checks.
+        # A PR tests pep-tools when it changes pep/tools/ or the core points of the pep guide, and
+        # each member whose folder it changes once the member has a Makefile; a call tests
+        # pep-tools and the members (pep-<name>) it names. A PR changing pep/ or a DAG folder
+        # runs the member checks.
         run: |
           packages='${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels"]' }}'
           include=$(jq -c '[.[] | select(. != "pts" and (startswith("pep-") | not)) | {package: .}]' <<< "$packages")
@@ -41,7 +42,7 @@ jobs:
             peps=$(git diff --name-only HEAD^1 HEAD \
               | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p; s#^(pep/AGENTS\.md|pep/EXPECTATIONS|\.agents/skills/pep-[^/]+/.*)$#tools#p' \
               | sort -u \
-              | while read -r dir; do if [[ -f "pep/$dir/pyproject.toml" ]]; then echo "$dir"; fi; done \
+              | while read -r dir; do if [[ -f "pep/$dir/Makefile" ]]; then echo "$dir"; fi; done \
               | jq -Rcn '[inputs | {dir: ., name: (if . == "tools" then "pep-tools" else "pep-" + (ltrimstr("pipelines/") | gsub("_"; "-")) end)}]')
             if git diff --name-only HEAD^1 HEAD | grep -qE '^(pep/|orchestration/src/orchestration/dags/|\.agents/skills/pep-)'; then
               pep_checks=true
@@ -176,11 +177,11 @@ jobs:
           version: '0.13.13'
           prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
 
-      # a pep with pyspark in its lock has Spark tests, which need a JVM
+      # a member with pyspark in its lock has Spark tests, which need a JVM
       - id: java
         working-directory: pep/${{ matrix.dir }}
         run: |
-          if uv export --frozen --no-hashes | grep -q '^pyspark=='; then
+          if [[ -f uv.lock ]] && grep -q '^name = "pyspark"$' uv.lock; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -189,17 +190,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Sync dependencies
-        working-directory: pep/${{ matrix.dir }}
-        run: uv sync --locked --all-groups
-
-      - name: Run tests
-        working-directory: pep/${{ matrix.dir }}
-        run: uv run --frozen pytest -rxs
-
+      # the Makefile is the interface: what dev, test and lint do is the member's choice
+      - name: Install
+        run: make -C pep/${{ matrix.dir }} dev
+      - name: Test
+        run: make -C pep/${{ matrix.dir }} test
       - name: Lint
-        working-directory: pep/${{ matrix.dir }}
-        run: uv run --frozen ruff check . && uv run --frozen ty check --output-format=github
+        run: make -C pep/${{ matrix.dir }} lint
 
   test-pep-gate:
     name: Test pep
