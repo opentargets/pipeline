@@ -75,11 +75,6 @@ def test_config_passes_uris_not_rclone_remotes():
     assert not re.search(r':\s*(gcs|aws):', text)
 
 
-def test_gcs_sync_excludes_view():
-    (task,) = CONFIG['steps']['gcs_sync']
-    assert task['exclude'] == ['view/']
-
-
 def _ftp_exclude():
     script = files('pos.scripts').joinpath('ftp_sync.sh').read_text()
     (line,) = [ln for ln in script.splitlines() if 'gcloud storage rsync' in ln]

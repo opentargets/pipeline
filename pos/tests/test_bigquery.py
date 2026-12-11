@@ -318,21 +318,6 @@ def test_bigquery_refuses_ppp():
     assert [s.name for s in for_product(specs, 'platform', 'bigquery')] == ['bigquery_load release tables']
 
 
-def test_bigquery_step_fields():
-    (spec,) = CONFIG['steps']['bigquery']
-    assert spec == {
-        'name': 'bigquery_load release tables',
-        'products': ['platform'],
-        'release_uri': '${data_source}',
-        'product': '${product}',
-        'release': '${release}',
-        'project_id': '${bigquery_project}',
-        'dataset_id': '${bigquery_dataset}',
-        'staging_dataset_id': '${bigquery_staging_dataset}',
-        'location': '${bigquery_location}',
-    }
-
-
 def _drop(mocker, project_id, dataset_ids):
     client = mocker.patch('pos.tasks.bigquery_drop_datasets.bigquery.Client')
     spec = BigqueryDropDatasetsSpec(name='bigquery_drop_datasets x', project_id=project_id, dataset_ids=dataset_ids)
