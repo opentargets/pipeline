@@ -58,7 +58,7 @@ def parser() -> argparse.ArgumentParser:
     )
     root = argparse.ArgumentParser(prog='pep', description='Tools of the platform ephemeral pipelines.')
     commands = root.add_subparsers(dest='command', required=True)
-    scaffold_parser = commands.add_parser('scaffold', parents=[repo_option], help='create a pep')
+    scaffold_parser = commands.add_parser('scaffold', parents=[repo_option], help='create a member')
     scaffold_parser.add_argument('name', help='snake_case name of the pep, e.g. ukb_ppp')
     scaffold_parser.add_argument('--add-pts', action='store_true', help='depend on pts at its latest release tag')
     status_parser = commands.add_parser('status', parents=[repo_option], help='summarise or check the members')
@@ -94,7 +94,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def _scaffold(repo: Path, name: str, add_pts: bool, lock: scaffold.Lock | None) -> int:
-    """Scaffold a pep and list what it wrote."""
+    """Scaffold a member and list what it wrote."""
     done = scaffold.scaffold(repo, name, add_pts=add_pts, lock=lock)
     for path in done.files:
         print(f'wrote {path.relative_to(repo).as_posix()}')  # noqa: T201

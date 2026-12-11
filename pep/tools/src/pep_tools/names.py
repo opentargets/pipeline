@@ -1,6 +1,6 @@
-"""The name of a pep, in each spelling the repository uses.
+"""The name of a member, in each spelling the repository uses.
 
-A pep has one snake_case name, its folder under `pep/pipelines/`, its docs folder and its
+A member has one snake_case name, its folder under `pep/pipelines/` and its
 DAG folder. Its distribution and release tags use the kebab-case spelling.
 
 >>> PepName.of('ukb_ppp').distribution
@@ -26,14 +26,14 @@ DATE_VERSION = re.compile(r'(?P<year>\d{4})\.(?P<month>[1-9]\d?)\.(?P<day>[1-9]\
 
 @dataclass(frozen=True)
 class PepName:
-    """The name of a pep, e.g. `ukb_ppp`.
+    """The name of a member, e.g. `ukb_ppp`.
 
     >>> PepName.of('ukb_ppp').is_release_tag('pep-ukb-ppp@v2026.12.10.1')
     True
     """
 
     folder: str
-    """The snake_case name: folder, docs folder and DAG folder, e.g. `ukb_ppp`."""
+    """The snake_case name: member folder and DAG folder, e.g. `ukb_ppp`."""
 
     @classmethod
     def of(cls, name: str) -> Self:

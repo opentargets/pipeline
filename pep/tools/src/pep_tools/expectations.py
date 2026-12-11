@@ -32,7 +32,7 @@ POINT = re.compile(r'(?P<num>\d+)\.\s+(?:\[(?P<id>[a-z][a-z0-9-]*)\]\s+)?(?P<tex
 
 @dataclass(frozen=True)
 class Expectation:
-    """A core point of a pep document.
+    """A core point of the pep guide.
 
     >>> Expectation(4, 'phases', 'The phases are due-diligence, development.', 'pep/AGENTS.md').line
     '4:phases:The phases are due-diligence, development.:pep/AGENTS.md'

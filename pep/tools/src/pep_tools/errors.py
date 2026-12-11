@@ -35,7 +35,7 @@ class InvalidStatusError(PepToolsError):
 
 
 class InvalidPepNameError(PepToolsError):
-    """A pep name that is not snake_case.
+    """A member name that is not snake_case.
 
     >>> raise InvalidPepNameError("'UkbPpp' is not a snake_case name, e.g. ukb_ppp")
     Traceback (most recent call last):
@@ -53,7 +53,7 @@ class RepositoryError(PepToolsError):
 
 
 class PepExistsError(PepToolsError):
-    """A pep whose folder already exists.
+    """A member whose folder already exists.
 
     >>> raise PepExistsError('pep/pipelines/ukb_ppp exists')
     Traceback (most recent call last):
@@ -80,7 +80,7 @@ class NoReleaseError(PepToolsError):
 
 
 class InvalidExpectationsError(PepToolsError):
-    """A pep document whose core section is missing or malformed.
+    """A pep guide whose core section is missing or malformed.
 
     >>> raise InvalidExpectationsError('pep/AGENTS.md has no ## Core section')
     Traceback (most recent call last):
@@ -89,7 +89,7 @@ class InvalidExpectationsError(PepToolsError):
 
 
 class PepNotFoundError(PepToolsError):
-    """A pep with no status file or docs folder in the repository.
+    """A member with no status file in the repository.
 
     >>> raise PepNotFoundError('member finngen has no status file pep/pipelines/finngen/status.toml')
     Traceback (most recent call last):

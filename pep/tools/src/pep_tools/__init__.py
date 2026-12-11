@@ -1,1 +1,1 @@
-"""Tools of the platform ephemeral pipelines (pep): scaffold a pep, check its status and decisions."""
+"""Tools of pep (Platform Ephemeral Pipelines): scaffold members, check their contract, cut their releases."""

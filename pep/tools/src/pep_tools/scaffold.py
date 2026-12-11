@@ -159,7 +159,7 @@ KEEP = ''
 """The text of the `.gitkeep` file that keeps an empty folder in git."""
 
 FOLDER_ENTRY = '{{\n\t"name": "pep: {name}",\n\t"path": "{path}"\n}},\n'
-"""The workspace folder of a pep, indented by the indent of the folders."""
+"""The workspace folder of a member, indented by the indent of the folders."""
 
 
 @dataclass(frozen=True)
@@ -281,7 +281,7 @@ def _tools(repo: Path) -> dict[str, Any]:
 
 
 def _ruff_rules(repo: Path) -> str:
-    """The ruff rules of the repository, which a pep keeps as its own from its scaffold on."""
+    """The ruff rules of the repository, which a member keeps as its own from its scaffold on."""
     path = repo / RUFF_CONFIG
     if not path.exists():
         raise RepositoryError(f'{repo} has no {RUFF_CONFIG} to copy the ruff rules from')
