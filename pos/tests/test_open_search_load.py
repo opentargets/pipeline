@@ -1,6 +1,8 @@
 """load_index creates an index with refresh off, loads its files, then restores refresh; the task finds the files."""
 
 import json
+import time
+from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -13,7 +15,7 @@ from opensearchpy.serializer import JSONSerializer
 
 from pos import opensearch_load
 from pos.opensearch_indices import CROISSANT, indices
-from pos.opensearch_load import OpenSearchLoadError, create_body, load_index, refresh_interval
+from pos.opensearch_load import THREAD_COUNT, OpenSearchLoadError, create_body, load_index, refresh_interval
 from pos.tasks.open_search_load import OpenSearchLoad, OpenSearchLoadSpec
 
 ROOT = Path(__file__).parents[1]
@@ -124,6 +126,60 @@ def test_the_first_failed_bulk_request_stops_the_load(files, monkeypatch):
     monkeypatch.setattr(opensearch_load, 'CHUNK_SIZE', 1)
     with pytest.raises(OpenSearchLoadError, match=r'^1 documents of a bulk request failed'):
         load_index(FakeClient(bulk_status=400), SEARCH_DISEASE, 'platform2612', files)
+
+
+class FailingRequestClient(FakeClient):
+    """Fails every document of bulk request `failing` (1-based); the others succeed after `latency` seconds.
+
+    `after` counts the bulk requests that started once the failed one had returned.
+    """
+
+    def __init__(self, failing: int, latency: float = 0.002) -> None:
+        super().__init__()
+        self.failing = failing
+        self.latency = latency
+        self.returned: int | None = None
+        self.numbers = count(1)  # next() is atomic: one number per request across threads
+
+    def bulk(self, body, index):
+        self.bulk_status = 201
+        if next(self.numbers) != self.failing:
+            time.sleep(self.latency)
+            return super().bulk(body, index)
+        self.bulk_status = 400
+        response = super().bulk(body, index)
+        self.returned = len(self.bulks())
+        return response
+
+    def bulks(self) -> list:
+        return [r for r in self.requests if r[0] == 'bulk']
+
+    @property
+    def after(self) -> int:
+        assert self.returned is not None
+        return len(self.bulks()) - self.returned
+
+
+#: Requests the fake starts between a failed request's return and the load's stop flag (the helper's response
+#: parsing); with no slack the bound is THREAD_COUNT - 1, the chunks other threads had already taken.
+SLACK = 1
+
+
+@pytest.mark.parametrize('failing', [1, 50])
+def test_no_bulk_request_starts_after_a_failed_one_but_those_in_flight(tmp_path, monkeypatch, failing):
+    monkeypatch.setattr(opensearch_load, 'CHUNK_SIZE', 1)
+    many = tmp_path / 'part-0.json'
+    many.write_text(''.join(f'{{"id": "{i}"}}\n' for i in range(400)))
+    client = FailingRequestClient(failing)
+    failed = (
+        r'^1 documents of a bulk request failed to index into platform2612_search_disease; '
+        r'the first: .*x \(HTTP 400\)$'
+    )
+    with pytest.raises(OpenSearchLoadError, match=failed):
+        load_index(client, SEARCH_DISEASE, 'platform2612', [many])
+    assert client.after <= THREAD_COUNT - 1 + SLACK
+    assert len(client.bulks()) <= failing + THREAD_COUNT - 1 + SLACK
+    assert [r[0] for r in client.requests if r[0] != 'bulk'] == ['create']
 
 
 def test_only_the_first_failures_are_logged(files, monkeypatch):

@@ -5,8 +5,10 @@ file's own `refresh_interval` (none: the server default) is put back once every 
 """
 
 import json
-from collections.abc import Generator, Sequence
-from itertools import chain
+import threading
+from collections.abc import Generator, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from itertools import chain, islice
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,8 @@ from pos.utils import WIPE_DISKS
 ALREADY_EXISTS = 'resource_already_exists_exception'
 #: Documents per bulk request.
 CHUNK_SIZE = 2000
+#: Bulk requests in flight at once.
+THREAD_COUNT = 4
 #: Failed documents logged one by one; the rest are only counted.
 LOGGED_FAILURES = 10
 
@@ -67,12 +71,47 @@ def _failure(info: dict[str, Any]) -> str:
     return f'{item.get("_id")}: {error} (HTTP {item.get("status")})'
 
 
+class _Bulk:
+    """Bulk-load `actions` from `THREAD_COUNT` threads, one `CHUNK_SIZE` chunk per request, until the first failure.
+
+    A thread takes the next chunk only while nothing has failed, so once a request fails at most the `THREAD_COUNT - 1`
+    chunks other threads had already taken are sent. `failure` is the first failure: a bulk request's, or reading the
+    files'.
+    """
+
+    def __init__(self, client: Any, name: str, actions: Iterator[Any]) -> None:
+        self.client = client
+        self.name = name
+        self.actions = actions
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.failure: Exception | None = None
+
+    def _chunk(self) -> list[Any]:
+        with self.lock:
+            return [] if self.stop.is_set() else list(islice(self.actions, CHUNK_SIZE))
+
+    def _send(self) -> None:
+        try:
+            while chunk := self._chunk():
+                helpers.bulk(self.client, chunk, index=self.name, chunk_size=CHUNK_SIZE)
+        except Exception as e:
+            with self.lock:
+                self.stop.set()
+                self.failure = self.failure or e
+
+    def run(self) -> None:
+        with ThreadPoolExecutor(THREAD_COUNT) as pool:
+            for _ in range(THREAD_COUNT):
+                pool.submit(self._send)
+
+
 def load_index(client: Any, index: Index, prefix: str, files: Sequence[Path]) -> None:
     """Create `index` in the release namespaced `prefix`, load `files` into it, then restore refresh and refresh.
 
-    `client` is an `opensearchpy.OpenSearch` or a stand-in. The first bulk request with a rejected document stops the
-    load: its failures are counted and the first `LOGGED_FAILURES` logged with the server's reason. A failed load
-    leaves the index with refresh off.
+    `client` is an `opensearchpy.OpenSearch` or a stand-in. The first failed bulk request stops the load: no new chunk
+    is taken, the ones other threads already took are sent, and the failed request's failures are counted and the
+    first `LOGGED_FAILURES` logged with the server's reason. A failed load leaves the index with refresh off.
 
     Raises:
         OpenSearchLoadError: if there are no files, the index exists, a document fails to index, or a bulk request
@@ -90,26 +129,20 @@ def load_index(client: Any, index: Index, prefix: str, files: Sequence[Path]) ->
         raise OpenSearchLoadError(f'index {name} already exists. {WIPE_DISKS}') from e
     logger.info(f'index {name} created')
     logger.debug(f'loading data into index {name}')
-    try:
-        for _ in helpers.parallel_bulk(
-            client,
-            index=name,
-            actions=chain.from_iterable(documents(index, f) for f in files),
-            thread_count=4,
-            chunk_size=CHUNK_SIZE,
-            queue_size=-1,
-        ):
-            pass
-    except BulkIndexError as e:
-        reasons = [_failure(error) for error in e.errors]
+    bulk = _Bulk(client, name, chain.from_iterable(documents(index, f) for f in files))
+    bulk.run()
+    if isinstance(bulk.failure, BulkIndexError):
+        reasons = [_failure(error) for error in bulk.failure.errors]
         for reason in reasons[:LOGGED_FAILURES]:
             logger.error(f'failed to index a document into {name}: {reason}')
         # not chained: BulkIndexError's message holds the source of every failed document
         raise OpenSearchLoadError(
             f'{len(reasons)} documents of a bulk request failed to index into {name}; the first: {reasons[0]}'
         ) from None
-    except OpenSearchException as e:
-        raise OpenSearchLoadError(f'bulk load into {name} failed: {e}') from e
+    if isinstance(bulk.failure, OpenSearchException):
+        raise OpenSearchLoadError(f'bulk load into {name} failed: {bulk.failure}') from bulk.failure
+    if bulk.failure:
+        raise bulk.failure
     interval = refresh_interval(mappings)
     client.indices.put_settings(index=name, body={'index': {'refresh_interval': interval}})
     client.indices.refresh(index=name)

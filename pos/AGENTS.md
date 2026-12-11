@@ -67,9 +67,12 @@ Croissant's metadata is pos's own: one document with `_id` `croissant` in the `d
 `pos.opensearch_load.load_index(client, index, prefix, files)` is the whole load, from one read of the mappings file:
 it creates the index with `refresh_interval` -1 (failing if it exists), bulk-loads the files, puts the file's own
 `refresh_interval` back (none: the server default) and refreshes; the task only finds the files and connects.
-The first bulk request (`CHUNK_SIZE`, 2000 documents) with a document the server rejects stops the load: its first
-`LOGGED_FAILURES` (10) failures are logged with the server's reason, `OpenSearchLoadError` gives the request's failure
-count, the index and the first reason, and the index keeps refresh off. A failed bulk request raises `OpenSearchLoadError` naming the index.
+`THREAD_COUNT` (4) threads each take the next `CHUNK_SIZE` (2000) documents and send them as one bulk request. The
+first failed request stops the load: no thread takes another chunk, so at most the `THREAD_COUNT - 1` chunks other
+threads had already taken are sent after it. A request with a document the server rejects logs its first
+`LOGGED_FAILURES` (10) failures with the server's reason, and `OpenSearchLoadError` gives that request's failure
+count, the index and the first reason. A request that fails as a whole raises `OpenSearchLoadError` naming the
+index. Either way the index keeps refresh off.
 
 ## ClickHouse landing tables
 
@@ -242,7 +245,8 @@ Enum parquet (top level, list, struct) into generated `Enum8` landing tables.
 server it skips), under a prefix unique to the test, deleted afterwards: each search model's `example` under five
 ids, and croissant's descriptor built over every output dataset. It checks the mapping (against an empty index made
 from the same file), the count, the restored `refresh_interval` and that each document is found, and that a document
-the mapping rejects fails the load with `OpenSearchLoadError`, the other documents loaded. Locally: `docker run -d --rm --name pos-test-opensearch
+the mapping rejects fails the load with `OpenSearchLoadError`, the other documents loaded, and that at most
+`THREAD_COUNT` one-document requests (one of slack) start after the rejected one returns. Locally: `docker run -d --rm --name pos-test-opensearch
 -p 9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true opensearchproject/opensearch:3.5.0`.
 
 The live tests run on the servers the release deploys: `tests/test_server_images.py` fails unless every OpenSearch and

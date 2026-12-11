@@ -15,9 +15,10 @@ from typing import Any
 import pytest
 from ot_datamodels.discovery import discover_datasets
 
+from pos import opensearch_load
 from pos.croissant.descriptor import Release, descriptor, write
 from pos.opensearch_indices import Index, indexed_search_datasets, indices
-from pos.opensearch_load import OpenSearchLoadError, load_index, refresh_interval
+from pos.opensearch_load import THREAD_COUNT, OpenSearchLoadError, load_index, refresh_interval
 
 ROOT = Path(__file__).parents[1]
 PRODUCTS = ('platform', 'ppp')
@@ -155,3 +156,46 @@ def test_a_document_the_mapping_rejects_fails_naming_the_index(opensearch_client
     assert settings['refresh_interval'] == '-1'
     opensearch_client.indices.refresh(index=name)
     assert opensearch_client.count(index=name)['count'] == 1
+
+
+class _CountingClient:
+    """The live client, counting bulk requests; `after` counts those started once a failed one had returned."""
+
+    def __init__(self, client: Any) -> None:
+        self.client = client
+        self.bulks = 0
+        self.returned: int | None = None
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.client, name)
+
+    def bulk(self, *args: Any, **kwargs: Any) -> Any:
+        self.bulks += 1
+        response = self.client.bulk(*args, **kwargs)
+        if response['errors'] and self.returned is None:
+            self.returned = self.bulks
+        return response
+
+    @property
+    def after(self) -> int:
+        assert self.returned is not None
+        return self.bulks - self.returned
+
+
+def test_a_rejected_document_stops_the_bulk_requests(opensearch_client, opensearch_prefix, tmp_path, monkeypatch):
+    # one document per request, the rejected one first: only the requests other threads had taken follow it
+    monkeypatch.setattr(opensearch_load, 'CHUNK_SIZE', 1)
+    index = indices()['search_disease']
+    model = indexed_search_datasets()['search_disease']
+    bad = model.example | {'id': 'bad', 'multiplier': 'not a number'}
+    good = [model.example | {'id': f'good {i}'} for i in range(400)]
+    (file,) = files = [tmp_path / 'part-00000.json']
+    file.write_text(''.join(f'{json.dumps(d)}\n' for d in [bad, *good]))
+    client = _CountingClient(opensearch_client)
+    with pytest.raises(OpenSearchLoadError, match=r'^1 documents of a bulk request failed'):
+        load_index(client, index, opensearch_prefix, files)
+    # one request of slack: a thread may take a chunk between the failed response and the stop
+    assert client.after <= THREAD_COUNT
+    name = index.prefixed(opensearch_prefix)
+    opensearch_client.indices.refresh(index=name)
+    assert opensearch_client.count(index=name)['count'] == client.bulks - 1
