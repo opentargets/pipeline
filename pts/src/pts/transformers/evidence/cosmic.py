@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
+from ot_datamodels.outputs.evidence_cancer_gene_census import EvidenceCancerGeneCensus
 from otter.config.model import Config
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import direction_when_disease_present
 from pts.transformers.evidence.utils.luts import build_luts
@@ -22,6 +24,7 @@ DIRECTION_ON_TRAIT = direction_when_disease_present('risk')
 DIRECTION_ON_TARGET = pl.col('TSorOncogene').replace_strict({'oncogene': 'GoF', 'tsg': 'LoF'}, default=None)
 
 
+@writes(evidence=EvidenceCancerGeneCensus)
 def cosmic(
     source: dict[str, str],
     destination: dict[str, str],
@@ -45,4 +48,4 @@ def cosmic(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination)
+    write_evidence(evidence, destination, model=EvidenceCancerGeneCensus)

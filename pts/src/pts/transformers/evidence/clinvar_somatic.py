@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
+from ot_datamodels.outputs.evidence_eva_somatic import EvidenceEvaSomatic
 from otter.config.model import Config
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.clinvar import EVA, run_eva
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 
 EVA_SOMATIC = EvidenceDatasource(datasource_id='eva_somatic', unique_fields=EVA.unique_fields, score=EVA.score)
 
 
+@writes(evidence=EvidenceEvaSomatic)
 def clinvar_somatic(
     source: dict[str, str],
     destination: dict[str, str],
@@ -26,4 +29,4 @@ def clinvar_somatic(
         settings: unused.
         config: unused.
     """
-    run_eva(source, destination, EVA_SOMATIC)
+    run_eva(source, destination, EVA_SOMATIC, EvidenceEvaSomatic)

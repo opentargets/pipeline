@@ -10,9 +10,12 @@ from __future__ import annotations
 from typing import Any
 
 from loguru import logger
+from ot_datamodels.outputs.target import Target
 from otter.config.model import Config
 
 from pts.postgres import read_dump_tables
+from pts.schemas.dataset.conform import conform
+from pts.task_outputs import writes
 from pts.transformers.target import chembl_class, constraint, go, hallmarks, hgnc, hpa, ncbi, reactome, uniprot
 from pts.transformers.target.assemble import assemble
 from pts.transformers.target.ensembl import build_ensembl
@@ -20,6 +23,7 @@ from pts.transformers.utils.dataset import write_dataset
 from pts.transformers.utils.ensembl import CoreDump
 
 
+@writes(Target)
 def target(
     source: dict[str, str],
     destination: str,
@@ -89,4 +93,4 @@ def target(
         reactome_df,
     )
     logger.info(f'writing {result.height} targets to {destination}')
-    write_dataset(result, destination)
+    write_dataset(conform(result, Target), destination)

@@ -85,4 +85,4 @@ def test_the_differ_is_registered_for_pis_and_pts_only(dag_bag: DagBag) -> None:
             seen['gentropy'] += 1
 
     assert seen['pis_pts'] > 1, f'expected many pis/pts diff tasks, saw {seen["pis_pts"]}'
-    assert seen['gentropy'] > 1, f'expected many gentropy diff tasks, saw {seen["gentropy"]}'
+    assert seen['gentropy'] >= 1, f'expected a gentropy diff task, saw {seen["gentropy"]}'

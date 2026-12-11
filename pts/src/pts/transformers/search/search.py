@@ -10,12 +10,12 @@ what moves this whole step onto a plain GCE VM -- do not reintroduce that prefix
 
 A retry is NOT idempotent, unlike the pyspark job it replaces. The pyspark job wrote each view
 with `.mode('overwrite')`, so re-running it after a partial failure silently replaced whatever
-was there. `write_dataset` refuses to write into an occupied destination instead (see its
+was there. `write_json_dataset` refuses to write into an occupied destination instead (see its
 docstring), so a `search` step that fails part-way through its five writes will fail its retry
 too, with an `already exists` error, until the destinations it already wrote are removed. This
 is deliberate: a loud refusal beats silently leaving a previous run's parts in place for a
 consumer glob to read as current data. It is not special to `search` -- every polars transformer
-in this package writes through `write_dataset` and inherits the same refusal. Note also that
+in this package writes through the `utils.dataset` writers and inherits the same refusal. Note also that
 `Transform._prepare_dirs` (`pts/tasks/transform.py`) only clears destinations when running
 locally (`not self.context.config.release_uri`); in a real release it does nothing, so this
 refusal is exactly what protects production, not a local-only detail.
@@ -27,10 +27,14 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.search.documents import SearchDisease, SearchDrug, SearchStudy, SearchTarget, SearchVariant
 from otter.config.model import Config
 
+from pts.schemas.dataset.conform import without_enums
+from pts.task_outputs import writes
 from pts.transformers.search.disease import build_disease_index
 from pts.transformers.search.drug import build_drug_index
+from pts.transformers.search.helpers import blank_as_null
 from pts.transformers.search.lookups import (
     association_scores,
     disease_lut,
@@ -46,7 +50,7 @@ from pts.transformers.search.lookups import (
 from pts.transformers.search.study import build_study_index
 from pts.transformers.search.target import build_target_index
 from pts.transformers.search.variant import build_variant_index
-from pts.transformers.utils.dataset import scan_dataset, scan_datasets, write_dataset
+from pts.transformers.utils.dataset import scan_dataset, scan_datasets, write_json_dataset
 
 
 def _evidence_with_drug_associations(pattern: str) -> pl.LazyFrame:
@@ -63,7 +67,7 @@ def _evidence_with_drug_associations(pattern: str) -> pl.LazyFrame:
     Returns:
         LazyFrame with `drugId`, `targetId`, `diseaseId`.
     """
-    evidence = scan_datasets(pattern)
+    evidence = without_enums(scan_datasets(pattern))
     if 'drugId' not in evidence.collect_schema():
         evidence = evidence.with_columns(pl.lit(None, dtype=pl.String).alias('drugId'))
     return evidence.select('drugId', 'targetId', 'diseaseId')
@@ -86,6 +90,7 @@ def _drugs_with_mechanisms(drug_raw: pl.LazyFrame, mechanism: pl.LazyFrame, indi
     )
 
 
+@writes(diseases=SearchDisease, targets=SearchTarget, drugs=SearchDrug, variants=SearchVariant, studies=SearchStudy)
 def search(
     source: dict[str, str],
     destination: dict[str, str],
@@ -105,17 +110,21 @@ def search(
     """
     logger.info('loading input data')
     diseases = resolve_ta_labels(scan_dataset(source['disease']).rename({'id': 'diseaseId'}))
-    targets = scan_dataset(source['target']).rename({'id': 'targetId'})
-    drugs = _drugs_with_mechanisms(
-        scan_dataset(source['drug']),
-        scan_dataset(source['mechanism']),
-        scan_dataset(source['indication']),
+    targets = (
+        without_enums(scan_dataset(source['target']))
+        .rename({'id': 'targetId'})
+        .with_columns(blank_as_null('approvedName', 'biotype'))
     )
-    indication = scan_dataset(source['indication'])
-    variants = scan_dataset(source['variants']).select(
+    drugs = _drugs_with_mechanisms(
+        without_enums(scan_dataset(source['drug'])),
+        without_enums(scan_dataset(source['mechanism'])),
+        without_enums(scan_dataset(source['indication'])),
+    )
+    indication = without_enums(scan_dataset(source['indication']))
+    variants = without_enums(scan_dataset(source['variants'])).select(
         'variantId', 'rsIds', 'hgvsId', 'dbXrefs', 'chromosome', 'position', 'transcriptConsequences'
     )
-    studies = scan_dataset(source['studies']).select(
+    studies = without_enums(scan_dataset(source['studies'])).select(
         'studyId', 'traitFromSource', 'pubmedId', 'publicationFirstAuthor', 'diseaseIds', 'nSamples', 'geneId'
     )
     # Most evidence datasets carry no `drugId`; the union null-fills it, and is guaranteed to
@@ -126,10 +135,10 @@ def search(
     d_lut = disease_lut(diseases)
     t_lut = target_lut(targets)
     dr_lut = drug_lut(drugs)
-    phenotypes = phenotype_names(scan_dataset(source['disease_hpo']), scan_dataset(source['hpo']))
+    phenotypes = phenotype_names(without_enums(scan_dataset(source['disease_hpo'])), scan_dataset(source['hpo']))
 
     logger.info('building association scores')
-    scores = association_scores(scan_dataset(source['association']))
+    scores = association_scores(without_enums(scan_dataset(source['association'])))
     from_evidence = drug_associations_from_evidence(evidence).collect().lazy()
     # Counted BEFORE the join with scores, as spark does. See the function's docstring.
     total = from_evidence.select(pl.len()).collect().item()
@@ -137,7 +146,7 @@ def search(
     drug_assocs = drug_associations(scored_drugs, total)
 
     logger.info('building search index for diseases')
-    write_dataset(
+    write_json_dataset(
         build_disease_index(
             diseases, phenotypes, scores, scored_drugs, t_lut, dr_lut, studies, nct_by(indication, 'diseaseId')
         ),
@@ -145,19 +154,22 @@ def search(
     )
 
     logger.info('building search index for targets')
-    write_dataset(build_target_index(targets, scores, d_lut, variants, scored_drugs, dr_lut), destination['targets'])
+    write_json_dataset(
+        build_target_index(targets, scores, d_lut, variants, scored_drugs, dr_lut),
+        destination['targets'],
+    )
 
     logger.info('building search index for drugs')
-    write_dataset(
+    write_json_dataset(
         build_drug_index(drugs, drug_assocs, t_lut, d_lut, nct_by(indication, 'drugId')),
         destination['drugs'],
     )
 
     logger.info('building search index for variants')
-    write_dataset(build_variant_index(variants), destination['variants'])
+    write_json_dataset(build_variant_index(variants), destination['variants'])
 
     logger.info('building search index for studies')
-    write_dataset(
-        build_study_index(studies, targets, scan_dataset(source['credible_sets'])),
+    write_json_dataset(
+        build_study_index(studies, targets, without_enums(scan_dataset(source['credible_sets']))),
         destination['studies'],
     )

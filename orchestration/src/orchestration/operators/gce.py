@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import datetime
+import datetime as dt
 import random
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from functools import cached_property
 from textwrap import dedent
 from typing import TYPE_CHECKING
@@ -20,7 +20,7 @@ from airflow.providers.google.common.hooks.base_google import GoogleBaseHook
 from airflow.sdk import BaseSensorOperator, Context
 from airflow.sdk.exceptions import AirflowException
 from airflow.triggers.base import BaseTrigger, TriggerEvent
-from google.api_core.exceptions import ResourceExhausted, RetryError
+from google.api_core.exceptions import NotFound, ResourceExhausted, RetryError
 from google.api_core.extended_operation import ExtendedOperation
 from google.cloud import compute_v1, logging_v2
 from google.cloud import logging as google_logging
@@ -43,6 +43,7 @@ OUTPUT_FILTER = r"""tr '\r' '\n' | awk '!/^ *[0-9]+%\|/'"""
 LOGGING_REQUEST_INTERVAL = 2
 LOGGING_REQUEST_MAX_INTERVAL = 180
 LOGGING_RETRY_MAX_WAIT = 600
+DEFAULT_MAX_RUN_DURATION = dt.timedelta(hours=8)
 
 # COS LTS family; supported until November 2028.
 COS_IMAGE_FAMILY = 'projects/cos-cloud/global/images/family/cos-133-lts'
@@ -258,7 +259,7 @@ class CloudLoggingAsyncHook(GoogleBaseHook):
         self,
         project_name: str,
         instance_name: str,
-        start_time: datetime.datetime,
+        start_time: dt.datetime,
     ) -> int | None:
         """Get the exit code of the startup script of a Google Compute Engine instance.
 
@@ -324,7 +325,7 @@ class CloudLoggingAsyncHook(GoogleBaseHook):
 
         if logs and logs.entries:
             entry = logs.entries[0]
-            return int(entry.json_payload['message'].split('exit status', 1)[1].strip())  # ty:ignore[unresolved-attribute]
+            return int(entry.json_payload['message'].split('exit status', 1)[1].strip())
 
         self.log.info('No log entries with an exit status found yet.')
         return None
@@ -364,6 +365,9 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         machine_type: Machine type to use for the instance (default e2-standard-2).
         boot_disk_size_gb: Size of the boot disk in GB (default 10).
         source_image: Boot image (default the newest image in `COS_IMAGE_FAMILY`).
+        max_run_duration: How long the instance may run before Compute Engine deletes it,
+            whether or not Airflow is still watching. Also bounds the deferral when the
+            task has no `execution_timeout`.
         work_disk_size_gb: If present, a second disk with the specified size in GB will be
             attached to the instance besides the boot disk, to be used by the workload. The disk will
             be formatted with ext4 and mounted under `/mnt/disks/work`. The instance will have write
@@ -376,7 +380,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         poll_interval: Time (seconds) to wait between checks for the job status.
     """
 
-    template_fields: Sequence[str] = (
+    template_fields: Collection[str] = (
         'instance_name',
         'labels',
         'container_image',
@@ -405,6 +409,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         boot_disk_size_gb: int = 10,
         source_image: str = COS_IMAGE_FAMILY,
         work_disk_size_gb: int = 0,
+        max_run_duration: dt.timedelta = DEFAULT_MAX_RUN_DURATION,
         gcp_conn_id: str = 'google_cloud_default',
         impersonation_chain: str | Sequence[str] | None = None,
         vm_service_account: str | None = None,
@@ -431,6 +436,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         self.impersonation_chain = impersonation_chain
         self.vm_service_account = vm_service_account
         self.work_disk_size_gb = work_disk_size_gb
+        self.max_run_duration = max_run_duration
         self.deferrable = deferrable
         self.poll_interval = poll_interval
 
@@ -461,8 +467,10 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         3. Configure docker to use the GCR credentials.
         4. Run the containerized workload with the specified image, command, and arguments.
         """
-        arg = (' ').join(self.container_args or [])
+        return dedent(self.setup_lines() + self.workload_lines())
 
+    def setup_lines(self) -> str:
+        """Script lines up to and including the registry login, indented as `workload_lines`."""
         gcs_files = (' ').join([f'"{w}"' for w in self.container_files])
         dest_paths = (' ').join([f'"{w}"' for w in self.container_files.values()])
         secret_names = (' ').join([f'"{w}"' for w in self.container_secret_files])
@@ -479,7 +487,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
             else ''
         )
 
-        return dedent(f"""
+        return f"""
             #!/bin/bash
             set -euo pipefail
             set -v
@@ -532,14 +540,19 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
                 done
             fi
             sudo -u app docker-credential-gcr configure-docker --registries europe-west1-docker.pkg.dev
-            sudo -u app docker run \\
+"""
+
+    def workload_lines(self) -> str:
+        """Script lines that run the workload container, indented by 12 spaces."""
+        arg = (' ').join(self.container_args or [])
+        return f"""            sudo -u app docker run \\
                 --name {CONTAINER_NAME} \\
                 {self.build_env_params()}
                 {self.build_volume_params()}
                 --log-driver="gcplogs" \\
                 {self.container_image} \\
                 {self.container_command} {arg} 2>&1 | {OUTPUT_FILTER}
-        """)
+        """
 
     def declare_instance(self) -> compute_v1.Instance:
         """Declare the instance to be created.
@@ -553,6 +566,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         - The startup script.
         - Network configuration.
         - Service account and scopes.
+        - Deletion by Compute Engine once `max_run_duration` has elapsed.
         """
         boot_disk = compute_v1.AttachedDisk(
             auto_delete=True,
@@ -602,6 +616,10 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
             machine_type=f'zones/{self.zone}/machineTypes/{self.machine_type}',
             disks=disks,
             labels=self.labels,
+            scheduling=types.Scheduling(
+                max_run_duration=types.Duration(seconds=int(self.max_run_duration.total_seconds())),
+                instance_termination_action='DELETE',
+            ),
             metadata=types.Metadata(
                 items=[
                     {
@@ -699,7 +717,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         )
         for entry in entries:
             payload = entry.json_payload or {}
-            self.log.info(payload.get('message', 'Empty log message'))  # ty:ignore[unresolved-attribute]
+            self.log.info(payload.get('message', 'Empty log message'))
 
     def poke(self, context: Context) -> bool:
         """Check if the instance is still running in a synchronous way."""
@@ -727,7 +745,7 @@ class ComputeEngineRunContainerizedWorkloadSensor(BaseSensorOperator):
         elif not self.poke(context):
             self.log.info('Deferring the sensor execution.')
             self.defer(
-                timeout=self.execution_timeout,
+                timeout=self.execution_timeout or self.max_run_duration,
                 trigger=ComputeEngineExitCodeTrigger(
                     instance_name=self.instance_name,
                     project=self.project,
@@ -797,7 +815,7 @@ class ComputeEngineExitCodeTrigger(BaseTrigger):
         self.gcp_conn_id = gcp_conn_id
         self.impersonation_chain = impersonation_chain
         self.poll_sleep = poll_sleep
-        self.start_time = datetime.datetime.now(datetime.UTC)
+        self.start_time = dt.datetime.now(dt.UTC)
 
     def serialize(self) -> tuple[str, dict[str, Any]]:
         """Serialize class arguments and classpath."""
@@ -873,4 +891,7 @@ class DeleteInstanceOperator(ComputeEngineDeleteInstanceOperator):
         super().__init__(zone=zone, project_id=project_id, **kwargs)
 
     def execute(self, context: Context) -> None:
-        super().execute(context)
+        try:
+            super().execute(context)
+        except NotFound:
+            self.log.info('instance %s is already gone', self.resource_id)

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from ot_datamodels.outputs.evidence_uniprot_literature import EvidenceUniprotLiterature
 from otter.config.model import Config
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.uniprot_variants import CONFIDENCE_SCORES
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import confidence_score
@@ -20,6 +22,7 @@ UNIPROT_LITERATURE = EvidenceDatasource(
 )
 
 
+@writes(evidence=EvidenceUniprotLiterature)
 def uniprot_literature(
     source: dict[str, str],
     destination: dict[str, str],
@@ -41,4 +44,5 @@ def uniprot_literature(
         target=source['target'],
         literature=source['literature'],
         destination=destination,
+        model=EvidenceUniprotLiterature,
     )

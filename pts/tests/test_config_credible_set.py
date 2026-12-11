@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 from otter.config.yaml import parse_yaml
 
-from pts.schemas.credible_set import FinemappingMethod
+from pts.schemas.credible_set import FINEMAPPING_METHODS
 from pts.tasks.transform import Transform
 from pts.transformers import credible_set
 from pts.transformers.credible_set.flags import CredibleSetFlag, CredibleSetVariantFlag
@@ -153,6 +153,8 @@ def test_validation_excludes_the_agreed_flags() -> None:
         CredibleSetFlag.WINDOW_CLUMPED,
         CredibleSetFlag.STUDY_TYPE_MISMATCH,
         CredibleSetFlag.LEAD_VARIANT_MISSING,
+        CredibleSetFlag.MULTIPLE_CHROMOSOMES,
+        CredibleSetFlag.SPAN_TOO_LONG,
     }
     assert set(settings.csv_set_invalid_qc_reasons) == {
         CredibleSetVariantFlag.INVALID_CS_ID,
@@ -217,7 +219,7 @@ def test_set_qc_of_every_source_allows_every_finemapping_method() -> None:
     tasks = _tasks()
     for source, kind in SOURCES.items():
         settings = SetQcSettings.model_validate(tasks[f'transform qc credible sets {kind}/{source}']['settings'])
-        assert settings.allowed_fm_methods == list(FinemappingMethod), source
+        assert settings.allowed_fm_methods == list(FINEMAPPING_METHODS), source
 
 
 def test_the_variant_index_reads_the_validated_variants() -> None:
@@ -244,14 +246,20 @@ CREDIBLE_SET_DATASETS = {
 """The credible sets and their variants as validation and annotation write them."""
 
 CONSUMER_TEST = {
+    'biosample_enrichment': 'test_biosample_enrichment.py',
     'variant': 'test_variant_rows.py',
     'credible_set.annotation': 'test_credible_set_stages.py',
     'coding_variant': 'test_coding_variant.py',
+    'l2g.training_set': 'test_l2g_training_set.py',
     'l2g_train': 'test_l2g_train.py',
     'l2g_predict': 'test_l2g_predict.py',
     'evidence.gwas_credible_sets': 'evidence/test_gwas_credible_sets.py',
     'vep_view': 'test_vep_view.py',
     'search': 'test_search_entrypoint.py',
+    'target_view': 'test_target_view.py',
+    'study_view': 'test_study_view.py',
+    'variant_view': 'test_variant_view.py',
+    'credible_set_view': 'test_credible_set_view.py',
 }
 """The tests of every task that reads `CREDIBLE_SET_DATASETS`, which build their inputs as the producers write them."""
 
@@ -296,6 +304,6 @@ def test_every_credible_set_task_runs_an_entry_point_the_package_exports() -> No
         for spec in [task, *task.get('do', [])]
         if spec.get('transformer', '').startswith('credible_set.')
     }
-    assert names == {f'credible_set.{name}' for name in credible_set.__all__} - {'credible_set.validation_check'}
+    assert names == {f'credible_set.{name}' for name in credible_set.__all__}
     for name in names:
         assert Transform.load_transformer(name) is getattr(credible_set, name.removeprefix('credible_set.'))

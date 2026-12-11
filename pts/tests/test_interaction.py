@@ -206,6 +206,31 @@ def test_interactions_handle_a_multi_chunk_frame_with_missing_interactor_b() -> 
     assert forward['P4']['speciesB'] == MOUSE
 
 
+@pytest.mark.parametrize(
+    ('role', 'expected'),
+    [
+        ('unspecified role-1', 'unspecified role'),
+        ('self-1', 'self'),
+        ('putative self-1', 'putative self'),
+        ('unspecified role', 'unspecified role'),
+        ('enzyme target', 'enzyme target'),
+    ],
+)
+def test_intact_role_drops_the_numeric_suffix(role: str, expected: str) -> None:
+    a = interactor('P1') | {'biological_role': role}
+    b = interactor('P2') | {'biological_role': role}
+    df = intact_frame([intact_record(a, b, 0.5, [intact_evidence('e1')])])
+    out = transform_intact(df, pl.DataFrame(schema={'gene_id': pl.String, 'mapped_id': pl.String}))
+    assert set(out['intABiologicalRole']) == set(out['intBBiologicalRole']) == {expected}
+
+
+def test_intact_role_of_a_missing_interactor_b_is_interactor_a_s() -> None:
+    a = interactor('P1') | {'biological_role': 'putative self-1'}
+    df = intact_frame([intact_record(a, None, 0.5, [intact_evidence('e1')])])
+    out = transform_intact(df, pl.DataFrame(schema={'gene_id': pl.String, 'mapped_id': pl.String}))
+    assert out.select('intABiologicalRole', 'intBBiologicalRole').rows() == [('putative self', 'putative self')]
+
+
 def test_explode_drops_null_and_empty_lists_but_keeps_null_elements() -> None:
     df = pl.DataFrame({'k': [1, 2, 3, 4], 'v': [[1, 2], [], None, [None]]})
     out = explode(df, 'v')
@@ -408,9 +433,10 @@ def test_aggregate_counts_evidence_and_takes_the_maximum_score() -> None:
     assert out.row(0, named=True)['scoring'] == 0.74
 
 
-def test_interaction_id_is_a_signed_64_bit_integer() -> None:
+def test_interaction_id_is_a_non_negative_64_bit_integer() -> None:
     out = with_interaction_id(key_frame())
     assert out.schema['interactionId'] == pl.Int64
+    assert (out['interactionId'] >= 0).all()
 
 
 @pytest.mark.parametrize(
@@ -423,10 +449,10 @@ def test_interaction_id_distinguishes_every_key_column(overrides: dict) -> None:
 
 
 def test_interaction_id_is_pinned() -> None:
-    """XXH64 (seed 0) of the key columns joined by \\x1f, nulls as \\x00, structs flattened."""
+    """XXH64 (seed 0) of the key columns joined by \\x1f, nulls as \\x00, structs flattened, top bit cleared."""
     df = pl.concat([key_frame(), key_frame(sourceDatabase='string', targetB=None, speciesB=MOUSE)])
     assert df.select(interaction_id(df.schema))['interactionId'].to_list() == [
-        -4777012063784892725,
+        4446359973069883083,
         3524803122290032628,
     ]
 

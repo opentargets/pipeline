@@ -16,7 +16,7 @@
 #   gs://open-targets-pipeline-runs/<run_name>
 #
 # Promotion to a final release location happens after the run and outside this DAG.
-run_name: "do/platform-2612-1"
+run_name: "do/platform-2612-3"
 
 # Pipeline package versions
 #
@@ -24,8 +24,11 @@ run_name: "do/platform-2612-1"
 # not git refs. A tag that does not exist there fails at
 # container pull — after the VM is up, the disk is attached and the step is being
 # billed. Every tag set here was confirmed present in Artifact Registry first.
-pis_version: "26.12.0rc21"
-pts_version: "26.12.0rc45"
+pis_version: "26.12.0rc40"
+pts_version: "26.12.0rc89"
+pos_version: "26.12.0rc16"
+# Whether the run ends by triggering the release_candidate DAG on its release_uri.
+release_candidate: false
 # A gentropy git tag without its leading `v`: `clusters.yaml` adds it as
 # `v{{gentropy_version}}` for the ref the Dataproc init action installs.
 gentropy_version: "4.0.0-rc.3"
@@ -341,6 +344,13 @@ steps:
       - pts_chemical_probes
       - pts_drug_mechanism_of_action
       - pts_clinical_report
+  pts_drug_view:
+    depends_on:
+      - pts_drug_molecule
+      - pts_pharmacogenetics
+  pts_disease_view:
+    depends_on:
+      - pts_study
   pts_clinical_report:
     machine_type: n2d-standard-16
     depends_on:
@@ -370,7 +380,7 @@ steps:
       - pts_evidence_impc
       - pts_evidence_europepmc
       # Also waits for the rare-variant and clinical precedence evidence through
-      # pts_evidence_gwas_credible_sets -> pts_l2g -> gentropy_l2g_effector_gene_list.
+      # pts_evidence_gwas_credible_sets -> pts_l2g -> pts_l2g_training_set.
       - pts_evidence_gwas_credible_sets
       - pts_evidence_expression_atlas
       - pts_evidence_cancer_biomarkers
@@ -439,6 +449,11 @@ steps:
       - pts_target_safety_event
       - pts_chemical_probes
       - pts_transcript
+      - pts_credible_set_annotation
+  pts_target_prioritisation_view:
+    depends_on:
+      - pts_target_prioritisation
+      - pts_target_gene_essentiality
 
   pts_gene_sets:
     depends_on:
@@ -455,6 +470,32 @@ steps:
     depends_on:
       - pis_interaction
       - pts_target
+  pts_interaction_view:
+    machine_type: n2d-highmem-32
+    depends_on:
+      - pts_interaction
+
+  pts_disease_phenotype_by_disease:
+    depends_on:
+      - pts_disease
+  pts_mouse_phenotype_by_target:
+    depends_on:
+      - pts_mouse_phenotype
+  pts_drug_warning_by_drug:
+    depends_on:
+      - pts_drug_warning
+  pts_drug_mechanism_of_action_by_drug:
+    depends_on:
+      - pts_drug_mechanism_of_action
+  pts_pharmacovigilance_by_drug:
+    depends_on:
+      - pts_pharmacovigilance
+  pts_study_view:
+    depends_on:
+      - pts_credible_set_annotation
+  pts_variant_view:
+    depends_on:
+      - pts_credible_set_annotation
 
   pts_search:
     depends_on:
@@ -481,16 +522,32 @@ steps:
     depends_on:
       - pts_l2g
 
+  pts_l2g_prediction_view:
+    depends_on:
+      - pts_l2g
+
+  pts_credible_set_view:
+    depends_on:
+      - pts_l2g
+
   pts_l2g:
     machine_type: n2d-standard-64
     depends_on:
-      - gentropy_l2g_training_set
+      - pts_l2g_training_set
       - pis_l2g_predefined_test_for_split
 
   pts_evidence_gwas_credible_sets:
     depends_on:
       # Also brings pis_literature, through the evidence steps the effector gene list reads.
       - pts_l2g
+
+  # published in PPP only; no other step reads it
+  pts_biosample_enrichment:
+    ppp_only: true
+    depends_on:
+      # pts_l2g brings pts_credible_set, pts_study and pts_target
+      - pts_l2g
+      - pts_baseline_expression
 
   # GENETICS STEPS (PTS and Gentropy)
   pts_enhancer_to_gene:
@@ -515,16 +572,18 @@ steps:
   pts_credible_set_annotation:
     depends_on:
       - pts_variant
-  gentropy_colocalisation:
-    num_partitions: 200
+  pts_colocalisation:
     depends_on:
       - pts_credible_set_annotation
+  pts_colocalisation_view:
+    depends_on:
+      - pts_colocalisation
   gentropy_l2g_feature_matrix:
     depends_on:
-      - gentropy_colocalisation
+      - pts_colocalisation
       - pts_enhancer_to_gene
       - pts_interaction
-  gentropy_l2g_effector_gene_list:
+  pts_l2g_training_set:
     depends_on:
       - pis_l2g
       - pts_evidence_clinvar
@@ -535,7 +594,4 @@ steps:
       - pts_evidence_uniprot_variants
       - pts_evidence_uniprot_literature
       - pts_evidence_clinical_precedence
-  gentropy_l2g_training_set:
-    depends_on:
-      - gentropy_l2g_effector_gene_list
       - gentropy_l2g_feature_matrix

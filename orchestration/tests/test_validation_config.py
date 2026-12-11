@@ -8,13 +8,18 @@ from orchestration.dags.config.unified_pipeline import UnifiedPipelineConfig
 
 PPP_ONLY = [
     'gwas/finngen_meta',
+    'gwas/pgc',
     'molqtl/sle_map',
     'molqtl/otar2077/microglia',
     'molqtl/eQTLGen/single_cell_eqtl',
     'molqtl/eQTLGen/coeqtl',
     'molqtl/deCODE_proteomics',
+    'molqtl/bigbrain/eqtl',
+    'molqtl/bigbrain/sqtl',
 ]
 BOTH = ['molqtl/eqtl_catalogue', 'molqtl/ukb_ppp_eur', 'molqtl/finngen_multiome']
+# The sources sharing study IDs, deconvoluted before validation.
+GWAS_CATALOG = ['gcca', 'gcss_pics', 'gcss_susie']
 
 
 @pytest.mark.parametrize('ppp', [False, True], ids=['platform', 'ppp'])
@@ -22,13 +27,30 @@ def test_study_inputs_follow_the_run(monkeypatch, ppp):
     """PPP adds its molQTL sources to the platform ones; both read released targets."""
     monkeypatch.setattr(UnifiedPipelineConfig, 'is_ppp', property(lambda self: ppp))
     config = UnifiedPipelineConfig()
-    [task] = config.pts.config['steps']['study']
-    sources = task['source']['study']
+    deconvolution, validation = config.pts.config['steps']['study']
+    assert deconvolution['source']['study'] == [f'input/gwas/{name}/study' for name in GWAS_CATALOG]
+    sources = validation['source']['study']
+    assert sources[0] == deconvolution['destination']
     for name in PPP_ONLY:
         assert (f'input/{name}/study' in sources) is ppp
     for name in BOTH:
         assert f'input/{name}/study' in sources
-    assert task['source']['target'] == 'output/target'
+    assert validation['source']['target'] == 'output/target'
+
+
+@pytest.mark.parametrize('ppp', [False, True], ids=['platform', 'ppp'])
+def test_only_ppp_supersedes_gwas_catalog_studies_with_pgc(monkeypatch, ppp):
+    """PGC is a PPP source, so only in the PPP run do PGC studies supersede GWAS Catalog ones."""
+    monkeypatch.setattr(UnifiedPipelineConfig, 'is_ppp', property(lambda self: ppp))
+    config = UnifiedPipelineConfig()
+    _, validation = config.pts.config['steps']['study']
+    superseded = validation['source'].get('superseded_studies')
+    assert (superseded is not None) is ppp
+    assert ('SUPERSEDED_STUDY' in validation['settings']['invalid_qc_reasons']) is ppp
+    # Every run stages the curation file with the GWAS inputs; only PPP reads it.
+    assert 'input/ot_curation/genetics/superseded_studies.tsv' in _destinations(config.pis.config['steps']['gwas'])
+    if ppp:
+        assert superseded == 'input/ot_curation/genetics/superseded_studies.tsv'
 
 
 def _credible_set_step(ppp: bool, monkeypatch) -> list[dict[str, Any]]:
@@ -150,6 +172,6 @@ def test_credible_set_annotation_runs_after_the_variant_index(monkeypatch, ppp):
     assert 'pts_credible_set_annotation' in config.steps('pts_')
     assert config.step_definition('pts_credible_set_annotation')['depends_on'] == ['pts_variant']
     assert 'pts_credible_set' in config.step_definition('pts_variant')['depends_on']
-    assert config.step_definition('gentropy_colocalisation')['depends_on'] == ['pts_credible_set_annotation']
+    assert config.step_definition('pts_colocalisation')['depends_on'] == ['pts_credible_set_annotation']
     [annotation] = config.pts.config['steps']['credible_set_annotation']
     assert annotation['source']['variant'] == 'output/variant'

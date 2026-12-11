@@ -6,13 +6,17 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.evidence_clinical_precedence import EvidenceClinicalPrecedence
 from otter.config.model import Config
 
+from pts.schemas.dataset.conform import without_enums
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import direction_when_disease_present
 from pts.transformers.evidence.utils.luts import build_luts
 from pts.transformers.evidence.utils.run import write_evidence
 from pts.transformers.utils.dataset import scan_dataset, sink_dataset
+from pts.transformers.utils.quality_flags import valid_rows
 
 TRIAL_OUTCOME_REFERENCE_TYPES = ['result', 'derived']
 
@@ -159,15 +163,10 @@ def generate(
         Raw clinical precedence evidence, one row per report, disease, drug and target; and the
         clinical reports excluded by quality control.
     """
-    reports = scan_dataset(clinical_report)
-    has_invalid_qc = (
-        pl.col('qualityControls').list.eval(pl.element().is_in(invalid_clinical_report_qc)).list.any().fill_null(False)
-    )
-    excluded = reports.filter(has_invalid_qc)
+    reports, excluded = valid_rows(without_enums(scan_dataset(clinical_report)), invalid_clinical_report_qc)
 
     report_evidence = (
         reports
-        .filter(~has_invalid_qc)
         .select(
             pl.col('id').alias('clinicalReportId'),
             'clinicalStage',
@@ -187,7 +186,7 @@ def generate(
         .filter(pl.col('diseaseFromSourceMappedId').is_not_null() & pl.col('drugId').is_not_null())
     )
     mechanisms = (
-        scan_dataset(drug_mechanism_of_action)
+        without_enums(scan_dataset(drug_mechanism_of_action))
         .select(pl.col('chemblIds').alias('drugId'), pl.col('targets').alias('targetFromSourceId'), 'actionType')
         .pipe(_explode, 'drugId')
     )
@@ -218,6 +217,7 @@ def generate(
     return evidence, excluded
 
 
+@writes(evidence=EvidenceClinicalPrecedence)
 def clinical_precedence(
     source: dict[str, str],
     destination: dict[str, str],
@@ -246,4 +246,9 @@ def clinical_precedence(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
     )
     logger.info(f'writing excluded clinical reports to {destination["excluded_report"]}')
-    write_evidence(evidence, destination, alongside=[sink_dataset(excluded, destination['excluded_report'])])
+    write_evidence(
+        evidence,
+        destination,
+        alongside=[sink_dataset(excluded, destination['excluded_report'])],
+        model=EvidenceClinicalPrecedence,
+    )

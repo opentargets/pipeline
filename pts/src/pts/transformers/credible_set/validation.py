@@ -7,14 +7,15 @@ excluded row carries the flag that says why. A credible set is excluded with all
 
 1. read every source, its sets once into memory, its variants lazily;
 2. gather what each set is decided on from one pass over its source's variants: its kept members,
-   whether one is invalid, whether its lead is among them (`_pair_with_sets`, `_set_facts`);
+   whether one is invalid, whether its lead is among them, their chromosomes and span
+   (`_pair_with_sets`, `_set_facts`);
 3. run the cross-set QC (`cross_set_qc`), explained only by the sets their own flags keep;
 4. decide each source's sets (`_decide_sets`): an id the source repeats loses every copy, and the
    sets with an excluding flag leave;
 5. keep one copy of an id that several sources share (`_flag_duplicated_ids`);
 6. split each source's variants by the decision on their set (`_split_variants`), and write.
 
-`validation_check` then runs in otter's validation phase, and checks that every input row was
+`validate` then runs in otter's validation phase, and checks that every input row was
 written, valid or excluded.
 """
 
@@ -32,7 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from pts.schemas.credible_set import cross_set_flags_schema, validated_credible_set_schema
 from pts.transformers.credible_set.cross_set_qc import add_cross_set_flags, flag_across_sets
 from pts.transformers.credible_set.flags import CredibleSetFlag, CredibleSetVariantFlag
-from pts.transformers.credible_set.identifier import variant_chromosome
+from pts.transformers.credible_set.identifier import variant_chromosome, variant_position
 from pts.transformers.utils.dataset import scan_dataset, scan_datasets, sink_dataset
 from pts.transformers.utils.quality_flags import (
     ValidationResult,
@@ -81,6 +82,8 @@ class ValidationSettings(BaseModel):
     """Variant flags that exclude the whole set."""
     csv_row_invalid_qc_reasons: list[CredibleSetVariantFlag] = Field(default_factory=list)
     """Variant flags that exclude only the variant row."""
+    max_span: int = Field(default=1_500_000, gt=0)
+    """The largest distance in bp between the first and last kept variant of a set; a longer set gets SPAN_TOO_LONG."""
 
     @field_validator('cs_invalid_qc_reasons', mode='before')
     @classmethod
@@ -127,6 +130,9 @@ def validation(
        `csv_set_invalid_qc_reasons`; a flagged variant removed by step 2 does not count.
     5. Flag `LEAD_VARIANT_MISSING` on a set whose lead variant is not among its remaining
        variants, either because it was never staged or because step 2 removed it.
+       Flag `MULTIPLE_CHROMOSOMES` on a set whose remaining variants lie on more than one
+       chromosome, and `SPAN_TOO_LONG` on a set on one chromosome whose remaining variants lie
+       more than `max_span` bp apart.
     6. Flag `DUPLICATED_CREDIBLE_SET_ID` on every copy of an id its source repeats: their variants
        share the id, so none can be kept.
     7. Exclude the sets with a flag of `cs_invalid_qc_reasons`, `DUPLICATED_CREDIBLE_SET_ID` or
@@ -149,7 +155,7 @@ def validation(
             `credible_set_variant`, in the same source order.
         destination: Paths under `valid_set`, `valid_variant`, `excluded_set` and `excluded_variant`.
         settings: Flag names under `cs_invalid_qc_reasons`, `csv_set_invalid_qc_reasons` and
-            `csv_row_invalid_qc_reasons`.
+            `csv_row_invalid_qc_reasons`, and the largest span of a set under `max_span`.
         config: Pipeline configuration.
     """
     sources = ValidationSource.model_validate(source)
@@ -204,7 +210,7 @@ def validation(
     ])
 
 
-def validation_check(
+def validate(
     source: dict[str, str | list[str]],
     destination: dict[str, str],
     settings: dict[str, Any],
@@ -340,19 +346,23 @@ def _set_facts(flagged_variant: pl.LazyFrame, settings: ValidationSettings) -> p
     """What the sets of a source need from their kept variants, one row per set id.
 
     `_size`, the number of kept variants; `_invalid_variant`, whether one of them carries a flag
-    of `csv_set_invalid_qc_reasons`; `_lead`, whether one of them is the set's lead.
+    of `csv_set_invalid_qc_reasons`; `_lead`, whether one of them is the set's lead;
+    `_chromosomes`, the number of chromosomes they lie on; `_span`, the distance in bp between the
+    first and the last of them, whatever their chromosome.
 
     Examples:
         >>> flagged_variant = pl.LazyFrame({
         ...     'credibleSetId': ['a', 'a', 'b', 'b'],
+        ...     'variantId': ['1_100_A_T', '2_50_A_T', '1_10_A_T', '1_900_A_T'],
         ...     'qualityControls': [[], [CredibleSetVariantFlag.INVALID_VARIANT_ID.value], [], []],
         ...     '_kept': [True, True, True, False],
         ...     '_lead': [True, False, False, True],
         ... })
         >>> settings = ValidationSettings(csv_set_invalid_qc_reasons=['INVALID_VARIANT_ID'])
         >>> _set_facts(flagged_variant, settings).sort('id').collect().rows()
-        [('a', 2, True, True), ('b', 1, False, False)]
+        [('a', 2, True, True, 2, 50), ('b', 1, False, False, 1, 0)]
     """
+    position = variant_position(pl.col('variantId'))
     return (
         flagged_variant
         .filter('_kept')
@@ -361,6 +371,8 @@ def _set_facts(flagged_variant: pl.LazyFrame, settings: ValidationSettings) -> p
             pl.len().alias('_size'),
             has_excluded_flag(settings.csv_set_invalid_qc_reasons).any().alias('_invalid_variant'),
             pl.col('_lead').any(),
+            variant_chromosome(pl.col('variantId')).n_unique().alias('_chromosomes'),
+            (position.max() - position.min()).alias('_span'),
         )
     )
 
@@ -373,17 +385,28 @@ def _decide_sets(
     DUPLICATED_CREDIBLE_SET_ID on every set whose id the source repeats: the variants of the copies
     share that id, so none of them can be told to belong to one copy. INVALID_VARIANT_IN_SET on a
     set with a kept variant flagged in `csv_set_invalid_qc_reasons`, LEAD_VARIANT_MISSING on a set
-    without its lead among its kept variants. The sets with a flag of `cs_invalid_qc_reasons`,
+    without its lead among its kept variants, MULTIPLE_CHROMOSOMES on a set whose kept variants lie
+    on more than one chromosome, SPAN_TOO_LONG on a set on one chromosome whose kept variants lie
+    more than `max_span` bp apart. The sets with a flag of `cs_invalid_qc_reasons`,
     DUPLICATED_CREDIBLE_SET_ID or INVALID_VARIANT_IN_SET are excluded.
     """
-    fact = set_fact.select('id', '_invalid_variant', pl.col('_lead').alias('_has_lead'))
+    chromosomes = pl.col('_chromosomes').fill_null(0)
+    fact = set_fact.select(
+        'id',
+        '_invalid_variant',
+        pl.col('_lead').alias('_has_lead'),
+        (chromosomes > 1).alias('_multiple_chromosomes'),
+        ((chromosomes == 1) & (pl.col('_span') > settings.max_span)).fill_null(False).alias('_too_long'),
+    )
     flagged = (
         add_cross_set_flags(credible_set, cross_set_flag)
         .pipe(flag_rows, pl.len().over('id') > 1, CredibleSetFlag.DUPLICATED_CREDIBLE_SET_ID)
         .join(fact, on='id', how='left')
         .pipe(flag_rows, pl.col('_invalid_variant').fill_null(False), CredibleSetFlag.INVALID_VARIANT_IN_SET)
         .pipe(flag_rows, ~pl.col('_has_lead').fill_null(False), CredibleSetFlag.LEAD_VARIANT_MISSING)
-        .drop('_invalid_variant', '_has_lead')
+        .pipe(flag_rows, pl.col('_multiple_chromosomes').fill_null(False), CredibleSetFlag.MULTIPLE_CHROMOSOMES)
+        .pipe(flag_rows, pl.col('_too_long').fill_null(False), CredibleSetFlag.SPAN_TOO_LONG)
+        .drop('_invalid_variant', '_has_lead', '_multiple_chromosomes', '_too_long')
     )
     structural = [CredibleSetFlag.DUPLICATED_CREDIBLE_SET_ID, CredibleSetFlag.INVALID_VARIANT_IN_SET]
     return valid_rows(flagged, [*settings.cs_invalid_qc_reasons, *structural])

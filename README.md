@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="Open Targets Data Pipeline logo" width="480">
+</p>
+
 # Open Targets Data Pipeline
 
 Generates an Open Targets Data Release.
@@ -11,8 +15,8 @@ The Open Targets Data Pipeline is made up of four parts, each being a python pac
 - [pts](pts/README.md) — Pipeline Transformation Stage: transforms input data
     into the output files.
 - [orchestration](orchestration/README.md) — Airflow DAGs that run the full pipeline.
-- [croissant](croissant/README.md) — generates a Croissant-compliant dataset for
-    the output data.
+- [pos](pos/README.md) — Platform Output Support: publishes the release and
+    generates a Croissant-compliant dataset for the output data.
 
 
 ## Running
@@ -72,18 +76,6 @@ and publish the image.
 > `uv --directory <package> version <next-dev-version>`.
 
 
-#### Open a PR
-
-To prepare a branch for a PR, run:
-
-```sh
-make pr
-```
-
-on your feature branch (pushed, with a clean tree). This will compute the next sequential
-release-candidate version for the package; bump `pyproject.toml`, update the lockfile,
-commit, and push. Then you can open a PR against `main`.
-
 
 ## Additional information
 
@@ -110,7 +102,7 @@ the usual `v<version>` format:
     `<package>@v<version>`
 
     `pts@v26.9.0rc7`</br>
-    `croissant@v26.9.0`
+    `pos@v26.9.0`
 
 
 ## Copyright

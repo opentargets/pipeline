@@ -7,8 +7,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from ot_datamodels.outputs.target import Target
 from otter.config.model import Config
 
+from pts.schemas.dataset.conform import conformed_schema
 from pts.schemas.target import TARGET
 from pts.transformers.target import target
 from pts.transformers.utils.dataset import scan_dataset
@@ -22,8 +24,10 @@ def chembl_dump(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     """A ChEMBL pg_dump holding the five classification tables."""
     from pixeltable_pgserver.postgres_server import get_server
 
+    from pts.postgres import POSTGRES_VERSION
+
     path = tmp_path_factory.mktemp('chembl')
-    server = get_server(path / 'pgdata', cleanup_mode='delete')
+    server = get_server(path / 'pgdata', cleanup_mode='delete', postgres_version=POSTGRES_VERSION)
     try:
         server.psql(
             'CREATE TABLE public.target_dictionary (tid int, chembl_id text, pref_name text, target_type text);'
@@ -62,7 +66,7 @@ def output(chembl_dump: Path, tmp_path_factory: pytest.TempPathFactory) -> dict:
 
 class TestTarget:
     def test_schema_is_the_published_one(self, output: dict) -> None:
-        assert output['frame'].schema == TARGET
+        assert output['frame'].schema == conformed_schema(TARGET, Target)
 
     def test_genes_on_the_primary_assembly_only(self, output: dict) -> None:
         assert output['frame']['id'].to_list() == ['ENSG00000000002', 'ENSG00000141510']

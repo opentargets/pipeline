@@ -121,7 +121,7 @@ class TestHarmonisationManifestGenerator:
         assert len(generator.data['raw_sumstat']['study']) == expected_raw
         assert len(generator.data['harmonised']['study']) == expected_harm
         assert len(generator.data['qc']['study']) == expected_qc
-        assert generator.gcs_hook.list.call_count == 3  # ty:ignore[unresolved-attribute]
+        assert generator.gcs_hook.list.call_count == 3  # ty:ignore[missing-attribute]
 
     def test__get_manifest_data_empty_raw_raises_airflow_skip(self, generator: HarmonisationManifestGenerator) -> None:
         _configure_list(generator, raw=[])

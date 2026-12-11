@@ -6,8 +6,8 @@ import logging
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, cast
 
-from airflow.providers.google.cloud.operators.compute import ComputeEngineDeleteInstanceOperator
 from airflow.providers.standard.operators.empty import EmptyOperator
+from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.sdk import DAG, Param, chain, task_group
 from airflow.sdk.definitions.param import ParamsDict
 from airflow.task.trigger_rule import TriggerRule
@@ -29,7 +29,7 @@ from orchestration.operators.differs.step_result_differ import StepResultDiffer
 from orchestration.operators.gce import ComputeEngineRunContainerizedWorkloadSensor, DeleteInstanceOperator
 from orchestration.operators.gcs import UploadFileOperator, UploadStringOperator
 from orchestration.utils import resource_name, strhash, to_yaml
-from orchestration.utils.common import GCP_PROJECT_PLATFORM, GCP_ZONE, shared_dag_args
+from orchestration.utils.common import GCP_PROJECT_PLATFORM, shared_dag_args
 from orchestration.utils.labels import Labels
 
 if TYPE_CHECKING:
@@ -194,10 +194,8 @@ with DAG(
                         deferrable=True,
                     )
 
-                    t = ComputeEngineDeleteInstanceOperator(
+                    t = DeleteInstanceOperator(
                         task_id=f'delete_vm_{step_name}',
-                        project_id=GCP_PROJECT_PLATFORM,
-                        zone=GCP_ZONE,
                         resource_id=vm_name,
                         trigger_rule=TriggerRule.NONE_SKIPPED,
                     )
@@ -296,17 +294,8 @@ with DAG(
 
     def gentropy_step_differs(step_name: str) -> list[Differ]:
         gentropy_step_outputs: dict[str, dict[str, Any]] = {
-            'gentropy_colocalisation': {
-                'step.coloc_path': gsp('gentropy_colocalisation', 'step.coloc_path'),
-            },
             'gentropy_l2g_feature_matrix': {
                 'step.feature_matrix_path': gsp('gentropy_l2g_feature_matrix', 'step.feature_matrix_path'),
-            },
-            'gentropy_l2g_effector_gene_list': {
-                'step.effector_gene_list_path': gsp('gentropy_l2g_effector_gene_list', 'step.effector_gene_list_path'),
-            },
-            'gentropy_l2g_training_set': {
-                'step.training_set_path': gsp('gentropy_l2g_training_set', 'step.training_set_path'),
             },
         }
 
@@ -421,6 +410,16 @@ with DAG(
         if config.is_ppp:
             for ppp_dep in step_definition.get('depends_on_ppp', []):
                 step_tasks['start'].set_upstream(steps[ppp_dep]['end'])
+
+    if config.release_candidate:
+        trigger = TriggerDagRunOperator(
+            task_id='trigger_release_candidate',
+            trigger_dag_id='release_candidate',
+            conf={'release_uri': config.release_uri},
+            wait_for_completion=False,
+            trigger_rule=TriggerRule.ALL_SUCCESS,
+        )
+        trigger.set_upstream([step_tasks['end'] for step_tasks in steps.values()])
 
 if __name__ == '__main__':
     dag.test()

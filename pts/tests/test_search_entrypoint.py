@@ -3,7 +3,11 @@
 from pathlib import Path
 
 import polars as pl
+from ot_datamodels.search.documents import SearchDisease, SearchDrug, SearchStudy, SearchTarget, SearchVariant
 
+import pts.transformers.search as search_module
+from pts.schemas.dataset.validate import validate_dataset
+from pts.task_outputs import OutputValidation
 from pts.transformers.search import search
 from pts.transformers.search.helpers import LIST_STR
 from tests.credible_set_fixtures import published_credible_set
@@ -96,10 +100,28 @@ def test_search_writes_all_five_views_with_the_release_schema(tmp_path: Path) ->
     search(source, destination, None, None)
 
     for path in destination.values():
-        frame = pl.read_parquet(Path(path) / '**' / '*.parquet')
-        assert frame.columns == RELEASE_COLUMNS
-        assert frame.schema['multiplier'] == pl.Float64
+        frame = pl.read_ndjson(Path(path) / '*.json')
+        assert [c for c in RELEASE_COLUMNS if c in frame.columns] == frame.columns  # nulls are dropped
+        assert frame.schema.get('multiplier', pl.Float64) == pl.Float64
         assert frame.height == 1
+
+
+def test_search_declares_and_satisfies_the_search_models(tmp_path: Path) -> None:
+    destination = {name: str(tmp_path / 'search' / f'search_{name}') for name in
+                   ('diseases', 'targets', 'drugs', 'variants', 'studies')}
+    models = {
+        'diseases': SearchDisease,
+        'targets': SearchTarget,
+        'drugs': SearchDrug,
+        'variants': SearchVariant,
+        'studies': SearchStudy,
+    }
+
+    search(_build_release(tmp_path / 'output'), destination, None, None)
+
+    assert OutputValidation.of(search, search_module).outputs == models
+    for name, model in models.items():
+        validate_dataset(model, destination[name])
 
 
 def test_search_completes_when_no_evidence_dataset_carries_a_drug_id(tmp_path: Path) -> None:
@@ -118,9 +140,32 @@ def test_search_completes_when_no_evidence_dataset_carries_a_drug_id(tmp_path: P
     search(source, destination, None, None)
 
     for path in destination.values():
-        frame = pl.read_parquet(Path(path) / '**' / '*.parquet')
-        assert frame.columns == RELEASE_COLUMNS
+        frame = pl.read_ndjson(Path(path) / '*.json')
+        assert [c for c in RELEASE_COLUMNS if c in frame.columns] == frame.columns  # nulls are dropped
         assert frame.height == 1
+
+
+def test_search_writes_no_empty_string_for_a_target_with_no_name_or_biotype(tmp_path: Path) -> None:
+    """The target dataset writes `''` for a missing approved name or biotype (1,357 and 1,019 targets on 26.12)."""
+    root = tmp_path / 'output'
+    source = _build_release(root)
+    target = pl.read_parquet(root / 'target' / '00000000.parquet')
+    target.with_columns(pl.lit('').alias('approvedName'), pl.lit('').alias('biotype')).write_parquet(
+        root / 'target' / '00000000.parquet'
+    )
+    destination = {name: str(tmp_path / 'search' / f'search_{name}') for name in
+                   ('diseases', 'targets', 'drugs', 'variants', 'studies')}
+
+    search(source, destination, None, None)
+
+    targets = pl.read_ndjson(Path(destination['targets']) / '*.json')
+    assert 'description' not in targets.columns  # null, dropped by the writer
+    assert targets['category'].to_list() == [[]]
+    assert targets['keywords'].to_list() == [['EGFR', 'T1']]
+    diseases = pl.read_ndjson(Path(destination['diseases']) / '*.json')
+    assert '' not in diseases['terms'][0].to_list()
+    validate_dataset(SearchTarget, destination['targets'])
+    validate_dataset(SearchDisease, destination['diseases'])
 
 
 def test_search_emits_one_document_per_source_entity(tmp_path: Path) -> None:
@@ -134,7 +179,7 @@ def test_search_emits_one_document_per_source_entity(tmp_path: Path) -> None:
 
     expected = {'diseases': 'D1', 'targets': 'T1', 'drugs': 'CH1', 'variants': '1_100_A_G', 'studies': 'S1'}
     for name, identifier in expected.items():
-        frame = pl.read_parquet(Path(destination[name]) / '**' / '*.parquet')
+        frame = pl.read_ndjson(Path(destination[name]) / '*.json')
         assert frame['id'].to_list() == [identifier]
 
 
@@ -161,7 +206,7 @@ def test_search_indexes_the_mechanism_of_a_drug_with_only_an_electronic_one(tmp_
 
     search(source, destination, None, None)
 
-    drugs = pl.read_parquet(Path(destination['drugs']) / '**' / '*.parquet')
+    drugs = pl.read_ndjson(Path(destination['drugs']) / '*.json')
     assert sorted(drugs['id'].to_list()) == ['CH1', 'CH2']
     prefixes = dict(zip(drugs['id'].to_list(), drugs['prefixes'].to_list(), strict=True))
     assert any('zorbase' in p.lower() for p in prefixes['CH2'])

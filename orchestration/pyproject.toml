@@ -1,6 +1,6 @@
 [project]
 name = "orchestration"
-version = "26.12.0rc52"
+version = "27.3.0rc6"
 description = "Open Targets Pipeline Orchestration"
 authors = [{ name = "Open Targets Core Team", email = "devs@opentargets.net" }]
 readme = "README.md"
@@ -21,19 +21,12 @@ dependencies = [
 
 
 [dependency-groups]
-dev = ["graphviz>=0.21", "ruff==0.16.10", "ty==0.0.85"]
+dev = ["graphviz>=0.21", "ruff==0.17.6", "ty==0.0.115"]
 test = ["pytest>=9.1.1"]
 
-[project.scripts]
-orchestration = "orchestration:main"
-
 [build-system]
-requires = ["uv_build>=0.11.26,<0.12.0"]
+requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
-
-[tool.uv]
-# until google-cloud-aiplatform drops its litellm<1.86 cap
-override-dependencies = ["litellm>=1.88.6,<1.89"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "src/orchestration"]

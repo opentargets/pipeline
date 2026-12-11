@@ -1,6 +1,6 @@
 [project]
 name = "PIS"
-version = "26.12.0rc29"
+version = "27.3.0rc7"
 description = "Open Targets Pipeline Input Stage"
 authors = [{ name = "Open Targets Core Team", email = "devs@opentargets.net" }]
 readme = "README.md"
@@ -10,20 +10,20 @@ license = { text = "Apache-2.0" }
 dependencies = [
   "jq>=1.11.0",
   "loguru>=0.7.3",
-  "opentargets-otter>=26.9.1",
+  "opentargets-otter>=26.9.2",
   "requests>=2.34.2",
   "urllib3>=2.7.0",
 ]
 
 [dependency-groups]
-dev = ["ruff==0.16.10", "ty==0.0.85"]
+dev = ["ruff==0.17.6", "ty==0.0.115"]
 test = ["pytest>=9.0.3"]
 
 [project.scripts]
 pis = "pis.core:main"
 
 [build-system]
-requires = ["uv_build>=0.11.21,<0.12.0"]
+requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]

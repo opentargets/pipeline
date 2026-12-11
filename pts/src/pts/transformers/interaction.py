@@ -16,8 +16,12 @@ from typing import Any
 import polars as pl
 import polars_hash as plh
 from loguru import logger
+from ot_datamodels.outputs.interaction import Interaction
+from ot_datamodels.outputs.interaction_evidence import InteractionEvidence
 from otter.config.model import Config
 
+from pts.schemas.dataset.conform import conform
+from pts.task_outputs import writes
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
 SWAP = {
@@ -70,6 +74,7 @@ DIMENSION_COLUMNS = [
 
 ID_SEPARATOR = '\x1f'
 ID_NULL = '\x00'
+ID_MASK = (1 << 63) - 1
 
 # struct fields in alphabetical order, as spark's json inference produced them
 _ORGANISM = pl.Struct({'mnemonic': pl.String, 'scientific_name': pl.String, 'taxon_id': pl.Int64})
@@ -174,13 +179,11 @@ def _id_part(column: str, dtype: pl.DataType) -> pl.Expr:
 
 
 def interaction_id(schema: pl.Schema) -> pl.Expr:
-    """Return a signed 64-bit xxhash64 over the interaction key columns."""
+    """Return xxhash64 over the interaction key columns, top bit cleared: a non-negative Int64."""
     parts = [_id_part(c, schema[c]) for c in INTERACTION_KEY]
     return (
-        plh
-        .concat_str(parts, separator=ID_SEPARATOR)
-        .nchash.xxhash64(seed=0)
-        .reinterpret(signed=True)
+        (plh.concat_str(parts, separator=ID_SEPARATOR).nchash.xxhash64(seed=0) & pl.lit(ID_MASK, pl.UInt64))
+        .cast(pl.Int64)
         .alias('interactionId')
     )
 
@@ -274,6 +277,14 @@ def _species(organism: pl.Expr) -> pl.Expr:
     )
 
 
+def biological_role(expr: pl.Expr) -> pl.Expr:
+    """Drop the ``-<n>`` suffix IntAct gives the role terms it also holds as experimental roles.
+
+    IntAct exports MI:0499 as ``unspecified role-1``, MI:0503 as ``self-1`` and MI:0898 as ``putative self-1``.
+    """
+    return expr.str.replace(r'-\d+$', '')
+
+
 def generate_interactions(df: pl.DataFrame, mapping: pl.DataFrame, evidence: pl.Expr) -> pl.DataFrame:
     """Map interactors to targets and add the reverse direction of bidirectional sources.
 
@@ -293,7 +304,7 @@ def generate_interactions(df: pl.DataFrame, mapping: pl.DataFrame, evidence: pl.
         a.struct.field('id').alias('intA'),
         a.struct.field('id_source').alias('intA_source'),
         _species(a.struct.field('organism')).alias('speciesA'),
-        a.struct.field('biological_role').alias('intABiologicalRole'),
+        biological_role(a.struct.field('biological_role')).alias('intABiologicalRole'),
         b_or_a('id').alias('intB'),
         b_or_a('id_source').alias('intB_source'),
         pl.struct(
@@ -301,7 +312,7 @@ def generate_interactions(df: pl.DataFrame, mapping: pl.DataFrame, evidence: pl.
             b_or_a('organism', 'scientific_name').alias('scientificName'),
             b_or_a('organism', 'taxon_id').alias('taxonId'),
         ).alias('speciesB'),
-        b_or_a('biological_role').alias('intBBiologicalRole'),
+        biological_role(b_or_a('biological_role')).alias('intBBiologicalRole'),
         pl.col('source_info').struct.field('source_database').alias('sourceDatabase'),
         pl.col('source_info').alias('interactionResources'),
         evidence,
@@ -490,6 +501,7 @@ def sort_evidences(evidences: pl.DataFrame, interactions: pl.DataFrame) -> pl.Da
     return evidences.join(order, on='interactionId', how='left').sort('_order', *evidences.columns).drop('_order')
 
 
+@writes(interactions=Interaction, interactions_evidence=InteractionEvidence)
 def interaction(
     source: dict[str, str],
     destination: dict[str, str],
@@ -566,8 +578,8 @@ def interaction(
         raise ValueError('interaction_evidence has a null interactionId')
 
     logger.info(f'writing {interactions.height} interactions to {destination["interactions"]}')
-    write_dataset(interactions, destination['interactions'])
+    write_dataset(conform(interactions, Interaction), destination['interactions'])
     logger.info(f'writing {evidences.height} evidences to {destination["interactions_evidence"]}')
-    write_dataset(evidences, destination['interactions_evidence'])
+    write_dataset(conform(evidences, InteractionEvidence), destination['interactions_evidence'])
     logger.info(f'writing {unmatched_ids.height} unmatched interactors to {destination["interactions_unmatched"]}')
     write_dataset(unmatched_ids, destination['interactions_unmatched'])

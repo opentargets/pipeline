@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
+from ot_datamodels.outputs.evidence_expression_atlas import EvidenceExpressionAtlas
 from otter.config.model import Config
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import log10_rescaled_score
 from pts.transformers.evidence.utils.run import run_evidence
@@ -68,6 +70,7 @@ EXPRESSION_ATLAS = EvidenceDatasource(
 )
 
 
+@writes(evidence=EvidenceExpressionAtlas)
 def expression_atlas(
     source: dict[str, str],
     destination: dict[str, str],
@@ -89,4 +92,5 @@ def expression_atlas(
         target=source['target'],
         literature=source['literature'],
         destination=destination,
+        model=EvidenceExpressionAtlas,
     )

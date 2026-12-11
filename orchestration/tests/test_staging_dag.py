@@ -261,7 +261,7 @@ class TestBuildStagingDag:
 
     def test_job_is_rendered_for_the_run(self, tasks: dict[str, BaseOperator]) -> None:
         """The job arguments are the gentropy CLI of the run and the paths of the run."""
-        job = tasks['first.run'].py_spark_job  # ty: ignore[unresolved-attribute]
+        job = tasks['first.run'].py_spark_job  # ty: ignore[missing-attribute]
         assert job.main_python_file_uri == f'{RUN}/bin/cli.py'
         assert list(job.args)[:3] == [
             'step=gentropy_first',
@@ -271,7 +271,7 @@ class TestBuildStagingDag:
 
     def test_cluster_is_rendered_for_the_run(self, tasks: dict[str, BaseOperator]) -> None:
         """The cluster init action is the init script of the run, with the gentropy tag in the metadata."""
-        cluster_config = tasks['create_cluster_main'].cluster_config  # ty: ignore[unresolved-attribute]
+        cluster_config = tasks['create_cluster_main'].cluster_config  # ty: ignore[missing-attribute]
         init_actions = [action['executable_file'] for action in cluster_config['initialization_actions']]
         assert init_actions == [f'{RUN}/bin/install_dependencies_on_cluster.sh']
         assert cluster_config['gce_cluster_config']['metadata']['GENTROPY_REF'] == 'v4.0.0-dev.1'
@@ -283,8 +283,8 @@ class TestBuildStagingDag:
 
     def test_labels(self, tasks: dict[str, BaseOperator]) -> None:
         """The cluster and the jobs have the genetics labels and the DAG, with the cluster or the step."""
-        cluster_labels = dict(tasks['create_cluster_main'].labels)  # ty: ignore[unresolved-attribute]
-        job_labels = dict(tasks['first.run'].labels)  # ty: ignore[unresolved-attribute]
+        cluster_labels = dict(tasks['create_cluster_main'].labels)  # ty: ignore[missing-attribute]
+        job_labels = dict(tasks['first.run'].labels)  # ty: ignore[missing-attribute]
         assert cluster_labels['subteam'] == job_labels['subteam'] == 'genetics'
         assert cluster_labels['dag'] == job_labels['dag'] == 'a_dag'
         assert cluster_labels['cluster'] == 'main'
@@ -461,7 +461,7 @@ def test_builds_test_runs(tmp_path: Path) -> None:
     config = StagingDagConfig(dag_dir)
     with DAG(dag_id=config.dag_id, schedule=None, user_defined_filters=FILTERS):
         tasks = build_staging_dag(config)
-    job = tasks['first'].children['first.run'].py_spark_job  # ty: ignore[unresolved-attribute]
+    job = tasks['first'].children['first.run'].py_spark_job  # ty: ignore[missing-attribute]
     assert list(job.args)[1:3] == [
         'step.input_path=gs://data_bucket/fixtures/20261026T153000/source_inputs/studies',
         'step.output_path=gs://data_bucket/test/20261026T153052/output/first',

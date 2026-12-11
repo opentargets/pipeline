@@ -2,7 +2,7 @@
 
 Parses the Gene2Phenotype panels into evidence and post-processes it.
 Diseases are mapped with the OnToma lookup tables through `add_efo_mapping`, by label and by
-MONDO or OMIM id.
+MONDO or OMIM id, retrying the label of a disease neither maps in American spelling.
 """
 
 from __future__ import annotations
@@ -11,9 +11,11 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.evidence_gene2phenotype import EvidenceGene2phenotype
 from otter.config.model import Config
 
 from pts.schemas.gene2phenotype import G2P_INPUT_SCHEMA
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import confidence_score, direction_when_disease_present
 from pts.transformers.evidence.utils.luts import build_luts
@@ -129,6 +131,7 @@ def parse_gene2phenotype(paths: list[str]) -> pl.LazyFrame:
     )
 
 
+@writes(evidence=EvidenceGene2phenotype)
 def gene2phenotype(
     source: dict[str, str],
     destination: dict[str, str],
@@ -158,4 +161,4 @@ def gene2phenotype(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination)
+    write_evidence(evidence, destination, model=EvidenceGene2phenotype)

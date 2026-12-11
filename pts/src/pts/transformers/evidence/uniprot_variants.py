@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from ot_datamodels.outputs.evidence_uniprot_variants import EvidenceUniprotVariants
 from otter.config.model import Config
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import confidence_score
 from pts.transformers.evidence.utils.luts import build_luts
@@ -31,6 +33,7 @@ UNIPROT_VARIANTS = EvidenceDatasource(
 )
 
 
+@writes(evidence=EvidenceUniprotVariants)
 def uniprot_variants(
     source: dict[str, str],
     destination: dict[str, str],
@@ -47,4 +50,8 @@ def uniprot_variants(
     """
     raw = scan_dataset(source['evidence'], format='ndjson', infer_schema_length=None)
     luts = build_luts(raw, disease=source['disease'], target=source['target'], literature=source['literature'])
-    write_evidence(UNIPROT_VARIANTS.postprocess(raw, luts).hash_long_variant_identifiers(), destination)
+    write_evidence(
+        UNIPROT_VARIANTS.postprocess(raw, luts).hash_long_variant_identifiers(),
+        destination,
+        model=EvidenceUniprotVariants,
+    )

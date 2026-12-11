@@ -17,9 +17,13 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.credible_set import CredibleSet
+from ot_datamodels.outputs.credible_set_variant import CredibleSetVariant
 from otter.config.model import Config
 from pydantic import BaseModel, ConfigDict, Field
 
+from pts.schemas.dataset.conform import conform
+from pts.task_outputs import writes
 from pts.transformers.credible_set.allele_frequency import effect_allele_frequency
 from pts.transformers.credible_set.confidence import assign_confidence
 from pts.transformers.credible_set.flags import CredibleSetFlag
@@ -65,6 +69,7 @@ class AnnotationSettings(BaseModel):
     """The distance from the gene TSS beyond which a QTL variant is trans."""
 
 
+@writes(credible_set=CredibleSet, credible_set_variant=CredibleSetVariant)
 def annotation(
     source: dict[str, str | list[str]],
     destination: dict[str, str],
@@ -106,6 +111,6 @@ def annotation(
         'Writing credible sets to {} and variants to {}', destinations.credible_set, destinations.credible_set_variant
     )
     pl.collect_all([
-        sink_dataset(credible_set, destinations.credible_set),
-        sink_dataset(credible_set_variant, destinations.credible_set_variant),
+        sink_dataset(conform(credible_set, CredibleSet), destinations.credible_set),
+        sink_dataset(conform(credible_set_variant, CredibleSetVariant), destinations.credible_set_variant),
     ])

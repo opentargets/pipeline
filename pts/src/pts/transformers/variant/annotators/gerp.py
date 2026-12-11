@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import polars as pl
-import pyBigWig  # ty: ignore[unresolved-import] -- compiled module without stubs
+import pyBigWig  # ty: ignore[import-not-found] -- compiled module without stubs
 
 WINDOW_GAP = 1 << 12
 WINDOW_BASES = 1 << 22

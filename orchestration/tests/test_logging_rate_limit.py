@@ -75,12 +75,12 @@ def _pager(response: ListLogEntriesResponse) -> ListLogEntriesPager:
 
 def _entry(message: str) -> LogEntry:
     entry = LogEntry(log_name='projects/a-project/logs/l')
-    entry.json_payload = {'message': message}  # ty:ignore[invalid-assignment]
+    entry.json_payload = {'message': message}
     return entry
 
 
 def _messages(client: RateLimitedLoggingClient) -> list[str]:
-    return [entry.json_payload['message'] for entry in client.list_entries(filter_='x')]  # ty:ignore[invalid-return-type]
+    return [entry.json_payload['message'] for entry in client.list_entries(filter_='x')]
 
 
 def _paged_api(pages: list[list[str]], fail_on: set[int]):

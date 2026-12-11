@@ -24,7 +24,7 @@ jobs:
         # pts has far more tests than the other packages, so it's sharded
         # separately across 4 runners with pytest-split to cut CI wall time.
         run: |
-          packages='${{ inputs.packages || '["orchestration","pis","pts","croissant"]' }}'
+          packages='${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels"]' }}'
           include=$(jq -c '[.[] | select(. != "pts") | {package: .}]' <<< "$packages")
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
           echo "include=$include" >> "$GITHUB_OUTPUT"
@@ -41,17 +41,46 @@ jobs:
         include: ${{ fromJSON(needs.matrix.outputs.include) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.12.24'
+          version: '0.13.13'
           prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
 
       - name: Sync dependencies
         working-directory: ${{ matrix.package }}
         run: uv sync --locked --all-groups --all-extras
 
+      - name: Start ClickHouse
+        if: matrix.package == 'pos'
+        run: |
+          docker run -d --name clickhouse -p 8123:8123 -e CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:26.8.2.7
+          for _ in $(seq 60); do
+            curl -sf http://localhost:8123/ping && exit 0
+            sleep 1
+          done
+          docker logs clickhouse
+          exit 1
+
+      - name: Start OpenSearch
+        if: matrix.package == 'pos'
+        # the deployed version (orchestration release.yaml); single node, no security, small heap
+        run: |
+          docker run -d --name opensearch -p 9200:9200 \
+            -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true -e DISABLE_INSTALL_DEMO_CONFIG=true \
+            -e OPENSEARCH_JAVA_OPTS='-Xms512m -Xmx512m' \
+            opensearchproject/opensearch:3.5.0
+          for _ in $(seq 120); do
+            curl -sf 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s' && exit 0
+            sleep 1
+          done
+          docker logs opensearch
+          exit 1
+
       - name: Run tests
         working-directory: ${{ matrix.package }}
+        env:
+          POS_REQUIRE_CLICKHOUSE: ${{ matrix.package == 'pos' && '1' || '' }}
+          POS_REQUIRE_OPENSEARCH: ${{ matrix.package == 'pos' && '1' || '' }}
         run: uv run --frozen pytest -rxs
 
       - name: run ty # better to do it here because we have deps installed
@@ -69,11 +98,11 @@ jobs:
         group: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.12.24'
+          version: '0.13.13'
           prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
@@ -112,12 +141,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.12.24'
+          version: '0.13.13'
           prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
       - name: Check tool versions
         run: ./scripts/check_tool_versions.py
-      - uses: j178/prek-action@1382ad72dea72f9d53832f2bcb65b3e87a947204 # v3.0.1
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
           extra-args: --all-files --skip ty # we run ty during test

@@ -1,23 +1,6 @@
-"""Schema and study types of the Study dataset."""
-
-from enum import StrEnum
+"""Schemas of the Study dataset and its curation input."""
 
 import polars as pl
-
-
-class StudyType(StrEnum):
-    """Study types."""
-
-    GWAS = 'gwas'
-    EQTL = 'eqtl'
-    PQTL = 'pqtl'
-    SQTL = 'sqtl'
-    TUQTL = 'tuqtl'
-    SCEQTL = 'sceqtl'
-    SCPQTL = 'scpqtl'
-    SCSQTL = 'scsqtl'
-    SCTUQTL = 'sctuqtl'
-
 
 study_schema = pl.Schema({
     'studyId': pl.String(),
@@ -71,3 +54,6 @@ study_schema = pl.Schema({
         })
     ),
 })
+
+#: The curation file of superseded studies: each study and the study that supersedes it.
+superseded_studies_schema = pl.Schema({'studyId': pl.String(), 'supersededBy': pl.String()})

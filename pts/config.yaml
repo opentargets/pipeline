@@ -5,6 +5,9 @@ pool_size: 4
 
 scratchpad:
   string_version: '12.5'
+  # the bucket the clinical staging steps keep their record stores and snapshots in;
+  # the `clinical_staging` DAG sets it from its own `bucket`
+  clinical_staging: gs://clinical_staging
 
 steps:
   #: VARIANT PPP STEP :############################################################################
@@ -77,6 +80,13 @@ steps:
       destination: output/disease_hpo
       transformer: disease_hpo
 
+    - name: transform disease_hpo_view
+      transformer: copy_view
+      source: output/disease_hpo
+      destination: view/disease_hpo_view
+      requires:
+        - transform disease_hpo
+
     - name: transform disease_phenotype
       requires:
         - transform disease_efo
@@ -90,12 +100,21 @@ steps:
 
   #: STUDY MIGRATION
   study:
-    - name: transform validate study
+    - name: transform deconvolute study GWAS Catalog
+      transformer: study_deconvolution
       source:
         study:
           - input/gwas/gcca/study
           - input/gwas/gcss_pics/study
           - input/gwas/gcss_susie/study
+      destination: intermediate/gwas/gwas_catalog/deconvoluted_study
+
+    - name: transform validate study
+      requires:
+        - transform deconvolute study GWAS Catalog
+      source:
+        study:
+          - intermediate/gwas/gwas_catalog/deconvoluted_study
           - input/gwas/finngen_gwas/study
           - input/molqtl/eqtl_catalogue/study
           - input/molqtl/ukb_ppp_eur/study
@@ -121,8 +140,6 @@ steps:
           - NO_OT_CURATION
           - CASE_CASE_STUDY_DESIGN
           - DEPRECATED_PROJECT
-        deprecated_project_ids:
-          - GTEx
 
   #: GO STEP :######################################################################################
   go:
@@ -130,6 +147,13 @@ steps:
       transformer: go
       source: input/go/go.obo
       destination: output/go
+
+    - name: transform go_view
+      transformer: copy_view
+      source: output/go
+      destination: view/go_view
+      requires:
+        - transform go
   ##################################################################################################
 
   #: CREDIBLE_SET STEP :###########################################################################
@@ -214,6 +238,8 @@ steps:
           - WINDOW_CLUMPED
           - STUDY_TYPE_MISMATCH
           - LEAD_VARIANT_MISSING
+          - MULTIPLE_CHROMOSOMES
+          - SPAN_TOO_LONG
         # ABNORMAL_PIP is not listed: sets with abnormal PIP sums are flagged and kept.
         csv_set_invalid_qc_reasons:
           - INVALID_CS_ID
@@ -222,6 +248,7 @@ steps:
         csv_row_invalid_qc_reasons:
           - EXCEEDS_COVERAGE_95
           - ORPHAN_VARIANT
+        max_span: 1500000
   ##################################################################################################
 
   #: CREDIBLE SET ANNOTATION STEP :#################################################################
@@ -245,6 +272,29 @@ steps:
         trans_qtl_threshold: 5000000
   ##################################################################################################
 
+  #: COLOCALISATION STEP :##########################################################################
+  # Runs on the published credible sets of the credible_set_annotation step.
+  colocalisation:
+    - name: pyspark colocalisation
+      pyspark: colocalisation
+      source:
+        credible_set: output/credible_set
+        credible_set_variant: output/credible_set_variant
+      destination:
+        colocalisation: output/colocalisation
+      properties:
+        spark.executor.memory: 22g
+        spark.executor.memoryOverhead: 4g
+        spark.executor.cores: '4'
+        spark.memory.fraction: '0.8'
+        spark.memory.storageFraction: '0.2'
+      settings:
+        priorc1: 1.0e-4
+        priorc2: 1.0e-4
+        priorc12: 1.0e-5
+        output_partitions: 200
+  ##################################################################################################
+
   #: OTAR STEP :####################################################################################
   otar:
     - name: transform otar
@@ -254,6 +304,13 @@ steps:
         otar_meta: input/otar/otar_meta.csv
         otar_project_to_efo: input/otar/otar_project_to_efo.csv
       destination: output/otar
+
+    - name: transform otar_view
+      transformer: copy_view
+      source: output/otar
+      destination: view/otar_view
+      requires:
+        - transform otar
   ##################################################################################################
 
   #: REACTOME STEP :################################################################################
@@ -275,6 +332,13 @@ steps:
         uberon: input/biosample/uberon.json
         efo: input/biosample/efo.json
       destination: output/biosample
+
+    - name: transform biosample_view
+      transformer: copy_view
+      source: output/biosample
+      destination: view/biosample_view
+      requires:
+        - transform biosample
   ##################################################################################################
 
   #: EXPRESSION STEP :##############################################################################
@@ -443,8 +507,8 @@ steps:
         - pyspark baseline expression specificity gtex
 
   baseline_expression:
-    - name: pyspark baseline expression aggregated
-      pyspark: baseline_expression
+    - name: transform baseline_expression
+      transformer: baseline_expression
       source:
         baseline_expression: intermediate/baseline_expression
         target_index: output/target
@@ -455,7 +519,6 @@ steps:
         valid: output/baseline_expression
         failed: excluded/baseline_expression
       settings:
-        partition_count: 39
         aggregation: aggregated
         datasets:
           - GTEx/tissue
@@ -464,6 +527,13 @@ steps:
           - tabula_sapiens/tissue
           - tabula_sapiens/tissue_celltype
           - DICE/celltype
+
+    - name: transform baseline_expression_view
+      transformer: copy_view
+      source: output/baseline_expression
+      destination: view/baseline_expression_view
+      requires:
+        - transform baseline_expression
   ##################################################################################################
 
   #: MOUSE_PHENOTYPES STEP :########################################################################
@@ -513,7 +583,9 @@ steps:
         credible_set: output/credible_set
         credible_set_variant: output/credible_set_variant
         pharmacogenetics: output/pharmacogenomics
-      destination: view/coding_variant
+      destination:
+        variant: view/coding_variant_by_variant_view
+        target: view/coding_variant_by_target_view
   ##################################################################################################
 
   #: PHARMACOVIGILANCE STEP :#######################################################################
@@ -537,6 +609,13 @@ steps:
       source: input/so/so.json
       destination: output/so
       transformer: so
+
+    - name: transform so_view
+      transformer: copy_view
+      source: output/so
+      destination: view/so_view
+      requires:
+        - transform so
   ##################################################################################################
 
   #: TARGET STEP :##################################################################################
@@ -636,7 +715,13 @@ steps:
         target_safety_event: output/target_safety_event
         chemical_probes: output/chemical_probe
         transcript: output/transcript
-      destination: view/target_view
+        study: output/study
+        credible_set: output/credible_set
+        pharmacogenomics: output/pharmacogenomics
+      destination:
+        view: view/target_view
+        by_region: view/target_by_region_view
+        transcript: view/transcript_view
   ##################################################################################################
 
   #: TARGET_GENE_ESSENTIALITY STEP :################################################################
@@ -655,6 +740,13 @@ steps:
       destination: output/target_essentiality
       settings:
         keep_only_essentials: false
+
+    - name: transform target_essentiality_view
+      transformer: copy_view
+      source: output/target_essentiality
+      destination: view/target_essentiality_view
+      requires:
+        - transform gene_essentiality
   ##################################################################################################
 
   #: PHARMACOGENETICS STEP :########################################################################
@@ -670,6 +762,13 @@ steps:
       destination:
         associations: output/pharmacogenomics
         unparsed_texts: intermediate/pharmacogenetics/unparsed_texts.json
+
+    - name: transform pharmacogenomics_view
+      transformer: copy_view
+      source: output/pharmacogenomics
+      destination: view/pharmacogenomics_view
+      requires:
+        - transform pharmacogenetics
   ##################################################################################################
 
   #: EVIDENCE_PROJECT_SCORE STEP :##################################################################
@@ -687,6 +786,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/crispr
         evidence: output/evidence_crispr
+
+    - name: transform evidence_crispr_view
+      transformer: copy_view
+      source: output/evidence_crispr
+      destination: view/evidence_crispr_view
+      requires:
+        - transform evidence.project_score
+
+    - name: transform evidence_crispr_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_crispr
+      destination: view/evidence_crispr_by_disease_and_target_view
+      requires:
+        - transform evidence.project_score
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_GENE_BURDEN STEP :####################################################################
@@ -704,6 +819,8 @@ steps:
         cvdi: input/evidence/gene_burden/cvdi.xlsx
         genes_and_health: input/evidence/gene_burden/genes_health.xlsx
         brava: input/evidence/gene_burden/brava.xlsx
+        schema: input/evidence/gene_burden/schema/gene_results.tsv.bgz
+        bipex: input/evidence/gene_burden/bipex/gene_results.tsv.bgz
         curated_studies: input/ot_curation/gene_burden/curated_evidence.tsv
         ontoma_disease_label_lut: intermediate/ontoma/disease_label_lookup_table.parquet
         ontoma_disease_id_lut: intermediate/ontoma/disease_id_lookup_table.parquet
@@ -715,6 +832,24 @@ steps:
         evidence: output/evidence_gene_burden
       settings:
         finngen_release: R12
+        schema_release: '2026-07-15'
+        bipex_release: '2026-08-07'
+
+    - name: transform evidence_gene_burden_view
+      transformer: copy_view
+      source: output/evidence_gene_burden
+      destination: view/evidence_gene_burden_view
+      requires:
+        - transform evidence.gene_burden
+
+    - name: transform evidence_gene_burden_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_gene_burden
+      destination: view/evidence_gene_burden_by_disease_and_target_view
+      requires:
+        - transform evidence.gene_burden
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_CLINICAL_PRECEDENCE STEP :############################################################
@@ -735,6 +870,23 @@ steps:
         invalid_clinical_report_qc:
           - PHASE_IV_NOT_APPROVED
           - INDIRECT_PRIMARY_PURPOSE
+          - OBSERVATIONAL_STUDY
+
+    - name: transform evidence_clinical_precedence_view
+      transformer: copy_view
+      source: output/evidence_clinical_precedence
+      destination: view/evidence_clinical_precedence_view
+      requires:
+        - transform evidence.clinical_precedence
+
+    - name: transform evidence_clinical_precedence_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_clinical_precedence
+      destination: view/evidence_clinical_precedence_by_disease_and_target_view
+      requires:
+        - transform evidence.clinical_precedence
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_CANCER_BIOMARKERS STEP :################################################################
@@ -752,6 +904,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/cancer_biomarkers
         evidence: output/evidence_cancer_biomarkers
+
+    - name: transform evidence_cancer_biomarkers_view
+      transformer: copy_view
+      source: output/evidence_cancer_biomarkers
+      destination: view/evidence_cancer_biomarkers_view
+      requires:
+        - transform evidence.cancer_biomarkers
+
+    - name: transform evidence_cancer_biomarkers_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_cancer_biomarkers
+      destination: view/evidence_cancer_biomarkers_by_disease_and_target_view
+      requires:
+        - transform evidence.cancer_biomarkers
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_ORPHANET STEP :#######################################################################
@@ -768,6 +936,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/orphanet
         evidence: output/evidence_orphanet
+
+    - name: transform evidence_orphanet_view
+      transformer: copy_view
+      source: output/evidence_orphanet
+      destination: view/evidence_orphanet_view
+      requires:
+        - transform evidence.orphanet
+
+    - name: transform evidence_orphanet_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_orphanet
+      destination: view/evidence_orphanet_by_disease_and_target_view
+      requires:
+        - transform evidence.orphanet
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_CLINGEN STEP :#######################################################################
@@ -783,6 +967,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/clingen
         evidence: output/evidence_clingen
+
+    - name: transform evidence_clingen_view
+      transformer: copy_view
+      source: output/evidence_clingen
+      destination: view/evidence_clingen_view
+      requires:
+        - transform evidence.clingen
+
+    - name: transform evidence_clingen_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_clingen
+      destination: view/evidence_clingen_by_disease_and_target_view
+      requires:
+        - transform evidence.clingen
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_IMPC STEP :###########################################################################
@@ -809,6 +1009,22 @@ steps:
         evidence: output/evidence_impc
       settings:
         score_cutoff: 41
+
+    - name: transform evidence_impc_view
+      transformer: copy_view
+      source: output/evidence_impc
+      destination: view/evidence_impc_view
+      requires:
+        - transform evidence.impc
+
+    - name: transform evidence_impc_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_impc
+      destination: view/evidence_impc_by_disease_and_target_view
+      requires:
+        - transform evidence.impc
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE PANEL APP STEP :#######################################################################
@@ -826,6 +1042,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/panel_app
         evidence: output/evidence_genomics_england
+
+    - name: transform evidence_genomics_england_view
+      transformer: copy_view
+      source: output/evidence_genomics_england
+      destination: view/evidence_genomics_england_view
+      requires:
+        - transform evidence.panel_app
+
+    - name: transform evidence_genomics_england_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_genomics_england
+      destination: view/evidence_genomics_england_by_disease_and_target_view
+      requires:
+        - transform evidence.panel_app
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_CRISPR_SCREENS STEP :#################################################################
@@ -842,6 +1074,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/crispr_screen
         evidence: output/evidence_crispr_screen
+
+    - name: transform evidence_crispr_screen_view
+      transformer: copy_view
+      source: output/evidence_crispr_screen
+      destination: view/evidence_crispr_screen_view
+      requires:
+        - transform evidence.crispr_screens
+
+    - name: transform evidence_crispr_screen_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_crispr_screen
+      destination: view/evidence_crispr_screen_by_disease_and_target_view
+      requires:
+        - transform evidence.crispr_screens
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_GENE2PHENOTYPE STEP :#################################################################
@@ -864,6 +1112,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/gene2phenotype
         evidence: output/evidence_gene2phenotype
+
+    - name: transform evidence_gene2phenotype_view
+      transformer: copy_view
+      source: output/evidence_gene2phenotype
+      destination: view/evidence_gene2phenotype_view
+      requires:
+        - transform evidence.gene2phenotype
+
+    - name: transform evidence_gene2phenotype_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_gene2phenotype
+      destination: view/evidence_gene2phenotype_by_disease_and_target_view
+      requires:
+        - transform evidence.gene2phenotype
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_INTOGEN STEP :#######################################################################
@@ -880,6 +1144,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/intogen
         evidence: output/evidence_intogen
+
+    - name: transform evidence_intogen_view
+      transformer: copy_view
+      source: output/evidence_intogen
+      destination: view/evidence_intogen_view
+      requires:
+        - transform evidence.intogen
+
+    - name: transform evidence_intogen_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_intogen
+      destination: view/evidence_intogen_by_disease_and_target_view
+      requires:
+        - transform evidence.intogen
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE PPP STEP :############################################################################
@@ -894,6 +1174,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/ot_crispr
         evidence: output/evidence_ot_crispr
+
+    - name: transform evidence_ot_crispr_view
+      transformer: copy_view
+      source: output/evidence_ot_crispr
+      destination: view/evidence_ot_crispr_view
+      requires:
+        - transform evidence.ot_crispr
+
+    - name: transform evidence_ot_crispr_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_ot_crispr
+      destination: view/evidence_ot_crispr_by_disease_and_target_view
+      requires:
+        - transform evidence.ot_crispr
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: ENHANCER_TO_GENE MIGRATION
@@ -922,6 +1218,13 @@ steps:
           - INVALID_RANGE
           - AMBIGUOUS_INTERVAL_TYPE
           - TRANS_CHROMOSOMAL_EFFECT
+
+    - name: transform enhancer_to_gene_view
+      transformer: copy_view
+      source: output/enhancer_to_gene
+      destination: view/enhancer_to_gene_view
+      requires:
+        - transform enhancer to gene
 
   #: ONTOMA STEPS :##################################################################################
   ontoma:
@@ -982,6 +1285,13 @@ steps:
             - APPROVAL
           literature:
             - APPROVAL
+        stage_exempt_drug_types:
+          aact:
+            - Antibody
+            - Antibody drug conjugate
+            - Enzyme
+            - Oligonucleotide
+            - Protein
         report_min_confidence: 0.70
         link_share: 0.8
         class_level_genes: 20
@@ -1008,7 +1318,9 @@ steps:
       source:
         chembl: input/chembl/chembl.tar.gz
         drugbank: input/drug/drugbank.csv.gz
-        aact_trial_extraction: input/clinical_report/aact_trial_extraction
+        aact_trial_extraction: input/clinical_report/aact_trial_extraction_v2
+        unii_records: input/drug/unii/UNII_Data.zip
+        unii_names: input/drug/unii/UNIIs.zip
       destination: intermediate/chembl_molecule
   ##################################################################################################
 
@@ -1030,25 +1342,44 @@ steps:
           - PHASE_IV_NOT_APPROVED
   ##################################################################################################
 
-  #: AACT_TRIAL_EXTRACTION STEP :##################################################################
+  #: DRUG_VIEW STEP :##############################################################################
+  drug_view:
+    - name: transform drug_view
+      transformer: drug_view
+      source:
+        drug_molecule: output/drug_molecule
+        pharmacogenomics: output/pharmacogenomics
+      destination:
+        view: view/drug_view
+  ##################################################################################################
+
+  #: DISEASE_VIEW STEP :###########################################################################
+  disease_view:
+    - name: transform disease_view
+      transformer: disease_view
+      source:
+        disease: output/disease
+        study: output/study
+      destination:
+        view: view/disease_view
+  ##################################################################################################
+
+  #: AACT_TRIAL_EXTRACTION_V2 STEP :###############################################################
   # Not part of a release. The `clinical_staging` DAG runs this step with
   # release_uri pointed at gs://clinical_staging/aact/${staging_version}, so every path below
   # resolves inside that snapshot, except for the record store
-  aact_trial_extraction:
-    - name: transform aact_trial_extraction
-      transformer: clinical_mira.aact_trial_extraction
+  aact_trial_extraction_v2:
+    - name: transform aact_trial_extraction_v2
+      transformer: clinical_mira.aact_trial_extraction_v2
       source:
         aact: input/aact.zip
       destination:
-        extraction: extraction
+        extraction_v2: extraction_v2
       settings:
-        store_uri: gs://clinical_staging/store
+        store_uri: ${clinical_staging}/store
         # the AACT version, prefixing the store runs this step writes
         snapshot: '{{snapshot}}'
-        model: gpt-5-nano-2025-08-07
-        service_tier: auto
-        concurrency: 75
-        shard_size: 200
+        model: claude-haiku-5-5
   ##################################################################################################
 
   #: AACT_TRIAL_MODELS STEP :######################################################################
@@ -1059,12 +1390,12 @@ steps:
       transformer: clinical_mira.aact_trial_models
       source:
         aact: input/aact.zip
-        extraction: extraction
+        extraction: extraction_v2
         models: input/models
       destination:
         stop_reasons: stop_reasons
       settings:
-        store_uri: gs://clinical_staging/store
+        store_uri: ${clinical_staging}/store
         snapshot: '{{snapshot}}'
   ##################################################################################################
 
@@ -1076,11 +1407,11 @@ steps:
       transformer: clinical_mira.aact_moa
       source:
         aact: input/aact.zip
-        extraction: extraction
+        extraction: extraction_v2
       destination:
-        moa: extraction
+        moa: extraction_v2
       settings:
-        store_uri: gs://clinical_staging/store
+        store_uri: ${clinical_staging}/store
         snapshot: '{{snapshot}}'
         max_compute: 5000
   ##################################################################################################
@@ -1096,11 +1427,11 @@ steps:
         match: input/literature/26.09/match
         drug_molecule: input/literature/26.09/drug_molecule
       destination:
-        moa: gs://clinical_staging/literature
+        moa: ${clinical_staging}/literature
       settings:
-        store_uri: gs://clinical_staging/store
+        store_uri: ${clinical_staging}/store
         input_release: '26.09'
-        import_experiment_cache: gs://clinical_staging/store/moa_literature/seed/moa_literature_seed-2026-11-09.jsonl
+        import_experiment_cache: ${clinical_staging}/store/moa_literature/seed/moa_literature_seed-2026-11-09.jsonl
         import_for_tag: claude-opus-5-5-p15139b69
         import_for_release: '26.09'
         min_seeded_share: 0.60
@@ -1123,7 +1454,7 @@ steps:
         drug_entities: drug_entities
         disease_entities: disease_entities
       settings:
-        store_uri: gs://clinical_staging/store
+        store_uri: ${clinical_staging}/store
         snapshot: '{{snapshot}}'
   ##################################################################################################
 
@@ -1140,13 +1471,27 @@ steps:
         chembl: input/chembl/chembl.tar.gz
         aact: input/clinical_report/aact.zip
         chembl_curation: input/clinical_report/chembl_mapping.parquet
-        trial_extraction: input/clinical_report/aact_trial_extraction
+        trial_extraction: input/clinical_report/aact_trial_extraction_v2
         aact_stop_reasons: input/clinical_report/aact_stop_reasons
         aact_drug_entities: input/clinical_report/aact_drug_entities
         mining_drug_entities: input/clinical_report/mining_drug_entities
         mining_disease_entities: input/clinical_report/mining_disease_entities
+        ttd_stage_downgrades: input/ot_curation/clinical/ttd/stage_downgrades.tsv
+        ttd_link_corrections: input/ot_curation/clinical/ttd/link_corrections.tsv
+        chembl_indication_corrections: input/ot_curation/clinical/chembl/indication_corrections.tsv
+        ema_indication_corrections: input/ot_curation/clinical/ema/indication_corrections.tsv
+        drugs_at_fda: input/clinical_report/drugs_at_fda.json.zip
       destination:
         output: output/clinical_report
+      settings:
+        min_link_confidence: 0.8
+
+    - name: transform clinical_report_view
+      transformer: copy_view
+      source: output/clinical_report
+      destination: view/clinical_report_view
+      requires:
+        - transform clinical_report
   ##################################################################################################
 
   #: CLINICAL_INDICATION STEP :####################################################################
@@ -1161,6 +1506,25 @@ steps:
         invalid_clinical_report_qc:
           - PHASE_IV_NOT_APPROVED
           - INDIRECT_PRIMARY_PURPOSE
+          - OBSERVATIONAL_STUDY
+
+    - name: transform clinical_indication_by_drug_view
+      transformer: copy_view
+      source: output/clinical_indication
+      destination: view/clinical_indication_by_drug_view
+      requires:
+        - transform clinical_indication
+      settings:
+        drop_nulls: true
+
+    - name: transform clinical_indication_by_disease_view
+      transformer: copy_view
+      source: output/clinical_indication
+      destination: view/clinical_indication_by_disease_view
+      requires:
+        - transform clinical_indication
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: CLINICAL_TARGET STEP :#########################################################################
@@ -1177,6 +1541,16 @@ steps:
         invalid_clinical_report_qc:
           - PHASE_IV_NOT_APPROVED
           - INDIRECT_PRIMARY_PURPOSE
+          - OBSERVATIONAL_STUDY
+
+    - name: transform clinical_target_by_target_view
+      transformer: copy_view
+      source: output/clinical_target
+      destination: view/clinical_target_by_target_view
+      requires:
+        - transform clinical_target
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: TARGET_PRIORITISATION STEP :###################################################################
@@ -1198,10 +1572,21 @@ steps:
       destination: output/target_prioritisation
   ##################################################################################################
 
+  #: TARGET_PRIORITISATION_VIEW STEP :##############################################################
+  target_prioritisation_view:
+    - name: transform target_prioritisation_view
+      transformer: target_prioritisation_view
+      source:
+        target_prioritisation: output/target_prioritisation
+        target_essentiality: output/target_essentiality
+      destination:
+        view: view/target_prioritisation_view
+  ##################################################################################################
+
   #: ASSOCIATION STEP :#############################################################################
   association:
-    - name: pyspark association
-      pyspark: association
+    - name: transform association
+      transformer: association
       source:
         evidence: output/evidence_*
         disease: output/disease
@@ -1212,17 +1597,9 @@ steps:
         by_datasource_indirect: output/association_by_datasource_indirect
         by_datatype_direct: output/association_by_datatype_direct
         by_datatype_indirect: output/association_by_datatype_indirect
-        temporary: intermediate/indirect_association_intermediate
-      properties:
-        spark.driver.memory: '12g'
       settings:
-        partition_count:
-          overall_direct: 14
-          overall_indirect: 39
-          by_datasource_direct: 14
-          by_datasource_indirect: 43
-          by_datatype_direct: 15
-          by_datatype_indirect: 41
+        bucket_count: 64
+        concurrency: 8
         novelty_scale: 2 # 2 for long tailed slow decays
         novelty_shift: 3 # 3 for long tailed slow decays
         novelty_window: 10
@@ -1334,6 +1711,22 @@ steps:
         failed_evidence: excluded/evidence/expression_atlas
         evidence: output/evidence_expression_atlas
 
+    - name: transform evidence_expression_atlas_view
+      transformer: copy_view
+      source: output/evidence_expression_atlas
+      destination: view/evidence_expression_atlas_view
+      requires:
+        - transform evidence.expression_atlas
+
+    - name: transform evidence_expression_atlas_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_expression_atlas
+      destination: view/evidence_expression_atlas_by_disease_and_target_view
+      requires:
+        - transform evidence.expression_atlas
+      settings:
+        drop_nulls: true
+
   evidence_clinvar:
     - name: transform evidence.clinvar
       transformer: evidence.clinvar
@@ -1345,6 +1738,31 @@ steps:
       destination:
         failed_evidence: excluded/evidence/eva
         evidence: output/evidence_eva
+
+    - name: transform evidence_eva_view
+      transformer: copy_view
+      source: output/evidence_eva
+      destination: view/evidence_eva_view
+      requires:
+        - transform evidence.clinvar
+
+    - name: transform evidence_eva_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_eva
+      destination: view/evidence_eva_by_disease_and_target_view
+      requires:
+        - transform evidence.clinvar
+      settings:
+        drop_nulls: true
+
+    - name: transform evidence_eva_by_variant_view
+      transformer: copy_view
+      source: output/evidence_eva
+      destination: view/evidence_eva_by_variant_view
+      requires:
+        - transform evidence.clinvar
+      settings:
+        drop_nulls: true
 
   evidence_clinvar_somatic:
     - name: transform evidence.clinvar_somatic
@@ -1358,6 +1776,31 @@ steps:
         failed_evidence: excluded/evidence/eva_somatic
         evidence: output/evidence_eva_somatic
 
+    - name: transform evidence_eva_somatic_view
+      transformer: copy_view
+      source: output/evidence_eva_somatic
+      destination: view/evidence_eva_somatic_view
+      requires:
+        - transform evidence.clinvar_somatic
+
+    - name: transform evidence_eva_somatic_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_eva_somatic
+      destination: view/evidence_eva_somatic_by_disease_and_target_view
+      requires:
+        - transform evidence.clinvar_somatic
+      settings:
+        drop_nulls: true
+
+    - name: transform evidence_eva_somatic_by_variant_view
+      transformer: copy_view
+      source: output/evidence_eva_somatic
+      destination: view/evidence_eva_somatic_by_variant_view
+      requires:
+        - transform evidence.clinvar_somatic
+      settings:
+        drop_nulls: true
+
   evidence_uniprot_variants:
     - name: transform evidence.uniprot_variants
       transformer: evidence.uniprot_variants
@@ -1369,6 +1812,31 @@ steps:
       destination:
         failed_evidence: excluded/evidence/uniprot_variants
         evidence: output/evidence_uniprot_variants
+
+    - name: transform evidence_uniprot_variants_view
+      transformer: copy_view
+      source: output/evidence_uniprot_variants
+      destination: view/evidence_uniprot_variants_view
+      requires:
+        - transform evidence.uniprot_variants
+
+    - name: transform evidence_uniprot_variants_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_uniprot_variants
+      destination: view/evidence_uniprot_variants_by_disease_and_target_view
+      requires:
+        - transform evidence.uniprot_variants
+      settings:
+        drop_nulls: true
+
+    - name: transform evidence_uniprot_variants_by_variant_view
+      transformer: copy_view
+      source: output/evidence_uniprot_variants
+      destination: view/evidence_uniprot_variants_by_variant_view
+      requires:
+        - transform evidence.uniprot_variants
+      settings:
+        drop_nulls: true
 
   evidence_uniprot_literature:
     - name: transform evidence.uniprot_literature
@@ -1382,6 +1850,22 @@ steps:
         failed_evidence: excluded/evidence/uniprot_literature
         evidence: output/evidence_uniprot_literature
 
+    - name: transform evidence_uniprot_literature_view
+      transformer: copy_view
+      source: output/evidence_uniprot_literature
+      destination: view/evidence_uniprot_literature_view
+      requires:
+        - transform evidence.uniprot_literature
+
+    - name: transform evidence_uniprot_literature_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_uniprot_literature
+      destination: view/evidence_uniprot_literature_by_disease_and_target_view
+      requires:
+        - transform evidence.uniprot_literature
+      settings:
+        drop_nulls: true
+
   evidence_reactome:
     - name: transform evidence.reactome
       transformer: evidence.reactome
@@ -1393,6 +1877,22 @@ steps:
       destination:
         failed_evidence: excluded/evidence/reactome
         evidence: output/evidence_reactome
+
+    - name: transform evidence_reactome_view
+      transformer: copy_view
+      source: output/evidence_reactome
+      destination: view/evidence_reactome_view
+      requires:
+        - transform evidence.reactome
+
+    - name: transform evidence_reactome_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_reactome
+      destination: view/evidence_reactome_by_disease_and_target_view
+      requires:
+        - transform evidence.reactome
+      settings:
+        drop_nulls: true
 
   evidence_europepmc:
     - name: transform evidence.europepmc
@@ -1406,6 +1906,22 @@ steps:
         failed_evidence: excluded/evidence/europepmc
         evidence: output/evidence_europepmc
 
+    - name: transform evidence_europepmc_view
+      transformer: copy_view
+      source: output/evidence_europepmc
+      destination: view/evidence_europepmc_view
+      requires:
+        - transform evidence.europepmc
+
+    - name: transform evidence_europepmc_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_europepmc
+      destination: view/evidence_europepmc_by_disease_and_target_view
+      requires:
+        - transform evidence.europepmc
+      settings:
+        drop_nulls: true
+
   evidence_cosmic:
     - name: transform evidence.cosmic
       transformer: evidence.cosmic
@@ -1418,6 +1934,22 @@ steps:
         failed_evidence: excluded/evidence/cancer_gene_census
         evidence: output/evidence_cancer_gene_census
 
+    - name: transform evidence_cancer_gene_census_view
+      transformer: copy_view
+      source: output/evidence_cancer_gene_census
+      destination: view/evidence_cancer_gene_census_view
+      requires:
+        - transform evidence.cosmic
+
+    - name: transform evidence_cancer_gene_census_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_cancer_gene_census
+      destination: view/evidence_cancer_gene_census_by_disease_and_target_view
+      requires:
+        - transform evidence.cosmic
+      settings:
+        drop_nulls: true
+
   evidence_encore:
     - name: transform evidence.encore
       transformer: evidence.encore
@@ -1429,6 +1961,22 @@ steps:
         failed_evidence: excluded/evidence/encore
         evidence: output/evidence_encore
 
+    - name: transform evidence_encore_view
+      transformer: copy_view
+      source: output/evidence_encore
+      destination: view/evidence_encore_view
+      requires:
+        - transform evidence.encore
+
+    - name: transform evidence_encore_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_encore
+      destination: view/evidence_encore_by_disease_and_target_view
+      requires:
+        - transform evidence.encore
+      settings:
+        drop_nulls: true
+
   evidence_validation_lab:
     - name: transform evidence.validation_lab
       transformer: evidence.validation_lab
@@ -1439,22 +1987,81 @@ steps:
       destination:
         failed_evidence: excluded/evidence/ot_crispr_validation
         evidence: output/evidence_ot_crispr_validation
+
+    - name: transform evidence_ot_crispr_validation_view
+      transformer: copy_view
+      source: output/evidence_ot_crispr_validation
+      destination: view/evidence_ot_crispr_validation_view
+      requires:
+        - transform evidence.validation_lab
+
+    - name: transform evidence_ot_crispr_validation_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_ot_crispr_validation
+      destination: view/evidence_ot_crispr_validation_by_disease_and_target_view
+      requires:
+        - transform evidence.validation_lab
+      settings:
+        drop_nulls: true
   ##################################################################################################
 
   #: ASSOCIATION_OTF STEP :#########################################################################
   association_otf:
-    - name: pyspark association_otf
-      pyspark: association_otf
-      properties:
-        spark.driver.memory: '20g'
+    - name: transform association_otf
+      transformer: association_otf
       source:
         disease: output/disease
         evidence: output/evidence_*
         target: output/target
-        tractability: output/target_tractability
         association_direct: output/association_overall_direct
         association_indirect: output/association_overall_indirect
-      destination: view/association_otf
+      destination:
+        disease: view/association_otf_disease_view
+        target: view/association_otf_target_view
+  ##################################################################################################
+
+  #: L2G_TRAINING_SET STEP :########################################################################
+  l2g_training_set:
+    - name: transform l2g_effector_gene_list
+      transformer: l2g.effector_gene_list
+      source:
+        # rare-variant evidence, one dataset per datasource
+        rare_variant_evidence:
+          - output/evidence_eva
+          - output/evidence_genomics_england
+          - output/evidence_clingen
+          - output/evidence_gene2phenotype
+          - output/evidence_orphanet
+          - output/evidence_uniprot_variants
+          - output/evidence_uniprot_literature
+        clinical_precedence: output/evidence_clinical_precedence
+        # legacy OTG gold standard curation with remapped disease ids; pis_l2g stages it
+        gold_standard: input/l2g/otg_gold_standard.json
+      destination: intermediate/l2g_effector_gene_list
+      settings:
+        # keeps the top tier of every curated source and ClinVar pathogenic calls with stated criteria
+        rare_variant_score_threshold: 0.91
+        # approved stages only; see #333
+        approved_clinical_phases:
+          - APPROVAL
+          - PREAPPROVAL
+    - name: transform l2g_training_set
+      requires:
+        - transform l2g_effector_gene_list
+      transformer: l2g.training_set
+      source:
+        feature_matrix: intermediate/l2g_feature_matrix
+        # carries the REPLICATED flag
+        credible_set: output/credible_set
+        study: output/study
+        effector_gene_list: intermediate/l2g_effector_gene_list
+        interaction: output/interaction
+      destination: intermediate/l2g_training_set
+      settings:
+        # keep only credible sets flagged REPLICATED; required for production
+        apply_replication_filter: true
+        # matches the old training set
+        interaction_score_threshold: 0.8
   ##################################################################################################
 
   #: L2G STEP :#####################################################################################
@@ -1464,7 +2071,7 @@ steps:
       source:
         feature_matrix: intermediate/l2g_feature_matrix
         credible_set: output/credible_set
-        # built by gentropy_l2g_training_set from the effector gene list
+        # built by l2g_training_set from the effector gene list
         gold_standard: intermediate/l2g_training_set
         predefined_test: input/l2g/predefined_test_for_split
       destination:
@@ -1508,15 +2115,16 @@ steps:
           - credibleSetConfidence
           - transPQtlColocH4Maximum
           - transPQtlColocH4MaximumNeighbourhood
-        # Pinned in #123.
-        hyperparameters:
+        # 26.09 values (gentropy 300/5/0.05), restored from the #123 pin (200/4/0.025). Must match
+        # DEFAULT_HYPERPARAMETERS.
+        hyperparameters: &l2g_hyperparameters
           objective: binary:logistic
           eval_metric: aucpr
           random_state: 777
-          n_estimators: 200
-          max_depth: 4
+          n_estimators: 300
+          max_depth: 5
           min_child_weight: 10
-          eta: 0.025
+          eta: 0.05
           subsample: 0.8
           colsample_bytree: 0.8
           reg_alpha: 1
@@ -1527,6 +2135,10 @@ steps:
         train_on_full_dataset: true
         shap_background_size: 100
         shap_background_seed: 42
+        # Repeated credible sets of one association unit (lead variant + positive genes) weighted
+        # min(1, sqrt(k / n)): units of up to k credible sets keep full weight.
+        weight_by_association_unit: &l2g_weight_by_unit true
+        association_unit_weight_k: &l2g_unit_weight_k 5
     - name: transform l2g_predict
       requires:
         - transform l2g_train
@@ -1542,6 +2154,31 @@ steps:
         l2g_threshold: &l2g_threshold 0.05
         explain_predictions: true
         # shap_background_size is set on l2g_train only
+
+  #: L2G_MODEL_TUNING STEP :########################################################################
+  # not in the unified pipeline; run on demand after l2g
+  l2g_model_tuning:
+    - name: transform l2g_model_tuning
+      transformer: l2g_model_tuning
+      source:
+        train_split: intermediate/l2g_train_split
+        test_split: intermediate/l2g_test_split
+      destination:
+        results: etc/l2g_model_tuning/cv_results.json
+        folds: etc/l2g_model_tuning/cv_folds.csv
+      settings:
+        features_list: *l2g_features
+        hyperparameters: *l2g_hyperparameters
+        # each combination overrides hyperparameters; empty runs hyperparameters only
+        hyperparameter_grid:
+          n_estimators: [200, 300]
+          max_depth: [3, 4, 5]
+          eta: [0.025, 0.05]
+        n_splits: 5
+        seed: 42
+        holdout_only: false
+        weight_by_association_unit: *l2g_weight_by_unit
+        association_unit_weight_k: *l2g_unit_weight_k
 
   #: EVIDENCE_GWAS_CREDIBLE_SETS STEP :#############################################################
   evidence_gwas_credible_sets:
@@ -1560,6 +2197,46 @@ steps:
       settings:
         locus_to_gene_threshold: *l2g_threshold
 
+    - name: transform evidence_gwas_credible_sets_view
+      transformer: copy_view
+      source: output/evidence_gwas_credible_sets
+      destination: view/evidence_gwas_credible_sets_view
+      requires:
+        - transform evidence.gwas_credible_sets
+
+    - name: transform evidence_gwas_credible_sets_by_disease_and_target_view
+      transformer: copy_view
+      source: output/evidence_gwas_credible_sets
+      destination: view/evidence_gwas_credible_sets_by_disease_and_target_view
+      requires:
+        - transform evidence.gwas_credible_sets
+      settings:
+        drop_nulls: true
+
+  #: BIOSAMPLE_ENRICHMENT STEP :####################################################################
+  biosample_enrichment:
+    - name: transform biosample_enrichment
+      transformer: biosample_enrichment
+      source:
+        l2g_prediction: output/l2g_prediction
+        credible_set: output/credible_set
+        study: output/study
+        target: output/target
+        baseline_expression: output/baseline_expression
+      destination: output/biosample_enrichment
+      settings:
+        # the CELLEX specificity panels of the LDSC cell type analysis
+        panels:
+          - datasourceId: gtex
+            biosampleType: tissue
+          - datasourceId: tabula_sapiens
+            biosampleType: tissue
+          - datasourceId: tabula_sapiens
+            biosampleType: celltype
+          - datasourceId: tabula_sapiens
+            biosampleType: tissue_celltype
+        pool_by_disease: true
+
   #: VEP_VIEW STEP :################################################################################
   vep_view:
     - name: transform vep view
@@ -1571,24 +2248,24 @@ steps:
         l2g_table: output/l2g_prediction
         biosample: output/biosample
       destination:
-        vep_data_header: intermediate/vep_view/vep_view_header.tsv
-        vep_data_all: intermediate/vep_view/vep_view
-        vep_data_gwas: intermediate/vep_view/vep_view_gwas
-        vep_data_qtl: intermediate/vep_view/vep_view_qtl
+        vep_data_all: etc/export/vep_data/open_targets_vep.tsv.bgz
+        vep_data_gwas: etc/export/vep_data/open_targets_vep_gwas.tsv.bgz
+        vep_data_qtl: etc/export/vep_data/open_targets_vep_qtl.tsv.bgz
   ##################################################################################################
 
   #: ASSOCIATION_TIMESERIES_VIEW STEP :#############################################################
   association_timeseries_view:
-    - name: pyspark timeseries view
-      pyspark: association_timeseries_view
+    - name: transform association_timeseries_view
+      transformer: association_timeseries_view
       source:
         association_overall_direct: output/association_overall_direct
         association_overall_indirect: output/association_overall_indirect
         association_by_datasource_direct: output/association_by_datasource_direct
         association_by_datasource_indirect: output/association_by_datasource_indirect
-      destination: view/association_timeseries
-      properties:
-        spark.driver.memory: 12g
+      destination: view/association_timeseries_view
+      settings:
+        file_count: 300
+        concurrency: 8
   ##################################################################################################
 
   #: GENE_SETS STEP :###############################################################################
@@ -1613,8 +2290,8 @@ steps:
         gene_sets: output/gene_sets
         tractability: output/target_tractability
       destination:
-        targets: view/search_facet_target
-        diseases: view/search_facet_disease
+        targets: search/facet_search_target
+        diseases: search/facet_search_disease
   ##################################################################################################
 
   #: INTERACTION STEP :#############################################################################
@@ -1636,6 +2313,121 @@ steps:
       settings:
         scorethreshold: 0
         string_version: ${string_version}
+
+    - name: transform interaction_evidence_view
+      transformer: copy_view
+      source: output/interaction_evidence
+      destination: view/interaction_evidence_view
+      requires:
+        - transform interaction
+  ##################################################################################################
+
+  #: INTERACTION_VIEW STEP :#######################################################################
+  interaction_view:
+    - name: transform interaction_view
+      transformer: interaction_view
+      source:
+        interaction: output/interaction
+        evidence: output/interaction_evidence
+      destination:
+        view: view/interaction_view
+  ##################################################################################################
+
+  #: SERVED VIEW STEPS :############################################################################
+  disease_phenotype_by_disease:
+    - name: transform disease_phenotype_by_disease
+      transformer: disease_phenotype_by_disease
+      source: output/disease_phenotype
+      destination:
+        view: view/disease_phenotype_by_disease_view
+
+  mouse_phenotype_by_target:
+    - name: transform mouse_phenotype_by_target
+      transformer: mouse_phenotype_by_target
+      source: output/mouse_phenotype
+      destination:
+        view: view/mouse_phenotype_by_target_view
+
+  drug_warning_by_drug:
+    - name: transform drug_warning_by_drug
+      transformer: drug_warning_by_drug
+      source: output/drug_warning
+      destination:
+        view: view/drug_warning_by_drug_view
+
+  drug_mechanism_of_action_by_drug:
+    - name: transform drug_mechanism_of_action_by_drug
+      transformer: drug_mechanism_of_action_by_drug
+      source: output/drug_mechanism_of_action
+      destination:
+        view: view/drug_mechanism_of_action_by_drug_view
+
+  pharmacovigilance_by_drug:
+    - name: transform pharmacovigilance_by_drug
+      transformer: pharmacovigilance_by_drug
+      source: output/pharmacovigilance
+      destination:
+        view: view/pharmacovigilance_by_drug_view
+
+  study_view:
+    - name: transform study_view
+      transformer: study_view
+      source:
+        study: output/study
+        credible_set: output/credible_set
+      destination:
+        view: view/study_view
+
+  variant_view:
+    - name: transform variant_view
+      transformer: variant_view
+      source:
+        variant: output/variant
+        credible_set_variant: output/credible_set_variant
+        pharmacogenomics: output/pharmacogenomics
+      destination:
+        view: view/variant_view
+  ##################################################################################################
+
+  #: GENETICS VIEW STEPS :##########################################################################
+  colocalisation_view:
+    - name: transform colocalisation_view
+      transformer: colocalisation_view
+      source: output/colocalisation
+      destination:
+        view: view/colocalisation_by_credible_set_view
+      settings:
+        bucket_count: 64
+        concurrency: 8
+
+  l2g_prediction_view:
+    - name: transform l2g_prediction_view
+      transformer: l2g_prediction_view
+      source: output/l2g_prediction
+      destination:
+        view: view/l2g_prediction_by_credible_set_view
+
+  credible_set_view:
+    - name: transform credible_set_view
+      transformer: credible_set_view
+      source:
+        credible_set: output/credible_set
+        credible_set_variant: output/credible_set_variant
+        variant: output/variant
+        study: output/study
+        l2g_prediction: output/l2g_prediction
+        target: output/target
+        disease: output/disease
+        biosample: output/biosample
+      destination:
+        view: view/credible_set_view
+        locus: view/credible_set_locus_view
+        study: view/study_credible_set_view
+        target: view/target_credible_set_view
+        variant: view/variant_credible_set_view
+      settings:
+        bucket_count: 16
+        concurrency: 4
   ##################################################################################################
 
   #: RELEASE_METRICS STEP :#########################################################################
@@ -1680,11 +2472,11 @@ steps:
         studies: output/study
         variants: output/variant
       destination:
-        diseases: view/search_disease
-        targets: view/search_target
-        drugs: view/search_drug
-        variants: view/search_variant
-        studies: view/search_study
+        diseases: search/search_disease
+        targets: search/search_target
+        drugs: search/search_drug
+        variants: search/search_variant
+        studies: search/search_study
   ##################################################################################################
 
   #: SEARCH_EBI STEP :##############################################################################
@@ -1695,10 +2487,8 @@ steps:
         disease: output/disease
         target: output/target
         association: output/association_overall_direct
-        evidence: output/evidence_gwas_credible_sets
       destination:
-        associations: view/search_ebi_associations
-        evidence: view/search_ebi_evidence
+        associations: etc/search/search_ebi_associations/search_ebi_associations.json
   ##################################################################################################
 
   #: LITERATURE STEPS (run on pts_literature cluster) :#############################################
@@ -1746,6 +2536,13 @@ steps:
       properties:
         'spark.sql.shuffle.partitions': '10000'
 
+    - name: transform literature_entity_lut_view
+      transformer: copy_view
+      source: output/literature_entity_lut
+      destination: view/literature_entity_lut_view
+      requires:
+        - pyspark literature entity lut
+
   literature_embedding:
     - name: pyspark literature embedding
       pyspark: literature_embedding
@@ -1763,6 +2560,13 @@ steps:
         model: etc/model/w2v_model
       destination:
         vectors: output/literature_vector
+
+    - name: transform literature_vector_view
+      transformer: copy_view
+      source: output/literature_vector
+      destination: view/literature_vector_view
+      requires:
+        - pyspark literature vector
 
   literature_cooccurrence:
     - name: pyspark literature cooccurrence

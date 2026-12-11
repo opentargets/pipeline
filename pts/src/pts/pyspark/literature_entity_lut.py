@@ -11,10 +11,12 @@ import operator
 from typing import Any
 
 from loguru import logger
+from ot_datamodels.outputs.literature_entity_lut import LiteratureEntityLut
 from pyspark.sql import Column, DataFrame, Row
 from pyspark.sql import functions as f
 
 from pts.pyspark.common.session import Session
+from pts.task_outputs import writes
 
 # Section importance ranks (from Scala reference.conf)
 _SECTION_RANKS = [
@@ -134,6 +136,7 @@ def _compute_relevance(matches: DataFrame) -> DataFrame:
     )
 
 
+@writes(literature_entity_lut=LiteratureEntityLut)
 def literature_entity_lut(
     source: dict[str, str] | str,
     destination: dict[str, str] | str,
@@ -145,11 +148,11 @@ def literature_entity_lut(
 
     logger.info('Reading literature matches')
     matches = spark.read.parquet(source['matches'])
-    logger.info(f'[DIAG] matches partitions: {matches.rdd.getNumPartitions()}')  # ty:ignore[call-non-callable]
+    logger.info(f'[DIAG] matches partitions: {matches.rdd.getNumPartitions()}')  # ty:ignore[not-callable]
 
     logger.info('Computing relevance scores')
     result = _compute_relevance(matches)
-    logger.info(f'[DIAG] result partitions: {result.rdd.getNumPartitions()}')  # ty:ignore[call-non-callable]
+    logger.info(f'[DIAG] result partitions: {result.rdd.getNumPartitions()}')  # ty:ignore[not-callable]
 
     partition_count = settings.get('partition_count')
 

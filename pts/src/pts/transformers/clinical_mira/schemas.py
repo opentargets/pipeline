@@ -40,6 +40,7 @@ def snake_to_camel(snake_str: str) -> str:
 class ClinicalSource(str, Enum):
     """The data source of the evidence."""
 
+    # the sources pts names in code; the full set is `ot_datamodels.vocabularies.ClinicalSource`
     CLINICAL_TRIALS_GOV = 'ClinicalTrials.gov'
     USAN = 'USAN'
     EMA = 'EMA'
@@ -51,6 +52,7 @@ class ClinicalSource(str, Enum):
     EMA_HUMAN_DRUGS = 'EMA Human Drugs'
     TTD = 'TTD'
     PMDA = 'PMDA'
+    DRUGS_AT_FDA = 'Drugs@FDA'
 
 
 CLINICALTRIALS_URL = 'https://clinicaltrials.gov/study/'
@@ -58,21 +60,24 @@ CLINICALTRIALS_URL = 'https://clinicaltrials.gov/study/'
 
 
 class ClinicalStageCategory(str, Enum):
-    """Standardised clinical development status categories, ranked by development stage."""
+    """Standardised clinical development status categories, in the order of the `ClinicalStage` vocabulary.
 
-    WITHDRAWAL = 'WITHDRAWAL'
+    Their ranks are `datasets.CATEGORY_RANKS`.
+    """
+
+    UNKNOWN = 'UNKNOWN'
+    PRECLINICAL = 'PRECLINICAL'
+    IND = 'IND'
+    EARLY_PHASE_1 = 'EARLY_PHASE_1'
+    PHASE_1 = 'PHASE_1'
+    PHASE_1_2 = 'PHASE_1_2'
+    PHASE_2 = 'PHASE_2'
+    PHASE_2_3 = 'PHASE_2_3'
+    PHASE_3 = 'PHASE_3'
+    PREAPPROVAL = 'PREAPPROVAL'
     APPROVAL = 'APPROVAL'
     PHASE_4 = 'PHASE_4'
-    PREAPPROVAL = 'PREAPPROVAL'
-    PHASE_3 = 'PHASE_3'
-    PHASE_2_3 = 'PHASE_2_3'
-    PHASE_2 = 'PHASE_2'
-    PHASE_1_2 = 'PHASE_1_2'
-    PHASE_1 = 'PHASE_1'
-    EARLY_PHASE_1 = 'EARLY_PHASE_1'
-    IND = 'IND'
-    PRECLINICAL = 'PRECLINICAL'
-    UNKNOWN = 'UNKNOWN'
+    WITHDRAWAL = 'WITHDRAWAL'
 
 
 class MappingStatus(str, Enum):
@@ -85,13 +90,17 @@ class MappingStatus(str, Enum):
 
 
 class ClinicalProvider(str, Enum):
-    """The resource or organisation that distributes data fetched from a primary source."""
+    """The resource or organisation that distributes data fetched from a primary source.
 
-    AACT = 'AACT'
+    In the order of the `Provider` vocabulary.
+    """
+
     CHEMBL = 'ChEMBL'
+    TTD = 'TTD'
+    AACT = 'AACT'
     EMA = 'EMA'
     PMDA = 'PMDA'
-    TTD = 'TTD'
+    FDA = 'FDA'
 
     @classmethod
     def owns_source(cls, provider: str, source: str) -> bool:
@@ -107,6 +116,7 @@ class ClinicalProvider(str, Enum):
             cls.AACT.value: {ClinicalSource.CLINICAL_TRIALS_GOV.value},
             cls.CHEMBL.value: set(),
             cls.EMA.value: {ClinicalSource.EMA_HUMAN_DRUGS.value},
+            cls.FDA.value: {ClinicalSource.DRUGS_AT_FDA.value},
             cls.PMDA.value: {ClinicalSource.PMDA.value},
             cls.TTD.value: {ClinicalSource.TTD.value},
         }
@@ -473,3 +483,46 @@ class ClinicalReportExtractionSchema(BaseModel):
             'in the trial data. Do not describe the study design, purpose, or objectives.'
         ),
     )
+
+
+class TrialLink(BaseModel):
+    """A drug the trial tests, and what it is tested for."""
+
+    drug: str = Field(description='The core generic name of the tested drug.')
+    synonyms: list[str] = Field(description='Other names the trial gives the drug (codes, brand names).')
+    indication: str = Field(description='The disease or outcome the drug is tested to treat, prevent or manage.')
+    broader: str = Field(description='The nearest broader standard disease name; the indication itself when it is one.')
+    use: Literal['treat', 'prevent', 'manage', 'diagnose', 'other']
+    arms: list[str] = Field(description='Titles of the arms that test the drug for this indication.')
+    confidence: float = Field(description='Between 0 and 1: how directly the text states this link.')
+    evidence_quote: str = Field(description='An exact span of the trial text that states the link.')
+
+
+class RoleDrug(BaseModel):
+    """A drug in the trial that is not tested, with its role."""
+
+    drug: str
+    synonyms: list[str] = Field(description='Other names the trial gives the drug (codes, brand names).')
+    role: Literal[
+        'backbone',
+        'comparator',
+        'premedication',
+        'conditioning',
+        'rescue',
+        'supportive',
+        'adjuvant_or_vehicle',
+        'other',
+    ]
+    evidence_quote: str = Field(description='An exact span of the trial text that shows the role.')
+
+
+class TrialExtractionV2(BaseModel):
+    """What a clinical trial tests: tested drug-indication links, and the drugs and conditions around them."""
+
+    id: str = Field(description='The trial id, e.g. NCT04012606.')
+    drug_intent: Literal['therapeutic', 'diagnostic', 'prevention', 'supportive_care', 'other']
+    drug_intent_confidence: float = Field(description='Between 0 and 1.')
+    links: list[TrialLink]
+    background_drugs: list[RoleDrug] = Field(description='Drugs every arm receives.')
+    other_drugs: list[RoleDrug] = Field(description='Drugs given for a purpose other than the tested indication.')
+    population_conditions: list[str] = Field(description="The participants' conditions that are not an indication.")

@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
+from ot_datamodels.outputs.evidence_intogen import EvidenceIntogen
 from otter.config.model import Config
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import direction_when_disease_present, log10_rescaled_score
 from pts.transformers.evidence.utils.luts import build_luts
@@ -119,6 +121,7 @@ def generate(genes: str, cohorts: str, disease_mapping: str) -> pl.LazyFrame:
     )
 
 
+@writes(evidence=EvidenceIntogen)
 def intogen(
     source: dict[str, str],
     destination: dict[str, str],
@@ -142,4 +145,4 @@ def intogen(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination)
+    write_evidence(evidence, destination, model=EvidenceIntogen)

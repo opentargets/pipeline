@@ -3,7 +3,8 @@ r"""Genomics England PanelApp evidence.
 Parses the PanelApp gene panels into evidence and post-processes it.
 Phenotype strings are cleaned and split with the spark step's regular expressions, rewritten for
 the Rust engine (`\d` as `[0-9]`, `$1` as `${1}`). Diseases are mapped with the OnToma lookup
-tables through `add_efo_mapping`, by label and by OMIM, Orphanet, HP or MONDO id.
+tables through `add_efo_mapping`, by label and by OMIM, Orphanet, HP or MONDO id, keeping acronym
+label mappings and retrying the label of a disease neither maps in American spelling.
 """
 
 from __future__ import annotations
@@ -12,9 +13,11 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.evidence_genomics_england import EvidenceGenomicsEngland
 from otter.config.model import Config
 
 from pts.schemas.panel_app import PANEL_APP_INPUT_SCHEMA, PANELS_SCHEMA
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import confidence_score
 from pts.transformers.evidence.utils.ontology import add_efo_mapping
@@ -246,6 +249,7 @@ def parse_panel_app(evidence: str, panels: str) -> pl.LazyFrame:
     return raw.lazy()
 
 
+@writes(evidence=EvidenceGenomicsEngland)
 def panel_app(
     source: dict[str, str],
     destination: dict[str, str],
@@ -266,6 +270,7 @@ def panel_app(
         parse_panel_app(source['evidence'], source['panels']),
         disease_label_lut_path=source['ontoma_disease_label_lut'],
         disease_id_lut_path=source['ontoma_disease_id_lut'],
+        keep_acronyms=True,
     ).collect()
     run_evidence(
         raw.lazy(),
@@ -274,4 +279,5 @@ def panel_app(
         target=source['target'],
         destination=destination,
         literature=source['literature'],
+        model=EvidenceGenomicsEngland,
     )

@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 import polars as pl
-import pyBigWig  # ty: ignore[unresolved-import] -- compiled module without stubs
+import pyBigWig  # ty: ignore[import-not-found] -- compiled module without stubs
 import pytest
 
 from pts.transformers.variant.annotators import gerp as gerp_module

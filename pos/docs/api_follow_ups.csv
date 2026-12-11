@@ -1,0 +1,85 @@
+dataset,field,follow_up
+clinical_report,provider,"API `Provider` enum lacks `FDA` (DailyMed rows) and spells ChEMBL `CHEMBL`; data and Enum say `ChEMBL`"
+colocalisation,chromosome,"API `Chromosome` enum is `chr1`..`chr22`, `chrx`, `chry`, `chrmt`; data and Enum are `1`..`22`, `X`, `Y`, `MT`"
+credible_sets,chromosome,"API `Chromosome` enum is `chr1`..`chr22`, `chrx`, `chry`, `chrmt`; data and Enum are `1`..`22`, `X`, `Y`, `MT` (also the `leadChromosome` of the credible-set views, `CredibleSetColocalisation.leadChromosome` and `EvidenceGwasCredibleSets.leadChromosome`)"
+credible_set_variant,chromosome,"API `Chromosome` enum is `chr1`..`chr22`, `chrx`, `chry`, `chrmt`; data and Enum are `1`..`22`, `X`, `Y`, `MT`"
+enhancer_to_gene,chromosome,"API `Chromosome` enum is `chr1`..`chr22`, `chrx`, `chry`, `chrmt`; data and Enum are `1`..`22`, `X`, `Y`, `MT`"
+variants,chromosome,"API `Chromosome` enum is `chr1`..`chr22`, `chrx`, `chry`, `chrmt`; data and Enum are `1`..`22`, `X`, `Y`, `MT` (also `EvidenceEva.variantChromosome`)"
+homology,isHighConfidence,"`isHighConfidence` String → Bool: changes in BigQuery, the published parquet and croissant; ClickHouse `targets` now serves `Bool` too"
+association_otf_disease_view,,table associations_otf_disease is now association_otf_disease_view
+association_otf_target_view,,table associations_otf_target is now association_otf_target_view
+association_timeseries_view,,table association_time_series is now association_timeseries_view
+baseline_expression_view,,table baseline_expression is now baseline_expression_view
+biosample_view,,table biosample is now biosample_view
+clinical_indication_by_disease_view,,table clinical_indication_disease is now clinical_indication_by_disease_view
+clinical_indication_by_drug_view,,table clinical_indication_drug is now clinical_indication_by_drug_view
+clinical_report_view,,table clinical_report is now clinical_report_view
+clinical_target_by_target_view,,table clinical_target is now clinical_target_by_target_view
+coding_variant_by_target_view,,table protein_coding_coords_by_target is now coding_variant_by_target_view
+coding_variant_by_variant_view,,table protein_coding_coords_by_variant is now coding_variant_by_variant_view
+colocalisation_by_credible_set_view,,table colocalisation is now colocalisation_by_credible_set_view
+credible_set_locus_view,,table credible_sets_locus is now credible_set_locus_view
+credible_set_view,,table credible_sets is now credible_set_view
+disease_hpo_view,,table hpo is now disease_hpo_view
+disease_phenotype_by_disease_view,,table disease_hpo is now disease_phenotype_by_disease_view
+disease_view,,table disease is now disease_view
+drug_mechanism_of_action_by_drug_view,,table mechanism_of_action is now drug_mechanism_of_action_by_drug_view
+drug_view,,table drug is now drug_view
+drug_warning_by_drug_view,,table drug_warnings is now drug_warning_by_drug_view
+enhancer_to_gene_view,,table enhancer_to_gene is now enhancer_to_gene_view
+evidence_<source>_view,,"table evidence is now one table per source, evidence_<source>_view for each of the 23 evidence_<source> outputs (encore, ot_crispr and ot_crispr_validation for PPP only): choose the tables from the datasource ids; a table has only its source's columns, non-null where the source's are (the union made a column Nullable where another source lacked it)"
+evidence_<source>_by_disease_and_target_view,,"table evidence_by_disease_and_target is now one table per source, evidence_<source>_by_disease_and_target_view; sort key (diseaseId, targetId, score), datasourceId no longer in it (the column stays)"
+evidence_<source>_by_variant_view,,"table evidence_by_variant is now evidence_eva_by_variant_view, evidence_eva_somatic_by_variant_view and evidence_uniprot_variants_by_variant_view; sort key (variantId, score), datasourceId no longer in it (the column stays); variantId is String, not Nullable(String)"
+go_view,,table gene_ontology is now go_view
+interaction_evidence_view,,table interaction_evidence_log is now interaction_evidence_view
+interaction_view,,table interaction is now interaction_view
+l2g_prediction_by_credible_set_view,,table l2g_predictions is now l2g_prediction_by_credible_set_view
+literature_entity_lut_view,,table literature_entity_lut is now literature_entity_lut_view
+literature_vector_view,,table ml_w2v is now literature_vector_view
+mouse_phenotype_by_target_view,,table mouse_phenotypes is now mouse_phenotype_by_target_view
+otar_view,,table otar_projects is now otar_view
+pharmacogenomics_view,,table pharmacogenomics is now pharmacogenomics_view
+pharmacovigilance_by_drug_view,,table pharmacovigilance is now pharmacovigilance_by_drug_view
+so_view,,table sequence_ontology_source is now so_view
+study_credible_set_view,,table study_credible_sets is now study_credible_set_view
+study_view,,table studies is now study_view
+target_by_region_view,,table targets_by_region is now target_by_region_view
+target_credible_set_view,,table target_credible_sets is now target_credible_set_view
+target_essentiality_view,,table target_essentiality is now target_essentiality_view
+target_prioritisation_view,,table target_prioritisation is now target_prioritisation_view
+target_view,,table targets is now target_view
+transcript_view,,table transcript is now transcript_view
+variant_credible_set_view,,table variant_credible_sets is now variant_credible_set_view
+variant_view,,table variants is now variant_view
+biosample_view,,dictionary biosample_names reads table biosample_view (was biosample)
+disease_view,,dictionary disease_names reads table disease_view (was disease)
+so_view,,dictionary sequence_ontology reads table so_view (was sequence_ontology_source)
+target_view,,dictionary target_symbols reads table target_view (was targets)
+clinical_report_view,source,"LowCardinality(String) → Enum8: the 24 `ClinicalSource` values (ot_datamodels.vocabularies); a String in the published parquet before, now a dictionary-encoded Enum"
+credible_set_locus_view,locus[].qualityControls[],"String → Enum8: the 19 `VariantQualityControl` values; credible_set_variant.qualityControls in the published parquet is an Enum list too"
+credible_set_view,qualityControls[],"LowCardinality(String) → Enum8: the 30 `CredibleSetQualityControl` values; credible_set.qualityControls in the published parquet is an Enum list too"
+target_view,transcripts[].biotype,"LowCardinality(String) → Enum8: the 44 `TranscriptBiotype` values (Ensembl 116 transcript biotypes)"
+transcript_view,transcripts[].biotype,"String → Enum8: the 44 `TranscriptBiotype` values (Ensembl 116 transcript biotypes); transcript.biotype in the published parquet is an Enum too"
+clinical_report_view,trialNumberOfArms,"Nullable(Int32) → Nullable(UInt32): integer types come from the model's bounds (`ge=0`)"
+clinical_report_view,year,"Nullable(Int32) → Nullable(UInt32): integer types come from the model's bounds (`ge=0`)"
+enhancer_to_gene_view,distanceToTss,"Int32 → UInt32: integer types come from the model's bounds (`ge=0`)"
+evidence_expression_atlas_view,log2FoldChangePercentileRank,"Int32 → UInt32: integer types come from the model's bounds (`ge=0, le=2147483647`)"
+target_view,tss,"Int64 → UInt64: integer types come from the model's bounds (`ge=0`)"
+target_view,homologues[].priority,"Int32 → UInt32: integer types come from the model's bounds (`ge=0`)"
+variant_view,transcriptConsequences[].distanceFromFootprint,"Int32 → UInt32: integer types come from the model's bounds (`ge=0, le=2147483647`)"
+coding_variant_by_target_view,proteinCodingCoords[].variantEffect,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+coding_variant_by_variant_view,proteinCodingCoords[].variantEffect,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+enhancer_to_gene_view,resourceScore[].value,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+l2g_prediction_by_credible_set_view,l2g_predictions[].features[].value,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+l2g_prediction_by_credible_set_view,l2g_predictions[].features[].shapValue,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+l2g_prediction_by_credible_set_view,l2g_predictions[].shapBaseValue,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+study_view,sumstatQCValues[].QCCheckValue,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+target_essentiality_view,depMapEssentiality[].screens[].geneEffect,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+target_essentiality_view,depMapEssentiality[].screens[].expression,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+target_view,constraint[].score,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+target_view,constraint[].exp,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+target_view,constraint[].oe,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+target_view,constraint[].oeLower,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+target_view,constraint[].oeUpper,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+variant_view,variantEffect[].score,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+variant_view,transcriptConsequences[].consequenceScore,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"

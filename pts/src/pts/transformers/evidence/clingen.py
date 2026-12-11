@@ -10,8 +10,10 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
+from ot_datamodels.outputs.evidence_clingen import EvidenceClingen
 from otter.config.model import Config
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import confidence_score
 from pts.transformers.evidence.utils.ontology import add_efo_mapping
@@ -99,6 +101,7 @@ def parse_clingen(path: str) -> pl.LazyFrame:
     )
 
 
+@writes(evidence=EvidenceClingen)
 def clingen(
     source: dict[str, str],
     destination: dict[str, str],
@@ -119,4 +122,11 @@ def clingen(
         disease_label_lut_path=source['ontoma_disease_label_lut'],
         disease_id_lut_path=source['ontoma_disease_id_lut'],
     ).collect()
-    run_evidence(raw.lazy(), CLINGEN, disease=source['disease'], target=source['target'], destination=destination)
+    run_evidence(
+        raw.lazy(),
+        CLINGEN,
+        disease=source['disease'],
+        target=source['target'],
+        destination=destination,
+        model=EvidenceClingen,
+    )

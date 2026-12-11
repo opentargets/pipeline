@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import polars as pl
-import pyBigWig  # ty: ignore[unresolved-import] -- compiled module without stubs
+import pyBigWig  # ty: ignore[import-not-found] -- compiled module without stubs
 
 from pts.transformers.variant.index.rows import index_rows
 from pts.transformers.variant.vep.alleles import vep_allele_form

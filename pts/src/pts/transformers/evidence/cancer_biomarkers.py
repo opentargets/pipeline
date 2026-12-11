@@ -6,8 +6,10 @@ import re
 from typing import Any
 
 import polars as pl
+from ot_datamodels.outputs.evidence_cancer_biomarkers import EvidenceCancerBiomarkers
 from otter.config.model import Config
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.run import run_evidence
 from pts.transformers.utils.dataset import scan_dataset
@@ -290,6 +292,7 @@ def generate(associations: str, source: str, biomarker_disease: str, drugs: str)
     )
 
 
+@writes(evidence=EvidenceCancerBiomarkers)
 def cancer_biomarkers(
     source: dict[str, str],
     destination: dict[str, str],
@@ -312,4 +315,5 @@ def cancer_biomarkers(
         target=source['target'],
         literature=source['literature'],
         destination=destination,
+        model=EvidenceCancerBiomarkers,
     )

@@ -9,9 +9,11 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.evidence_crispr_screen import EvidenceCrisprScreen
 from otter.config.model import Config
 from otter.storage.synchronous.handle import StorageHandle
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import log10_rescaled_score
 from pts.transformers.evidence.utils.run import run_evidence
@@ -195,6 +197,7 @@ def generate(screens: str, studies_dir: str, disease_mapping: str) -> pl.LazyFra
     )
 
 
+@writes(evidence=EvidenceCrisprScreen)
 def crispr_screens(
     source: dict[str, str],
     destination: dict[str, str],
@@ -217,4 +220,5 @@ def crispr_screens(
         target=source['target'],
         literature=source['literature'],
         destination=destination,
+        model=EvidenceCrisprScreen,
     )

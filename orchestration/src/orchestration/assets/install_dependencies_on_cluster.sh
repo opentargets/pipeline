@@ -9,7 +9,7 @@ set -x
 PTS_REF=$(/usr/share/google/get_metadata_value attributes/PTS_REF)
 readonly PTS_REF
 readonly REPO_URI="https://github.com/opentargets/pipeline"
-readonly UV_VERSION="0.12.24"
+readonly UV_VERSION="0.13.13"
 DATAPROC_CLUSTER_NAME=$(/usr/share/google/get_metadata_value attributes/dataproc-cluster-name)
 readonly DATAPROC_CLUSTER_NAME
 echo "export DATAPROC_CLUSTER_NAME=${DATAPROC_CLUSTER_NAME}" >> /etc/profile.d/custom_env_vars.sh
@@ -77,7 +77,8 @@ function main() {
     src=$(mktemp -d)
     git -C "${src}" init -q
     git -C "${src}" remote add origin "${REPO_URI}.git"
-    git -C "${src}" sparse-checkout set pts
+    # pts depends on ../datamodels as a path dependency, so both are checked out
+    git -C "${src}" sparse-checkout set pts datamodels
     run_with_retry git -C "${src}" fetch -q --depth 1 --filter=blob:none origin "${ref}"
     # blob:none fetches file contents lazily, during checkout
     run_with_retry git -C "${src}" checkout -q FETCH_HEAD

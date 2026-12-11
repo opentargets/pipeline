@@ -6,6 +6,8 @@ import pytest
 
 from pts.transformers.l2g.model import (
     DEFAULT_HYPERPARAMETERS,
+    DEFAULT_UNIT_WEIGHT_K,
+    association_unit_weights,
     evaluate,
     fit,
     load_model,
@@ -13,6 +15,8 @@ from pts.transformers.l2g.model import (
     save_model,
     to_labels,
     to_matrix,
+    top_one_accuracy,
+    unit_weight_k,
 )
 
 
@@ -36,9 +40,9 @@ def overlapping() -> tuple[np.ndarray, np.ndarray]:
 
 
 def test_default_hyperparameters_match_the_pinned_model() -> None:
-    assert DEFAULT_HYPERPARAMETERS['n_estimators'] == 200
-    assert DEFAULT_HYPERPARAMETERS['max_depth'] == 4
-    assert DEFAULT_HYPERPARAMETERS['eta'] == 0.025
+    assert DEFAULT_HYPERPARAMETERS['n_estimators'] == 300
+    assert DEFAULT_HYPERPARAMETERS['max_depth'] == 5
+    assert DEFAULT_HYPERPARAMETERS['eta'] == 0.05
     assert DEFAULT_HYPERPARAMETERS['random_state'] == 777
     assert DEFAULT_HYPERPARAMETERS['max_delta_step'] == 1
     assert DEFAULT_HYPERPARAMETERS['gamma'] == 0
@@ -73,27 +77,131 @@ def test_fit_is_deterministic_for_a_fixed_seed(separable) -> None:
     np.testing.assert_array_equal(first.predict_proba(x), second.predict_proba(x))
 
 
-def test_evaluate_reports_the_seven_metrics(separable) -> None:
+METRICS = {
+    'areaUnderROC',
+    'accuracy',
+    'weightedPrecision',
+    'averagePrecision',
+    'averagePrecisionFromLabels',
+    'weightedRecall',
+    'f1',
+    'precision',
+    'recall',
+    'truePositives',
+    'falsePositives',
+    'falseNegatives',
+    'trueNegatives',
+}
+
+
+def test_evaluate_reports_the_metrics(separable) -> None:
     x, y = separable
     model = fit(x, y, {**DEFAULT_HYPERPARAMETERS, 'n_estimators': 20})
     metrics = evaluate(model, x, y)
-    assert set(metrics) == {
-        'areaUnderROC',
-        'accuracy',
-        'weightedPrecision',
-        'averagePrecision',
-        'averagePrecisionFromScores',
-        'weightedRecall',
-        'f1',
-    }
+    assert set(metrics) == METRICS
     assert metrics['accuracy'] == pytest.approx(1.0)
 
 
-def test_average_precision_and_average_precision_from_scores_differ(overlapping) -> None:
+def test_evaluate_reports_the_confusion_counts_of_the_hard_predictions() -> None:
+    rng = np.random.default_rng(2)
+    y = (rng.random(200) < 0.5).astype(np.int32)
+    # weak signal: some calls of each kind
+    x = (y[:, None] + rng.normal(0.0, 1.0, (200, 2))).astype(np.float32)
+    model = fit(x, y, {**DEFAULT_HYPERPARAMETERS, 'n_estimators': 50})
+    called = model.predict(x) == 1
+    metrics = evaluate(model, x, y)
+    tp, fp = int((called & (y == 1)).sum()), int((called & (y == 0)).sum())
+    assert metrics['truePositives'] == tp
+    assert tp and fp, 'fixture no longer gives true and false positives'
+    assert metrics['falsePositives'] == fp
+    assert metrics['falseNegatives'] == int((~called & (y == 1)).sum())
+    assert metrics['trueNegatives'] == int((~called & (y == 0)).sum())
+    assert metrics['precision'] == pytest.approx(tp / (tp + fp))
+    assert metrics['recall'] == pytest.approx(tp / int((y == 1).sum()))
+
+
+def test_evaluate_confusion_counts_sum_the_weights(overlapping) -> None:
+    x, y = overlapping
+    model = fit(x, y, {**DEFAULT_HYPERPARAMETERS, 'n_estimators': 7})
+    weights = np.where(np.arange(len(y)) % 2 == 0, 5.0, 1.0)
+    metrics = evaluate(model, x, y, weights)
+    counts = ('truePositives', 'falsePositives', 'falseNegatives', 'trueNegatives')
+    assert sum(metrics[c] for c in counts) == pytest.approx(weights.sum())
+
+
+def test_average_precision_is_computed_from_scores_as_gentropy_does(overlapping) -> None:
+    """gentropy#1283 moved `averagePrecision` to the scores; the hard-label value is kept apart."""
+    from sklearn.metrics import average_precision_score
+
     x, y = overlapping
     model = fit(x, y, {**DEFAULT_HYPERPARAMETERS, 'n_estimators': 7})
     metrics = evaluate(model, x, y)
-    assert metrics['averagePrecision'] != metrics['averagePrecisionFromScores']
+    assert metrics['averagePrecision'] == pytest.approx(average_precision_score(y, model.predict_proba(x)[:, 1]))
+    assert metrics['averagePrecisionFromLabels'] == pytest.approx(average_precision_score(y, model.predict(x)))
+    assert metrics['averagePrecision'] != metrics['averagePrecisionFromLabels']
+
+
+def test_association_unit_weights_keep_small_units_and_damp_large_ones() -> None:
+    """min(1, sqrt(5 / n)): a unit of 2 keeps full weight, a unit of 20 gets sqrt(5 / 20) = 0.5."""
+    frame = pl.DataFrame({
+        'credibleSetId': ['a', 'b'] + [f'r{i}' for i in range(20)],
+        'associationUnitId': ['small', 'small'] + ['large'] * 20,
+    })
+    weights = association_unit_weights(frame)
+    assert weights.mean() == pytest.approx(1.0)
+    assert weights[0] / weights[2] == pytest.approx(2.0)
+
+
+def test_association_unit_weights_with_k_none_count_each_unit_once() -> None:
+    frame = pl.DataFrame({
+        'credibleSetId': ['a', 'a', 'b', 'b', 'b', 'c', 'd', 'd'],
+        'associationUnitId': ['u1', 'u1', 'u1', 'u1', 'u1', 'u1', 'u2', 'u2'],
+    })
+    weights = association_unit_weights(frame, None)
+    assert weights.mean() == pytest.approx(1.0)
+    per_locus = dict(zip(frame['credibleSetId'], weights, strict=True))
+    assert per_locus['a'] + per_locus['b'] + per_locus['c'] == pytest.approx(per_locus['d'])
+
+
+def test_association_unit_weights_with_k_none_match_gentropy_example() -> None:
+    """The doctest of gentropy `LocusToGeneTrainer.association_unit_weights` (gentropy#1314), which uses 1/n."""
+    frame = pl.DataFrame({
+        'credibleSetId': ['cs1', 'cs1', 'cs2', 'cs2', 'cs3', 'cs3'],
+        'associationUnitId': ['u1', 'u1', 'u1', 'u1', 'u2', 'u2'],
+    })
+    assert association_unit_weights(frame, None).round(2).tolist() == [0.75, 0.75, 0.75, 0.75, 1.5, 1.5]
+
+
+def test_a_credible_set_without_a_unit_is_its_own_unit() -> None:
+    frame = pl.DataFrame(
+        {'credibleSetId': ['a', 'b'], 'associationUnitId': [None, None]},
+        schema={'credibleSetId': pl.String, 'associationUnitId': pl.String},
+    )
+    assert association_unit_weights(frame).tolist() == [1.0, 1.0]
+
+
+def test_top_one_accuracy_counts_positives_ranked_first() -> None:
+    ids = ['a', 'a', 'b', 'b']
+    y = np.array([1, 0, 1, 0])
+    scores = np.array([0.9, 0.1, 0.2, 0.8])
+    assert top_one_accuracy(ids, y, scores) == pytest.approx(0.5)
+    assert top_one_accuracy(ids, y, scores, np.array([3.0, 3.0, 1.0, 1.0])) == pytest.approx(0.75)
+
+
+def test_evaluate_applies_the_sample_weights(overlapping) -> None:
+    x, y = overlapping
+    model = fit(x, y, {**DEFAULT_HYPERPARAMETERS, 'n_estimators': 7})
+    weights = np.where(np.arange(len(y)) % 2 == 0, 5.0, 1.0)
+    assert evaluate(model, x, y)['averagePrecision'] != evaluate(model, x, y, weights)['averagePrecision']
+
+
+def test_fit_uses_the_sample_weights(overlapping) -> None:
+    x, y = overlapping
+    hyperparameters = {**DEFAULT_HYPERPARAMETERS, 'n_estimators': 7}
+    weights = np.where(y == 1, 5.0, 1.0)
+    unweighted = fit(x, y, hyperparameters).predict_proba(x)[:, 1]
+    weighted = fit(x, y, hyperparameters, weights).predict_proba(x)[:, 1]
+    assert not np.allclose(unweighted, weighted)
 
 
 def test_save_and_load_round_trip(separable, tmp_path) -> None:
@@ -171,3 +279,9 @@ def test_load_model_reads_a_cloud_uri_through_storage_handle(
 
     np.testing.assert_array_equal(load_model(uri).predict_proba(x), model.predict_proba(x))
     assert not (tmp_path / 'gs:').exists()
+
+
+def test_unit_weight_k_reads_null_as_one_over_n() -> None:
+    assert unit_weight_k({}) == DEFAULT_UNIT_WEIGHT_K
+    assert unit_weight_k({'association_unit_weight_k': 3}) == 3.0
+    assert unit_weight_k({'association_unit_weight_k': None}) is None

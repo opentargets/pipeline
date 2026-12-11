@@ -12,7 +12,8 @@ from pts.transformers import chembl_molecule as chembl_molecule_module
 from pts.transformers.chembl_molecule import _molecule_preprocess, chembl_molecule, pains_alerts, process_molecules
 from pts.transformers.clinical_mira.record_store import publish_snapshot
 from pts.transformers.clinical_mira.schemas import ClinicalReportExtractionSchema
-from pts.transformers.clinical_mira.staged_outputs import EXTRACTION, schema_digest
+from pts.transformers.clinical_mira.staged_outputs import EXTRACTION, EXTRACTION_V2, schema_digest
+from tests.clinical_mira.extraction_v2_fixtures import v2_frame, v2_link
 
 # A short but structurally valid MDL molblock (single carbon atom), with no
 # terminator newline of its own -- the raw variants below add zero, one, or two
@@ -342,23 +343,10 @@ class TestMergeAndTwoSource:
             orient='row',
         )
 
-        batch = pl.DataFrame(
-            {
-                'id': ['NCT1', 'NCT2'],
-                'investigated_drugs': [
-                    [{'drug': 'Filgrastim', 'synonyms': ['G-CSF']}],
-                    [{'drug': 'Filgrastim', 'synonyms': ['G-CSF']}],
-                ],
-                'comparator_drugs': [[], []],
-                'supportive_drugs': [[], []],
-            },
-            schema={
-                'id': pl.Utf8,
-                'investigated_drugs': pl.List(pl.Struct({'drug': pl.Utf8, 'synonyms': pl.List(pl.Utf8)})),
-                'comparator_drugs': pl.List(pl.Struct({'drug': pl.Utf8, 'synonyms': pl.List(pl.Utf8)})),
-                'supportive_drugs': pl.List(pl.Struct({'drug': pl.Utf8, 'synonyms': pl.List(pl.Utf8)})),
-            },
-        )
+        batch = v2_frame({
+            'NCT1': {'links': [v2_link('Filgrastim', 'neutropenia', synonyms=['G-CSF'])]},
+            'NCT2': {'links': [v2_link('Filgrastim', 'neutropenia', synonyms=['G-CSF'])]},
+        })
 
         result = process_molecules(
             molecule_dictionary,
@@ -375,6 +363,58 @@ class TestMergeAndTwoSource:
         assert 'AACT' in sources
         assert 'g-csf' in labels
         assert row['name'] == 'Filgrastim'  # AACT label never becomes name
+
+    def test_unii_names_anchor_trials_and_foreign_inns_are_dropped(self):
+        molecule_dictionary = pl.DataFrame(
+            [(1, 'CHEMBL1', None, 'Small molecule'), (2, 'CHEMBL2', 'Otherol', 'Small molecule')],
+            schema=tables()['molecule_dictionary'].schema,
+            orient='row',
+        )
+        compound_structures = pl.DataFrame(
+            [(1, 'C', 'KEY-DARA', None), (2, 'CC', 'KEY-OTHER', None)],
+            schema=tables()['compound_structures'].schema,
+            orient='row',
+        )
+        molecule_hierarchy = pl.DataFrame([(1, 1), (2, 2)], schema=['molregno', 'parent_molregno'], orient='row')
+        # ChEMBL has a code for CHEMBL1 but no name: the INN must win over it
+        molecule_synonyms = pl.DataFrame(
+            [(1, 1, 'RMC-6236', 'RESEARCH_CODE')],
+            schema=['molsyn_id', 'molregno', 'synonyms', 'syn_type'],
+            orient='row',
+        )
+        records = pl.DataFrame(
+            [('U_DARA', 'C188048', '12345', 'KEY-DARA')], schema=['UNII', 'NCIT', 'INN_ID', 'INCHIKEY'], orient='row'
+        )
+        names = pl.DataFrame(
+            [('daraxonrasib [INN]', 'cn', 'U_DARA'), ('RMC-6236', 'cd', 'U_DARA')],
+            schema=['NAME', 'TYPE', 'UNII'],
+            orient='row',
+        )
+        trial = {'links': [v2_link('daraxonrasib', 'pdac', synonyms=['rmx-9'])]}
+        comparator = {'links': [v2_link('Otherol', 'pdac', synonyms=['daraxonrasib'])]}
+        batch = v2_frame({'NCT1': trial, 'NCT2': trial, 'NCT3': comparator, 'NCT4': comparator})
+
+        result = rows_by_id(
+            process_molecules(
+                molecule_dictionary,
+                compound_structures,
+                molecule_hierarchy,
+                molecule_synonyms,
+                tables()['drugbank_lookup'],
+                NO_ALERTS,
+                batch,
+                (records, names),
+            )
+        )
+        dara, other = result['CHEMBL1'], result['CHEMBL2']
+        assert dara['name'] == 'DARAXONRASIB'
+        assert {'label': 'rmx-9', 'source': 'AACT'} in dara['synonyms']
+        assert {'label': 'daraxonrasib', 'source': 'UNII'} in dara['synonyms']
+        assert dara['crossReferences'] == [
+            {'source': 'UNII', 'ids': ['U_DARA']},
+            {'source': 'NCIt', 'ids': ['C188048']},
+        ]
+        assert 'daraxonrasib' not in {s['label'] for s in other['synonyms']}
 
     def test_process_molecules_without_aact_batch_still_works(self):
         """process_molecules without a batch arg behaves as before (no AACT)."""
@@ -464,7 +504,7 @@ class TestOrderIsDeterministic:
 
 
 class TestStepExtraction:
-    """The step reads its optional AACT extraction through `EXTRACTION.read`."""
+    """The step reads its optional AACT extraction through `EXTRACTION_V2.read`."""
 
     @staticmethod
     def _source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
@@ -475,30 +515,20 @@ class TestStepExtraction:
         return {'chembl': tmp_path / 'dump', 'drugbank': drugbank_file}
 
     @staticmethod
-    def _publish(directory: Path, digest: str) -> Path:
-        synonyms = pl.List(pl.Struct({'drug': pl.Utf8, 'synonyms': pl.List(pl.Utf8)}))
-        batch = pl.DataFrame(
-            schema={
-                'id': pl.Utf8,
-                'investigated_drugs': synonyms,
-                'comparator_drugs': synonyms,
-                'supportive_drugs': synonyms,
-            },
-        )
-        publish_snapshot(batch, str(directory), EXTRACTION.metadata(digest, None), None)
+    def _publish(directory: Path, metadata: dict) -> Path:
+        publish_snapshot(v2_frame({}), str(directory), metadata, None)
         return directory
 
     def test_a_matching_extraction_is_read(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         source = self._source(tmp_path, monkeypatch)
-        source['aact_trial_extraction'] = self._publish(
-            tmp_path / 'extraction', schema_digest(ClinicalReportExtractionSchema)
-        )
+        metadata = {**EXTRACTION_V2.metadata('0' * 64, None), 'tag': EXTRACTION_V2.release_tag()}
+        source['aact_trial_extraction'] = self._publish(tmp_path / 'extraction', metadata)
         chembl_molecule(source, tmp_path / 'out', {}, SimpleNamespace(work_path=tmp_path))
         assert pl.read_parquet(tmp_path / 'out').height == tables()['molecule_dictionary'].height
 
     def test_an_extraction_of_another_tag_fails(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         source = self._source(tmp_path, monkeypatch)
-        source['aact_trial_extraction'] = self._publish(tmp_path / 'extraction', 'f' * 64)
+        source['aact_trial_extraction'] = self._publish(tmp_path / 'extraction', EXTRACTION_V2.metadata('f' * 64, None))
         with pytest.raises(ValueError, match='this code expects'):
             chembl_molecule(source, tmp_path / 'out', {}, SimpleNamespace(work_path=tmp_path))
 
@@ -506,6 +536,21 @@ class TestStepExtraction:
         source = self._source(tmp_path, monkeypatch)
         chembl_molecule(source, tmp_path / 'out', {}, SimpleNamespace(work_path=tmp_path))
         assert pl.read_parquet(tmp_path / 'out').height == tables()['molecule_dictionary'].height
+
+    @pytest.mark.parametrize('key', ['unii_records', 'unii_names'])
+    def test_one_unii_list_alone_fails(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str) -> None:
+        source = self._source(tmp_path, monkeypatch)
+        source[key] = tmp_path / 'unii.zip'
+        with pytest.raises(ValueError, match='must be given together'):
+            chembl_molecule(source, tmp_path / 'out', {}, SimpleNamespace(work_path=tmp_path))
+
+
+def test_chembl_molecule_refuses_a_v1_extraction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = TestStepExtraction._source(tmp_path, monkeypatch)
+    v1 = EXTRACTION.metadata(schema_digest(ClinicalReportExtractionSchema), None)
+    source['aact_trial_extraction'] = TestStepExtraction._publish(tmp_path / 'extraction', v1)
+    with pytest.raises(ValueError, match=r"kind 'extraction', not 'extraction_v2'"):
+        chembl_molecule(source, tmp_path / 'out', {}, SimpleNamespace(work_path=tmp_path))
 
 
 # --- Tests for pains_alerts ---

@@ -11,10 +11,12 @@ from typing import Any
 import networkx as nx
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.gene_sets import GeneSets
 from otter.config.model import Config
 
 from pts.postgres import read_dump_tables
 from pts.schemas.gene_sets import gene_sets_schema
+from pts.task_outputs import writes
 from pts.transformers.target import chembl_class
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.lists import collect_set, explode
@@ -113,6 +115,7 @@ def _propagate(annotations: pl.LazyFrame, hierarchy: pl.LazyFrame) -> pl.LazyFra
     return hierarchy.drop('ancestors').join(targets, on='id', how='inner')
 
 
+@writes(GeneSets)
 def gene_sets(
     source: dict[str, str],
     destination: str,

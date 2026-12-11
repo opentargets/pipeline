@@ -12,9 +12,11 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.evidence_impc import EvidenceImpc
 from otter.config.model import Config
 
 from pts.schemas.impc import DISEASE_MODEL_SUMMARY_SCHEMA
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import direction_when_disease_present
 from pts.transformers.evidence.utils.luts import build_luts
@@ -189,6 +191,7 @@ def deduplicate(evidence: pl.DataFrame) -> pl.DataFrame:
     return deduplicated
 
 
+@writes(evidence=EvidenceImpc)
 def impc(
     source: dict[str, str],
     destination: dict[str, str],
@@ -209,6 +212,9 @@ def impc(
         parse_impc(source, float(settings.get('score_cutoff', 0))),
         disease_label_lut_path=source['ontoma_disease_label_lut'],
         disease_id_lut_path=source['ontoma_disease_id_lut'],
+        # off: IMPC disease names carry a numbered subtype and its acronym, "Split hand/foot malformation 1
+        # (SHFM1)", and without the acronym the only match is the unnumbered parent disease
+        spelling_variants=False,
     ).collect()
     raw = deduplicate(mapped)
     luts = build_luts(raw.lazy(), disease=source['disease'], target=source['target'], literature=source['literature'])
@@ -219,4 +225,4 @@ def impc(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination)
+    write_evidence(evidence, destination, model=EvidenceImpc)

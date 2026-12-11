@@ -4,10 +4,12 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.disease import Disease
 from otter.config.model import Config
 from otter.storage.synchronous.handle import StorageHandle
 
 from pts.schemas.ontology import node
+from pts.task_outputs import writes
 from pts.transformers.disease.coalescing import (
     absorb_obsolete_content,
     annotate_name_duplicates,
@@ -18,6 +20,7 @@ from pts.transformers.disease.coalescing import (
 from pts.transformers.utils.dataset import write_dataset
 
 
+@writes(Disease)
 def disease(
     source: str,
     destination: str,

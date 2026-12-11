@@ -11,10 +11,12 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.evidence_orphanet import EvidenceOrphanet
 from otter.config.model import Config
 from otter.storage.synchronous.handle import StorageHandle
 
 from pts.schemas.orphanet import ORPHANET_SCHEMA
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.expressions import confidence_score, direction_when_disease_present
 from pts.transformers.evidence.utils.luts import build_luts
@@ -168,6 +170,7 @@ def process_orphanet(raw: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
+@writes(evidence=EvidenceOrphanet)
 def orphanet(
     source: dict[str, str],
     destination: dict[str, str],
@@ -197,4 +200,4 @@ def orphanet(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination)
+    write_evidence(evidence, destination, model=EvidenceOrphanet)

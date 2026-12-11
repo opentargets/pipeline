@@ -24,8 +24,13 @@ scratchpad:
   depmap_version: '2026Q3'
   hpo_version: '2026-09-01'
   mondo_version: '2026-10-06'
-  ot_curation: '26.09.2'
+  ot_curation: '26.11.6'
+  schema_release: '2026-07-15'
+  bipex_release: '2026-08-07'
   probes_drugs_version: '01_2026'
+  # FDA UNII lists: the archive folder date and the same date in the file names
+  unii_date: '2026-08-04'
+  unii_file_date: '20260804'
   gnomad_version: '4.1.2'
   gtex_version: '11'
   cell_ontology_version: '2026-06-08'
@@ -38,12 +43,12 @@ scratchpad:
   stop_reasons_tag: 5594f9e5cb210524efe8053c25788e5e2bc3bb14-p8ae94e84
   drug_entities_tag: b57181cea10a3943c35cf31bb375ff9217886730+8cd97116de5fdc911817166df8cb41a022874b10-pbd6d0afb
   disease_entities_tag: 0a4ed7dd4fd3e6db7229e5b801b70eefcb253759-p04693f61
-  extraction_tag: 82af315af627-pfd3cdab9
+  extraction_tag: 6e643deca5bd-p3b89ab7e
   moa_tag: claude-opus-5-5-p4e6708cf
   moa_literature_tag: claude-opus-5-5-p15139b69
   moa_literature_input_release: '26.09'
   gpn_star_revision: 204d08a92bdf07117f5d869db667c45f9029ed48
-  literature_lut_version: '2026.08'
+  literature_lut_version: '2026-11-26'
   atlas_version: '2025-07-14'
   # COSMIC is pinned to the 22.02 vintage on purpose, not the latest files in
   # gs://otar007-cosmic: our licence with COSMIC only allows us to use 22.02.
@@ -63,18 +68,20 @@ scratchpad:
   l2g_test_split_version: '2026-10-01'
   encore_version: '2026-09-21'
   # Credible set source runs: the prod/<timestamp> folder of each source bucket.
-  staging_gcca_ts: '20261028T234317'
-  staging_gcss_pics_ts: '20261030T072623'
+  staging_gcca_ts: '20261111T160107'
+  staging_gcss_pics_ts: '20261111T160107'
   staging_gcss_susie_ts: '20261101T152321'
   staging_finngen_gwas_ts: '20261029T152531'
   staging_finngen_meta_ts: '20261102T181409'
-  staging_eqtl_catalogue_ts: '20261105T130431'
+  staging_eqtl_catalogue_ts: '20261117T103813'
   staging_ukb_ppp_eur_ts: '20261026T161010'
   staging_finngen_multiome_ts: '20261029T125742'
   staging_otar2065_microglia_ts: '20261105T204507'
   staging_eqtlgen_ts: '20261103T135048'
   staging_decode_ts: '20261103T122701'
-  staging_sle_map_ts: '20261103T145657'
+  staging_sle_map_ts: '20261120T134808'
+  staging_pgc_ts: '20261113T192257'
+  staging_bigbrain_ts: '20261029T162943'
 
 steps:
   #: BASELINE_EXPRESSION_RAW STEP :#################################################################
@@ -155,7 +162,6 @@ steps:
       each_placeholder: dataset
       foreach:
         - GTEx/tissue
-        - PRIDE/tissue
         - tabula_sapiens/celltype
         - tabula_sapiens/tissue
         - tabula_sapiens/tissue_celltype
@@ -167,6 +173,10 @@ steps:
           # - name: copy processed ${dataset} unaggregated expression
           #   source: gs://baseline_expression/processed/unaggregated/${dataset}/parquet
           #   destination: intermediate/baseline_expression/unaggregated/${dataset}/parquet
+
+    - name: copy_many processed PRIDE/tissue aggregated expression
+      sources: gs://baseline_expression/processed/aggregated/PRIDE/tissue/parquet/*
+      destination: intermediate/baseline_expression/aggregated/PRIDE/tissue/parquet
 
     - name: explode parent mapping
       foreach:
@@ -331,23 +341,27 @@ steps:
   ##################################################################################################
 
   #: CLINICAL_REPORT STEP :#########################################################################
-  # Everything is copied from gs://clinical_staging, written by the staging DAG. The tags in the
-  # snapshot paths are the pinned *_tag values, which pts/tests/test_release_copy_paths.py checks.
+  # Everything but the curation files and Drugs@FDA is copied from gs://clinical_staging, written by the staging DAG.
+  # The tags in the snapshot paths are the pinned *_tag values, which pts/tests/test_release_copy_paths.py checks.
   clinical_report:
+    - name: copy drugs at fda
+      source: https://download.open.fda.gov/drug/drugsfda/drug-drugsfda-0001-of-0001.json.zip
+      destination: input/clinical_report/drugs_at_fda.json.zip
+
     - name: copy aact dump
       source: gs://clinical_staging/aact/${staging_version}/input/aact.zip
       destination: input/clinical_report/aact.zip
 
-    - name: copy_many aact trial extraction
+    - name: copy_many aact trial extraction v2
       sources:
-        - gs://clinical_staging/aact/${staging_version}/extraction/${extraction_tag}/data.parquet
-        - gs://clinical_staging/aact/${staging_version}/extraction/${extraction_tag}/metadata.json
-      destination: input/clinical_report/aact_trial_extraction
+        - gs://clinical_staging/aact/${staging_version}/extraction_v2/${extraction_tag}/data.parquet
+        - gs://clinical_staging/aact/${staging_version}/extraction_v2/${extraction_tag}/metadata.json
+      destination: input/clinical_report/aact_trial_extraction_v2
 
     - name: copy_many aact moa
       sources:
-        - gs://clinical_staging/aact/${staging_version}/extraction/${extraction_tag}/moa/${moa_tag}/data.parquet
-        - gs://clinical_staging/aact/${staging_version}/extraction/${extraction_tag}/moa/${moa_tag}/metadata.json
+        - gs://clinical_staging/aact/${staging_version}/extraction_v2/${extraction_tag}/moa/${moa_tag}/data.parquet
+        - gs://clinical_staging/aact/${staging_version}/extraction_v2/${extraction_tag}/moa/${moa_tag}/metadata.json
       destination: input/drug_mechanism_of_action/aact_moa
 
     - name: copy_many literature moa
@@ -380,8 +394,8 @@ steps:
 
     - name: copy_many aact drug entities
       sources:
-        - gs://clinical_staging/aact/${staging_version}/extraction/${extraction_tag}/drug_entities/${drug_entities_tag}/data.parquet
-        - gs://clinical_staging/aact/${staging_version}/extraction/${extraction_tag}/drug_entities/${drug_entities_tag}/metadata.json
+        - gs://clinical_staging/aact/${staging_version}/extraction_v2/${extraction_tag}/drug_entities/${drug_entities_tag}/data.parquet
+        - gs://clinical_staging/aact/${staging_version}/extraction_v2/${extraction_tag}/drug_entities/${drug_entities_tag}/metadata.json
       destination: input/clinical_report/aact_drug_entities
 
     - name: copy_many mining drug entities
@@ -395,6 +409,17 @@ steps:
         - gs://clinical_staging/clinical_mining/${staging_version}/disease_entities/${disease_entities_tag}/data.parquet
         - gs://clinical_staging/clinical_mining/${staging_version}/disease_entities/${disease_entities_tag}/metadata.json
       destination: input/clinical_report/mining_disease_entities
+
+    - name: explode ot_curation clinical files
+      foreach:
+        - clinical/ttd/stage_downgrades.tsv
+        - clinical/ttd/link_corrections.tsv
+        - clinical/chembl/indication_corrections.tsv
+        - clinical/ema/indication_corrections.tsv
+      do:
+        - name: copy ${each}
+          source: https://raw.githubusercontent.com/opentargets/curation/refs/tags/${ot_curation}/${each}
+          destination: input/ot_curation/${each}
   ##################################################################################################
 
   #: DISEASE STEP :#################################################################################
@@ -426,6 +451,14 @@ steps:
     - name: copy drugbank annotation
       source: https://ftp.ebi.ac.uk/pub/databases/chembl/UniChem/data/wholeSourceMapping/src_id1/src1src2.txt.gz
       destination: input/drug/drugbank.csv.gz
+
+    - name: copy unii records
+      source: https://precision.fda.gov/uniisearch/archive/${unii_date}/UNII_Data_${unii_file_date}.zip
+      destination: input/drug/unii/UNII_Data.zip
+
+    - name: copy unii names
+      source: https://precision.fda.gov/uniisearch/archive/${unii_date}/UNIIs_${unii_file_date}.zip
+      destination: input/drug/unii/UNIIs.zip
   ##################################################################################################
 
   #: IMPC STEP :####################################################################################
@@ -592,6 +625,14 @@ steps:
     - name: copy gene_burden brava
       source: https://www.medrxiv.org/content/medrxiv/early/2026/05/24/2026.05.21.26353759/DC2/embed/media-2.xlsx
       destination: input/evidence/gene_burden/brava.xlsx
+
+    - name: copy gene_burden schema
+      source: https://storage.googleapis.com/exome-results-browsers-public/downloads/${schema_release}/SCHEMA2/SCHEMA2_gene_results.tsv.bgz
+      destination: input/evidence/gene_burden/schema/gene_results.tsv.bgz
+
+    - name: copy gene_burden bipex
+      source: https://storage.googleapis.com/exome-results-browsers-public/downloads/${bipex_release}/BipEx/BipEx_v2_gene_results.tsv.bgz
+      destination: input/evidence/gene_burden/bipex/gene_results.tsv.bgz
 
     - name: explode_glob download genebass
       glob: 'gs://otar000-evidence_input/GeneBurden/data_files/genebass_entries/*.parquet'
@@ -965,6 +1006,10 @@ steps:
     - name: copy_many finngen gwas credible set variants
       sources: gs://finngen_data/gwas/prod/${staging_finngen_gwas_ts}/output/credible_set_variant/*.parquet
       destination: input/gwas/finngen_gwas/credible_set_variant
+
+    - name: copy ot_curation superseded studies
+      source: https://raw.githubusercontent.com/opentargets/curation/refs/tags/${ot_curation}/genetics/superseded_studies.tsv
+      destination: input/ot_curation/genetics/superseded_studies.tsv
   ##################################################################################################
 
   #: GWAS_PPP STEP :################################################################################
@@ -980,6 +1025,19 @@ steps:
     - name: copy_many finngen meta credible set variants
       sources: gs://finngen_data/meta/three-way/prod/${staging_finngen_meta_ts}/output/credible_set_variant/*.parquet
       destination: input/gwas/finngen_meta/credible_set_variant
+
+    - name: copy_many PGC study
+      sources: gs://pgc_data/prod/${staging_pgc_ts}/output/study/*.parquet
+      destination: input/gwas/pgc/study
+
+    # The joint sets: SuSiE plus the PICS sets SuSiE does not explain.
+    - name: copy_many PGC credible sets
+      sources: gs://pgc_data/prod/${staging_pgc_ts}/output/credible_set/*.parquet
+      destination: input/gwas/pgc/credible_set
+
+    - name: copy_many PGC credible set variants
+      sources: gs://pgc_data/prod/${staging_pgc_ts}/output/credible_set_variant/*.parquet
+      destination: input/gwas/pgc/credible_set_variant
   ##################################################################################################
 
   #: HERITABILITY STEP :############################################################################
@@ -1128,6 +1186,23 @@ steps:
     - name: copy_many sle_map credible set variants
       sources: gs://sle_map_data/prod/${staging_sle_map_ts}/output/credible_set_variant/*.parquet
       destination: input/molqtl/sle_map/credible_set_variant
+
+    - name: explode bigbrain molqtl
+      foreach:
+        - eqtl
+        - sqtl
+      do:
+        - name: copy_many bigbrain ${each} study
+          sources: gs://bigbrain_data/prod/${staging_bigbrain_ts}/output/${each}/study/*.parquet
+          destination: input/molqtl/bigbrain/${each}/study
+
+        - name: copy_many bigbrain ${each} credible sets
+          sources: gs://bigbrain_data/prod/${staging_bigbrain_ts}/output/${each}/credible_set/*.parquet
+          destination: input/molqtl/bigbrain/${each}/credible_set
+
+        - name: copy_many bigbrain ${each} credible set variants
+          sources: gs://bigbrain_data/prod/${staging_bigbrain_ts}/output/${each}/credible_set_variant/*.parquet
+          destination: input/molqtl/bigbrain/${each}/credible_set_variant
   ##################################################################################################
 
   #: ONTOMA STEP :##################################################################################

@@ -1,12 +1,12 @@
 ---
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.10
+    rev: v0.17.6
     hooks:
       - id: ruff-check
 
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v0.0.85
+    rev: v0.0.115
     hooks:
       - id: ty
         name: ty orchestration
@@ -24,9 +24,14 @@ repos:
         files: ^pts/
         always_run: false
       - id: ty
-        name: ty croissant
-        args: [--directory, croissant]
-        files: ^croissant/
+        name: ty pos
+        args: [--directory, pos]
+        files: ^pos/
+        always_run: false
+      - id: ty
+        name: ty datamodels
+        args: [--directory, datamodels]
+        files: ^datamodels/
         always_run: false
 
   - repo: https://github.com/google/yamlfmt
@@ -34,10 +39,11 @@ repos:
     hooks:
       - id: yamlfmt
         args: [-conf, '.yamlfmt', '-lint']
+        exclude: ^pos/(config|deployment)/
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
       - id: pretty-format-json
         args: [--no-sort-keys]
-        files: ^croissant/src/
+        files: ^pos/src/pos/croissant/assets/

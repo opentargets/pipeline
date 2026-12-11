@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import gzip
 import json
 from pathlib import Path
@@ -379,7 +379,7 @@ def test_spreadsheet_strings_match_old_reader(tmp_path: Path) -> None:
         'text': ['-', 'na', 'NA', ' a ', 'NaN'],
         'numeric_text': ['5', '5.0', 'inf', '1e-05', 'singleton'],
         'blank': [None, 'x', None, None, ''],
-        'when': [datetime.datetime(2020, 1, 2), datetime.date(2021, 3, 4), None, None, None],
+        'when': [dt.datetime(2020, 1, 2), dt.date(2021, 3, 4), None, None, None],
     }
     rows = [list(columns), *(list(row) for row in zip(*columns.values(), strict=True))]
     # a blank row between data rows, and blank rows before a formatted but empty trailing cell

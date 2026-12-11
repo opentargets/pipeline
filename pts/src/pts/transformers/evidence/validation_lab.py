@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
+from ot_datamodels.outputs.evidence_ot_crispr_validation import EvidenceOtCrisprValidation
 from otter.config.model import Config
 
+from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.run import run_evidence
 from pts.transformers.utils.dataset import scan_dataset
@@ -29,6 +31,7 @@ OT_CRISPR_VALIDATION = EvidenceDatasource(
 )
 
 
+@writes(evidence=EvidenceOtCrisprValidation)
 def validation_lab(
     source: dict[str, str],
     destination: dict[str, str],
@@ -49,4 +52,5 @@ def validation_lab(
         disease=source['disease'],
         target=source['target'],
         destination=destination,
+        model=EvidenceOtCrisprValidation,
     )

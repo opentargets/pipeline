@@ -6,8 +6,11 @@ from typing import Any
 import polars as pl
 import polars_hash as plh
 from loguru import logger
+from ot_datamodels.outputs.clinical_target import ClinicalTarget
 from otter.config.model import Config
 
+from pts.schemas.dataset.conform import conform, without_enums
+from pts.task_outputs import writes
 from pts.transformers.clinical_mira import (
     CATEGORY_RANKS,
     CATEGORY_RANKS_STR,
@@ -15,8 +18,10 @@ from pts.transformers.clinical_mira import (
     ClinicalStageCategory,
 )
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
+from pts.transformers.utils.quality_flags import valid_rows
 
 
+@writes(output=ClinicalTarget)
 def clinical_target(
     source: dict[str, Path],
     destination: dict[str, Path],
@@ -37,19 +42,11 @@ def clinical_target(
         config: Config object (not used in this transformer)
     """
     logger.info(f'Source paths: {source}')
-    reports = scan_dataset(str(source['clinical_report'])).collect()
-    moa = scan_dataset(str(source['drug_mechanism_of_action'])).collect()
+    reports = without_enums(scan_dataset(str(source['clinical_report']))).collect()
+    moa = without_enums(scan_dataset(str(source['drug_mechanism_of_action']))).collect()
 
     # Filter out clinical reports that fail QC
-    invalid_qc_reasons = settings.get('invalid_clinical_report_qc', [])
-    if invalid_qc_reasons:
-        has_invalid_qc = (
-            pl.col('qualityControls').fill_null([]).list.set_intersection(invalid_qc_reasons).list.len() > 0
-        )
-        excluded = reports.filter(has_invalid_qc)
-        reports = reports.filter(~has_invalid_qc)
-    else:
-        excluded = reports.filter(pl.lit(False))
+    reports, excluded = valid_rows(reports, settings.get('invalid_clinical_report_qc', []))
 
     logger.info(f'Writing excluded clinical reports to {destination["excluded"]}')
     write_dataset(excluded, str(destination['excluded']))
@@ -107,4 +104,4 @@ def clinical_target(
         .join(drug_max_stage, 'drugId')
     )
     logger.info(f'Destination path: {destination["output"]}')
-    write_dataset(clinical_target, str(destination['output']))
+    write_dataset(conform(clinical_target, ClinicalTarget), str(destination['output']))

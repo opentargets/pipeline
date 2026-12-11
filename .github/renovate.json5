@@ -9,7 +9,9 @@
   labels: ['dependencies'],
   semanticCommits: 'disabled',
   commitMessageAction: 'update',
-  dependencyDashboard: false,
+  dependencyDashboard: {
+    enabled: false,
+  },
   enabledManagers: ['pep621', 'github-actions', 'dockerfile', 'pre-commit', 'custom.regex'],
   'pre-commit': {
     enabled: true,
@@ -22,7 +24,7 @@
   },
   // also bumped by the tooling group below
   constraints: {
-    uv: '0.12.24',
+    uv: '0.13.13',
   },
   lockFileMaintenance: {
     enabled: true,
@@ -32,25 +34,19 @@
   customManagers: [
     {
       customType: 'regex',
-      description: 'uv installer and init action',
-      managerFilePatterns: [
-        '/^orchestration/deployment/startup_user\\.sh$/',
-        '/^orchestration/src/orchestration/assets/install_dependencies_on_cluster\\.sh$/',
-      ],
-      matchStrings: [
-        'astral\\.sh/uv/(?<currentValue>[^/\\s]+)/install\\.sh',
-        'UV_VERSION="(?<currentValue>[^"]+)"',
-      ],
-      depNameTemplate: 'uv',
-      datasourceTemplate: 'pypi',
+      description: 'uv in the dataproc init action',
+      managerFilePatterns: ['/^orchestration/src/orchestration/assets/install_dependencies_on_cluster\\.sh$/'],
+      matchStrings: ['UV_VERSION="(?<currentValue>[^"]+)"'],
+      depNameTemplate: 'astral-sh/uv',
+      datasourceTemplate: 'github-releases',
     },
     {
       customType: 'regex',
       description: 'uv constraint in this file',
       managerFilePatterns: ['/^\\.github/renovate\\.json5$/'],
       matchStrings: ["constraints: \\{\\s+uv: '(?<currentValue>[^']+)'"],
-      depNameTemplate: 'uv',
-      datasourceTemplate: 'pypi',
+      depNameTemplate: 'astral-sh/uv',
+      datasourceTemplate: 'github-releases',
     },
     {
       customType: 'regex',
@@ -67,6 +63,18 @@
       matchStrings: [
         "'(?<depName>gcr\\.io/google\\.com/cloudsdktool/google-cloud-cli):(?<currentValue>[^'@]+)'\\s*'@(?<currentDigest>sha256:[0-9a-f]{64})'",
       ],
+      datasourceTemplate: 'docker',
+    },
+    {
+      customType: 'regex',
+      description: 'OpenSearch and ClickHouse servers: deployed, in CI, in tests and in the pos docs (pos test_server_images)',
+      managerFilePatterns: [
+        '/^orchestration/src/orchestration/dags/config/release\\.yaml$/',
+        '/^\\.github/workflows/check\\.yaml$/',
+        '/^pos/AGENTS\\.md$/',
+        '/^orchestration/tests/test_gce_backend\\.py$/',
+      ],
+      matchStrings: ['(?<depName>opensearchproject/opensearch|clickhouse/clickhouse-server):(?<currentValue>\\d+(?:\\.\\d+)+)'],
       datasourceTemplate: 'docker',
     },
   ],
@@ -87,9 +95,15 @@
       additionalBranchPrefix: 'orchestration-',
     },
     {
-      matchFileNames: ['croissant/**'],
-      commitMessagePrefix: 'croissant:',
-      additionalBranchPrefix: 'croissant-',
+      matchFileNames: ['pos/**'],
+      commitMessagePrefix: 'pos:',
+      additionalBranchPrefix: 'pos-',
+    },
+    // pts and pos lock ot-datamodels' requirements: relock them on these PRs
+    {
+      matchFileNames: ['datamodels/**'],
+      commitMessagePrefix: 'datamodels:',
+      additionalBranchPrefix: 'datamodels-',
     },
     // lock maintenance covers in-range bumps elsewhere
     {
@@ -124,7 +138,6 @@
         'astral-sh/ruff-pre-commit',
         'ty',
         'astral-sh/ty-pre-commit',
-        'uv',
         'uv-build',
         'astral-sh/uv',
         'ghcr.io/astral-sh/uv',
@@ -172,6 +185,26 @@
     {
       matchPackageNames: ['python', 'cellex'],
       enabled: false,
+    },
+    // a server bump changes every pin in one draft PR: the release deploys it and CI tests against it
+    {
+      matchPackageNames: ['opensearchproject/opensearch', 'clickhouse/clickhouse-server'],
+      commitMessagePrefix: 'orchestration:',
+      additionalBranchPrefix: '',
+      draftPR: true,
+      addLabels: ['backend-server'],
+      // patch releases of the deployed line in their own PR, apart from a minor upgrade
+      separateMinorPatch: true,
+    },
+    {
+      matchPackageNames: ['opensearchproject/opensearch'],
+      versioning: 'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$',
+    },
+    {
+      matchPackageNames: ['clickhouse/clickhouse-server'],
+      versioning: 'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)$',
+      // LTS lines only: ClickHouse's .3 and .8 releases
+      allowedVersions: '/^\\d+\\.(3|8)\\.\\d+\\.\\d+$/',
     },
     // Spark 4.1 on the Dataproc 3.0 image
     {
