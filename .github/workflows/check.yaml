@@ -28,7 +28,7 @@ jobs:
       - id: compute
         # pts has far more tests than the other packages, so it's sharded
         # separately across 4 runners with pytest-split to cut CI wall time.
-        # A PR tests pep-tools when it changes pep/tools/, and each pep whose folder it changes;
+        # A PR tests pep-tools when it changes pep/tools/ or the core points of the pep documents, and each pep whose folder it changes;
         # a call tests pep-tools and the peps (pep-<name>) it names. A PR changing pep/ or a DAG
         # folder runs the pep status and decision checks.
         run: |
@@ -37,10 +37,13 @@ jobs:
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
           pep_checks=false
           if [[ "${{ github.event_name }}" == pull_request ]]; then
-            peps=$(git diff --name-only HEAD^1 HEAD | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p' | sort -u \
+            # the core points of the pep documents are checked by the tests of pep-tools
+            peps=$(git diff --name-only HEAD^1 HEAD \
+              | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p; s#^(pep/AGENTS\.md|pep/EXPECTATIONS|\.agents/skills/pep-[^/]+/.*)$#tools#p' \
+              | sort -u \
               | while read -r dir; do if [[ -f "pep/$dir/pyproject.toml" ]]; then echo "$dir"; fi; done \
               | jq -Rcn '[inputs | {dir: ., name: (if . == "tools" then "pep-tools" else "pep-" + (ltrimstr("pipelines/") | gsub("_"; "-")) end)}]')
-            if git diff --name-only HEAD^1 HEAD | grep -qE '^(pep/|orchestration/src/orchestration/dags/)'; then
+            if git diff --name-only HEAD^1 HEAD | grep -qE '^(pep/|orchestration/src/orchestration/dags/|\.agents/skills/pep-)'; then
               pep_checks=true
             fi
           else
@@ -228,6 +231,8 @@ jobs:
         run: uv run --frozen --project pep/tools --no-dev pep status check --base HEAD^1
       - name: Check the decision records
         run: uv run --frozen --project pep/tools --no-dev pep decisions check
+      - name: Check the core points against pep/EXPECTATIONS
+        run: uv run --frozen --project pep/tools --no-dev pep expectations --check
 
   test-scripts:
     name: Test release scripts

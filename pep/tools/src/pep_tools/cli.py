@@ -1,4 +1,4 @@
-"""The `pep` command: `pep scaffold <name>`, `pep status [check [--base <rev>]]` and `pep decisions check`.
+"""The `pep` command: `scaffold`, `status [check]`, `decisions check` and `expectations [--check | --write]`.
 
 Each subcommand takes the repository with `--repo`, by default the git repository of the
 current folder.
@@ -8,7 +8,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from pep_tools import decisions, repository, scaffold, status
+from pep_tools import decisions, expectations, repository, scaffold, status
 from pep_tools.checks import CheckResult
 from pep_tools.errors import PepToolsError
 
@@ -18,30 +18,16 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
 
     `lock` locks a scaffolded pep; the default runs `uv lock`.
     """
-    repo_option = argparse.ArgumentParser(add_help=False)
-    repo_option.add_argument(
-        '--repo', type=Path, default=argparse.SUPPRESS, help='a folder of the repository (default: the current folder)'
-    )
-    parser = argparse.ArgumentParser(prog='pep', description='Tools of the platform ephemeral pipelines.')
-    commands = parser.add_subparsers(dest='command', required=True)
-    scaffold_parser = commands.add_parser('scaffold', parents=[repo_option], help='create a pep')
-    scaffold_parser.add_argument('name', help='snake_case name of the pep, e.g. ukb_ppp')
-    scaffold_parser.add_argument('--add-pts', action='store_true', help='depend on pts at its latest release tag')
-    status_parser = commands.add_parser('status', parents=[repo_option], help='summarise or check the status files')
-    status_commands = status_parser.add_subparsers(dest='action')
-    check_parser = status_commands.add_parser('check', parents=[repo_option], help='validate every status file')
-    check_parser.add_argument('--base', help='git revision to compare with, e.g. the PR base')
-    decisions_parser = commands.add_parser('decisions', help='check the decision records')
-    decisions_commands = decisions_parser.add_subparsers(dest='action', required=True)
-    decisions_commands.add_parser('check', parents=[repo_option], help='validate every decision record')
-    args = parser.parse_args(argv)
+    args = parser().parse_args(argv)
     try:
         repo = repository.root(getattr(args, 'repo', Path.cwd()))
-        match args.command, args.action if args.command != 'scaffold' else None:
+        match args.command, getattr(args, 'action', None):
             case 'scaffold', _:
                 return _scaffold(repo, args.name, args.add_pts, lock)
             case 'decisions', _:
                 return _report(decisions.check(repo), 'decision record(s)')
+            case 'expectations', _:
+                return _expectations(repo, args.check, args.write)
             case 'status', 'check':
                 return _report(status.check(repo, args.base), 'status file(s)')
             case _:
@@ -53,6 +39,35 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
         return 1
 
 
+def parser() -> argparse.ArgumentParser:
+    """The argument parser of the `pep` command, every subcommand included."""
+    repo_option = argparse.ArgumentParser(add_help=False)
+    repo_option.add_argument(
+        '--repo', type=Path, default=argparse.SUPPRESS, help='a folder of the repository (default: the current folder)'
+    )
+    root = argparse.ArgumentParser(prog='pep', description='Tools of the platform ephemeral pipelines.')
+    commands = root.add_subparsers(dest='command', required=True)
+    scaffold_parser = commands.add_parser('scaffold', parents=[repo_option], help='create a pep')
+    scaffold_parser.add_argument('name', help='snake_case name of the pep, e.g. ukb_ppp')
+    scaffold_parser.add_argument('--add-pts', action='store_true', help='depend on pts at its latest release tag')
+    status_parser = commands.add_parser('status', parents=[repo_option], help='summarise or check the status files')
+    status_commands = status_parser.add_subparsers(dest='action')
+    check_parser = status_commands.add_parser('check', parents=[repo_option], help='validate every status file')
+    check_parser.add_argument('--base', help='git revision to compare with, e.g. the PR base')
+    decisions_parser = commands.add_parser('decisions', help='check the decision records')
+    decisions_commands = decisions_parser.add_subparsers(dest='action', required=True)
+    decisions_commands.add_parser('check', parents=[repo_option], help='validate every decision record')
+    expectations_parser = commands.add_parser(
+        'expectations', parents=[repo_option], help='list, check or write the core points of the pep documents'
+    )
+    mode = expectations_parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        '--check', action='store_true', help=f'fail when the core points differ from {expectations.SNAPSHOT}'
+    )
+    mode.add_argument('--write', action='store_true', help=f'write the core points to {expectations.SNAPSHOT}')
+    return root
+
+
 def _scaffold(repo: Path, name: str, add_pts: bool, lock: scaffold.Lock | None) -> int:
     """Scaffold a pep and list what it wrote."""
     done = scaffold.scaffold(repo, name, add_pts=add_pts, lock=lock)
@@ -60,6 +75,21 @@ def _scaffold(repo: Path, name: str, add_pts: bool, lock: scaffold.Lock | None) 
         print(f'wrote {path.relative_to(repo).as_posix()}')  # noqa: T201
     if done.workspace_entry:
         print(f'add this folder to {scaffold.WORKSPACE}:\n{done.workspace_entry}', end='')  # noqa: T201
+    return 0
+
+
+def _expectations(repo: Path, check: bool, write: bool) -> int:
+    """List the core points, check them against the snapshot, or write the snapshot."""
+    if write:
+        print(f'{expectations.write(repo)} core point(s) written to {expectations.SNAPSHOT}')  # noqa: T201
+        return 0
+    if check:
+        result = expectations.check(repo)
+        if result.ok:
+            print(f'{result.valid} core point(s) match the snapshot')  # noqa: T201
+        return _report(result, None)
+    for point in expectations.extract(repo):
+        print(point.line)  # noqa: T201
     return 0
 
 

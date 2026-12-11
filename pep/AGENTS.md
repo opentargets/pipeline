@@ -5,6 +5,21 @@ datasources needing heavy preprocessing before they become pis or pts inputs. Ag
 build and run them; people approve each step by merging a PR. Terms are defined in
 [GLOSSARY.md](GLOSSARY.md).
 
+## Core
+
+1. [pep] A pep is one self-contained pipeline: its own uv project in `pep/pipelines/<name>/`, its staging DAG, and its docs in `pep/docs/<name>/`.
+2. [pep-up] A pep may depend on up (pis, pts, datamodels, pep-tools) from a release tag; up never depends on a pep and changes only for reused functionality.
+3. [phases] The phases are verifying, approved, tested, production, integrated; a rerun moves integrated to tested.
+4. [approval] Each step ends with an approval PR whose merge moves the pep one phase forward in `status.toml`.
+5. [release] Every merge that changes a pep's folder outside Markdown releases it as `pep-<kebab-name>@v<date>`.
+6. [pin] Prod runs a release tag, the pin, set in the production step and kept equal in the DAG config and `status.toml`.
+7. [records] Decision records hold the judgement calls one pep makes about its data, with evidence, in `pep/docs/<name>/decisions/`.
+8. [rerun] A pep's dependencies move only in a rerun, which refreshes its lock; Renovate leaves peps alone.
+9. [tools] pep-tools runs on the Python standard library alone.
+10. [snapshot] The core points of this guide and the `pep-run` skill are pinned in `pep/EXPECTATIONS`; a change to one runs `pep expectations --write` in the same PR.
+
+## What a pep is
+
 A **pep** is one pipeline, in three folders named after it. Its name, `<name>`, is
 snake_case (`ukb_ppp`); its distribution and release tags use the kebab-case spelling,
 `pep-<kebab-name>` (`pep-ukb-ppp`).
@@ -25,7 +40,7 @@ fails CI.
 them. They are libraries with strong opinions, maintained for as long as their features
 exist; a pep is short-lived code. Dependencies go one way, from a pep to up:
 
-- A pep may depend on an up package from its release tag (`pep scaffold --add-pts`). An
+- A pep may depend on an up package from its release tag (`pep scaffold <name> --add-pts`). An
   up package never depends on a pep; a test in `scripts/tests` fails when one does.
 - Up changes only for functionality that is reused. A pep that needs something new
   implements it in its own code. The one change a pep brings to up is the config that
@@ -48,7 +63,7 @@ make -C pep dev|test|lint PEP=<name>     # one pep, in its own .venv
 make -C pep dev|test|lint                # pep-tools and every pep
 ```
 
-`pep scaffold` writes the three folders, an empty DAG `config.yaml`, a status file at
+`pep scaffold <name>` writes the three folders, an empty DAG `config.yaml`, a status file at
 `verifying`, and the pep's folder in `pipeline.code-workspace`. `--add-pts` adds pts at
 its latest release tag. The DAG folder holds an `.airflowignore`, which keeps Airflow
 off the skeleton until `config.yaml` is filled in.

@@ -86,3 +86,12 @@ class NoReleaseError(PepToolsError):
     Traceback (most recent call last):
     pep_tools.errors.NoReleaseError: no pts release tag pts@v<version> in the repository: fetch the tags
     """
+
+
+class InvalidExpectationsError(PepToolsError):
+    """A pep document whose core section is missing or malformed.
+
+    >>> raise InvalidExpectationsError('pep/AGENTS.md has no ## Core section')
+    Traceback (most recent call last):
+    pep_tools.errors.InvalidExpectationsError: pep/AGENTS.md has no ## Core section
+    """

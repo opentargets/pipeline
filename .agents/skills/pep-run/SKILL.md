@@ -10,6 +10,14 @@ examples run on test, each with a DAG folder of the same name: `pep/pipelines/sm
 `pep/pipelines/smoke_batch` and `pep/pipelines/smoke_vm`. Copy from the one closest to the
 pep. The process around this work (approval PRs, the status file) is in `pep/AGENTS.md`.
 
+## Core
+
+1. [entry] A pep runs as `python -m pep_<name>`, with every input and output path an argument.
+2. [runners] A step runs on Dataproc (an install script and a job file, copied by setup), on Batch or on a VM (the pep's Dockerfile, built by setup).
+3. [refs] `pep_ref` is a full commit SHA on test and a release tag on prod, quoted in YAML.
+4. [images] An image tag is the short SHA on test and the date version on prod, and each tag is built once.
+5. [test-run] A test run writes to a new, empty output folder and leaves no cluster or VM.
+
 ## Steps
 
 1. **Write the pep's command line.** A `__main__.py` in `src/pep_<name>/` runs one unit of
