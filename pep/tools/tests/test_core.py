@@ -13,7 +13,7 @@ from pep_tools.status import Phase
 
 REPO = Path(__file__).resolve().parents[3]
 """The repository these tests run in."""
-COMMAND = re.compile(r'(?:^|(?<=\s)|(?<=`))(?<!-C )pep\s+(?P<args>[a-z][^`#\n]*)')
+COMMAND = re.compile(r'(?:^|(?<=\s)|(?<=`))(?<!-C )pep[ \t]+(?P<args>[a-z][^`#\n]*)')
 """A `pep` command written in a document, outside `make -C pep …`, up to a closing backtick or a comment."""
 PLACEHOLDER = re.compile(r'<[^>]+>')
 """A placeholder of a documented command, e.g. `<name>` or `<PR base>`."""

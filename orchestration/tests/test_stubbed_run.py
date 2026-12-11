@@ -1,8 +1,9 @@
 """Tests of a pep's staging DAG run through `dag.test()` with every cloud call stubbed (see `stubbed_run`).
 
 The DAG is built from the pep-tools runner templates, with a step on Dataproc, Batch and a
-VM. With `STUBBED_DAG_FOLDER` set, the tests run that DAG folder instead: the pep e2e
-points it at the DAG of its throwaway pep.
+VM. With `STUBBED_DAG_FOLDER` set, the tests run that DAG folder instead, and with
+`STUBBED_DAG_ENV` set, in that environment only: the pep e2e points them at the DAG of
+its throwaway pep and the environment of its stage.
 """
 
 import importlib
@@ -56,7 +57,7 @@ def dag_folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return folder
 
 
-@pytest.fixture(scope='module', params=['test', 'prod'])
+@pytest.fixture(scope='module', params=os.environ.get('STUBBED_DAG_ENV', 'test prod').split())
 def record(request: pytest.FixtureRequest, dag_folder: Path, tmp_path_factory: pytest.TempPathFactory) -> dict:
     """The record of a stubbed run of the DAG in one environment."""
     out = tmp_path_factory.mktemp('record') / 'record.json'

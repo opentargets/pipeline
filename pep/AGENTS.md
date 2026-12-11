@@ -64,6 +64,7 @@ uv run --frozen --project pep/tools pep decisions new <name> "<title>"
 uv run --frozen --project pep/tools pep expectations [--check | --write]
 make -C pep dev|test|lint PEP=<name>     # one pep, in its own .venv
 make -C pep dev|test|lint                # pep-tools and every pep
+make pep-e2e [KEEP=1]                    # the process end to end on a throwaway pep
 ```
 
 `pep scaffold <name>` writes the three folders, an empty DAG `config.yaml`, a status file at
@@ -149,3 +150,17 @@ the old one turns `superseded`, naming the new in `superseded_by`.
   package such as pts.
 - A pep keeps the ruff and ty pins it was scaffolded with; CI lints and tests a pep only
   when a PR changes its folder.
+
+## Changing the process
+
+The process is written three times: as prose in this guide and the `pep-run` skill, as
+behaviour in pep-tools and the pep jobs of `.github/workflows/check.yaml`, and as the
+stages of the e2e, `scripts/pep_e2e.py`. A change to one changes the others in the same PR:
+
+- A changed core point runs `pep expectations --write`; the pep-tools tests in
+  `pep/tools/tests/test_core.py` check the core points that name code values.
+- A change to pep-tools, the pep skills or the pep jobs runs `make pep-e2e` before the PR
+  opens. It walks the pep `e2e_demo` through every step in a temporary copy of HEAD, with
+  act running the pep jobs after each merge and the DAG run through a stubbed
+  `dag.test()`, and needs gh, act and a running Docker. Each stage names the core points it
+  exercises; a stage that exercises a new one names it.

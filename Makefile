@@ -1,7 +1,7 @@
 ### HOUSEKEEPING TARGETS ###
 COMPONENTS := pis pts orchestration pos datamodels pep
 
-.PHONY: help clean test test-scripts dev versions
+.PHONY: help clean test test-scripts dev versions pep-e2e pep-e2e-clean
 
 
 #: HOUSEKEEPING TARGETS ############################################################################
@@ -51,6 +51,13 @@ test-pep: dev-pep
 test-scripts:  ## Run the release script tests
 	@uv run --no-project --with pytest==9.0.3 --with packaging==26.2 pytest scripts/tests -rxs
 	@echo "tests completed for scripts"
+
+# the pep process end to end on a throwaway pep, with act and a stubbed DAG run (scripts/pep_e2e.py)
+pep-e2e:  ## Walk a throwaway pep through the pep process (KEEP=1 keeps it)
+	@GITHUB_TOKEN=$$(gh auth token 2>/dev/null) uv run --no-project --python 3.13 scripts/pep_e2e.py $(if $(KEEP),--keep)
+
+pep-e2e-clean:  ## Remove the repositories a failed pep-e2e kept
+	@uv run --no-project --python 3.13 scripts/pep_e2e.py --clean
 
 test: $(addprefix test-,$(COMPONENTS)) test-scripts  ## Run tests for all components
 	@echo "tests completed for all components"
