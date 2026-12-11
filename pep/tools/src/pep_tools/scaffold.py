@@ -1,4 +1,4 @@
-"""Scaffold a pep: `pep scaffold <name> [--add-pts]`.
+"""Scaffold a pep: `pep scaffold <name> [--add-pts] [--runs-on <runner>]…`.
 
 A scaffold writes, for the snake_case `<name>`:
 
@@ -12,6 +12,9 @@ A scaffold writes, for the snake_case `<name>`:
 - a root folder of the pep in `pipeline.code-workspace`, before the repository root.
 
 `--add-pts` makes the pep depend on pts at its latest release tag, from the git repository.
+Each `--runs-on dataproc|batch|vm` adds a working example step on that runner: the
+command line `python -m pep_<name>`, its test, an install script or a Dockerfile, and the
+DAG config's setup, cluster and step (see `pep_tools.runners`).
 A failed scaffold removes every file it wrote and restores the workspace file.
 """
 
@@ -29,6 +32,7 @@ from typing import Any
 from pep_tools.errors import LockError, NoReleaseError, PepExistsError, RepositoryError
 from pep_tools.names import PepName
 from pep_tools.repository import AIRFLOWIGNORE, DAGS, DOCS, PIPELINES, STATUS_FILE, git
+from pep_tools.runners import Runner, dag_config, dependencies, runner_files
 
 TOOLS_PYPROJECT = 'pep/tools/pyproject.toml'
 """The pyproject of pep-tools, whose tool pins a new pep copies."""
@@ -79,31 +83,6 @@ import {module}
 def test_the_package_imports() -> None:
     assert {module}.__doc__
 '''
-
-CONFIG = """\
----
-description: ''
-env: test
-
-environments:
-  prod:
-    input: {{}}
-    output: ''
-    scratchpad:
-      pep_ref: '' # the release tag prod runs, {distribution}@v<date>
-  test:
-    input: {{}}
-    output: ''
-    scratchpad:
-      pep_ref: '' # the full commit SHA of the branch under test
-
-setup: []
-
-infrastructure:
-  clusters: {{}}
-
-steps: {{}}
-"""
 
 DAG_MODULE = '''"""Airflow DAG of the pep {name}."""
 
@@ -162,11 +141,13 @@ class Scaffolded:
     """The folder entry to add to the VS Code workspace by hand, when the file has no repository root folder."""
 
 
-def scaffold(repo: Path, name: str, add_pts: bool = False, lock: Lock | None = None) -> Scaffolded:
+def scaffold(
+    repo: Path, name: str, add_pts: bool = False, runs_on: tuple[Runner, ...] = (), lock: Lock | None = None
+) -> Scaffolded:
     """Scaffold the pep `name` in `repo`, and add it to the VS Code workspace.
 
-    `lock` locks the new module; the default runs `uv lock` with the uv the repository
-    pins.
+    `runs_on` lists the runners to add an example step for. `lock` locks the new module;
+    the default runs `uv lock` with the uv the repository pins.
 
     Raises:
         InvalidPepNameError: If `name` is not snake_case.
@@ -183,8 +164,10 @@ def scaffold(repo: Path, name: str, add_pts: bool = False, lock: Lock | None = N
     if dag := _dag_named(repo, name):
         raise PepExistsError(f'{dag} defines the DAG {name}')
     tools = _tools(repo)
-    lock = lock or partial(_uv_lock, uv=_uv_pin(tools))
-    files = _files(repo, pep, tools, [_pts_requirement(repo)] if add_pts else [])
+    uv = _uv_pin(tools)
+    lock = lock or partial(_uv_lock, uv=uv)
+    runners = tuple(r for r in Runner if r in runs_on)
+    files = _files(repo, pep, tools, [_pts_requirement(repo)] if add_pts else [], runners, uv)
     workspace = repo / WORKSPACE
     original = workspace.read_bytes() if workspace.exists() else None
     created = [f for f in _parents(repo, folders) if not f.exists()]
@@ -235,14 +218,16 @@ def _add_to_workspace(repo: Path, name: str) -> str | None:
     return None
 
 
-def _files(repo: Path, pep: PepName, tools: dict[str, Any], dependencies: list[str]) -> dict[Path, str]:
+def _files(
+    repo: Path, pep: PepName, tools: dict[str, Any], requirements: list[str], runners: tuple[Runner, ...], uv: str
+) -> dict[Path, str]:
     """The files of a new pep, by path, with their text."""
     module = repo / PIPELINES / pep.folder
     dag = repo / DAGS / pep.folder
-    return {
+    files = {
         module / 'pyproject.toml': PYPROJECT.format(
             distribution=pep.distribution,
-            dependencies=', '.join(f'"{d}"' for d in dependencies),
+            dependencies=', '.join(f'"{d}"' for d in [*requirements, *dependencies(runners)]),
             dev=_array(tools['dependency-groups']['dev']),
             test=_array(tools['dependency-groups']['test']),
             build=_array(tools['build-system']['requires']),
@@ -250,11 +235,13 @@ def _files(repo: Path, pep: PepName, tools: dict[str, Any], dependencies: list[s
         module / RUFF_CONFIG: _ruff_rules(repo),
         module / 'src' / pep.module / '__init__.py': PACKAGE.format(name=pep.folder),
         module / 'tests' / f'test_{pep.module}.py': TEST.format(module=pep.module),
-        dag / 'config.yaml': CONFIG.format(distribution=pep.distribution),
+        dag / 'config.yaml': dag_config(pep, runners),
         dag / '__init__.py': DAG_MODULE.format(name=pep.folder),
         dag / AIRFLOWIGNORE: AIRFLOWIGNORE_TEXT,
         repo / DOCS / pep.folder / STATUS_FILE: STATUS.format(name=pep.folder),
     }
+    files.update({module / path: text for path, text in runner_files(pep, runners, uv).items()} if runners else {})
+    return files
 
 
 def _tools(repo: Path) -> dict[str, Any]:

@@ -56,7 +56,7 @@ exist; a pep is short-lived code. Dependencies go one way, from a pep to up:
 From the repository root:
 
 ```sh
-uv run --frozen --project pep/tools pep scaffold <name> [--add-pts]
+uv run --frozen --project pep/tools pep scaffold <name> [--add-pts] [--runs-on dataproc|batch|vm]
 uv run --frozen --project pep/tools pep status check --base origin/main
 uv run --frozen --project pep/tools pep status advance <name> --pr <n> [--pin <tag>]
 uv run --frozen --project pep/tools pep decisions check
@@ -68,7 +68,8 @@ make -C pep dev|test|lint                # pep-tools and every pep
 
 `pep scaffold <name>` writes the three folders, an empty DAG `config.yaml`, a status file at
 `verifying`, and the pep's folder in `pipeline.code-workspace`. `--add-pts` adds pts at
-its latest release tag. The DAG folder holds an `.airflowignore`, which keeps Airflow
+its latest release tag; each `--runs-on` adds a working example step on that runner (see the
+`pep-run` skill). The DAG folder holds an `.airflowignore`, which keeps Airflow
 off the skeleton until `config.yaml` is filled in.
 
 ## Ingestion process

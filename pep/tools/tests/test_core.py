@@ -8,6 +8,7 @@ import pytest
 
 from pep_tools.cli import parser
 from pep_tools.expectations import DOCUMENTS, check, extract
+from pep_tools.runners import Runner
 from pep_tools.status import Phase
 
 REPO = Path(__file__).resolve().parents[3]
@@ -18,6 +19,8 @@ PLACEHOLDER = re.compile(r'<[^>]+>')
 """A placeholder of a documented command, e.g. `<name>` or `<PR base>`."""
 ALTERNATIVE = re.compile(r'\s*\|\s*[^\s\]]+')
 """An alternative after the first of a documented command, e.g. ` | --write` of `[--check | --write]`."""
+EXAMPLES = {'<n>': '1', '<runner>': 'vm'}
+"""The value a placeholder takes in a parsed command, `demo` when unlisted."""
 
 
 def core(step_id: str) -> str:
@@ -48,9 +51,14 @@ def test_the_phases_core_point_names_the_phases_in_order_and_the_rerun() -> None
     assert Phase.INTEGRATED.successor == Phase.TESTED
 
 
+def test_the_runners_core_point_names_every_runner_in_order() -> None:
+    named = re.findall('|'.join(r.value for r in Runner), core('runners').split(';')[0].lower())
+    assert named == [r.value for r in Runner]
+
+
 @pytest.mark.parametrize('command', documented_commands())
 def test_every_documented_pep_command_parses(command: str) -> None:
-    filled = PLACEHOLDER.sub(lambda m: '1' if m[0] == '<n>' else 'demo', ALTERNATIVE.sub('', command))
+    filled = PLACEHOLDER.sub(lambda m: EXAMPLES.get(m[0], 'demo'), ALTERNATIVE.sub('', command))
     words = [w for w in shlex.split(filled.replace('[', ' ').replace(']', ' ')) if w not in {'…', '...'}]
     try:
         parser().parse_args(words)

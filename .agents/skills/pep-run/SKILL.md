@@ -5,15 +5,17 @@ description: Build or test-run a pep (a pipeline in pep/pipelines/<name>/): wire
 
 # Building and test-running a pep
 
-A pep's DAG is an ordinary staging DAG whose steps run the pep's own commands. Three
-examples run on test, each with a DAG folder of the same name: `pep/pipelines/smoke_dataproc`,
-`pep/pipelines/smoke_batch` and `pep/pipelines/smoke_vm`. Copy from the one closest to the
-pep. The process around this work (approval PRs, the status file) is in `pep/AGENTS.md`.
+A pep's DAG is an ordinary staging DAG whose steps run the pep's own commands.
+`pep scaffold <name> --runs-on dataproc|batch|vm`, repeated for each runner the pep
+needs, starts it from working code: a command line that writes a small dataset, its
+test, the install script or Dockerfile, and the DAG's setup and one step per runner.
+Replace the example steps with the pep's own. The process around this work (approval
+PRs, the status file) is in `pep/AGENTS.md`.
 
 ## Core
 
 1. [entry] A pep runs as `python -m pep_<name>`, with every input and output path an argument.
-2. [runners] A step runs on Dataproc (an install script and a job file, copied by setup), on Batch or on a VM (the pep's Dockerfile, built by setup).
+2. [runners] A step runs on Dataproc (an install script and a job file, copied by setup), on Batch or on a VM (the pep's Dockerfile, built by setup); `pep scaffold <name> --runs-on <runner>` writes each.
 3. [refs] `pep_ref` is a full commit SHA on test and a release tag on prod, quoted in YAML.
 4. [images] An image tag is the short SHA on test and the date version on prod, and each tag is built once.
 5. [test-run] A test run writes to a new, empty output folder and leaves no cluster or VM.
