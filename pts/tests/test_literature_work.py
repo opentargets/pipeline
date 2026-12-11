@@ -1,13 +1,22 @@
 """Grouping literature records into works, on small frames in the shape of `literature_record`."""
 
+from datetime import date
 from typing import Any
 
 import polars as pl
 
-from pts.transformers.literature_work import base_doi, components, edges, works
+from pts.transformers.literature_work import (
+    base_doi,
+    components,
+    edges,
+    lost_ids,
+    merged_works,
+    single_works,
+    works,
+)
 
 XREFS = pl.List(pl.Struct({'id': pl.String, 'source': pl.String}))
-LINKS = pl.List(pl.Struct({'type': pl.String, 'source': pl.String, 'id': pl.String}))
+LINKS = pl.List(pl.Struct({'type': pl.String, 'source': pl.String, 'id': pl.String, 'note': pl.String}))
 VERSIONS = pl.List(pl.Struct({'id': pl.String, 'source': pl.String}))
 SCHEMA = {
     'source': pl.String,
@@ -17,20 +26,31 @@ SCHEMA = {
     'publicationTypes': pl.List(pl.String),
     'links': LINKS,
     'versions': VERSIONS,
+    'versionNumber': pl.Int32,
+    'publicationDate': pl.Date,
+    'abstract': pl.String,
+    'authors': pl.List(pl.String),
+    'qualityControls': pl.List(pl.String),
 }
 
 
 def _record(source: str, id_: str, title: str, **fields: Any) -> dict[str, Any]:
+    own = {'MED': 'pubmed', 'PMC': 'pmc', 'PPR': 'europepmc'}[source]
     dois = [{'id': doi, 'source': 'doi'} for doi in fields.pop('dois', [])]
     arxiv = [{'id': a, 'source': 'arxiv'} for a in fields.pop('arxiv', [])]
     return {
         'source': source,
         'id': id_,
-        'dbXrefs': dois + arxiv,
+        'dbXrefs': [{'id': id_, 'source': own}, *dois, *arxiv],
         'title': title,
         'publicationTypes': fields.pop('types', ['ARTICLE']),
-        'links': [{'type': t, 'source': s, 'id': i} for t, s, i in fields.pop('links', [])],
+        'links': [{'type': t, 'source': s, 'id': i, 'note': None} for t, s, i in fields.pop('links', [])],
         'versions': [{'id': v, 'source': 'PPR'} for v in fields.pop('versions', [])],
+        'versionNumber': fields.pop('version', None),
+        'publicationDate': fields.pop('date', None),
+        'abstract': fields.pop('abstract', None),
+        'authors': fields.pop('authors', []),
+        'qualityControls': fields.pop('flags', []),
     }
 
 
@@ -80,6 +100,7 @@ def test_edges() -> None:
         ('MED:2', 'PPR:PPR3', 'ppr_med_doi'): (True, 'med_preprint'),
         ('PPR:PPR4', 'PPR:PPR5', 'version'): (False, 'version_ids_differ'),
         ('MED:3', 'PPR:PPR6', 'ppr_med_doi'): (True, 'linked'),
+        ('MED:3', 'PPR:PPR6', 'published_version'): (True, 'preprint_of'),
         ('MED:4', 'PPR:PPR7', 'ppr_med_doi'): (True, 'single_copy'),
         ('MED:5', 'PPR:PPR7', 'ppr_med_doi'): (False, 'not_the_copy'),
         ('PPR:PPR8', 'PPR:PPR9', 'arxiv_version'): (True, 'arxiv_version'),
@@ -189,3 +210,102 @@ def test_a_work_with_two_unrelated_published_records_is_rejected() -> None:
     found = works(edges(records), records)
     assert set(found.get_column('reason')) == {'several_published'}
     assert (found.get_column('workSize') == 1).all()
+
+
+def _frame(*records: dict[str, Any]) -> pl.LazyFrame:
+    return pl.LazyFrame(list(records), schema=SCHEMA, orient='row')
+
+
+PUBLISHED = (
+    # two versions of a preprint, the second linked to the article it was published as, which links it back
+    _record('PPR', 'PPR1', 'A', dois=['10.21203/a/v1'], versions=['PPR2'], version=1, abstract='first draft',
+            authors=['Kim', 'Lee'], date=date(2020, 1, 1)),
+    _record('PPR', 'PPR2', 'A', dois=['10.21203/a/v2'], versions=['PPR1'], version=2, abstract='second draft',
+            authors=['Kim', 'Lee', 'Park'], flags=['withdrawn'], date=date(2020, 3, 1),
+            links=[('Preprint of', 'MED', '1'), ('Comment in', 'MED', '9')]),
+    _record('MED', '1', 'A', dois=['10.1/a'], links=[('Preprint in', 'PPR', 'PPR2')], date=date(2019, 12, 1)),
+    _record('MED', '9', 'Comment on A'),
+)
+
+
+def test_a_preprint_and_its_published_version_are_one_work() -> None:
+    records = _frame(*PUBLISHED)
+    found_edges = edges(records).filter(pl.col('type') == 'published_version')
+    assert set(found_edges.select('a', 'b', 'accepted', 'reason', 'published').iter_rows()) == {
+        ('MED:1', 'PPR:PPR2', True, 'preprint_of', 'MED:1'),
+        ('MED:1', 'PPR:PPR2', True, 'preprint_in', 'MED:1'),
+    }
+    found = works(edges(records), records)
+    assert {(r['id'], r['workId'], r['rank']) for r in found.to_dicts()} == {
+        ('1', 'MED:1', 1),
+        ('PPR2', 'MED:1', 2),
+        ('PPR1', 'MED:1', 3),
+    }
+
+
+def test_preprint_links_to_several_published_works_are_rejected() -> None:
+    records = _frame(
+        _record('PPR', 'PPR1', 'A', dois=['10.21203/a/v1'], versions=['PPR2'], links=[('Preprint of', 'MED', '1')]),
+        _record('PPR', 'PPR2', 'A', dois=['10.21203/a/v2'], versions=['PPR1'], links=[('Preprint of', 'MED', '2')]),
+        _record('MED', '1', 'A'),
+        _record('MED', '2', 'B'),
+    )
+    found = edges(records)
+    assert set(found.filter(pl.col('type') == 'published_version').get_column('reason')) == {
+        'several_published_targets'
+    }
+    assert {(r['id'], r['workId']) for r in works(found, records).to_dicts()} == {
+        ('PPR1', 'PPR:PPR1'),
+        ('PPR2', 'PPR:PPR1'),
+    }
+
+
+def test_a_preprint_link_to_a_preprint_is_rejected() -> None:
+    records = _frame(
+        _record('PPR', 'PPR1', 'A', links=[('Preprint of', 'PPR', 'PPR2')]),
+        _record('PPR', 'PPR2', 'A'),
+    )
+    assert edges(records).select('accepted', 'reason').row(0) == (False, 'target_is_preprint')
+
+
+def test_merged_works() -> None:
+    records = _frame(*PUBLISHED)
+    members = works(edges(records), records)
+    lost = lost_ids(records)
+    (work,) = merged_works(records, members, lost).collect().to_dicts()
+    assert work['source'] == 'MED'
+    assert work['id'] == '1'
+    # the published record's values first; what it lacks comes from the latest preprint version, lists whole
+    assert work['publicationDate'] == date(2019, 12, 1)
+    assert work['abstract'] == 'second draft'
+    assert work['authors'] == ['Kim', 'Lee', 'Park']
+    assert work['versions'] == [{'id': 'PPR1', 'source': 'PPR'}]
+    # what the work is comes from the published record alone: the preprint's withdrawal is not the article's
+    assert work['publicationTypes'] == ['ARTICLE']
+    assert work['qualityControls'] == []
+    # links within the work are dropped, links out of it kept
+    assert [(link['type'], link['id']) for link in work['links']] == [('Comment in', '9')]
+    assert work['dbXrefs'] == [{'id': '1', 'source': 'pubmed'}, {'id': '10.1/a', 'source': 'doi'}]
+    assert work['mergedDbXrefs'] == [
+        {'id': 'PPR2', 'source': 'europepmc'},
+        {'id': '10.21203/a/v2', 'source': 'doi'},
+        {'id': 'PPR1', 'source': 'europepmc'},
+        {'id': '10.21203/a/v1', 'source': 'doi'},
+    ]
+
+
+def test_ids_of_missing_versions_are_kept() -> None:
+    records = _frame(
+        _record(
+            'PPR', 'PPR1', 'A', types=['PREPRINT'], links=[('Preprint of', 'MED', '404'), ('Comment in', 'MED', '405')]
+        ),
+        _record('MED', '1', 'B', links=[('Preprint in', 'PPR', 'PPR404')]),
+        _record('MED', '2', 'C', types=['PREPRINT'], links=[('Update in', 'PMC', 'PMC404'), ('Update in', 'AGR', '1')]),
+    )
+    members = works(edges(records), records)
+    singles = single_works(records, members, lost_ids(records)).collect()
+    assert {(r['id'], tuple((x['source'], x['id']) for x in r['mergedDbXrefs'])) for r in singles.to_dicts()} == {
+        ('PPR1', (('pubmed', '404'),)),
+        ('1', (('europepmc', 'PPR404'),)),
+        ('2', (('pmc', 'PMC404'),)),
+    }
