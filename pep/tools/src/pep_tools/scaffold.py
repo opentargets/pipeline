@@ -28,8 +28,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from pep_tools.errors import LockError, NoReleaseError, PepExistsError, RepositoryError
-from pep_tools.names import PepName
+from pep_tools.errors import LockError, MemberExistsError, NoReleaseError, RepositoryError
+from pep_tools.names import MemberName
 from pep_tools.repository import DAGS, MAKEFILE, PIPELINES, STATUS_FILE, git
 
 TOOLS_PYPROJECT = 'pep/tools/pyproject.toml'
@@ -83,7 +83,7 @@ def test_the_package_imports() -> None:
 '''
 
 STATUS = """\
-pep = "{name}"
+member = "{name}"
 phase = "due-diligence"
 """
 
@@ -183,19 +183,19 @@ def scaffold(repo: Path, name: str, add_pts: bool = False, lock: Lock | None = N
     pins.
 
     Raises:
-        InvalidPepNameError: If `name` is not snake_case.
-        PepExistsError: If the pep, or a DAG with its name, exists.
+        InvalidMemberNameError: If `name` is not snake_case.
+        MemberExistsError: If the pep, or a DAG with its name, exists.
         NoReleaseError: With `add_pts`, if the repository has no pts release tag.
         RepositoryError: If the repository has no pep-tools to copy the tool pins from.
         LockError: If the lock fails.
     """
-    pep = PepName.of(name)
+    pep = MemberName.of(name)
     module = repo / PIPELINES / name
     folders = (module, repo / DAGS / name)
     if existing := [f for f in folders if f.exists()]:
-        raise PepExistsError(f'{existing[0].relative_to(repo).as_posix()} exists')
+        raise MemberExistsError(f'{existing[0].relative_to(repo).as_posix()} exists')
     if dag := _dag_named(repo, name):
-        raise PepExistsError(f'{dag} defines the DAG {name}')
+        raise MemberExistsError(f'{dag} defines the DAG {name}')
     tools = _tools(repo)
     lock = lock or partial(_uv_lock, uv=_uv_pin(tools))
     files = _files(repo, pep, tools, [_pts_requirement(repo)] if add_pts else [])
@@ -249,7 +249,7 @@ def _add_to_workspace(repo: Path, name: str) -> str | None:
     return None
 
 
-def _files(repo: Path, pep: PepName, tools: dict[str, Any], requirements: list[str]) -> dict[Path, str]:
+def _files(repo: Path, pep: MemberName, tools: dict[str, Any], requirements: list[str]) -> dict[Path, str]:
     """The files of a new pep, by path, with their text."""
     module = repo / PIPELINES / pep.folder
     return {
@@ -294,7 +294,7 @@ def _uv_pin(tools: dict[str, Any]) -> str:
     >>> _uv_pin({'build-system': {'requires': ['uv_build>=0.13.13,<0.14.0']}})
     '0.13.13'
     """
-    requirement = next(r for r in tools['build-system']['requires'] if r.startswith('uv_build'))
+    requirement = next((r for r in tools['build-system']['requires'] if r.startswith('uv_build')), '')
     if not (found := re.search(r'>=\s*([0-9][0-9.]*)', requirement)):
         raise RepositoryError(f'the uv_build requirement {requirement!r} of {TOOLS_PYPROJECT} has no lower bound')
     return found[1]

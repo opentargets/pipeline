@@ -7,7 +7,7 @@ import pytest
 
 from pep_tools.cli import main
 from pep_tools.errors import InvalidExpectationsError
-from pep_tools.expectations import DOCUMENTS, SNAPSHOT, Expectation, check, extract, write
+from pep_tools.expectations import DOCUMENTS, SNAPSHOT, check, extract, write
 
 GUIDE = """# pep
 
@@ -41,14 +41,6 @@ def test_the_core_points_are_listed_by_file_and_number(repo: Path) -> None:
         '2:files:Each member holds facts.md, decisions.md and status.toml: in every phase.:pep/AGENTS.md',
         '3:tools:pep-tools runs on the Python standard library alone.:pep/AGENTS.md',
     ]
-
-
-def test_a_line_keeps_colons_in_its_text() -> None:
-    line = '2:files:Each member holds facts.md, decisions.md and status.toml: in every phase.:pep/AGENTS.md'
-    assert Expectation.parse(line) == Expectation(
-        2, 'files', 'Each member holds facts.md, decisions.md and status.toml: in every phase.', 'pep/AGENTS.md'
-    )
-    assert Expectation.parse(line).line == line
 
 
 def test_the_snapshot_is_written_and_then_checks_clean(repo: Path) -> None:

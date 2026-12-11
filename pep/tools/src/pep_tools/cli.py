@@ -28,11 +28,14 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
             case 'status', 'advance':
                 path = status.advance(repo, args.name, args.phase, args.pr, args.merged)
                 moved = status.Status.from_toml(path.read_text())
-                print(f'{path.relative_to(repo).as_posix()}: {moved.pep} moved to {moved.phase}')  # noqa: T201
+                print(f'{path.relative_to(repo).as_posix()}: {moved.member} moved to {moved.phase}')  # noqa: T201
                 return 0
             case 'release', 'cut':
                 tag = release.cut(repo, args.name, args.remote)
                 print(f'pushed {tag} to {args.remote}')  # noqa: T201
+                return 0
+            case 'release', 'latest':
+                print(release.latest(repo, args.name, args.remote))  # noqa: T201
                 return 0
             case 'release', 'check':
                 problems = [p for tag in args.tags for p in release.check_tag(repo, tag, args.remote)]
@@ -59,7 +62,7 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog='pep', description='Tools of the platform ephemeral pipelines.')
     commands = root.add_subparsers(dest='command', required=True)
     scaffold_parser = commands.add_parser('scaffold', parents=[repo_option], help='create a member')
-    scaffold_parser.add_argument('name', help='snake_case name of the pep, e.g. ukb_ppp')
+    scaffold_parser.add_argument('name', help='snake_case name of the member, e.g. ukb_ppp')
     scaffold_parser.add_argument('--add-pts', action='store_true', help='depend on pts at its latest release tag')
     status_parser = commands.add_parser('status', parents=[repo_option], help='summarise or check the members')
     status_commands = status_parser.add_subparsers(dest='action')
@@ -70,16 +73,19 @@ def parser() -> argparse.ArgumentParser:
     advance_parser.add_argument('phase', type=status.Phase, choices=list(status.Phase), help='the phase to move to')
     advance_parser.add_argument('--pr', type=int, help='number of the PR that makes the move')
     advance_parser.add_argument('--merged', type=dt.date.fromisoformat, help='day of the merge (default: today)')
-    release_parser = commands.add_parser('release', help='check the release tags of the members')
+    release_parser = commands.add_parser('release', help='cut, find and check the release tags of the members')
     release_commands = release_parser.add_subparsers(dest='action', required=True)
     release_cut = release_commands.add_parser(
         'cut', parents=[repo_option], help="tag the remote's main with a member's next release and push it"
     )
     release_cut.add_argument('name', help='name of the member, e.g. ukb_ppp')
     release_cut.add_argument('--remote', default='origin', help='the remote to tag the main of and push to')
-    release_check = release_commands.add_parser(
-        'check', parents=[repo_option], help='check member release tags before they are pushed'
+    release_latest = release_commands.add_parser(
+        'latest', parents=[repo_option], help="print a member's latest release tag on the remote"
     )
+    release_latest.add_argument('name', help='name of the member, e.g. ukb_ppp')
+    release_latest.add_argument('--remote', default='origin', help='the remote to fetch the tags from')
+    release_check = release_commands.add_parser('check', parents=[repo_option], help='check member release tags')
     release_check.add_argument('tags', nargs='+', help='release tags, e.g. pep-ukb-ppp@v2026.12.11')
     release_check.add_argument('--remote', default='origin', help='the remote whose main the tags must be on')
     expectations_parser = commands.add_parser(

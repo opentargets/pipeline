@@ -10,22 +10,21 @@ datasource → member (pep) → outputs in GCS → pis input → pts → pos
 - Each pipeline is a **member**: a folder `pep/pipelines/<member>/` and a staging DAG in
   `orchestration/src/orchestration/dags/<member>/`.
 - Agents investigate, build and run members. People approve each phase by merging a PR.
-- The core points below are the contract, checked in CI. Everything else is the agent's
-  choice.
+- The core points below are the contract, checked by pep-tools and CI. Everything
+  else is the agent's choice.
 
 **How to do the work** (scaffold, write, test, release, run): the `pep-run` skill,
 `.agents/skills/pep-run/SKILL.md`.
 
 ## Core
 
-1. [member] A member is one uv project in `pep/pipelines/<member>/`, run by a staging DAG in `orchestration/src/orchestration/dags/<member>/`.
-2. [up] A member may depend on up (pis, pts, datamodels, pep-tools) from a release tag; up never depends on a member and changes only for reused functionality.
+1. [member] A member is one uv project in `pep/pipelines/<member>/`, run from the test phase on by a staging DAG in `orchestration/src/orchestration/dags/<member>/`.
+2. [up] Dependencies flow one way, from a member to up (pis, pts, datamodels, pep-tools) at a release tag; up changes only for reused functionality.
 3. [files] `facts.md`, `decisions.md` and `status.toml` exist in every member, in every phase.
-4. [phases] The phases are due-diligence, development, test and prod, each reached by its own approved PR; from prod a member may return to any earlier phase.
+4. [phases] The phases are due-diligence, development, test and prod, each reached by its own approved PR; from test a member may return to development, and from prod to any earlier phase.
 5. [makefile] From development on, a member has a `Makefile`, and CI runs its `dev`, `test` and `lint` targets on every PR that touches it.
 6. [release] After a development PR merges, the agent runs `pep release cut <member>`, which tags main's commit `pep-<kebab>@v<date>`; CI checks every pushed member tag.
-7. [refs] The test and prod phases run the member's latest release tag; work before them may run any pushed commit by its full SHA.
-8. [tools] pep-tools runs on the Python standard library alone.
+7. [tools] pep-tools runs on the Python standard library alone.
 
 ## The three parts
 
@@ -41,10 +40,11 @@ datasource → member (pep) → outputs in GCS → pis input → pts → pos
 | --- | --- |
 | `due-diligence` | `facts.md`, `decisions.md`, `status.toml`: the investigation of the source. |
 | `development` | The code, its tests and the `Makefile`. A release is cut after the merge. |
-| `test` | The staging DAG at the latest release, run on the test environment. |
+| `test` | The staging DAG at the latest release (`pep release latest <member>`), run on the test environment. |
 | `prod` | The same release on the prod environment, run after the merge. |
 
 - One phase forward per approved PR.
+- From `test`, back to `development`: a fix found in the test run, or a release forgotten.
 - From `prod`, back to any earlier phase: a new source release → `due-diligence`; a code
   fix or a lock refresh → `development`; a DAG change → `test`.
 - Work after the prod run (data checks, cost, docs, output promotion, the pis or pts
@@ -55,8 +55,8 @@ datasource → member (pep) → outputs in GCS → pis input → pts → pos
 
 - **up** is the unified-pipeline packages: pis, pts and datamodels, with pep-tools. They
   are libraries, maintained for as long as their features exist.
-- A member may depend on an up package from its release tag. An up package never depends
-  on a member; a test in `scripts/tests` fails when one does.
+- A member may depend on an up package from its release tag. Dependencies flow member →
+  up only; a test in `scripts/tests` fails when an up package depends on a member.
 - Up changes only for reused functionality. A member that needs something new writes it
   in its own code. The one change a member brings to up is the config that adds its
   outputs as pis or pts inputs.

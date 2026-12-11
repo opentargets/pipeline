@@ -8,7 +8,7 @@ import pytest
 
 from pep_tools.cli import main
 from pep_tools.errors import ReleaseError
-from pep_tools.release import check_tag, cut
+from pep_tools.release import check_tag, cut, latest
 
 TAG = 'pep-ukb-ppp@v2026.12.11'
 DAY = dt.date(2026, 12, 11)
@@ -24,7 +24,7 @@ def phase(repo: Path, value: str) -> str:
     folder.mkdir(parents=True, exist_ok=True)
     for name in ('facts.md', 'decisions.md', 'Makefile'):
         (folder / name).write_text('')
-    (folder / 'status.toml').write_text(f'pep = "ukb_ppp"\nphase = "{value}"\n')
+    (folder / 'status.toml').write_text(f'member = "ukb_ppp"\nphase = "{value}"\n')
     git(repo, 'add', '-A')
     git(repo, 'commit', '-q', '--allow-empty', '-m', f'ukb_ppp to {value}')
     return git(repo, 'rev-parse', 'HEAD').strip()
@@ -115,3 +115,30 @@ def test_cut_refuses_a_member_not_at_development_and_leaves_no_tag(repo: Path) -
 def test_cut_on_the_command_line(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(['release', 'cut', 'ukb_ppp', '--repo', str(repo)]) == 0
     assert capsys.readouterr().out.startswith('pushed pep-ukb-ppp@v')
+
+
+def test_a_failed_push_keeps_no_tag_here(repo: Path) -> None:
+    git(repo, 'remote', 'set-url', '--push', 'origin', str(repo.parent / 'nowhere.git'))
+    with pytest.raises(ReleaseError, match='is not pushed to origin, and not kept here'):
+        cut(repo, 'ukb_ppp', today=DAY)
+    assert git(repo, 'tag', '--list', 'pep-ukb-ppp@v*') == ''
+
+
+def test_a_stale_local_tag_gives_way_to_the_remote_one(repo: Path) -> None:
+    assert cut(repo, 'ukb_ppp', today=DAY) == TAG
+    git(repo, 'tag', '-f', TAG, 'HEAD~1')
+    assert cut(repo, 'ukb_ppp', today=DAY) == f'{TAG}.1'
+    assert git(repo, 'rev-parse', f'{TAG}^{{commit}}') == git(repo, 'rev-parse', 'origin/main')
+
+
+def test_latest_is_the_highest_date_version_on_the_remote(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    for day in (dt.date(2026, 12, 9), DAY, DAY):
+        cut(repo, 'ukb_ppp', today=day)
+    assert latest(repo, 'ukb_ppp') == f'{TAG}.1'
+    assert main(['release', 'latest', 'ukb_ppp', '--repo', str(repo)]) == 0
+    assert capsys.readouterr().out == f'{TAG}.1\n'
+
+
+def test_latest_of_a_member_without_a_release_is_an_error(repo: Path) -> None:
+    with pytest.raises(ReleaseError, match='ukb_ppp has no release'):
+        latest(repo, 'ukb_ppp')

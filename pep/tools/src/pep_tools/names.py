@@ -3,7 +3,7 @@
 A member has one snake_case name, its folder under `pep/pipelines/` and its
 DAG folder. Its distribution and release tags use the kebab-case spelling.
 
->>> PepName.of('ukb_ppp').distribution
+>>> MemberName.of('ukb_ppp').distribution
 'pep-ukb-ppp'
 """
 
@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import Self
 
-from pep_tools.errors import InvalidPepNameError
+from pep_tools.errors import InvalidMemberNameError
 
 SNAKE_CASE = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*')
 """A snake_case name: lowercase words of letters and digits joined by single underscores."""
@@ -25,10 +25,10 @@ DATE_VERSION = re.compile(r'(?P<year>\d{4})\.(?P<month>[1-9]\d?)\.(?P<day>[1-9]\
 
 
 @dataclass(frozen=True)
-class PepName:
+class MemberName:
     """The name of a member, e.g. `ukb_ppp`.
 
-    >>> PepName.of('ukb_ppp').is_release_tag('pep-ukb-ppp@v2026.12.10.1')
+    >>> MemberName.of('ukb_ppp').is_release_tag('pep-ukb-ppp@v2026.12.10.1')
     True
     """
 
@@ -39,23 +39,23 @@ class PepName:
     def of(cls, name: str) -> Self:
         """The name `name`, if it is snake_case.
 
-        >>> PepName.of('UkbPpp')  # doctest: +IGNORE_EXCEPTION_DETAIL
+        >>> MemberName.of('UkbPpp')  # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
-        pep_tools.errors.InvalidPepNameError: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp
+        pep_tools.errors.InvalidMemberNameError: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp
         """
         if not SNAKE_CASE.fullmatch(name):
-            raise InvalidPepNameError(f'{name!r} is not a snake_case name, e.g. ukb_ppp')
+            raise InvalidMemberNameError(f'{name!r} is not a snake_case name, e.g. ukb_ppp')
         if name in RESERVED:
-            raise InvalidPepNameError(f'{name!r} is reserved: pep-{name} is the name of another package')
+            raise InvalidMemberNameError(f'{name!r} is reserved: pep-{name} is the name of another package')
         if len(name) > MAX_LENGTH:
-            raise InvalidPepNameError(f'{name!r} is longer than {MAX_LENGTH} characters')
+            raise InvalidMemberNameError(f'{name!r} is longer than {MAX_LENGTH} characters')
         return cls(name)
 
     @property
     def distribution(self) -> str:
         """The distribution name, which also prefixes the release tags.
 
-        >>> PepName.of('ukb_ppp').distribution
+        >>> MemberName.of('ukb_ppp').distribution
         'pep-ukb-ppp'
         """
         return 'pep-' + self.folder.replace('_', '-')
@@ -64,7 +64,7 @@ class PepName:
     def module(self) -> str:
         """The import package.
 
-        >>> PepName.of('ukb_ppp').module
+        >>> MemberName.of('ukb_ppp').module
         'pep_ukb_ppp'
         """
         return f'pep_{self.folder}'
@@ -72,7 +72,7 @@ class PepName:
     def is_release_tag(self, tag: str) -> bool:
         """Whether `tag` is a release tag of this pep, `<distribution>@v<date version>`.
 
-        >>> name = PepName.of('ukb_ppp')
+        >>> name = MemberName.of('ukb_ppp')
         >>> name.is_release_tag('pep-ukb-ppp@v2026.12.9'), name.is_release_tag('pep-ukb-ppp@v2026.12.09')
         (True, False)
         >>> name.is_release_tag('pep-ukb-ppp@v2026.13.1'), name.is_release_tag('pep-ukb-ppp@v0.0.0.dev1')

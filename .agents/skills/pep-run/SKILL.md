@@ -18,12 +18,13 @@ Each phase ends with a PR. A person approves it by merging.
 2. **development**
    - Write the code in `src/pep_<member>/` and its tests in `test/`.
    - `make -C pep/pipelines/<member> dev test lint` until it passes.
-   - `pep status advance <member> development --pr <n>`, then open the PR.
+   - Open the PR, then add the move with its number: `pep status advance <member> development --pr <n>`.
    - After the merge: `pep release cut <member>`.
 3. **test**
    - Write the staging DAG (see *Writing the DAG*), with `pep_ref` set to the latest release tag.
    - Run it on the test environment.
    - Put the run's report in the PR. `pep status advance <member> test --pr <n>`.
+   - A fix found in the test run, or a release forgotten: move back to `development`, fix it, cut a new release.
 4. **prod**
    - Point the prod environment at the same tag. `pep status advance <member> prod --pr <n>`.
    - After the merge, run on prod. Report the results and the cost.
@@ -54,7 +55,7 @@ pep/pipelines/<member>/
 ├── docs/
 ├── assets/
 ├── data/
-└── Dockerfile        # or setup.sh: what the runner needs, added by you
+└── Dockerfile        # or install.sh: what the runner needs, added by you
 ```
 
 The scaffold writes all but the last line.
@@ -91,12 +92,12 @@ steps: {}         # kind: dataproc | batch | vm
 
 Both are `setup` entries.
 
-- **Copy a script from the repo** (Dataproc). Put `setup.sh` in the member:
+- **Copy a script from the repo** (Dataproc). Put `install.sh` in the member:
 
   ```yaml
   setup:
-    - from: https://raw.githubusercontent.com/opentargets/pipeline/{{pep_ref}}/pep/pipelines/<member>/setup.sh
-      to: '{{output}}/bin/setup.sh'
+    - from: https://raw.githubusercontent.com/opentargets/pipeline/{{pep_ref}}/pep/pipelines/<member>/install.sh
+      to: '{{output}}/bin/install.sh'
   ```
 
   - Use it as the cluster's init action (`init_actions_uris`).
@@ -116,14 +117,14 @@ Both are `setup` entries.
   - Cloud Build builds it at the ref, and skips it when the image exists.
   - Batch and VM steps run `{{image}}`.
 
-Example of both, with a step on each runner: `scripts/tests/fixtures/e2e_demo/` (member code) and `scripts/tests/fixtures/e2e_demo_dag/` (its DAG). They are test fixtures, not templates.
+Example of both, with a step on each runner: `scripts/tests/fixtures/e2e_demo/` (member code) and `scripts/tests/fixtures/e2e_demo_dag/` (its DAG). Copy their shape; they are test fixtures.
 
 ### Refs and images
 
 | When | `pep_ref` | Image tag |
 | --- | --- | --- |
 | Before `test` | a pushed commit, full SHA, quoted | its short SHA |
-| `test` and `prod` | the latest release tag, `git tag --list 'pep-<kebab>@v*'` | the tag's date version |
+| `test` and `prod` | the latest release tag, `pep release latest <member>` | the tag's date version |
 
 An image tag is built once: new code needs a new commit or release.
 
@@ -154,6 +155,7 @@ pep scaffold <member> [--add-pts]
 pep status check --base origin/main
 pep status advance <member> <phase> [--pr <n>]
 pep release cut <member>
+pep release latest <member>
 pep release check <tag>
 pep expectations [--check | --write]
 ```

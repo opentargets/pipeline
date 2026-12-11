@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from pep_tools.cli import main
-from pep_tools.errors import InvalidPepNameError, LockError, PepExistsError
+from pep_tools.errors import InvalidMemberNameError, LockError, MemberExistsError
 from pep_tools.repository import DAGS
 from pep_tools.scaffold import scaffold
 from pep_tools.status import check
@@ -148,7 +148,7 @@ def test_a_workspace_without_the_root_folder_is_left_alone(repo: Path, capsys: p
 
 def test_an_existing_pep_is_not_overwritten(repo: Path) -> None:
     scaffold(repo, 'ukb_ppp', lock=fake_lock)
-    with pytest.raises(PepExistsError, match='pep/pipelines/ukb_ppp exists'):
+    with pytest.raises(MemberExistsError, match='pep/pipelines/ukb_ppp exists'):
         scaffold(repo, 'ukb_ppp', lock=fake_lock)
 
 
@@ -196,9 +196,9 @@ def test_a_rollback_keeps_folders_that_existed_before(repo: Path) -> None:
 def test_a_name_that_is_already_a_dag_id_is_rejected(repo: Path) -> None:
     (repo / DAGS / 'release.py').write_text("with DAG(dag_id='release') as dag:\n    pass\n")
     (repo / DAGS / 'clinical.py').write_text("DAG(dag_id='clinical_staging')\n")
-    with pytest.raises(PepExistsError, match=f'{DAGS}/release.py defines the DAG release'):
+    with pytest.raises(MemberExistsError, match=f'{DAGS}/release.py defines the DAG release'):
         scaffold(repo, 'release', lock=fake_lock)
-    with pytest.raises(PepExistsError, match=f'{DAGS}/clinical.py defines the DAG clinical_staging'):
+    with pytest.raises(MemberExistsError, match=f'{DAGS}/clinical.py defines the DAG clinical_staging'):
         scaffold(repo, 'clinical_staging', lock=fake_lock)
 
 
@@ -216,7 +216,7 @@ def test_a_final_pts_release_is_newer_than_its_candidates(repo: Path) -> None:
 
 
 def test_a_name_longer_than_forty_characters_is_rejected(repo: Path) -> None:
-    with pytest.raises(InvalidPepNameError, match='longer than 40 characters'):
+    with pytest.raises(InvalidMemberNameError, match='longer than 40 characters'):
         scaffold(repo, 'a' * 41, lock=fake_lock)
 
 
@@ -245,5 +245,5 @@ def test_an_existing_workspace_entry_with_other_spacing_is_kept(repo: Path) -> N
 
 
 def test_the_name_of_pep_tools_is_reserved(repo: Path) -> None:
-    with pytest.raises(InvalidPepNameError, match="'tools' is reserved"):
+    with pytest.raises(InvalidMemberNameError, match="'tools' is reserved"):
         scaffold(repo, 'tools', lock=fake_lock)

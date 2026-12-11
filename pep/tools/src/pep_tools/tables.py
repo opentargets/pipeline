@@ -1,6 +1,6 @@
 """Checks of the tables read from TOML: their keys and the types of their values.
 
->>> string({'pep': 'ukb_ppp'}, 'pep')
+>>> string({'member': 'ukb_ppp'}, 'member')
 'ukb_ppp'
 """
 
@@ -14,7 +14,7 @@ from pep_tools.errors import InvalidTableError
 def keys(mapping: dict[str, Any], required: set[str], optional: set[str]) -> None:
     """The check that `mapping` holds the `required` keys, and no key outside `required` and `optional`.
 
-    >>> keys({'pep': 'ukb_ppp'}, required={'pep', 'phase'}, optional=set())  # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> keys({'member': 'ukb_ppp'}, required={'member', 'phase'}, optional=set())  # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
     pep_tools.errors.InvalidTableError: missing key phase
     """

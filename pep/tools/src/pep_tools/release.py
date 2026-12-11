@@ -1,4 +1,4 @@
-"""The release tags of the members: `pep release cut <member>` and `pep release check <tag>…`.
+"""The release tags of the members: `pep release cut | latest <member>` and `pep release check <tag>…`.
 
 A member is released by its agent: after a development PR merges, the agent runs
 `pep release cut <member>`, which tags the remote's main `pep-<kebab>@v<YYYY.M.D>`, with
@@ -17,10 +17,10 @@ import datetime as dt
 from pathlib import Path
 
 from pep_tools import repository
-from pep_tools.errors import InvalidPepNameError, InvalidStatusError, ReleaseError
-from pep_tools.names import PepName
+from pep_tools.errors import InvalidMemberNameError, InvalidStatusError, ReleaseError
+from pep_tools.names import MemberName
 from pep_tools.repository import PIPELINES, STATUS_FILE, Git
-from pep_tools.status import Phase, Status, members
+from pep_tools.status import Phase, Status, member_folders
 
 TAG_PREFIX = 'pep-'
 """The prefix of every member's release tags."""
@@ -34,24 +34,47 @@ def cut(repo: Path, name: str, remote: str = 'origin', today: dt.date | None = N
     Raises:
         ReleaseError: If the remote cannot be fetched, the tag fails its check, or the push fails.
     """
-    member = PepName.of(name)
-    if (fetched := git(repo, 'fetch', '-q', '--tags', remote, 'main')).returncode != 0:
-        raise ReleaseError(f'cannot fetch {remote}: {fetched.stderr.strip()}')
-    tag = next_tag(member, git(repo, 'tag', '--list', f'{member.distribution}@v*').stdout.split(), today)
+    member = MemberName.of(name)
+    tag = next_tag(member, _fetched_tags(repo, member, remote, git), today)
     if (made := git(repo, 'tag', tag, f'{remote}/main')).returncode != 0:
         raise ReleaseError(f'cannot tag {remote}/main {tag}: {made.stderr.strip()}')
     if problems := check_tag(repo, tag, remote, git):
         git(repo, 'tag', '-d', tag)
         raise ReleaseError(problems[0])
     if (pushed := git(repo, 'push', '-q', remote, f'refs/tags/{tag}')).returncode != 0:
-        raise ReleaseError(f'{tag} is tagged here but not pushed to {remote}: {pushed.stderr.strip()}')
+        git(repo, 'tag', '-d', tag)
+        raise ReleaseError(f'{tag} is not pushed to {remote}, and not kept here: {pushed.stderr.strip()}')
     return tag
 
 
-def next_tag(member: PepName, tags: list[str], today: dt.date | None = None) -> str:
+def latest(repo: Path, name: str, remote: str = 'origin', git: Git = repository.git) -> str:
+    """The latest release tag of the member `name` on the remote, the ref its test and prod phases run.
+
+    Raises:
+        ReleaseError: If the remote cannot be fetched, or the member has no release.
+    """
+    member = MemberName.of(name)
+    if (found := latest_tag(member, _fetched_tags(repo, member, remote, git))) is None:
+        raise ReleaseError(f'{name} has no release: cut one with pep release cut {name}')
+    return found
+
+
+def latest_tag(member: MemberName, tags: list[str]) -> str | None:
+    """The release tag of `member` with the highest date version among `tags`, if any.
+
+    >>> latest_tag(MemberName.of('ukb_ppp'), ['pep-ukb-ppp@v2026.12.9', 'pep-ukb-ppp@v2026.12.11', 'pep-x@v2027.1.1'])
+    'pep-ukb-ppp@v2026.12.11'
+    >>> latest_tag(MemberName.of('ukb_ppp'), ['pep-ukb-ppp@v2026.12.11.9', 'pep-ukb-ppp@v2026.12.11.10'])
+    'pep-ukb-ppp@v2026.12.11.10'
+    """
+    released = [t for t in tags if member.is_release_tag(t)]
+    return max(released, key=lambda t: tuple(int(p) for p in t.partition('@v')[2].split('.')), default=None)
+
+
+def next_tag(member: MemberName, tags: list[str], today: dt.date | None = None) -> str:
     """The next release tag of `member` on `today` (default: today in UTC), given its existing `tags`.
 
-    >>> name = PepName.of('ukb_ppp')
+    >>> name = MemberName.of('ukb_ppp')
     >>> next_tag(name, ['pep-ukb-ppp@v2026.12.10'], dt.date(2026, 12, 11))
     'pep-ukb-ppp@v2026.12.11'
     >>> next_tag(name, ['pep-ukb-ppp@v2026.12.11', 'pep-ukb-ppp@v2026.12.11.1'], dt.date(2026, 12, 11))
@@ -91,9 +114,16 @@ def check_tag(repo: Path, tag: str, remote: str = 'origin', git: Git = repositor
     return []
 
 
-def _member(repo: Path, tag: str) -> PepName | None:
+def _fetched_tags(repo: Path, member: MemberName, remote: str, git: Git) -> list[str]:
+    """The tags of `member` once the remote's main and tags are fetched, the remote's winning over stale local ones."""
+    if (fetched := git(repo, 'fetch', '-q', '--tags', '--force', remote, 'main')).returncode != 0:
+        raise ReleaseError(f'cannot fetch {remote}: {fetched.stderr.strip()}')
+    return git(repo, 'tag', '--list', f'{member.distribution}@v*').stdout.split()
+
+
+def _member(repo: Path, tag: str) -> MemberName | None:
     """The member whose release tag `tag` is, when it has the form of one."""
-    names = [_name(folder.name) for folder in members(repo)]
+    names = [_name(folder.name) for folder in member_folders(repo)]
     return next((name for name in names if name is not None and name.is_release_tag(tag)), None)
 
 
@@ -108,13 +138,13 @@ def _has_release_form(tag: str) -> bool:
     return name is not None and name.is_release_tag(tag)
 
 
-def _name(folder: str) -> PepName | None:
+def _name(folder: str) -> MemberName | None:
     """The name of the member in `folder`, or None when the folder name is no member name.
 
     >>> _name('ukb_ppp').distribution, _name('Ukb-PPP')
     ('pep-ukb-ppp', None)
     """
     try:
-        return PepName.of(folder)
-    except InvalidPepNameError:
+        return MemberName.of(folder)
+    except InvalidMemberNameError:
         return None

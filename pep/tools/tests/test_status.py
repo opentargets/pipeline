@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from pep_tools.cli import main
-from pep_tools.errors import InvalidStatusError, PepNotFoundError
+from pep_tools.errors import InvalidStatusError, MemberNotFoundError
+from pep_tools.repository import DAGS
 from pep_tools.status import Phase, Status, advance, check
 
 DAY = dt.date(2026, 12, 11)
@@ -17,16 +18,21 @@ def git(repo: Path, *args: str) -> str:
     return subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, check=True).stdout
 
 
-def member(repo: Path, phase: str = 'due-diligence', name: str = 'ukb_ppp', makefile: bool | None = None) -> Path:
-    """A member folder with its three files at `phase`, and a Makefile from development on unless `makefile` says."""
+def member(
+    repo: Path, phase: str = 'due-diligence', name: str = 'ukb_ppp', makefile: bool | None = None, dag: bool = True
+) -> Path:
+    """A member with its three files at `phase`, a Makefile from development on unless `makefile` says, and its DAG."""
     folder = repo / 'pep' / 'pipelines' / name
     folder.mkdir(parents=True, exist_ok=True)
     (folder / 'facts.md').write_text('# facts\n')
     (folder / 'decisions.md').write_text('# decisions\n')
-    (folder / 'status.toml').write_text(f'pep = "{name}"\nphase = "{phase}"\n')
+    (folder / 'status.toml').write_text(f'member = "{name}"\nphase = "{phase}"\n')
     (folder / 'Makefile').unlink(missing_ok=True)
     if makefile if makefile is not None else phase != 'due-diligence':
         (folder / 'Makefile').write_text('dev:\ntest:\nlint:\n')
+    if dag and phase in {'test', 'prod'}:
+        (repo / DAGS / name).mkdir(parents=True, exist_ok=True)
+        (repo / DAGS / name / 'config.yaml').write_text('env: test\n')
     return folder
 
 
@@ -68,13 +74,13 @@ def test_the_content_of_the_files_is_free(repo: Path) -> None:
 
 
 def test_an_unknown_phase_is_reported(repo: Path) -> None:
-    (member(repo) / 'status.toml').write_text('pep = "ukb_ppp"\nphase = "verifying"\n')
+    (member(repo) / 'status.toml').write_text('member = "ukb_ppp"\nphase = "verifying"\n')
     [problem] = check(repo).problems
     assert problem.startswith('pep/pipelines/ukb_ppp/status.toml: phase verifying is none of due-diligence')
 
 
 def test_a_status_naming_another_member_is_reported(repo: Path) -> None:
-    (member(repo) / 'status.toml').write_text('pep = "finngen"\nphase = "due-diligence"\n')
+    (member(repo) / 'status.toml').write_text('member = "finngen"\nphase = "due-diligence"\n')
     assert check(repo).problems == (
         'pep/pipelines/ukb_ppp: status.toml names the member finngen, not ukb_ppp, its folder',
     )
@@ -88,7 +94,15 @@ def test_a_built_phase_needs_a_makefile(repo: Path, phase: str) -> None:
     )
 
 
-def test_a_member_in_due_diligence_needs_no_makefile_nor_pyproject(repo: Path) -> None:
+@pytest.mark.parametrize('phase', ['test', 'prod'])
+def test_a_running_phase_needs_the_staging_dag(repo: Path, phase: str) -> None:
+    member(repo, phase, dag=False)
+    assert check(repo).problems == (
+        f'pep/pipelines/ukb_ppp: phase {phase} needs the staging DAG orchestration/src/orchestration/dags/ukb_ppp',
+    )
+
+
+def test_a_member_in_due_diligence_is_valid_with_its_three_files_alone(repo: Path) -> None:
     member(repo, makefile=False)
     assert check(repo).problems == ()
 
@@ -119,10 +133,13 @@ def test_a_new_member_starts_at_due_diligence(repo: Path) -> None:
         ('test', 'test', True),
         ('due-diligence', 'test', False),
         ('development', 'prod', False),
-        ('test', 'development', False),
+        ('test', 'development', True),
+        ('test', 'due-diligence', False),
     ],
 )
-def test_a_phase_moves_one_step_forward_or_back_from_prod(repo: Path, old: str, new: str, allowed: bool) -> None:
+def test_a_phase_moves_one_step_forward_or_back_from_test_or_prod(
+    repo: Path, old: str, new: str, allowed: bool
+) -> None:
     member(repo, old)
     base = commit(repo)
     member(repo, new)
@@ -166,7 +183,7 @@ def test_advance_refuses_a_skipped_phase(repo: Path) -> None:
 
 
 def test_advance_of_an_unknown_member_is_an_error(repo: Path) -> None:
-    with pytest.raises(PepNotFoundError, match='member finngen has no status file'):
+    with pytest.raises(MemberNotFoundError, match='member finngen has no status file'):
         advance(repo, 'finngen', Phase.DEVELOPMENT)
 
 

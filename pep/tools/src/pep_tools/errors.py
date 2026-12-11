@@ -28,18 +28,18 @@ class InvalidTableError(PepToolsError):
 class InvalidStatusError(PepToolsError):
     """A status file that breaks the rules of the ingestion process.
 
-    >>> raise InvalidStatusError('history moves from approved to production')
+    >>> raise InvalidStatusError('moves from development to prod: one phase forward per PR, to test')
     Traceback (most recent call last):
-    pep_tools.errors.InvalidStatusError: history moves from approved to production
+    pep_tools.errors.InvalidStatusError: moves from development to prod: one phase forward per PR, to test
     """
 
 
-class InvalidPepNameError(PepToolsError):
+class InvalidMemberNameError(PepToolsError):
     """A member name that is not snake_case.
 
-    >>> raise InvalidPepNameError("'UkbPpp' is not a snake_case name, e.g. ukb_ppp")
+    >>> raise InvalidMemberNameError("'UkbPpp' is not a snake_case name, e.g. ukb_ppp")
     Traceback (most recent call last):
-    pep_tools.errors.InvalidPepNameError: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp
+    pep_tools.errors.InvalidMemberNameError: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp
     """
 
 
@@ -52,12 +52,12 @@ class RepositoryError(PepToolsError):
     """
 
 
-class PepExistsError(PepToolsError):
+class MemberExistsError(PepToolsError):
     """A member whose folder already exists.
 
-    >>> raise PepExistsError('pep/pipelines/ukb_ppp exists')
+    >>> raise MemberExistsError('pep/pipelines/ukb_ppp exists')
     Traceback (most recent call last):
-    pep_tools.errors.PepExistsError: pep/pipelines/ukb_ppp exists
+    pep_tools.errors.MemberExistsError: pep/pipelines/ukb_ppp exists
     """
 
 
@@ -88,12 +88,12 @@ class InvalidExpectationsError(PepToolsError):
     """
 
 
-class PepNotFoundError(PepToolsError):
+class MemberNotFoundError(PepToolsError):
     """A member with no status file in the repository.
 
-    >>> raise PepNotFoundError('member finngen has no status file pep/pipelines/finngen/status.toml')
+    >>> raise MemberNotFoundError('member finngen has no status file pep/pipelines/finngen/status.toml')
     Traceback (most recent call last):
-    pep_tools.errors.PepNotFoundError: member finngen has no status file pep/pipelines/finngen/status.toml
+    pep_tools.errors.MemberNotFoundError: member finngen has no status file pep/pipelines/finngen/status.toml
     """
 
 

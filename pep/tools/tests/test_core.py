@@ -48,7 +48,8 @@ def test_the_phases_core_point_names_the_phases_in_order_and_the_return_from_pro
     text = core('phases')
     named = re.findall('|'.join(p.value for p in Phase), text.split(';')[0])
     assert named == [p.value for p in Phase]
-    assert 'from prod a member may return to any earlier phase' in text
+    assert 'from test a member may return to development, and from prod to any earlier phase' in text
+    assert Phase.TEST.reaches(Phase.DEVELOPMENT)
     assert all(Phase.PROD.reaches(p) for p in Phase if p is not Phase.PROD)
 
 

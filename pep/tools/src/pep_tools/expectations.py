@@ -15,13 +15,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self
 
 from pep_tools.checks import CheckResult
 from pep_tools.errors import InvalidExpectationsError
 
 DOCUMENTS = ('pep/AGENTS.md',)
-"""The documents whose core points are pinned, relative to the repository root: the contract of the pep guide."""
+"""The documents whose core points are in the snapshot, relative to the repository root: the pep guide."""
 SNAPSHOT = 'pep/EXPECTATIONS'
 """The committed snapshot of every core point, relative to the repository root."""
 CORE_HEADING = '## Core'
@@ -52,17 +51,6 @@ class Expectation:
         """The point as one line, `step_num:step_id:expectation_text:file`."""
         return f'{self.step_num}:{self.step_id}:{self.text}:{self.file}'
 
-    @classmethod
-    def parse(cls, line: str) -> Self:
-        """The point of a `step_num:step_id:expectation_text:file` line, whose text may hold colons.
-
-        >>> Expectation.parse('2:records:Records: one per call.:pep/AGENTS.md').text
-        'Records: one per call.'
-        """
-        num, step_id, rest = line.split(':', 2)
-        text, file = rest.rsplit(':', 1)
-        return cls(int(num), step_id, text, file)
-
 
 def extract(repo: Path) -> list[Expectation]:
     """The core points of every pep document of `repo`, by file and number.
@@ -78,12 +66,12 @@ def check(repo: Path) -> CheckResult:
     """Check the core points of `repo` against its snapshot, line by line."""
     current = {p.line for p in extract(repo)}
     path = repo / SNAPSHOT
-    pinned = set(path.read_text().splitlines()) if path.exists() else set()
+    snapshot = set(path.read_text().splitlines()) if path.exists() else set()
     problems = [
-        *(f'{SNAPSHOT}: core point no longer in the documents: {line}' for line in sorted(pinned - current)),
-        *(f'{SNAPSHOT}: core point missing from the snapshot: {line}' for line in sorted(current - pinned)),
+        *(f'{SNAPSHOT}: core point no longer in the documents: {line}' for line in sorted(snapshot - current)),
+        *(f'{SNAPSHOT}: core point missing from the snapshot: {line}' for line in sorted(current - snapshot)),
     ]
-    return CheckResult(len(current & pinned), tuple(problems))
+    return CheckResult(len(current & snapshot), tuple(problems))
 
 
 def write(repo: Path) -> int:
