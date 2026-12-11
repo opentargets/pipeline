@@ -23,6 +23,8 @@ class RepresentativesSource(BaseModel):
     """LDSC heritability estimates, one row per run, with `runStatus`, `h2`, `h2_se` and `lambda_gc`."""
     credible_set: str
     """The release's credible sets; a study's genome-wide significant ones rank it."""
+    credible_set_variant: str
+    """The variants of the credible sets, which hold the p-value of each lead variant."""
     excluded_study: str | None = None
     """The studies the release excluded, read only with `include_excluded_studies`."""
     previous_output: PreviousOutput = None
@@ -30,12 +32,13 @@ class RepresentativesSource(BaseModel):
 
 
 class RepresentativesDestination(BaseModel):
-    """The representatives, and how they changed since the previous run."""
+    """The representatives, how they changed since the previous run, and the studies short of an estimate."""
 
     model_config = ConfigDict(extra='forbid')
 
     representatives: str
     changes: str
+    missing_heritability: str
 
 
 class RepresentativesSettings(BaseModel):
@@ -125,10 +128,13 @@ class MungeSettings(BaseModel):
     """Project billed for reading the summary statistics, when their bucket is requester pays."""
     min_snps: int = Field(default=200_000, gt=0)
     """Fewest panel SNPs a munged study needs to be correlated; LDSC warns below 200,000."""
+    max_failures: float = Field(default=0.01, ge=0, le=1)
+    """Largest share of the studies that may fail to munge: such a study is recorded and left out,
+    and above this share the step fails."""
 
 
 class PairsSource(BaseModel):
-    """The munged studies, their index from the munge step, and each panel's M."""
+    """The munged studies, their index from the munge step, and the panels."""
 
     model_config = ConfigDict(extra='forbid')
 
@@ -136,15 +142,16 @@ class PairsSource(BaseModel):
     munged: str
     panels: str
     previous_output: PreviousOutput = None
-    """The previous run's output folder, whose pairs are reused where nothing changed and kept,
-    flagged as deprecated, where a study is no longer correlated."""
+    """The previous run's output folder, whose heritabilities and pairs are reused where nothing
+    changed, and whose pairs of a study no longer correlated are kept, flagged as deprecated."""
 
 
 class PairsDestination(BaseModel):
-    """The genetic correlation of every pair, and the parameters it was computed with."""
+    """Each study's heritability, the genetic correlation of every pair, and the parameters of both."""
 
     model_config = ConfigDict(extra='forbid')
 
+    heritability: str
     genetic_correlation: str
     parameters: str
 
@@ -154,6 +161,10 @@ class PairsSettings(BaseModel):
 
     model_config = ConfigDict(extra='forbid')
 
+    heritability: Literal['study', 'pair'] = 'study'
+    """Where a pair's two heritabilities come from: `study` takes each as fitted once on the
+    study's own SNPs, and fits only the pair's genetic covariance; `pair` refits both on the SNPs
+    the pair shares, as `ldsc --rg`."""
     n_blocks: int = Field(default=200, gt=1)
     """Jackknife blocks; a pair with fewer shared SNPs is skipped."""
     twostep: float | None = 30.0

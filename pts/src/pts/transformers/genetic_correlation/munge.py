@@ -17,44 +17,17 @@ from typing import Any
 import polars as pl
 from otter.storage.synchronous.handle import StorageHandle
 
+from pts.schemas.genetic_correlation import munged_schema
 from pts.transformers.utils.dataset import list_parts
 
 COPY_BYTES = 16 * 1024 * 1024
 
-MUNGE_VERSION = 2
+MUNGE_VERSION = 1
 """The version of the munged format and of how it is made: a run reuses a previous run's munged
 studies only if both were made with the same version. Increment it with any change to
 `munge_study` or `read_panel` that changes what a munged study holds."""
 
 VARIANT_KEY = ['chromosome', 'position', 'ref', 'alt']
-
-MUNGED_SCHEMA = pl.Schema({
-    'snp': pl.UInt32,
-    'z': pl.Float64,
-    'sampleSize': pl.Float64,
-    'ldScore': pl.Float64,
-})
-"""One munged study: its z-scores on the panel's SNPs, aligned to the panel's alleles. `snp` is the
-SNP's row in the panel (`read_panel`), so sorting by it is genomic order and two studies of one
-ancestry join on it."""
-
-STUDIES_SCHEMA = pl.Schema({
-    'studyId': pl.String,
-    'ldAncestry': pl.String,
-    'nSnps': pl.Int64,
-    'isUsable': pl.Boolean,
-    'isReused': pl.Boolean,
-})
-"""Each munged study's number of panel SNPs, whether it has enough to be correlated, and whether it
-was copied from the previous run rather than munged."""
-
-PANELS_SCHEMA = pl.Schema({
-    'ldAncestry': pl.String,
-    'mSnps': pl.Int64,
-    'panelChecksum': pl.String,
-    'mungeVersion': pl.Int64,
-})
-"""Each panel's M, the checksum of its files, and the `MUNGE_VERSION` its studies were munged with."""
 
 _PANEL_COLUMNS = {
     'CHR': pl.String,
@@ -100,7 +73,8 @@ def read_panel(path: str, scratch: Path) -> pl.DataFrame:
 
     Returns:
         `snp`, the row in genomic order, then `chromosome`, `position`, `ref`, `alt`, `ldScore` and,
-        when the panel has one, `alleleFrequency`.
+        when the panel has one, `alleleFrequency`. A variant listed several times keeps the entry
+        with the lowest LD score.
     """
     parts = [fetch(part, scratch / Path(part).name) for part in list_parts(path, '*.csv*')]
     scan = pl.scan_csv(parts, separator='\t', schema_overrides=_PANEL_COLUMNS)
@@ -119,8 +93,8 @@ def read_panel(path: str, scratch: Path) -> pl.DataFrame:
         scan
         .select(selected)
         .filter(pl.col('ldScore').is_not_null())
-        .unique(VARIANT_KEY)
-        .sort(VARIANT_KEY)
+        .sort([*VARIANT_KEY, 'ldScore'])
+        .unique(VARIANT_KEY, keep='first', maintain_order=True)
         .with_row_index('snp')
         .collect()
     )
@@ -155,12 +129,12 @@ def panel_size(panel: pl.DataFrame, maf_threshold: float) -> int:
 
 
 def munge_study(sumstats: pl.LazyFrame, fallback_sample_size: float | None, panel: pl.DataFrame) -> pl.DataFrame:
-    """Align one study's summary statistics to the panel, in `MUNGED_SCHEMA`.
+    """Align one study's summary statistics to the panel, in `munged_schema`.
 
     Alleles come from `variantId` (`chr_pos_ref_alt`). A variant whose alleles are the panel's
-    swapped is kept with its z-score negated; one that matches both ways keeps the direct match.
-    A variant without a sample size of its own takes the study's effective one. Variants with no
-    effect, no error, or a duplicate key are dropped.
+    swapped is kept with its z-score negated. A panel SNP the study lists several times keeps one
+    entry: a direct match before a swapped one, then the lowest z-score. A variant without a sample
+    size of its own takes the study's effective one. Variants with no effect or no error are dropped.
     """
     alleles = pl.col('variantId').str.split('_')
     positions = panel.lazy().select('chromosome', 'position').unique()
@@ -188,7 +162,6 @@ def munge_study(sumstats: pl.LazyFrame, fallback_sample_size: float | None, pane
             pl.col('alt').is_not_null(),
         )
         .drop('_se')
-        .unique(VARIANT_KEY)
     )
     keys = panel.lazy().select(
         'snp', 'chromosome', 'position', pl.col('ref').alias('_ref'), pl.col('alt').alias('_alt'), 'ldScore'
@@ -200,10 +173,10 @@ def munge_study(sumstats: pl.LazyFrame, fallback_sample_size: float | None, pane
         .join(keys, on=['chromosome', 'position'])
         .filter(direct | swapped)
         .with_columns(pl.when(direct).then(pl.col('z')).otherwise(-pl.col('z')).alias('z'), swapped.alias('_swapped'))
-        .sort('snp', '_swapped')
+        .sort('snp', '_swapped', 'z', 'sampleSize')
         .unique('snp', keep='first', maintain_order=True)
-        .select(list(MUNGED_SCHEMA))
-        .cast(MUNGED_SCHEMA)
+        .select(list(munged_schema))
+        .cast(munged_schema)
         .collect()
     )
 

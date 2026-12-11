@@ -52,6 +52,30 @@ def unmask_separators(masked: np.ndarray, mask: np.ndarray) -> np.ndarray:
     return np.concatenate([[0], rows[masked[1:-1]], [len(mask)]])
 
 
+@dataclass(frozen=True)
+class GenomicBlocks:
+    """Jackknife blocks fixed on the genome, not cut by row count.
+
+    Fits over different subsets of the SNPs then leave out the same SNPs block by block, so their
+    delete values line up: a ratio of estimates fitted on different studies' SNPs can be jackknifed.
+    A block with no row leaves the estimate unchanged.
+    """
+
+    position: np.ndarray
+    """Each row's position on an axis common to the fits, such as its SNP's row in the LD score panel; sorted."""
+    edges: np.ndarray
+    """Block edges on that axis: block `i` holds the positions in `[edges[i], edges[i + 1])`."""
+
+    @property
+    def n_blocks(self) -> int:
+        return len(self.edges) - 1
+
+    def separators(self, mask: np.ndarray | None = None) -> np.ndarray:
+        """Row boundaries of the blocks, over every row or over those `mask` selects."""
+        position = self.position if mask is None else self.position[mask]
+        return np.searchsorted(position, self.edges)
+
+
 def pseudovalues(delete_values: np.ndarray, est: np.ndarray) -> np.ndarray:
     """Jackknife pseudovalues from delete values and the whole-data estimate."""
     n_blocks = delete_values.shape[0]
@@ -72,7 +96,7 @@ def least_squares(x: np.ndarray, y: np.ndarray, boundaries: np.ndarray) -> Jackk
     Args:
         x: design, shape (n, p).
         y: response, shape (n, 1).
-        boundaries: block separators, from `separators` or `unmask_separators`.
+        boundaries: block separators, from `separators`, `unmask_separators` or `GenomicBlocks`.
 
     Returns:
         The fit.

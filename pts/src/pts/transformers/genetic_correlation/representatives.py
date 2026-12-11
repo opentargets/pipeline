@@ -14,6 +14,9 @@ Optionally, studies the release excluded only for failing the PZ or mean beta ch
 fallback, chosen only for a disease and ancestry with no eligible release study. The release has
 no credible sets of excluded studies, so their count is unknown, null, and they are chosen by
 heritability z-score.
+
+The heritability estimates are an input, not computed here. A study eligible but for an estimate
+is not chosen, and is listed in `missing_heritability`.
 """
 
 from __future__ import annotations
@@ -25,6 +28,12 @@ import polars as pl
 from loguru import logger
 from otter.config.model import Config
 
+from pts.schemas.dataset.conform import without_enums
+from pts.schemas.genetic_correlation import (
+    missing_heritability_schema,
+    representative_changes_schema,
+    representatives_schema,
+)
 from pts.transformers.genetic_correlation.previous import previous_path
 from pts.transformers.genetic_correlation.settings import (
     LD_ANCESTRIES,
@@ -34,38 +43,8 @@ from pts.transformers.genetic_correlation.settings import (
 )
 from pts.transformers.utils.dataset import check_destinations_absent, scan_dataset, write_dataset
 
-OUTPUT_SCHEMA = pl.Schema({
-    'diseaseId': pl.String,
-    'ldAncestry': pl.String,
-    'studyId': pl.String,
-    'effectiveSampleSize': pl.Float64,
-    'nSamples': pl.Int32,
-    'nCases': pl.Int32,
-    'nControls': pl.Int32,
-    'ancestryShare': pl.Float64,
-    'nSignificantVariants': pl.Int64,
-    'nSignificantCredibleSets': pl.Int64,
-    'h2': pl.Float64,
-    'h2StandardError': pl.Float64,
-    'h2ZScore': pl.Float64,
-    'lambdaGc': pl.Float64,
-    'excludedFromRelease': pl.Boolean,
-})
-
 SIGNIFICANT_VARIANTS_CHECK = 'n_variants_sig'
 """The `sumstatQCValues` check counting the genome-wide significant variants of the summary statistics."""
-
-
-CHANGES_SCHEMA = pl.Schema({
-    'diseaseId': pl.String,
-    'ldAncestry': pl.String,
-    'studyId': pl.String,
-    'previousStudyId': pl.String,
-    'change': pl.String,
-})
-"""How each disease and ancestry's representative changed since the previous run: `added`,
-`unchanged`, `replaced` or `dropped`. `studyId` is null for a dropped one, `previousStudyId` for an
-added one, and every one is `added` without a previous run."""
 
 
 def effective_sample_size() -> pl.Expr:
@@ -172,19 +151,36 @@ def eligible_studies(
     )
 
 
-def significant_loci(credible_sets: pl.LazyFrame, max_p_value: float) -> pl.LazyFrame:
-    """Each study's number of credible sets whose lead variant has a p-value of at most `max_p_value`.
+def significant_loci(
+    credible_sets: pl.LazyFrame, credible_set_variants: pl.LazyFrame, studies: pl.DataFrame, max_p_value: float
+) -> pl.LazyFrame:
+    """Each of `studies`' number of credible sets whose lead variant has a p-value of at most `max_p_value`.
 
-    The p-value is compared in log10 space with a relative tolerance, so a lead at exactly
-    `max_p_value`, written as a mantissa and exponent, counts.
+    The p-value of a lead is that of the credible set's variant named by its `leadVariantId`. It is
+    compared in log10 space with a relative tolerance, so a lead at exactly `max_p_value`, written
+    as a mantissa and exponent, counts.
+
+    Args:
+        credible_sets: the credible sets, with `id`, `studyId` and `leadVariantId`.
+        credible_set_variants: their variants, with `credibleSetId`, `variantId` and the p-value.
+        studies: `studyId` of the studies to count for.
+        max_p_value: the highest p-value of a significant lead.
+
+    Returns:
+        `studyId` and `nSignificantCredibleSets`; a study with none has no row.
     """
+    leads = credible_sets.join(studies.lazy().select('studyId').unique(), on='studyId', how='semi').select(
+        pl.col('id').alias('credibleSetId'), pl.col('leadVariantId').alias('variantId'), 'studyId'
+    )
     log_p = pl.col('pValueMantissa').cast(pl.Float64).log10() + pl.col('pValueExponent').cast(pl.Float64)
     threshold = math.log10(max_p_value)
     return (
-        credible_sets
+        credible_set_variants
+        .select('credibleSetId', 'variantId', 'pValueMantissa', 'pValueExponent')
+        .join(leads, on=['credibleSetId', 'variantId'])
         .filter(log_p <= threshold + 1e-9 * abs(threshold))
         .group_by('studyId')
-        .agg(pl.len().cast(pl.Int64).alias('nSignificantCredibleSets'))
+        .agg(pl.col('credibleSetId').n_unique().cast(pl.Int64).alias('nSignificantCredibleSets'))
     )
 
 
@@ -227,6 +223,22 @@ def heritable_studies(
     )
 
 
+def missing_heritability(studies: pl.LazyFrame, heritability: pl.LazyFrame) -> pl.LazyFrame:
+    """The eligible `studies` with no successful heritability estimate, in `missing_heritability_schema`."""
+    success = pl.col('runStatus') == 'success'
+    runs = heritability.group_by('studyId').agg(
+        success.any().alias('_estimated'),
+        pl.col('runStatus').filter(~success).min().alias('heritabilityRunStatus'),
+    )
+    return (
+        studies
+        .join(runs, on='studyId', how='left')
+        .filter(~pl.col('_estimated').fill_null(False))
+        .select(list(missing_heritability_schema))
+        .sort('ldAncestry', 'studyId')
+    )
+
+
 def choose_representatives(candidates: pl.LazyFrame) -> pl.LazyFrame:
     """The best study per disease and ancestry.
 
@@ -249,15 +261,15 @@ def choose_representatives(candidates: pl.LazyFrame) -> pl.LazyFrame:
             nulls_last=True,
         )
         .unique(['diseaseId', 'ldAncestry'], keep='first', maintain_order=True)
-        .select(list(OUTPUT_SCHEMA))
+        .select(list(representatives_schema))
     )
 
 
 def representative_changes(current: pl.DataFrame, previous: pl.DataFrame | None) -> pl.DataFrame:
-    """Compare each disease and ancestry's representative with the previous run's, in `CHANGES_SCHEMA`."""
+    """Compare each disease and ancestry's representative with the previous run's."""
     cells = ['diseaseId', 'ldAncestry']
     if previous is None:
-        previous = pl.DataFrame(schema={k: OUTPUT_SCHEMA[k] for k in [*cells, 'studyId']})
+        previous = pl.DataFrame(schema={k: representatives_schema[k] for k in [*cells, 'studyId']})
     return (
         current
         .select(*cells, 'studyId')
@@ -278,8 +290,8 @@ def representative_changes(current: pl.DataFrame, previous: pl.DataFrame | None)
             .otherwise(pl.lit('replaced'))
             .alias('change')
         )
-        .select(list(CHANGES_SCHEMA))
-        .cast(CHANGES_SCHEMA)
+        .select(list(representative_changes_schema))
+        .cast(representative_changes_schema)
         .sort(cells)
     )
 
@@ -304,30 +316,49 @@ def representatives(
     sources = RepresentativesSource.model_validate(source)
     destinations = RepresentativesDestination.model_validate(destination)
     options = RepresentativesSettings.model_validate(settings)
-    check_destinations_absent([destinations.representatives, destinations.changes])
-    studies = eligible_studies(scan_dataset(sources.study), options)
+    check_destinations_absent([
+        destinations.representatives,
+        destinations.changes,
+        destinations.missing_heritability,
+    ])
+    studies = eligible_studies(without_enums(scan_dataset(sources.study)), options)
     if options.include_excluded_studies:
         if sources.excluded_study is None:
             msg = 'include_excluded_studies needs the excluded_study source'
             raise ValueError(msg)
-        excluded = eligible_studies(scan_dataset(sources.excluded_study), options, excluded=True)
+        excluded = eligible_studies(without_enums(scan_dataset(sources.excluded_study)), options, excluded=True)
         studies = pl.concat([studies, excluded.join(studies.select('studyId'), on='studyId', how='anti')])
-    heritability = successful_heritability(scan_dataset(sources.heritability))
-    loci = significant_loci(scan_dataset(sources.credible_set), options.max_lead_p_value)
-    candidates = (
-        heritable_studies(studies, heritability, options)
-        .join(loci, on='studyId', how='left')
-        .with_columns(pl.col('nSignificantCredibleSets').fill_null(pl.when(~pl.col('excludedFromRelease')).then(0)))
+    eligible = studies.collect()
+    estimates = scan_dataset(sources.heritability)
+    candidates = heritable_studies(eligible.lazy(), successful_heritability(estimates), options).collect()
+    # streamed: the variants of every credible set of the release are read for their leads
+    loci = significant_loci(
+        scan_dataset(sources.credible_set),
+        scan_dataset(sources.credible_set_variant),
+        candidates,
+        options.max_lead_p_value,
+    ).collect(engine='streaming')
+    ranked = candidates.join(loci, on='studyId', how='left').with_columns(
+        pl.col('nSignificantCredibleSets').fill_null(pl.when(~pl.col('excludedFromRelease')).then(0))
     )
-    chosen = choose_representatives(candidates).collect().cast(OUTPUT_SCHEMA)
+    chosen = choose_representatives(ranked.lazy()).collect().cast(representatives_schema)
     logger.info(
         '{} representative studies over {} disease and ancestry cells, {} of them excluded from the release',
         chosen['studyId'].n_unique(),
         chosen.height,
         chosen['excludedFromRelease'].sum(),
     )
+    missing = missing_heritability(eligible.lazy(), estimates).collect().cast(missing_heritability_schema)
+    if missing.height:
+        logger.warning(
+            '{} studies are eligible but for a heritability estimate, {} of them with no run: see {}',
+            missing.height,
+            missing['heritabilityRunStatus'].null_count(),
+            destinations.missing_heritability,
+        )
     previous = previous_path(sources.previous_output, destinations.representatives)
     changes = representative_changes(chosen, None if previous is None else scan_dataset(previous).collect())
     logger.info('changes since the previous run: {}', dict(changes.group_by('change').len().iter_rows()))
     write_dataset(chosen, destinations.representatives)
     write_dataset(changes, destinations.changes)
+    write_dataset(missing, destinations.missing_heritability)

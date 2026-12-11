@@ -10,6 +10,10 @@ heritability, the product of two traits' z-scores for their genetic covariance. 
 updated twice from the running estimate (`jackknife.reweighted_least_squares`), and with a
 two-step cut-off the intercept is first fitted on the SNPs below it and then held fixed.
 
+The jackknife blocks are LDSC's, equal counts of the regression's SNPs, unless a fit is given
+`jackknife.GenomicBlocks`: point estimates are the same, and the delete values of fits over
+different SNPs then line up.
+
 Arrays are 1-D per SNP on the way in and 2-D inside, as LDSC keeps them.
 """
 
@@ -103,6 +107,7 @@ def regress(
     n_blocks: int,
     intercept: float | None,
     step1: np.ndarray | None,
+    blocks: jackknife.GenomicBlocks | None = None,
 ) -> Fit:
     """Fit `y ~ intercept + (n / m) * ld * total` with LDSC's reweighting and jackknife.
 
@@ -114,9 +119,10 @@ def regress(
         m: number of SNPs the LD scores were computed over.
         weights: the regression's weight function.
         null_intercept: the intercept the first weights assume, 1 for chi-square and 0 for z1 * z2.
-        n_blocks: jackknife blocks.
+        n_blocks: jackknife blocks, of equal SNP counts.
         intercept: fix the intercept to this value; None estimates it.
         step1: with a free intercept, the SNPs to fit it on first (the two-step estimator).
+        blocks: jackknife blocks fixed on the genome, used instead of `n_blocks` equal ones.
 
     Returns:
         The fit.
@@ -149,7 +155,12 @@ def regress(
 
         return new_weights
 
-    boundaries = jackknife.separators(n_snp, n_blocks)
+    def separators(mask: np.ndarray | None = None) -> np.ndarray:
+        if blocks is not None:
+            return blocks.separators(mask)
+        return jackknife.separators(n_snp if mask is None else int(mask.sum()), n_blocks)
+
+    boundaries = separators()
     if intercept is not None:
         fit = jackknife.reweighted_least_squares(
             x, y - intercept, update(ld, w_ld, None, intercept), initial_w, boundaries
@@ -174,7 +185,7 @@ def regress(
             y[mask],
             update(x[mask], w_ld[mask], mask, None),
             initial_w[mask],
-            jackknife.separators(int(mask.sum()), n_blocks),
+            separators(mask),
         )
         step1_intercept = float(step1_fit.est[0, 1])
         step2_fit = jackknife.reweighted_least_squares(
@@ -182,7 +193,8 @@ def regress(
             y - step1_intercept,
             update(ld, w_ld, None, step1_intercept),
             initial_w,
-            jackknife.unmask_separators(step1_fit.separators, mask),
+            # LDSC's blocks of the second step are those of the first, over every SNP
+            boundaries if blocks is not None else jackknife.unmask_separators(step1_fit.separators, mask),
         )
         # the slope's delete values are corrected for the intercept's, by how much the slope
         # moves per unit of intercept under the initial weights
@@ -213,6 +225,7 @@ def heritability(
     n_blocks: int = 200,
     intercept: float | None = None,
     twostep: float | None = None,
+    blocks: jackknife.GenomicBlocks | None = None,
 ) -> Heritability:
     """SNP heritability of one trait from its chi-square statistics.
 
@@ -222,9 +235,10 @@ def heritability(
         w_ld: LD score per SNP for the weights.
         n: sample size per SNP.
         m: number of SNPs the LD scores were computed over.
-        n_blocks: jackknife blocks.
+        n_blocks: jackknife blocks, of equal SNP counts.
         intercept: fix the intercept; None estimates it.
         twostep: fit the intercept first on SNPs with chi-square below this; None fits in one step.
+        blocks: jackknife blocks fixed on the genome, used instead of `n_blocks` equal ones.
 
     Returns:
         The heritability fit.
@@ -249,6 +263,7 @@ def heritability(
         n_blocks=n_blocks,
         intercept=intercept,
         step1=None if twostep is None else chisq < twostep,
+        blocks=blocks,
     )
     return Heritability(
         **vars(fit),
@@ -271,6 +286,7 @@ def genetic_covariance(
     n_blocks: int = 200,
     intercept: float | None = None,
     twostep: float | None = None,
+    blocks: jackknife.GenomicBlocks | None = None,
 ) -> Fit:
     """Genetic covariance of two traits from the product of their z-scores.
 
@@ -284,9 +300,10 @@ def genetic_covariance(
         m: number of SNPs the LD scores were computed over.
         first: the first trait's heritability fit, for the weights.
         second: the second trait's heritability fit, for the weights.
-        n_blocks: jackknife blocks.
+        n_blocks: jackknife blocks, of equal SNP counts.
         intercept: fix the intercept; None estimates it.
         twostep: fit the intercept first on SNPs with both chi-squares below this.
+        blocks: jackknife blocks fixed on the genome, used instead of `n_blocks` equal ones.
 
     Returns:
         The genetic covariance fit.
@@ -326,4 +343,5 @@ def genetic_covariance(
         n_blocks=n_blocks,
         intercept=intercept,
         step1=None if twostep is None else (np.square(z1) < twostep) & (np.square(z2) < twostep),
+        blocks=blocks,
     )
