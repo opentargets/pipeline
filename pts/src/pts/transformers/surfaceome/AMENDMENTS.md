@@ -503,3 +503,19 @@ it on the 26.12 target dataset, run locally:
 - After merging main (`e1a38636`): the release output is identical; pts 5,436 passed, 171 skipped;
   orchestration DAG validation and staging config 20; pos Croissant 35; pis 22; datamodels 2,080.
   The staging image `fef063d` predates the merge, so the next staging run needs a new pts tag.
+
+Decisions, 2026-12-11 (nothing built or run; details in `SURFACEOME_FULL_RUN_PLAN.md` section 5 and
+`SURFACEOME_OUTPUT_OPTIONS.md`):
+
+- No PR until the pipeline is settled.
+- Output schema: the extraction fields as now plus `sentences` (sentences read; 0 when no literature was
+  found). No UniProt, HPA or GO fields: all three come from the target dataset.
+- Gene set: a triage gate (one call per non-candidate protein-coding gene, gene summary only, no papers)
+  adds its `yes` and `contextual` genes to the database candidates. The triage verdict is never published.
+  First run on Haiku, the second on Sonnet 5.5.
+- Post-check rules R1 (a positive answer with no supporting claim becomes `insufficient_evidence`) and R2
+  (a `contextual` `dual_localization` answer without an intact-cell surface assay or an outward topology
+  becomes `no`). Tested on run 5 and the full snapshot with no model call: no SurfaceBench verdict changes;
+  224 and 299 genes change on 26.12; agreement with their release 79.4% to about 82% each.
+- An Opus 5.5 judge on the `contextual` `dual_localization` answers left after R2 (about 465, about $12);
+  an unsupported one becomes `insufficient_evidence`.
