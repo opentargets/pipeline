@@ -31,16 +31,16 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 | Step | Does | Needs |
 | --- | --- | --- |
 | `backend_clickhouse` | syncs `view/` to the work dir, creates and loads the ClickHouse database | ClickHouse `:8123` on an empty disk: it fails if the database has tables |
-| `backend_opensearch` | syncs `output/` and `search/` to the work dir, writes `croissant.json` to `release_uri`, creates and loads the OpenSearch indices | OpenSearch `:9200` on an empty disk: it fails if an index exists; a complete `output/` (every dataset another dataset references must be present, or croissant generation fails) |
+| `backend_opensearch` | syncs `output/` and `search/` to the work dir, writes `croissant.json` and `metadata.json` to `release_uri`, creates and loads the OpenSearch indices | OpenSearch `:9200` on an empty disk: it fails if an index exists; a complete `output/` (every dataset another dataset references must be present, or croissant generation fails) |
 | `tarballs` | streams `/mnt/clickhouse` and `/mnt/opensearch` through tar, pigz and `rclone rcat` to `<release_uri>/disk_images/` | the two disks, restored from snapshots |
 | `bigquery` | loads every modelled output into `platform_staging`, then swaps each table into `platform` (Platform only) | BigQuery access |
 | `gcs_sync` | `<release_uri>` to the public release bucket, except `view/` | |
-| `aws_sync` | `rclone sync` to S3 of only what `config/aws_sync.txt` lists: `croissant.json`, `output/`, `manifest.json` and `release_data_integrity*`; no `view/`, `search/`, `disk_images/` or anything else (Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
+| `aws_sync` | `rclone sync` to S3 of only what `config/aws_sync.txt` lists: `croissant.json`, `metadata.json`, `output/`, `manifest.json` and `release_data_integrity*`; no `view/`, `search/`, `disk_images/` or anything else (Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `ftp_sync` | manual, from a workstation: `uv run pos -s ftp_sync -r <release_uri>`; over SSH to the EBI cluster, where `gcloud` runs; leaves out `view/` and `excluded/` (Platform only) | SSH key for `$USER` (unset in a container, so paramiko would log in as root) |
 | `publish_manifest` | last, after every other step: copies `<release_uri>/manifest.json` to the release bucket and S3 (S3 Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `scratch_cleanup` | scratch mode only: drops the scratch BigQuery datasets (Platform only; for PPP it does nothing and exits 0) | BigQuery access |
 
-- `backend_opensearch` writes nothing to the release buckets besides `croissant.json`.
+- `backend_opensearch` writes nothing to the release buckets besides `croissant.json` and `metadata.json`.
 - Every rclone call goes through `pos.rclone` (`copy`, `sync`, `copyto`, `rcat_command`), the only place that
   knows rclone's flags, `config/rclone.conf` and its remote syntax. Tasks and `config.yaml` pass plain `gs://`
   or `s3://` URIs, or local paths; `tests/test_rclone.py` pins the command lines.
@@ -58,7 +58,9 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 Every model in `ot_datamodels.search` declares `opensearch = Indexed(mappings=...)`: one index named after its
 `dataset_name`, prefixed with `database_namespace`, loaded from the JSON lines pts writes to
 `search/<dataset_name>` and created from `config/opensearch/<mappings>.json` (`pos.opensearch_indices`).
-Croissant's metadata is pos's own: one document with `_id` `croissant` in the `downloads` index.
+Croissant's metadata is pos's own: one document with `_id` `croissant` in the `downloads` index. So is the
+release metadata: one document with `_id` `metadata` in the `metadata` index, whose mapping (`stored.json`,
+`dynamic: false`) indexes none of it: it is fetched whole, never searched.
 `open_search_load_indices` generates one `open_search_load` per index of the product, between
 `open_search_prepare` (refuses a cluster holding any of them, turns query insights off) and `open_search_finish`.
 `pos.opensearch_load.load_index(client, index, prefix, files)` is the whole load, from one read of the mappings file:
@@ -159,7 +161,7 @@ destinations, for test runs that must not touch the public release:
 - **Exit code:** non-zero on failure.
 - **Outputs:**
   - `backend_clickhouse`: the ClickHouse data disk.
-  - `backend_opensearch`: the OpenSearch data disk, plus `croissant.json` under `release_uri`.
+  - `backend_opensearch`: the OpenSearch data disk, plus `croissant.json` and `metadata.json` under `release_uri`.
   - `tarballs`: `<release_uri>/disk_images/`.
   - `gcs_sync`: the release bucket.
   - `aws_sync`: S3.
@@ -232,7 +234,7 @@ Enum parquet (top level, list, struct) into generated `Enum8` landing tables.
 `tests/test_opensearch_live.py` loads every index of each product through `load_index` on a live OpenSearch
 (`POS_TEST_OPENSEARCH`, default `localhost:9200`; CI starts one and sets `POS_REQUIRE_OPENSEARCH=1`; without a
 server it skips), under a prefix unique to the test, deleted afterwards: each search model's `example` under five
-ids, and croissant's descriptor built over every output dataset. It checks the mapping (against an empty index made
+ids, croissant's descriptor built over every output dataset, and the metadata document of one dataset. It checks the mapping (against an empty index made
 from the same file), the count, the restored `refresh_interval` and that each document is found, and that a document
 the mapping rejects fails the load with `OpenSearchLoadError`, the other documents loaded. Locally: `docker run -d --rm --name pos-test-opensearch
 -p 9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true opensearchproject/opensearch:3.5.0`.
@@ -291,6 +293,30 @@ The tests (`tests/croissant/`) build record sets from fixture models (types, sha
 references, file sets of a flat and a partitioned folder, a folder with no model) and from every
 output model (a description on every field, keys and references matching the models, every
 reference pointing at an existing field), and validate the result with mlcroissant.
+
+## Release metadata
+
+`pos.metadata` (`src/pos/metadata/`, script `ot_metadata`) builds the release metadata document
+(`metadata.json`, the `ot_datamodels.metadata.Metadata` model; opentargets/issues#4782), meant to replace
+croissant. It runs next to it, wired the same way: the `ot_metadata` task in `backend_opensearch` (same
+`dataset_path`, `output` and `prepared_data_parent`), the `metadata` OpenSearch index, `config/aws_sync.txt`,
+and a CLI taking `ot_croissant`'s options but `--data_integrity_hash` (every file has its own `sha256`).
+
+Unlike croissant it reads the data: per dataset, the files with their size and `sha256`, the row count, the
+statistics of every column (nulls; distinct values, minimum and maximum where they apply) and, for every
+`Reference`, how many distinct values the referenced column lacks. A reference to a dataset the run does not
+include is listed with `missing` null rather than failing; a stored schema differing from the model, a missing
+reference value or a measurement that fails is logged as a WARNING, never fatal. The columns are listed flat,
+keyed by path (`col`, `col[]`, `col[]/field`), each naming its parent. The product's name, description and
+licence are `PRODUCTS` in `pos.metadata.document`.
+
+`pos.metadata.document` is the one entry point: `build(release, output_dir)` returns the validated `Metadata`,
+and `write` writes it, indented as `metadata.json` or on one line as the NDJSON of the `metadata` index.
+
+```sh
+cd pos && uv run ot_metadata --help
+cd pos && uv run --frozen pytest tests/metadata -rxs
+```
 
 ## Cut-over
 

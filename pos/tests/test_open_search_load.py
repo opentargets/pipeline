@@ -12,7 +12,7 @@ from opensearchpy import RequestError
 from opensearchpy.serializer import JSONSerializer
 
 from pos import opensearch_load
-from pos.opensearch_indices import CROISSANT, indices
+from pos.opensearch_indices import CROISSANT, METADATA, indices
 from pos.opensearch_load import OpenSearchLoadError, create_body, load_index, refresh_interval
 from pos.tasks.open_search_load import OpenSearchLoad, OpenSearchLoadSpec
 
@@ -91,6 +91,14 @@ def test_croissant_has_one_fixed_document_id(files):
     assert bulk[2] == [{'index': {'_id': 'croissant'}}] * 3
 
 
+def test_metadata_has_one_fixed_document_id(files):
+    client = FakeClient()
+    load_index(client, METADATA, 'ppp2612', files)
+    (bulk,) = [r for r in client.requests if r[0] == 'bulk']
+    assert bulk[1] == 'ppp2612_metadata'
+    assert bulk[2] == [{'index': {'_id': 'metadata'}}] * 3
+
+
 def test_an_existing_index_fails_before_any_document(files):
     # a rerun into used disks would double every auto-id document
     client = FakeClient(create_error=RequestError(400, 'resource_already_exists_exception'))
@@ -161,7 +169,8 @@ def _task(dataset: str, work_path: Path | None = None) -> OpenSearchLoad:
 
 
 @pytest.mark.parametrize(
-    ('dataset', 'folder'), [('search_disease', 'search/search_disease'), ('croissant', 'croissant')]
+    ('dataset', 'folder'),
+    [('search_disease', 'search/search_disease'), ('croissant', 'croissant'), ('metadata', 'metadata')],
 )
 def test_json_files_come_from_input_dir(tmp_path, dataset, folder):
     assert _task(dataset, tmp_path)._json_dir() == tmp_path / 'release_data' / folder

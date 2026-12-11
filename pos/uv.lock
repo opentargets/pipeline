@@ -1013,6 +1013,7 @@ dependencies = [
     { name = "opentargets-otter" },
     { name = "ot-datamodels" },
     { name = "paramiko" },
+    { name = "polars" },
     { name = "pyarrow" },
     { name = "pydantic" },
 ]
@@ -1039,6 +1040,7 @@ requires-dist = [
     { name = "opentargets-otter", specifier = ">=26.9.1" },
     { name = "ot-datamodels", editable = "../datamodels" },
     { name = "paramiko", specifier = ">=4.0.0" },
+    { name = "polars", specifier = ">=1.41.2" },
     { name = "pyarrow", specifier = ">=25.0.1" },
     { name = "pydantic", specifier = ">=2.0" },
 ]

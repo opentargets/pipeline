@@ -48,7 +48,8 @@ def test_tasks_register():
     for module in pkgutil.iter_modules(pos_tasks.__path__):
         importlib.import_module(f'pos.tasks.{module.name}')
     registered = _registered()
-    assert {'sync_bucket', 'open_search_load', 'clickhouse_load', 'ot_croissant', 'ftp_sync'} <= registered
+    expected = {'sync_bucket', 'open_search_load', 'clickhouse_load', 'ot_croissant', 'ot_metadata', 'ftp_sync'}
+    assert expected <= registered
     used = set().union(*(_config_task_types(config) for config in CONFIGS))
     assert used <= registered
 

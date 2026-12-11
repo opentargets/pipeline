@@ -94,7 +94,7 @@ def test_backend_steps():
 
 def test_backend_steps_use_one_server_each():
     for s in _specs(CONFIG['steps']['backend_clickhouse']):
-        assert not s['name'].startswith(('open_search_', 'ot_croissant')), s['name']
+        assert not s['name'].startswith(('open_search_', 'ot_croissant', 'ot_metadata')), s['name']
     for s in _specs(CONFIG['steps']['backend_opensearch']):
         assert not s['name'].startswith('clickhouse_'), s['name']
 
@@ -147,6 +147,21 @@ def test_croissant_takes_the_release_from_the_run():
         'output',
         'prepared_data_parent',
     }
+
+
+def test_metadata_next_to_croissant():
+    metadata = _task('backend_opensearch', 'ot_metadata')
+    croissant = _task('backend_opensearch', 'ot_croissant')
+    assert metadata['requires'] == croissant['requires']
+    assert metadata['dataset_path'] == croissant['dataset_path']
+    assert set(metadata) == {'name', 'requires', 'dataset_path', 'output', 'prepared_data_parent'}
+
+
+def test_metadata_lands_where_opensearch_loads_it():
+    metadata = _task('backend_opensearch', 'ot_metadata')
+    load = _task('backend_opensearch', 'open_search_load_indices')
+    assert metadata['prepared_data_parent'] == load['json_parent']
+    assert metadata['name'] in load['requires']
 
 
 def test_derived_fields_cover_the_run():
@@ -248,7 +263,7 @@ def test_every_index_builds_for_both_products(load):
         children = [runner.task_registry.build(open_search_load_spec(top, d)).spec for d in indices(product)]
         assert all(isinstance(s, OpenSearchLoadSpec) for s in children)
         assert sorted(s.name for s in children) == [f'open_search_load dataset {d}' for d in sorted(indices(product))]
-        assert len(children) == 8
+        assert len(children) == 9
         assert {s.prefix for s in children} == {top.prefix}
 
 

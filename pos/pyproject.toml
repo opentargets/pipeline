@@ -13,6 +13,7 @@ dependencies = [
     "opensearch-py>=3.0.0",
     "opentargets-otter>=26.9.1",
     "paramiko>=4.0.0",
+    "polars>=1.41.2",
     "pyarrow>=25.0.1",
     "pydantic>=2.0",
 ]
@@ -26,6 +27,7 @@ ot-datamodels = { path = "../datamodels", editable = true }
 
 [project.scripts]
 ot_croissant = "pos.croissant.app:main"
+ot_metadata = "pos.metadata.app:main"
 pos = "pos.core:main"
 pos-ddl = "pos.clickhouse_ddl:main"
 

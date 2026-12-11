@@ -95,7 +95,7 @@ def test_ftp_script_keeps(path):
     assert not _ftp_exclude().search(path)
 
 
-AWS_INCLUDE = ['/croissant.json', '/output/**', '/manifest.json', '/release_data_integrity*']
+AWS_INCLUDE = ['/croissant.json', '/metadata.json', '/output/**', '/manifest.json', '/release_data_integrity*']
 
 
 def _aws_includes(path: str) -> bool:
@@ -116,7 +116,7 @@ def test_aws_include_list():
 
 @pytest.mark.parametrize(
     'path',
-    ['croissant.json', 'manifest.json', 'output/target/part-0.parquet', 'release_data_integrity.json'],
+    ['croissant.json', 'metadata.json', 'manifest.json', 'output/target/part-0.parquet', 'release_data_integrity.json'],
 )
 def test_aws_sync_keeps(path):
     assert _aws_includes(path)

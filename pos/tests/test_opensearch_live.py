@@ -2,20 +2,25 @@
 
 `POS_TEST_OPENSEARCH=<host>:<port>` (default `localhost:9200`) names the server; with no server the test skips,
 unless `POS_REQUIRE_OPENSEARCH=1`. Search documents are each model's `example`, one per id; croissant's is the
-release descriptor pos builds for every output dataset.
+release descriptor pos builds for every output dataset; the metadata's is the document pos builds for a dataset
+holding its model's example row.
 """
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+import polars as pl
 import pytest
 from ot_datamodels.discovery import discover_datasets
+from ot_datamodels.polars import to_polars_schema
+from ot_datamodels.spec import dataset_spec
 
 from pos.croissant.descriptor import Release, descriptor, write
+from pos.metadata import document as metadata_document
 from pos.opensearch_indices import Index, indexed_search_datasets, indices
 from pos.opensearch_load import OpenSearchLoadError, load_index, refresh_interval
 
@@ -52,6 +57,22 @@ def _croissant(product: str) -> str:
         return ndjson.read_text()
 
 
+@cache
+def _metadata(product: str) -> str:
+    """The product's metadata document over `so`, holding its example row, as `ot_metadata` writes it for loading."""
+    with TemporaryDirectory() as tmp:
+        model = discover_datasets()['so']
+        folder = Path(tmp) / 'output' / 'so'
+        folder.mkdir(parents=True)
+        pl.DataFrame([dataset_spec(model).example], schema=to_polars_schema(model)).write_parquet(folder / 'p.parquet')
+        release = metadata_document.Release(
+            product=product, version='26.12', date_published=date(2026, 12, 10), gcp_address='gs://bucket/output/'
+        )
+        ndjson = Path(tmp) / 'metadata.json'
+        metadata_document.write(metadata_document.build(release, folder.parent), ndjson, ndjson=True)
+        return ndjson.read_text()
+
+
 KEYS = ('id', 'label', 'name')
 
 
@@ -76,6 +97,8 @@ def _documents(product: str, dataset: str) -> list[dict[str, Any]]:
     """The documents of one index: the search model's example under distinct ids, or the croissant descriptor."""
     if dataset == 'croissant':
         return [json.loads(_croissant(product))]
+    if dataset == 'metadata':
+        return [json.loads(_metadata(product))]
     model = indexed_search_datasets(product)[dataset]
     key = _key(model.example)
     docs = [model.example | {key: f'{model.example[key]} {i}'} for i in range(DOCUMENTS)]
@@ -128,8 +151,9 @@ def test_every_index_loads(opensearch_client, opensearch_prefix, tmp_path, produ
     assert settings.get('refresh_interval') == refresh_interval(mappings)
 
     # no refresh here: load_index's own makes the documents searchable; each found by its key exactly
-    properties = client.indices.get_mapping(index=name)[name]['mappings']['properties']
-    for doc in docs:
+    # (the metadata's mapping indexes nothing: its document is only fetched, below)
+    properties = client.indices.get_mapping(index=name)[name]['mappings'].get('properties', {})
+    for doc in docs if properties else []:
         key = _key(doc)
         query = {'query': {'term': {_exact_field(properties, key): doc[key]}}}
         hits = client.search(index=name, body=query)['hits']['hits']
