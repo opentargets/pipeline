@@ -81,8 +81,10 @@ the merge is the approval. Each approval PR appends one `[[history]]` entry to
 4. **Hand-off.** When a person asks for it, open a PR adding the outputs as pis or pts
    inputs, and append `integrated`.
 
-A **rerun** starts a new cycle at step 2: change the pep on a branch, test it, and
-append `tested` after `integrated`. The pep and its DAG stay in the repository.
+A **rerun** starts a new cycle at step 2: refresh the pep's lock
+(`uvx uv@0.13.13 lock --upgrade` in its folder) and its tests, change the pep on a branch,
+test it, and append `tested` after `integrated`. A pep's dependencies move only in a rerun:
+Renovate leaves peps alone, as an update would release a pep no one runs. The pep and its DAG stay in the repository.
 
 `pep status check --base <PR base>` enforces these rules:
 
