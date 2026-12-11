@@ -198,10 +198,11 @@ def test_locus_by_probability_ties_by_variant():
     assert locus[S2]['locus'][0]['qualityControls'] == ['Allele frequency taken from gnomAD']
 
 
-def test_study_credible_sets_are_the_gwas_sets_with_their_top_gene():
+def test_study_credible_sets_are_every_set_with_its_top_gene():
     study = _by(_views()['study'], 'credibleSetId')
 
-    assert list(study) == [S1, S4]
+    # QTL sets too: S2, S3 and S5
+    assert list(study) == [S1, S2, S3, S4, S5]
     s1 = study[S1]
     # tied top score: the lowest geneId
     assert (s1['topL2GGeneId'], s1['topL2GApprovedSymbol'], s1['topL2GScore']) == (G1, 'GONE', 0.9)
@@ -309,7 +310,7 @@ def test_many_chunks_build_the_views():
 
     assert views['view'].height == views['locus'].height == 3000
     assert views['variant'].height == inputs['credible_set_variant'].height
-    assert views['study'].height == 1500
+    assert views['study'].height == 3000
     assert views['target'].height == 1500
     assert views['locus']['locus'].list.len().sum() == inputs['credible_set_variant'].height
     first = views['locus']['locus'].list.first().struct.field('posteriorProbability')
@@ -361,11 +362,11 @@ def test_bucketed_step_writes_the_hand_written_views(tmp_path: Path):
 
     written = {key: pl.read_parquet(destination[key]) for key in VIEWS}
     assert sorted(written['target'].select('targetId', 'credibleSetId').rows()) == [(T1, S2), (T1, S4), (T2, S3)]
-    assert sorted(written['study']['credibleSetId']) == [S1, S4]
+    assert sorted(written['study']['credibleSetId']) == [S1, S2, S3, S4, S5]
     locus = _by(written['locus'], 'credibleSetId')
     assert [v['variantId'] for v in locus[S1]['locus']] == ['1_100_A_G', '1_120_G_C', '1_150_C_T']
     tops = dict(written['study'].select('credibleSetId', 'topL2GGeneId').rows())
-    assert tops == {S1: G1, S4: T1}
+    assert tops == {S1: G1, S2: None, S3: NOT_A_TARGET, S4: T1, S5: None}
     assert written['variant'].height == 8
 
 
