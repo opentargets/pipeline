@@ -88,21 +88,20 @@ def dependencies_first(packages: list[str]) -> list[str]:
 
 
 def main():
-    package_bumps = []
+    bumps = []
     for package in packages_to_bump():
         tags = get_release_tags(package, merged='origin/main')
         current = get_package_version(package)
-        package_bumps.append((package, get_next_version(package, current, tags)))
-    bumps = package_bumps
+        bumps.append((package, get_next_version(package, current, tags)))
 
     if not bumps:
         print('no packages changed', file=sys.stderr)
         return
 
-    for package, version in package_bumps:
+    for package, version in bumps:
         subprocess_run(['uv', '--directory', package_folder(package).as_posix(), 'version', str(version)])
 
-    for package, _ in package_bumps:
+    for package, _ in bumps:
         folder = package_folder(package).as_posix()
         subprocess_run(['uv', '--directory', folder, 'lock', '--check'])
         subprocess_run(['git', 'add', f'{folder}/pyproject.toml', f'{folder}/uv.lock'])

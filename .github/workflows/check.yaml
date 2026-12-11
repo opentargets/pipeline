@@ -29,7 +29,7 @@ jobs:
         # pts has far more tests than the other packages, so it's sharded
         # separately across 4 runners with pytest-split to cut CI wall time.
         # A PR tests pep-tools when it changes pep/tools/ or the core points of the pep guide, and
-        # each member whose folder it changes once the member has a Makefile; a call tests
+        # each member whose folder or DAG folder it changes once the member has a Makefile; a call tests
         # pep-tools and the members (pep-<name>) it names. A PR changing pep/ or a DAG folder
         # runs the member checks. Values from the event or the caller reach the shell as env only.
         env:
@@ -41,9 +41,9 @@ jobs:
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
           pep_checks=false
           if [[ "$EVENT" == pull_request ]]; then
-            # the core points of the pep documents are checked by the tests of pep-tools
+            # a change to the pep guide or a pep skill tests pep-tools, whose tests check the documented commands
             peps=$(git diff --name-only HEAD^1 HEAD \
-              | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p; s#^(pep/AGENTS\.md|pep/EXPECTATIONS|\.agents/skills/pep-[^/]+/.*)$#tools#p' \
+              | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p; s#^orchestration/src/orchestration/dags/([^/]+)/.*#pipelines/\1#p; s#^(pep/AGENTS\.md|pep/EXPECTATIONS|\.agents/skills/pep-[^/]+/.*)$#tools#p' \
               | sort -u \
               | while read -r dir; do if [[ -f "pep/$dir/Makefile" ]]; then echo "$dir"; fi; done \
               | jq -Rcn '[inputs | {dir: ., name: (if . == "tools" then "pep-tools" else "pep-" + (ltrimstr("pipelines/") | gsub("_"; "-")) end)}]')

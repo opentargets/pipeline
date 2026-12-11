@@ -28,7 +28,7 @@ lint-%: %/pyproject.toml
 	@cd $* && uv run --frozen ruff check . && uv run --frozen ty check
 	@echo "lint completed for $*"
 
-# pep: pep-tools and each pep are linted and tested in their own environment (pep/makefile)
+# pep: pep-tools and each member are linted and tested in their own environment (pep/Makefile)
 lint-pep:
 	@$(MAKE) --no-print-directory -C pep lint
 	@echo "lint completed for pep"

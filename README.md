@@ -8,7 +8,7 @@ Generates an Open Targets Data Release.
 
 ## Packages
 
-The Open Targets Data Pipeline is made up of five parts: four python packages, and pep, a folder of them.
+The Open Targets Data Pipeline is made up of six parts: five python packages, and pep, a folder of them.
 
 - [pep](pep/AGENTS.md) — Platform Ephemeral Pipelines: self-contained members that
     ingest and harmonise datasources needing heavy preprocessing before they become
@@ -20,6 +20,7 @@ The Open Targets Data Pipeline is made up of five parts: four python packages, a
 - [orchestration](orchestration/README.md) — Airflow DAGs that run the full pipeline.
 - [pos](pos/README.md) — Platform Output Support: publishes the release and
     generates a Croissant-compliant dataset for the output data.
+- [datamodels](datamodels/AGENTS.md) — the dataset models (`ot_datamodels`) that pts and pos share.
 
 
 ## Running

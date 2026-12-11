@@ -19,7 +19,7 @@ origin, installs pep-tools and orchestration in development mode, and walks the 
    forward again through test and prod at it.
 
 Each move is a branch merged with `--no-ff` into `main`, as a person approves a PR. After
-each merge act runs the pep jobs of `.github/workflows/check.yaml` on the merge, and
+each merge, act runs the pep jobs of `.github/workflows/check.yaml` on the merge, and
 `scripts/pr.py` bumps the packages that changed, as CI does on main. The run also shows
 `pep release check` refusing a malformed tag, a tag off main and a tag where the member
 is not at development. Each stage names the core points of `pep/EXPECTATIONS` it
@@ -78,7 +78,7 @@ REGISTRY = 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep'
 OUTPUT = 'gs://ot_orchestration/test/pep_e2e_demo/{env}/{stamp}'
 """The output folder of each environment of the throwaway pep."""
 PACKAGES = {'orchestration': 'orchestration', 'pis': 'pis', 'pts': 'pts', 'pos': 'pos', 'datamodels': 'datamodels'}
-"""The packages released with rc versions, by folder; pep-tools is added by `setup`."""
+"""The packages released with rc versions, by folder; `release_tags` adds pep-tools."""
 
 Shell = Callable[[Sequence[str], Path, dict[str, str]], str]
 """Runs a command in a folder with extra environment variables, and returns its output."""
@@ -194,7 +194,8 @@ class Run:
         """
         found = re.search(r'^pushed (\S+) to ', self.pep('release', 'cut', PEP), re.MULTILINE)
         tag = found[1] if found else ''
-        expected = f'{DISTRIBUTION}@v{_today()}' + (f'.{len(self.releases)}' if self.releases else '')
+        same_day = [t for t in self.releases if t.split('@v')[1].split('.')[:3] == _today().split('.')]
+        expected = f'{DISTRIBUTION}@v{_today()}' + (f'.{len(same_day)}' if same_day else '')
         if tag != expected:
             raise CommandError(['pep', 'release', 'cut', PEP], f'cut {tag}, not {expected}')
         self.releases.append(tag)
@@ -258,7 +259,7 @@ class Stage:
 def setup(run: Run) -> None:
     """Copy HEAD into the repository with its own history, tag every package at its version, and push to origin.
 
-    Every package and pep of the copy is released already, so the release script releases
+    Every package of the copy is released already, so the release script releases
     only what the stages change.
     """
     run.repo.mkdir(parents=True)
@@ -295,7 +296,7 @@ def development(run: Run) -> None:
 
     def write(run: Run) -> None:
         shutil.copytree(run.repo / MEMBER_FIXTURE, run.repo / MODULE, dirs_exist_ok=True)
-        run.sh('uvx', 'uv@0.13.13', 'add', '--quiet', *DEPENDENCIES, cwd=run.repo / MODULE)
+        run.sh('uvx', f'uv@{_uv_pin(run.repo)}', 'add', '--quiet', *DEPENDENCIES, cwd=run.repo / MODULE)
         pyproject = run.repo / MODULE / 'pyproject.toml'
         pyproject.write_text(pyproject.read_text().replace('description = ""', 'description = "The pep e2e member"'))
         decisions = run.repo / MODULE / 'decisions.md'
@@ -332,7 +333,7 @@ def return_(run: Run) -> None:
     """Return from prod: change the member and refresh its lock, cut a `.1` release, and go forward to prod at it."""
 
     def change(run: Run) -> None:
-        run.sh('uvx', 'uv@0.13.13', 'lock', '--upgrade', cwd=run.repo / MODULE)
+        run.sh('uvx', f'uv@{_uv_pin(run.repo)}', 'lock', '--upgrade', cwd=run.repo / MODULE)
         main = run.repo / MODULE / 'src' / f'pep_{PEP}' / '__main__.py'
         main.write_text(main.read_text().replace("'TP53', 'BRCA1', 'BRCA2']", "'TP53', 'BRCA1', 'BRCA2', 'EGFR']"))
         main.write_text(main.read_text().replace("'ENSG00000139618']", "'ENSG00000139618', 'ENSG00000146648']"))
@@ -355,11 +356,11 @@ def at_release(run: Run, env: str, stamp: str | None = None) -> None:
 
 STAGES = (
     Stage('setup', (), setup),
-    Stage('due-diligence', ('member', 'files', 'phases'), due_diligence),
+    Stage('due-diligence', ('files', 'phases'), due_diligence),
     Stage('development', ('makefile', 'release', 'phases'), development),
-    Stage('test', ('refs', 'release', 'phases'), on_test),
-    Stage('prod', ('refs', 'phases'), on_prod),
-    Stage('return', ('phases', 'release', 'refs'), return_),
+    Stage('test', ('member', 'release', 'phases'), on_test),
+    Stage('prod', ('member', 'phases'), on_prod),
+    Stage('return', ('phases', 'release'), return_),
 )
 """The stages of a run, in order."""
 
@@ -452,6 +453,12 @@ def _report(run: Run, stage: Stage, command: Sequence[str], output: str) -> None
         f'  clean up: make pep-e2e-clean\n{tail}',
         file=sys.stderr,
     )
+
+
+def _uv_pin(repo: Path) -> str:
+    """The uv version the repository pins, as `pep scaffold` reads it: the lower bound of pep-tools' `uv_build`."""
+    requires = tomllib.loads((repo / 'pep' / 'tools' / 'pyproject.toml').read_text())['build-system']['requires']
+    return next(re.search(r'>=\s*([0-9.]+)', r)[1] for r in requires if r.startswith('uv_build'))  # type: ignore[index]
 
 
 def _today() -> str:

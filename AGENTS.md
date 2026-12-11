@@ -15,8 +15,8 @@ It holds six independent parts. Five are Python packages, each with its own
 - **`pep`** (Platform Ephemeral Pipelines) ingests and harmonises the datasources that
   need heavy preprocessing before they become pipeline inputs. Each pipeline is a
   member, a self-contained folder in `pep/pipelines/<member>/` run by a staging DAG, and
-  agents build them ([`pep/AGENTS.md`](pep/AGENTS.md)). A member may depend on pis, pts
-  and datamodels; they never depend on a member, and change only for reused functionality.
+  agents build them ([`pep/AGENTS.md`](pep/AGENTS.md)). Dependencies flow one way, from a
+  member to pis, pts, datamodels and pep-tools, which change only for reused functionality.
 
 Before changing a package, read its own `AGENTS.md` (`pis/`, `pts/`, `orchestration/`,
 `pos/`, `datamodels/`, `pep/`).

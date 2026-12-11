@@ -39,7 +39,7 @@ jobs:
           image=true
           member=false
           if [[ "$package" == pep-* && "$package" != pep-tools ]]; then
-            # a pep member: a date version its agent cut, never final; its image is built by the DAG that runs it
+            # a pep member: a date version its agent cut; its DAG builds its image
             final=false
             image=false
             member=true

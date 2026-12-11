@@ -90,7 +90,7 @@
       additionalBranchPrefix: 'pep-',
     },
     {
-      description: 'a pep keeps the dependencies it was released with; an update would release it',
+      description: 'a member moves its dependencies only on a return from prod, by a refreshed lock',
       matchFileNames: ['pep/pipelines/**'],
       enabled: false,
     },

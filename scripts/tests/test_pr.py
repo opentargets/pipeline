@@ -129,7 +129,7 @@ def test_several_releases_land_in_one_commit_with_their_tags(repo: Path):
     assert run(repo, 'git', 'status', '--porcelain', '--untracked-files=no') == ''
 
 
-def test_datamodels_bumps_pts_and_pos_as_before(repo: Path):
+def test_a_datamodels_change_bumps_pts_and_pos(repo: Path):
     commit(repo, {'datamodels/src/x.py': ''})
 
     assert bump(repo) == {'datamodels@v1.0.0rc2', 'pts@v1.0.0rc2', 'pos@v1.0.0rc2'}
@@ -153,7 +153,7 @@ def test_nothing_changed_releases_nothing(repo: Path):
     assert head(repo) == before
 
 
-def test_a_changed_member_is_released_by_its_agent_not_here(repo: Path):
+def test_a_changed_member_takes_no_bump(repo: Path):
     commit(repo, {'pep/pipelines/alpha/src/pep_alpha/__init__.py': '"""alpha."""\n'})
     assert bump(repo) == set()
     assert version_of(repo, 'pep/pipelines/alpha') == PEP_INITIAL
