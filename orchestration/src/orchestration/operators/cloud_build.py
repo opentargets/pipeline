@@ -13,9 +13,12 @@ the same content.
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import google.auth
+import requests
 from airflow.providers.google.cloud.operators.cloud_build import CloudBuildCreateBuildOperator
 from google.auth.transport.requests import AuthorizedSession
 
@@ -43,6 +46,10 @@ MANIFEST_TYPES = ', '.join([
 """The manifest types a registry may hold for an image, accepted when asking for one."""
 REGISTRY_TIMEOUT = 30.0
 """Seconds to wait for the registry to answer whether an image exists."""
+REGISTRY_ATTEMPTS = 3
+"""Tries of the registry check, the first included."""
+REGISTRY_WAIT = 5.0
+"""Seconds before the second try of the registry check; the third waits twice as long."""
 CLOUD_PLATFORM_SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
 """The OAuth scope of the registry requests."""
 
@@ -122,22 +129,34 @@ def build_spec(build: ImageBuild) -> dict[str, Any]:
     }
 
 
-def image_exists(image: str, session: Session | None = None) -> bool:
+def image_exists(image: str, session: Session | None = None, sleep: Callable[[float], None] = time.sleep) -> bool:
     """Whether Artifact Registry holds `image`: it answers 200 for its manifest, and 404 without it.
 
+    A lost connection, a timeout, a 429 or a 5xx is tried again, `REGISTRY_ATTEMPTS` times in
+    all, `sleep` waiting between tries; the build that may follow runs once.
+
     Raises:
-        ImageRegistryError: If the registry answers anything else.
+        ImageRegistryError: If the registry answers anything else, or keeps failing.
     """
     registry = session or cast('Session', AuthorizedSession(google.auth.default(scopes=[CLOUD_PLATFORM_SCOPE])[0]))
     repository, tag = image.rsplit(':', 1)
     host, path = repository.split('/', 1)
-    response = registry.get(
-        f'https://{host}/v2/{path}/manifests/{tag}', headers={'Accept': MANIFEST_TYPES}, timeout=REGISTRY_TIMEOUT
-    )
-    match response.status_code:
-        case 200:
-            return True
-        case 404:
-            return False
-        case status:
-            raise ImageRegistryError(f'registry answered {status} for {image}: {response.text[:200]}')
+    url = f'https://{host}/v2/{path}/manifests/{tag}'
+    for attempt in range(1, REGISTRY_ATTEMPTS + 1):
+        try:
+            response = registry.get(url, headers={'Accept': MANIFEST_TYPES}, timeout=REGISTRY_TIMEOUT)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            failure = f'{type(e).__name__}: {e}'
+        else:
+            match response.status_code:
+                case 200:
+                    return True
+                case 404:
+                    return False
+                case 429 | 500 | 502 | 503 | 504 as status:
+                    failure = f'{status}: {response.text[:200]}'
+                case status:
+                    raise ImageRegistryError(f'registry answered {status} for {image}: {response.text[:200]}')
+        if attempt < REGISTRY_ATTEMPTS:
+            sleep(REGISTRY_WAIT * attempt)
+    raise ImageRegistryError(f'registry failed {REGISTRY_ATTEMPTS} times for {image}, last with {failure}')

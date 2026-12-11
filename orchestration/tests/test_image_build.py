@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import requests
 from airflow.providers.google.cloud.operators.cloud_build import CloudBuildCreateBuildOperator
 from airflow.sdk import DAG, BaseOperator
 from pydantic import ValidationError
@@ -20,6 +21,12 @@ from orchestration.utils.staging import build_staging_dag
 SHA = '3f9c2a1d8e7b6c5a4f3e2d1c0b9a8f7e6d5c4b3a'
 IMAGE = 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-ukb-ppp:3f9c2a1'
 BUILD = ImageBuild(ref=SHA, folder='pep/pipelines/ukb_ppp', image=IMAGE)
+REGISTRY = 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep'
+
+
+def image_of(ref: str) -> str:
+    """The image whose tag names `ref`: the release version, or the commit's short SHA."""
+    return f'{REGISTRY}/pep-ukb-ppp:{ref.partition("@v")[2] or ref[:7]}'
 
 
 @pytest.mark.parametrize(
@@ -36,10 +43,19 @@ BUILD = ImageBuild(ref=SHA, folder='pep/pipelines/ukb_ppp', image=IMAGE)
 )
 def test_a_build_ref_is_a_commit_or_a_release_tag(ref: str, accepted: bool) -> None:
     if accepted:
-        assert ImageBuild(ref=ref, folder='pep/pipelines/ukb_ppp', image=IMAGE).ref == ref
+        assert ImageBuild(ref=ref, folder='pep/pipelines/ukb_ppp', image=image_of(ref)).ref == ref
     else:
         with pytest.raises(ValidationError, match='is not a full commit SHA or a release tag'):
             ImageBuild(ref=ref, folder='pep/pipelines/ukb_ppp', image=IMAGE)
+
+
+@pytest.mark.parametrize(
+    ('ref', 'tag'),
+    [('pep-ukb-ppp@v2026.12.11', '2026.12.10'), ('pep-ukb-ppp@v2026.12.11', '3f9c2a1'), (SHA, 'cafe123')],
+)
+def test_an_image_tag_that_does_not_name_the_ref_is_refused(ref: str, tag: str) -> None:
+    with pytest.raises(ValidationError, match=f'image tag {tag!r} does not name ref'):
+        ImageBuild(ref=ref, folder='pep/pipelines/ukb_ppp', image=f'{REGISTRY}/pep-ukb-ppp:{tag}')
 
 
 @pytest.mark.parametrize(
@@ -64,7 +80,9 @@ def test_a_release_tag_in_the_image_tag_is_explained() -> None:
 
 
 def test_cloud_build_fetches_a_tag_as_a_tag_and_a_commit_by_its_sha() -> None:
-    tagged = ImageBuild(ref='pep-ukb-ppp@v2026.12.10', folder='pep/pipelines/ukb_ppp', image=IMAGE)
+    tagged = ImageBuild(
+        ref='pep-ukb-ppp@v2026.12.10', folder='pep/pipelines/ukb_ppp', image=image_of('pep-ukb-ppp@v2026.12.10')
+    )
     assert tagged.revision == 'refs/tags/pep-ukb-ppp@v2026.12.10'
     assert BUILD.revision == SHA
 
@@ -107,6 +125,35 @@ def test_an_image_exists_when_the_registry_has_its_manifest() -> None:
 def test_a_registry_error_is_not_taken_for_a_missing_image(status: int) -> None:
     with pytest.raises(ImageRegistryError, match=rf'registry answered {status} for \S+: denied'):
         image_exists(IMAGE, FakeSession(status))
+
+
+@dataclass
+class FlakySession:
+    """An authorized session that fails with each of `failures` in turn, then answers `status_code`."""
+
+    failures: list[int | Exception]
+    status_code: int = 200
+    sleeps: list[float] = field(default_factory=list)
+
+    def get(self, url: str, headers: dict[str, str], timeout: float) -> FakeResponse:
+        if not self.failures:
+            return FakeResponse(self.status_code, '')
+        failure = self.failures.pop(0)
+        if isinstance(failure, Exception):
+            raise failure
+        return FakeResponse(failure, 'unavailable')
+
+
+def test_a_temporary_registry_failure_is_tried_again() -> None:
+    session = FlakySession([requests.ConnectionError('reset'), 503], status_code=404)
+    assert image_exists(IMAGE, session, sleep=session.sleeps.append) is False
+    assert session.sleeps == [5.0, 10.0]
+
+
+def test_a_registry_that_keeps_failing_is_an_error() -> None:
+    session = FlakySession([503, 503, requests.Timeout('slow')])
+    with pytest.raises(ImageRegistryError, match=r'registry failed 3 times for \S+, last with Timeout: slow'):
+        image_exists(IMAGE, session, sleep=session.sleeps.append)
 
 
 CONFIG = """

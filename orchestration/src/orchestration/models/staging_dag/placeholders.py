@@ -16,15 +16,17 @@ TIMESTAMP_RE = r'\d{8}T\d{6}'
 
 
 def stringify(value: Any) -> Any:
-    """Return a YAML scalar as the string of a placeholder value; any other value as it is.
+    """Return a YAML integer or boolean as the string of a placeholder value; any other value as it is.
+
+    A float stays a float, which the schema refuses: `3.70` reads as `3.7`, so a version is quoted.
 
     Examples:
         >>> [stringify(v) for v in (100, 0.5, True, 'x', None, ['a'])]
-        ['100', '0.5', 'true', 'x', None, ['a']]
+        ['100', 0.5, 'true', 'x', None, ['a']]
     """
     if isinstance(value, bool):
         return str(value).lower()
-    if isinstance(value, int | float):
+    if isinstance(value, int):
         return str(value)
     return value
 

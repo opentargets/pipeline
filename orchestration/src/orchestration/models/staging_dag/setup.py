@@ -70,9 +70,10 @@ class SetupCopy(BaseModel):
 class ImageBuild(BaseModel):
     """A container image built from the Dockerfile of a repository folder, at a fixed ref.
 
-    The ref is a full commit SHA or a release tag, so it cannot move: an image already in
-    the registry is the image of that ref, and the build is skipped. The build context is
-    the folder alone.
+    The ref is a full commit SHA or a release tag, so it cannot move, and the image tag names
+    it: the release's version, or a prefix of the commit SHA. An image already in the registry
+    is therefore the image of that ref, and the build is skipped. The build context is the
+    folder alone.
 
     Examples:
         >>> build = ImageBuild(
@@ -107,11 +108,16 @@ class ImageBuild(BaseModel):
             raise ValueError(f'image {self.image!r} has a tag with @, which a docker tag cannot hold: use the version')
         if not ARTIFACT_REGISTRY_IMAGE.fullmatch(self.image):
             raise ValueError(f'image {self.image!r} is not an Artifact Registry image with a tag other than latest')
+        tag = self.image.rsplit(':', 1)[-1]
+        if not (tag == self.ref.partition('@v')[2] or (COMMIT.fullmatch(self.ref) and self.ref.startswith(tag))):
+            raise ValueError(
+                f'image tag {tag!r} does not name ref {self.ref!r}: use the release version or a commit SHA prefix'
+            )
         return self
 
     @property
     def revision(self) -> str:
-        """The revision Cloud Build fetches: the commit SHA, or the tag as `refs/tags/<tag>`, never a branch.
+        """The revision Cloud Build fetches: the commit SHA, or the tag as `refs/tags/<tag>`.
 
         >>> ImageBuild(
         ...     ref='pts@v27.3.0rc10',
