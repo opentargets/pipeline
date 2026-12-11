@@ -1,9 +1,10 @@
-"""The release tags of the members: `pep release check <tag>…`.
+"""The release tags of the members: `pep release cut <member>` and `pep release check <tag>…`.
 
-A member is released by its agent: after a development PR merges, the agent tags main's
-merge commit `pep-<kebab>@v<YYYY.M.D>`, with `.N` for a later release the same day. A
-tag is valid when the member exists, the tagged commit is on the remote's main, and the
-member is at development in that commit.
+A member is released by its agent: after a development PR merges, the agent runs
+`pep release cut <member>`, which tags the remote's main `pep-<kebab>@v<YYYY.M.D>`, with
+`.N` for a later release the same day (UTC), checks the tag and pushes it. A tag is valid
+when the member exists, the tagged commit is on the remote's main, and the member is at
+development in that commit. CI checks every pushed member tag again.
 
 >>> problems = check_tag(Path('/'), 'pep-ukb-ppp@v2026.12.09')
 >>> problems
@@ -12,16 +13,55 @@ member is at development in that commit.
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 from pep_tools import repository
-from pep_tools.errors import InvalidPepNameError, InvalidStatusError
+from pep_tools.errors import InvalidPepNameError, InvalidStatusError, ReleaseError
 from pep_tools.names import PepName
 from pep_tools.repository import PIPELINES, STATUS_FILE, Git
 from pep_tools.status import Phase, Status, members
 
 TAG_PREFIX = 'pep-'
 """The prefix of every member's release tags."""
+
+
+def cut(repo: Path, name: str, remote: str = 'origin', today: dt.date | None = None, git: Git = repository.git) -> str:
+    """Tag the remote's main with the next release of the member `name`, check the tag and push it; return it.
+
+    `today` is the day of the version, by default today in UTC.
+
+    Raises:
+        ReleaseError: If the remote cannot be fetched, the tag fails its check, or the push fails.
+    """
+    member = PepName.of(name)
+    if (fetched := git(repo, 'fetch', '-q', '--tags', remote, 'main')).returncode != 0:
+        raise ReleaseError(f'cannot fetch {remote}: {fetched.stderr.strip()}')
+    tag = next_tag(member, git(repo, 'tag', '--list', f'{member.distribution}@v*').stdout.split(), today)
+    if (made := git(repo, 'tag', tag, f'{remote}/main')).returncode != 0:
+        raise ReleaseError(f'cannot tag {remote}/main {tag}: {made.stderr.strip()}')
+    if problems := check_tag(repo, tag, remote, git):
+        git(repo, 'tag', '-d', tag)
+        raise ReleaseError(problems[0])
+    if (pushed := git(repo, 'push', '-q', remote, f'refs/tags/{tag}')).returncode != 0:
+        raise ReleaseError(f'{tag} is tagged here but not pushed to {remote}: {pushed.stderr.strip()}')
+    return tag
+
+
+def next_tag(member: PepName, tags: list[str], today: dt.date | None = None) -> str:
+    """The next release tag of `member` on `today` (default: today in UTC), given its existing `tags`.
+
+    >>> name = PepName.of('ukb_ppp')
+    >>> next_tag(name, ['pep-ukb-ppp@v2026.12.10'], dt.date(2026, 12, 11))
+    'pep-ukb-ppp@v2026.12.11'
+    >>> next_tag(name, ['pep-ukb-ppp@v2026.12.11', 'pep-ukb-ppp@v2026.12.11.1'], dt.date(2026, 12, 11))
+    'pep-ukb-ppp@v2026.12.11.2'
+    """
+    day = today or dt.datetime.now(dt.UTC).date()
+    version = f'{day.year}.{day.month}.{day.day}'
+    released = [t.removeprefix(f'{member.distribution}@v').split('.') for t in tags if member.is_release_tag(t)]
+    suffixes = [int(parts[3]) if len(parts) == 4 else 0 for parts in released if parts[:3] == version.split('.')]
+    return f'{member.distribution}@v{version}' + (f'.{max(suffixes) + 1}' if suffixes else '')
 
 
 def check_tag(repo: Path, tag: str, remote: str = 'origin', git: Git = repository.git) -> list[str]:

@@ -17,6 +17,7 @@ jobs:
     outputs:
       final: ${{ steps.decide.outputs.final }}
       image: ${{ steps.decide.outputs.image }}
+      member: ${{ steps.decide.outputs.member }}
       package: ${{ steps.decide.outputs.package }}
       version: ${{ steps.decide.outputs.version }}
     steps:
@@ -27,10 +28,12 @@ jobs:
           package="${tag%@v*}"                                   # shortest match on @v from end
           version="${tag#*@v}"
           image=true
+          member=false
           if [[ "$package" == pep-* && "$package" != pep-tools ]]; then
-            # a pep: a date version, never final; its image is built by the DAG that runs it
+            # a pep member: a date version its agent cut, never final; its image is built by the DAG that runs it
             final=false
             image=false
+            member=true
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then  # final when version is like 1.2.3
             final=true
           else
@@ -42,11 +45,30 @@ jobs:
           {
             echo "final=$final"
             echo "image=$image"
+            echo "member=$member"
             echo "package=${package}"
             echo "version=${version}"
           } >> "$GITHUB_OUTPUT"
 
           echo "publishing $package:$version (final=$final, image=$image)"
+
+  # a member tag is cut by its agent with pep release cut; this checks it once pushed
+  check-release:
+    needs: decide
+    if: needs.decide.outputs.member == 'true'
+    name: Check the member release tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the tagged commit must be on origin/main
+          fetch-tags: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
+      - name: Check the tag
+        run: uv run --frozen --project pep/tools --no-dev pep release check "$GITHUB_REF_NAME"
 
   check:
     needs: decide

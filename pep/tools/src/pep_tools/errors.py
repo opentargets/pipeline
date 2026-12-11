@@ -95,3 +95,12 @@ class PepNotFoundError(PepToolsError):
     Traceback (most recent call last):
     pep_tools.errors.PepNotFoundError: member finngen has no status file pep/pipelines/finngen/status.toml
     """
+
+
+class ReleaseError(PepToolsError):
+    """A member release that cannot be cut, or a tag that cannot be pushed.
+
+    >>> raise ReleaseError('pep-ukb-ppp@v2026.12.11 tags 1a2b3c4, where ukb_ppp is at test')
+    Traceback (most recent call last):
+    pep_tools.errors.ReleaseError: pep-ukb-ppp@v2026.12.11 tags 1a2b3c4, where ukb_ppp is at test
+    """

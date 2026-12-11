@@ -1,4 +1,4 @@
-"""The `pep` command: `scaffold`, `status [check | advance]`, `release check` and `expectations`.
+"""The `pep` command: `scaffold`, `status [check | advance]`, `release [cut | check]` and `expectations`.
 
 Each subcommand takes the repository with `--repo`, by default the git repository of the
 current folder.
@@ -29,6 +29,10 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
                 path = status.advance(repo, args.name, args.phase, args.pr, args.merged)
                 moved = status.Status.from_toml(path.read_text())
                 print(f'{path.relative_to(repo).as_posix()}: {moved.pep} moved to {moved.phase}')  # noqa: T201
+                return 0
+            case 'release', 'cut':
+                tag = release.cut(repo, args.name, args.remote)
+                print(f'pushed {tag} to {args.remote}')  # noqa: T201
                 return 0
             case 'release', 'check':
                 problems = [p for tag in args.tags for p in release.check_tag(repo, tag, args.remote)]
@@ -76,6 +80,11 @@ def parser() -> argparse.ArgumentParser:
     advance_parser.add_argument('--merged', type=dt.date.fromisoformat, help='day of the merge (default: today)')
     release_parser = commands.add_parser('release', help='check the release tags of the members')
     release_commands = release_parser.add_subparsers(dest='action', required=True)
+    release_cut = release_commands.add_parser(
+        'cut', parents=[repo_option], help="tag the remote's main with a member's next release and push it"
+    )
+    release_cut.add_argument('name', help='name of the member, e.g. ukb_ppp')
+    release_cut.add_argument('--remote', default='origin', help='the remote to tag the main of and push to')
     release_check = release_commands.add_parser(
         'check', parents=[repo_option], help='check member release tags before they are pushed'
     )

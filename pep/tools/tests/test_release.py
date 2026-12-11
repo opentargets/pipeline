@@ -1,14 +1,17 @@
 """Tests for the member release tags: `pep release check <tag>…`."""
 
+import datetime as dt
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from pep_tools.cli import main
-from pep_tools.release import check_tag
+from pep_tools.errors import ReleaseError
+from pep_tools.release import check_tag, cut
 
 TAG = 'pep-ukb-ppp@v2026.12.11'
+DAY = dt.date(2026, 12, 11)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -90,3 +93,25 @@ def test_the_command_line_checks_each_tag(repo: Path, capsys: pytest.CaptureFixt
     assert capsys.readouterr().out == '1 release tag(s) valid\n'
     assert main(['release', 'check', TAG, 'pep-ukb-ppp@v2026.12.12', '--repo', str(repo)]) == 1
     assert 'pep-ukb-ppp@v2026.12.12 is not a tag of the repository' in capsys.readouterr().err
+
+
+def test_cut_tags_main_with_the_next_release_and_pushes_it(repo: Path) -> None:
+    assert cut(repo, 'ukb_ppp', today=DAY) == TAG
+    assert cut(repo, 'ukb_ppp', today=DAY) == f'{TAG}.1'
+    remote = git(repo, 'ls-remote', '--tags', 'origin').split()
+    assert {f'refs/tags/{TAG}', f'refs/tags/{TAG}.1'} <= set(remote)
+    assert git(repo, 'rev-parse', f'{TAG}^{{commit}}') == git(repo, 'rev-parse', 'origin/main')
+
+
+def test_cut_refuses_a_member_not_at_development_and_leaves_no_tag(repo: Path) -> None:
+    phase(repo, 'test')
+    git(repo, 'push', '-q', 'origin', 'HEAD:main')
+    with pytest.raises(ReleaseError, match='where ukb_ppp is at test'):
+        cut(repo, 'ukb_ppp', today=DAY)
+    assert git(repo, 'tag', '--list', 'pep-ukb-ppp@v*') == ''
+    assert 'pep-ukb-ppp' not in git(repo, 'ls-remote', '--tags', 'origin')
+
+
+def test_cut_on_the_command_line(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(['release', 'cut', 'ukb_ppp', '--repo', str(repo)]) == 0
+    assert capsys.readouterr().out.startswith('pushed pep-ukb-ppp@v')

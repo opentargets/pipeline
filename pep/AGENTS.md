@@ -16,7 +16,7 @@ tested is the agent's choice.
 3. [files] `facts.md`, `decisions.md` and `status.toml` exist in every member, in every phase.
 4. [phases] The phases are due-diligence, development, test and prod, each reached by its own approved PR; from prod a member may return to any earlier phase.
 5. [makefile] From development on, a member has a `Makefile`, and CI runs its `dev`, `test` and `lint` targets on every PR that touches it.
-6. [release] After a development PR merges, the agent tags main's commit `pep-<kebab>@v<date>`; the prek pre-push hook refuses any other `pep-*` tag.
+6. [release] After a development PR merges, the agent runs `pep release cut <member>`, which tags main's commit `pep-<kebab>@v<date>`; CI checks every pushed member tag.
 7. [refs] The test and prod phases run the member's latest release tag; work before them may run any pushed commit by its full SHA.
 8. [tools] pep-tools runs on the Python standard library alone.
 
@@ -82,6 +82,8 @@ From the repository root:
 uv run --frozen --project pep/tools pep scaffold <member> [--add-pts] [--runs-on dataproc|batch|vm]
 uv run --frozen --project pep/tools pep status check --base origin/main
 uv run --frozen --project pep/tools pep status advance <member> <phase> [--pr <n>]
+uv run --frozen --project pep/tools pep release cut <member>
+uv run --frozen --project pep/tools pep release check <tag>
 uv run --frozen --project pep/tools pep expectations [--check | --write]
 make -C pep/pipelines/<member> dev test lint
 make pep-e2e [KEEP=1]                    # the process end to end on a throwaway member
@@ -112,9 +114,11 @@ due-diligence, and a `Makefile` from development on. It checks nothing in the fi
 
 ## Releases and refs
 
-A member is released by its agent. After a development PR merges, the agent tags main's
-merge commit `pep-<kebab>@v<YYYY.M.D>`, with `.N` for a later release the same day, and
-pushes the tag. The test and prod phases run the member's latest release tag, found with
+A member is released by its agent. After a development PR merges, the agent runs
+`pep release cut <member>`: it tags the remote's main `pep-<kebab>@v<YYYY.M.D>` (UTC),
+with `.N` for a later release the same day, checks the tag and pushes it. The check
+refuses a tag off main, or one where the member is not at development; CI runs it again
+on every pushed member tag. The test and prod phases run the member's latest release tag, found with
 `git tag --list 'pep-<kebab>@v*'`; before them, a test run may use any pushed commit by
 its full SHA. The `pep-run` skill covers building, wiring the DAG and running it.
 

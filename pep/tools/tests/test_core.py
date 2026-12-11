@@ -19,7 +19,7 @@ PLACEHOLDER = re.compile(r'<[^>]+>')
 """A placeholder of a documented command, e.g. `<name>` or `<PR base>`."""
 ALTERNATIVE = re.compile(r'\s*\|\s*[^\s\]]+')
 """An alternative after the first of a documented command, e.g. ` | --write` of `[--check | --write]`."""
-EXAMPLES = {'<n>': '1', '<runner>': 'vm', '<phase>': 'development'}
+EXAMPLES = {'<n>': '1', '<runner>': 'vm', '<phase>': 'development', '<tag>': 'pep-demo@v2026.12.11'}
 """The value a placeholder takes in a parsed command, `demo` when unlisted."""
 
 
