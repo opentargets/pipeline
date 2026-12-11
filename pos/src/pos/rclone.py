@@ -44,16 +44,47 @@ def copy(
 
     exclude: directories, relative to `source`, to leave out.
     """
-    filters = [a for e in exclude for a in ('--exclude', f'/{e.strip("/")}/**')]
     n = str(transfers)
-    argv = _command('copy', path(source), path(destination), '--transfers', n, '--checkers', n, *filters, *STATS_FLAGS)
+    argv = _command(
+        'copy', path(source), path(destination), '--transfers', n, '--checkers', n, *_excludes(exclude), *STATS_FLAGS
+    )
     return _run(argv, f'copy {source} {destination}')
 
 
-def sync(source: str | Path, destination: str | Path, *, include_from: str | Path) -> CompletedProcess:
-    """Make `destination` match the files of `source` that `include_from` lists."""
-    argv = _command('sync', path(source), path(destination), *STATS_FLAGS, '--include-from', str(include_from))
+def sync(
+    source: str | Path,
+    destination: str | Path,
+    *,
+    transfers: int,
+    include_from: str | Path | None = None,
+    exclude: Sequence[str] = (),
+    max_delete: int | None = None,
+) -> CompletedProcess:
+    """Make `destination` match `source`: copy what differs, then delete what `source` lacks.
+
+    include_from: an rclone include list; only the files it lists are synced.
+    exclude: directories, relative to `source`, to leave out; without an include list, `*.partial` files are left
+        out too. rclone neither copies nor deletes what a filter leaves out.
+    max_delete: fail after deleting this many files; rclone deletes only after every copy succeeded.
+    """
+    if include_from is not None and exclude:
+        # rclone's order between --include-from and --exclude is undefined
+        raise ValueError('sync takes an include list or excludes, not both')
+    if include_from is not None:
+        filters = ['--include-from', str(include_from)]
+    else:
+        filters = [*_excludes(exclude), '--exclude', f'*{PARTIAL_SUFFIX}']
+    cap = ['--max-delete', str(max_delete)] if max_delete is not None else []
+    n = str(transfers)
+    argv = _command(
+        'sync', path(source), path(destination), '--transfers', n, '--checkers', n, *cap, *filters, *STATS_FLAGS
+    )
     return _run(argv, f'sync {source} {destination}')
+
+
+def _excludes(directories: Sequence[str]) -> list[str]:
+    """`--exclude` flags for directories relative to the source root."""
+    return [a for e in directories for a in ('--exclude', f'/{e.strip("/")}/**')]
 
 
 def copyto(source: str | Path, destination: str | Path) -> CompletedProcess:

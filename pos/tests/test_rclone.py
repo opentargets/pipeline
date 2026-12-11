@@ -76,10 +76,25 @@ def test_copy_deletes_nothing(run):
 
 
 def test_sync(run):
-    rclone.sync('gs://a/r', 's3://b/platform/26.12', include_from='config/aws_sync.txt')
+    rclone.sync('gs://a/r', 's3://b/platform/26.12', transfers=8, include_from='config/aws_sync.txt')
     assert _argv(run) == [
-        *BASE, 'sync', 'gcs:a/r', 'aws:b/platform/26.12', *STATS, '--include-from', 'config/aws_sync.txt',
+        *BASE, 'sync', 'gcs:a/r', 'aws:b/platform/26.12', '--transfers', '8', '--checkers', '8',
+        '--include-from', 'config/aws_sync.txt', *STATS,
     ]  # fmt: skip
+
+
+def test_sync_excludes_partials_and_caps_deletes(run):
+    rclone.sync('gs://a/r/', 'gs://b/26.12/', transfers=8, exclude=['view/'], max_delete=5000)
+    assert _argv(run) == [
+        *BASE, 'sync', 'gcs:a/r/', 'gcs:b/26.12/', '--transfers', '8', '--checkers', '8', '--max-delete', '5000',
+        '--exclude', '/view/**', '--exclude', '*.partial', *STATS,
+    ]  # fmt: skip
+
+
+def test_sync_refuses_an_include_list_with_excludes(run):
+    with pytest.raises(ValueError, match='not both'):
+        rclone.sync('gs://a/r/', 'gs://b/26.12/', transfers=8, include_from='config/aws_sync.txt', exclude=['view/'])
+    run.assert_not_called()
 
 
 def test_copyto(run):
@@ -129,7 +144,7 @@ def test_raises_with_exit_code_and_stderr_tail(mocker):
     stderr = '\n'.join(f'ERROR : line {i}' for i in range(80))
     mocker.patch('subprocess.run', return_value=subprocess.CompletedProcess([], 3, '', stderr))
     with pytest.raises(RcloneError, match=r'rclone sync .* exited 3') as e:
-        rclone.sync('gs://a/r', 's3://b/26.12', include_from='config/aws_sync.txt')
+        rclone.sync('gs://a/r', 's3://b/26.12', transfers=8, include_from='config/aws_sync.txt')
     message = str(e.value)
     assert 'ERROR : line 79' in message
     assert 'ERROR : line 30' in message
