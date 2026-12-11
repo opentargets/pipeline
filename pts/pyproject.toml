@@ -26,6 +26,7 @@ dependencies = [
   "pybigwig>=0.3.24",
   "pysam>=0.23",
   "scipy>=1.18.1",
+  "h5py>=3.12.0",
 ]
 
 [dependency-groups]
@@ -34,7 +35,6 @@ test = ["pandas>=3.0.6", "pytest>=9.0.3", "pytest-mock>=3.15.1", "pytest-split>=
 spark = ["pyspark>=4.1,<4.2"]
 
 [project.optional-dependencies]
-baseline_expression = ["pandas>=3.0.6", "scanpy>=1.10.0", "cellex", "gcsfs>=2026.2.0"]
 # image-only: pts clusters do not install it
 nlp = ["huggingface-hub>=2.0.0", "torch>=2.10.0", "transformers>=5.0.0"]
 # image-only: pts clusters do not install it
@@ -61,7 +61,6 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 ot-datamodels = { path = "../datamodels", editable = true }
-cellex = { git = "https://github.com/perslab/CELLEX", rev = "119c7ca" }
 
 [project.scripts]
 pts = "pts.core:main"

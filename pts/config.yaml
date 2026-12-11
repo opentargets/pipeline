@@ -343,43 +343,40 @@ steps:
 
   #: EXPRESSION STEP :##############################################################################
   baseline_expression_dice:
-    - name: pyspark baseline expression harmonise dice
-      pyspark: baseline_expression_harmonise
+    - name: transform baseline expression harmonise dice
+      transformer: expression.harmonise_dice
       source:
         dice_directory: input/baseline_expression/bulkRNAseq/DICE
         mapping_path: input/baseline_expression/bulkRNAseq/DICE/DICE_ontology_mapping.txt
       destination:
         baseline_expression: intermediate/baseline_expression/unaggregated/DICE/celltype
-      settings:
-        harmoniser: dice
-    - name: pyspark baseline expression specificity dice
-      pyspark: baseline_expression_specificity
+    - name: transform baseline expression specificity dice
+      transformer: expression.specificity
       source: intermediate/baseline_expression/unaggregated/DICE/celltype
       destination: intermediate/baseline_expression/specificity/DICE/celltype
       settings:
         specificity_method: cellex
         biosample: celltype
       requires:
-        - pyspark baseline expression harmonise dice
-    - name: pyspark baseline expression aggregate dice
-      pyspark: baseline_expression_aggregate
+        - transform baseline expression harmonise dice
+    - name: transform baseline expression aggregate dice
+      transformer: expression.aggregate
       source:
         expression_data: intermediate/baseline_expression/unaggregated/DICE/celltype/parquet
         celltype_cellex: intermediate/baseline_expression/specificity/DICE/celltype/cellex/esmu.csv.gz
       destination: intermediate/baseline_expression/aggregated/DICE/celltype/
       requires:
-        - pyspark baseline expression harmonise dice
-        - pyspark baseline expression specificity dice
+        - transform baseline expression harmonise dice
+        - transform baseline expression specificity dice
 
   baseline_expression_cellxgene:
-    - name: pyspark baseline expression harmonise cellxgene
-      pyspark: baseline_expression_harmonise
+    - name: transform baseline expression harmonise cellxgene
+      transformer: expression.harmonise_cellxgene
       source:
         h5ad_path: input/baseline_expression/scRNAseq/CxG-tabula_sapiens.h5ad
       destination:
         baseline_expression: intermediate/baseline_expression/unaggregated/tabula_sapiens/
       settings:
-        harmoniser: cellxgene
         datasource_id: tabula_sapiens
         datatype_id: scrna-seq
         min_cells: 5 # Minimum cells a gene must be expressed in to be retained
@@ -394,117 +391,111 @@ steps:
         sex_colname: sex
         ethnicity_colname: self_reported_ethnicity
         donor_colname: donor_id
-    - name: pyspark baseline expression specificity celltype
-      pyspark: baseline_expression_specificity
+    - name: transform baseline expression specificity celltype
+      transformer: expression.specificity
       source: intermediate/baseline_expression/unaggregated/tabula_sapiens/celltype
       destination: intermediate/baseline_expression/specificity/tabula_sapiens/celltype
       settings:
         specificity_method: cellex
         biosample: celltype
       requires:
-        - pyspark baseline expression harmonise cellxgene
-    - name: pyspark baseline expression specificity tissue
-      pyspark: baseline_expression_specificity
+        - transform baseline expression harmonise cellxgene
+    - name: transform baseline expression specificity tissue
+      transformer: expression.specificity
       source: intermediate/baseline_expression/unaggregated/tabula_sapiens/tissue
       destination: intermediate/baseline_expression/specificity/tabula_sapiens/tissue
       settings:
         specificity_method: cellex
         biosample: tissue
       requires:
-        - pyspark baseline expression harmonise cellxgene
-    - name: pyspark baseline expression specificity tissue celltype
-      pyspark: baseline_expression_specificity
+        - transform baseline expression harmonise cellxgene
+    - name: transform baseline expression specificity tissue celltype
+      transformer: expression.specificity
       source: intermediate/baseline_expression/unaggregated/tabula_sapiens/tissue_celltype
       destination: intermediate/baseline_expression/specificity/tabula_sapiens/tissue_celltype
       settings:
         specificity_method: cellex
         biosample: tissuecelltype
       requires:
-        - pyspark baseline expression harmonise cellxgene
-    - name: pyspark baseline expression aggregate celltype
-      pyspark: baseline_expression_aggregate
+        - transform baseline expression harmonise cellxgene
+    - name: transform baseline expression aggregate celltype
+      transformer: expression.aggregate
       source:
         expression_data: intermediate/baseline_expression/unaggregated/tabula_sapiens/celltype/parquet
         celltype_cellex: intermediate/baseline_expression/specificity/tabula_sapiens/celltype/cellex/esmu.csv.gz
       destination: intermediate/baseline_expression/aggregated/tabula_sapiens/celltype
       requires:
-        - pyspark baseline expression harmonise cellxgene
-        - pyspark baseline expression specificity celltype
-    - name: pyspark baseline expression aggregate tissue
-      pyspark: baseline_expression_aggregate
+        - transform baseline expression harmonise cellxgene
+        - transform baseline expression specificity celltype
+    - name: transform baseline expression aggregate tissue
+      transformer: expression.aggregate
       source:
         expression_data: intermediate/baseline_expression/unaggregated/tabula_sapiens/tissue/parquet
         tissue_cellex: intermediate/baseline_expression/specificity/tabula_sapiens/tissue/cellex/esmu.csv.gz
       destination: intermediate/baseline_expression/aggregated/tabula_sapiens/tissue
       requires:
-        - pyspark baseline expression harmonise cellxgene
-        - pyspark baseline expression specificity tissue
-    - name: pyspark baseline expression aggregate tissue celltype
-      pyspark: baseline_expression_aggregate
+        - transform baseline expression harmonise cellxgene
+        - transform baseline expression specificity tissue
+    - name: transform baseline expression aggregate tissue celltype
+      transformer: expression.aggregate
       source:
         expression_data: intermediate/baseline_expression/unaggregated/tabula_sapiens/tissue_celltype/parquet
         tissue_celltype_cellex: intermediate/baseline_expression/specificity/tabula_sapiens/tissue_celltype/cellex/esmu.csv.gz
       destination: intermediate/baseline_expression/aggregated/tabula_sapiens/tissue_celltype
       requires:
-        - pyspark baseline expression harmonise cellxgene
-        - pyspark baseline expression specificity tissue celltype
+        - transform baseline expression harmonise cellxgene
+        - transform baseline expression specificity tissue celltype
 
   baseline_expression_pride:
-    - name: pyspark baseline expression harmonise pride
-      pyspark: baseline_expression_harmonise
+    - name: transform baseline expression harmonise pride
+      transformer: expression.harmonise_pride
       source:
         pride_directory: input/baseline_expression/MSproteomics/PRIDE
         tissue_ontology_mapping_path: input/baseline_expression/MSproteomics/PRIDE/tissue-complete_mapping.tsv
       destination:
         baseline_expression: intermediate/baseline_expression/unaggregated/PRIDE/tissue
       settings:
-        harmoniser: pride
         pride_codes:
           - PXD020192
           - PXD000865
           - PXD000561
           - PXD016999
-    - name: pyspark baseline expression aggregate pride
-      pyspark: baseline_expression_aggregate
+    - name: transform baseline expression aggregate pride
+      transformer: expression.aggregate
       source:
         expression_data: intermediate/baseline_expression/unaggregated/PRIDE/tissue/parquet
       destination: intermediate/baseline_expression/aggregated/PRIDE/tissue
       requires:
-        - pyspark baseline expression harmonise pride
+        - transform baseline expression harmonise pride
 
   baseline_expression_gtex:
-    - name: pyspark baseline expression harmonise gtex
-      pyspark: baseline_expression_harmonise
+    - name: transform baseline expression harmonise gtex
+      transformer: expression.harmonise_gtex
       source:
         gtex_source_data_path: input/baseline_expression/bulkRNAseq/GTEx/gene_tpm.gct.gz
         sample_metadata_path: input/baseline_expression/bulkRNAseq/GTEx/sample_attributes.txt
         subject_metadata_path: input/baseline_expression/bulkRNAseq/GTEx/subject_phenotypes.txt
       destination:
         baseline_expression: intermediate/baseline_expression/unaggregated/GTEx/tissue
-      settings:
-        harmoniser: gtex
-        matrix: true # Generate a matrix as well as a parquet (true or false)
-    - name: pyspark baseline expression specificity gtex
-      pyspark: baseline_expression_specificity
+    - name: transform baseline expression specificity gtex
+      transformer: expression.specificity
       source: intermediate/baseline_expression/unaggregated/GTEx/tissue
       destination: intermediate/baseline_expression/specificity/GTEx/tissue
       settings:
         specificity_method: cellex
         biosample: tissue
-        input_format: true
-        mode: matrix
-        sample_id: OrigSample
+        sample_id: sampleId
       requires:
-        - pyspark baseline expression harmonise gtex
-    - name: pyspark baseline expression aggregate gtex
-      pyspark: baseline_expression_aggregate
+        - transform baseline expression harmonise gtex
+    - name: transform baseline expression aggregate gtex
+      transformer: expression.aggregate
       source:
         expression_data: intermediate/baseline_expression/unaggregated/GTEx/tissue/parquet
         tissue_cellex: intermediate/baseline_expression/specificity/GTEx/tissue/cellex/esmu.csv.gz
       destination: intermediate/baseline_expression/aggregated/GTEx/tissue
       requires:
-        - pyspark baseline expression harmonise gtex
-        - pyspark baseline expression specificity gtex
+        - transform baseline expression harmonise gtex
+        - transform baseline expression specificity gtex
 
   baseline_expression:
     - name: transform baseline_expression

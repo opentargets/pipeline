@@ -87,7 +87,7 @@ steps:
   #: BASELINE_EXPRESSION_RAW STEP :#################################################################
   baseline_expression_raw:
     - name: copy GTEx TPM matrix
-      source: https://storage.googleapis.com/adult-gtex/bulk-gex/v${gtex_version}/rna-seq/GTEx_Analysis_v${gtex_version}_RNASeQCv2.4.2_gene_tpm.gct.gz
+      source: https://storage.googleapis.com/adult-gtex/bulk-gex/v${gtex_version}/rna-seq/GTEx_Analysis_2026-05-19_v${gtex_version}_RNASeQCv2.4.3_gene_tpm.gct.gz
       destination: input/baseline_expression/bulkRNAseq/GTEx/gene_tpm.gct.gz
 
     - name: copy GTEx sample attributes
