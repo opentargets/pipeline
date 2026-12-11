@@ -19,7 +19,7 @@ PLACEHOLDER = re.compile(r'<[^>]+>')
 """A placeholder of a documented command, e.g. `<name>` or `<PR base>`."""
 ALTERNATIVE = re.compile(r'\s*\|\s*[^\s\]]+')
 """An alternative after the first of a documented command, e.g. ` | --write` of `[--check | --write]`."""
-EXAMPLES = {'<n>': '1', '<runner>': 'vm'}
+EXAMPLES = {'<n>': '1', '<runner>': 'vm', '<phase>': 'development'}
 """The value a placeholder takes in a parsed command, `demo` when unlisted."""
 
 
@@ -43,12 +43,12 @@ def test_the_snapshot_matches_the_documents() -> None:
     assert check(REPO).problems == ()
 
 
-def test_the_phases_core_point_names_the_phases_in_order_and_the_rerun() -> None:
+def test_the_phases_core_point_names_the_phases_in_order_and_the_return_from_prod() -> None:
     text = core('phases')
     named = re.findall('|'.join(p.value for p in Phase), text.split(';')[0])
     assert named == [p.value for p in Phase]
-    assert 'a rerun moves integrated to tested' in text
-    assert Phase.INTEGRATED.successor == Phase.TESTED
+    assert 'from prod a member may return to any earlier phase' in text
+    assert all(Phase.PROD.reaches(p) for p in Phase if p is not Phase.PROD)
 
 
 def test_the_runners_core_point_names_every_runner_in_order() -> None:

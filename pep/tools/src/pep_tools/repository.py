@@ -1,7 +1,7 @@
 """The repository pep-tools works in: where its parts live, and how git runs in it.
 
->>> DOCS, PIPELINES
-('pep/docs', 'pep/pipelines')
+>>> PIPELINES, FILES
+('pep/pipelines', ('facts.md', 'decisions.md', 'status.toml'))
 """
 
 import subprocess
@@ -11,13 +11,15 @@ from typing import Protocol
 from pep_tools.errors import RepositoryError
 
 PIPELINES = 'pep/pipelines'
-"""Folder of the pep modules, relative to the repository root."""
-DOCS = 'pep/docs'
-"""Folder of the docs folders of the peps, relative to the repository root."""
+"""Folder of the members, relative to the repository root."""
 DAGS = 'orchestration/src/orchestration/dags'
 """Folder of the DAG folders, relative to the repository root."""
 STATUS_FILE = 'status.toml'
-"""Name of the status file in the docs folder of a pep."""
+"""Name of the status file of a member."""
+FILES = ('facts.md', 'decisions.md', STATUS_FILE)
+"""The files every member holds in every phase."""
+MAKEFILE = 'Makefile'
+"""The file a member registers from development on, whose targets CI runs."""
 AIRFLOWIGNORE = '.airflowignore'
 """The file that hides a DAG folder from Airflow while its config is a skeleton."""
 

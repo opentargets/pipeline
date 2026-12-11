@@ -1,24 +1,22 @@
-"""Status files of the peps: `pep status [check [--base <rev>]]`.
+"""The structure of the members and their phases: `pep status [check [--base <rev>] | advance]`.
 
-Each pep has one status file, `pep/docs/<name>/status.toml`:
+Every member, a folder under `pep/pipelines/`, holds three files in every phase:
+`facts.md`, `decisions.md` and `status.toml`. The status names the member and its phase,
+with an optional history of the moves:
 
     pep = "ukb_ppp"
-    phase = "production"
-    pin = "pep-ukb-ppp@v2026.12.10"   # the release tag prod runs, from the first production on
+    phase = "development"
 
     [[history]]
-    phase = "approved"
+    phase = "development"
     pr = 312
-    merged = 2026-12-10
+    merged = 2026-12-11
 
-A pep starts in `verifying` with no history. Each merged approval PR appends one entry
-moving the phase one step forward: verifying, approved, tested, production, integrated.
-A rerun starts a new cycle by moving from `integrated` back to `tested`.
-
-`pep status check --base <rev>` also compares each file with its version at `<rev>`: the
-history only grows, by one entry at most; the pin changes only with a new `production`
-entry; a file is never removed. A new file, or a file invalid at `<rev>`, starts at
-`verifying` with no history, or with the one entry `approved` of its own verify PR.
+The phases run due-diligence, development, test, prod. A member starts at due-diligence,
+moves one phase forward per approved PR, and from prod may return to any earlier phase.
+From development on, it registers a `Makefile`, whose `dev`, `test` and `lint` targets CI
+runs. `pep status check --base <rev>` also checks each move against the status at `<rev>`.
+Nothing checks what the files hold.
 """
 
 from __future__ import annotations
@@ -27,358 +25,273 @@ import datetime as dt
 import tomllib
 from dataclasses import dataclass
 from enum import StrEnum
-from itertools import pairwise
 from pathlib import Path
 from typing import Any, Self
 
 from pep_tools import repository
 from pep_tools.checks import CheckResult
-from pep_tools.errors import (
-    InvalidPepNameError,
-    InvalidStatusError,
-    InvalidTableError,
-    PepNotFoundError,
-    RepositoryError,
-)
+from pep_tools.errors import InvalidPepNameError, InvalidStatusError, InvalidTableError, PepNotFoundError
 from pep_tools.names import PepName
-from pep_tools.repository import AIRFLOWIGNORE, DAGS, DOCS, STATUS_FILE, Git
+from pep_tools.repository import FILES, MAKEFILE, PIPELINES, STATUS_FILE, Git
 from pep_tools.tables import array, choice, date, keys, positive_integer, string
-
-COLUMNS = ('pep', 'phase', 'pin')
-"""Columns of the summary table."""
 
 
 class Phase(StrEnum):
-    """Phase of a pep in the ingestion process.
+    """The phase of a member.
 
-    >>> Phase('tested').successor
-    <Phase.PRODUCTION: 'production'>
+    >>> [p.value for p in Phase]
+    ['due-diligence', 'development', 'test', 'prod']
     """
 
-    VERIFYING = 'verifying'
-    APPROVED = 'approved'
-    TESTED = 'tested'
-    PRODUCTION = 'production'
-    INTEGRATED = 'integrated'
+    DUE_DILIGENCE = 'due-diligence'
+    DEVELOPMENT = 'development'
+    TEST = 'test'
+    PROD = 'prod'
 
-    @property
-    def successor(self) -> Phase:
-        """The phase an approval PR moves a pep to from this phase; `integrated` starts a rerun.
+    def reaches(self, other: Phase) -> bool:
+        """Whether a member moves from this phase to `other` in one PR: one phase forward, or back from prod.
 
-        >>> Phase.INTEGRATED.successor
-        <Phase.TESTED: 'tested'>
-        """
-        match self:
-            case Phase.VERIFYING:
-                return Phase.APPROVED
-            case Phase.APPROVED:
-                return Phase.TESTED
-            case Phase.TESTED:
-                return Phase.PRODUCTION
-            case Phase.PRODUCTION:
-                return Phase.INTEGRATED
-            case Phase.INTEGRATED:
-                return Phase.TESTED
-
-    @property
-    def runs(self) -> bool:
-        """Whether the DAG of the pep runs in this phase: from the test run of step 2 on.
-
-        >>> Phase.TESTED.runs, Phase.APPROVED.runs
+        >>> Phase.DEVELOPMENT.reaches(Phase.TEST), Phase.DEVELOPMENT.reaches(Phase.PROD)
+        (True, False)
+        >>> Phase.PROD.reaches(Phase.DUE_DILIGENCE), Phase.TEST.reaches(Phase.DEVELOPMENT)
         (True, False)
         """
-        return self in {Phase.TESTED, Phase.PRODUCTION, Phase.INTEGRATED}
+        order = list(Phase)
+        if self is Phase.PROD:
+            return other is not Phase.PROD
+        return order.index(other) == order.index(self) + 1
 
     @property
-    def pinned(self) -> bool:
-        """Whether prod runs the pep in this phase, at its pin.
+    def built(self) -> bool:
+        """Whether a member in this phase has code, and so a `Makefile`: from development on.
 
-        >>> Phase.PRODUCTION.pinned, Phase.TESTED.pinned
-        (True, False)
+        >>> Phase.DUE_DILIGENCE.built, Phase.TEST.built
+        (False, True)
         """
-        return self in {Phase.PRODUCTION, Phase.INTEGRATED}
+        return self is not Phase.DUE_DILIGENCE
 
 
 @dataclass(frozen=True)
-class Approval:
-    """An approval PR in the history of a pep.
+class Move:
+    """A move of a member to a phase, by an approved PR.
 
-    >>> Approval(Phase.APPROVED, pr=312, merged=dt.date(2026, 12, 10)).pr
+    >>> Move(Phase.DEVELOPMENT, pr=312, merged=dt.date(2026, 12, 11)).pr
     312
     """
 
     phase: Phase
-    """The phase the approval PR moved the pep to."""
-    pr: int
-    """Number of the approval PR."""
+    """The phase the PR moved the member to."""
+    pr: int | None
+    """Number of the PR, when known."""
     merged: dt.date
-    """Day the approval PR was merged."""
+    """Day the PR was merged."""
 
 
 @dataclass(frozen=True)
 class Status:
-    r"""The status of a pep: its phase, its production pin and the approval PRs that moved it.
+    r"""The status of a member: its phase and the moves that led there.
 
-    >>> Status.from_toml('pep = "ukb_ppp"\nphase = "verifying"\n').phase
-    <Phase.VERIFYING: 'verifying'>
+    >>> Status.from_toml('pep = "ukb_ppp"\nphase = "due-diligence"\n').phase
+    <Phase.DUE_DILIGENCE: 'due-diligence'>
     """
 
     pep: str
-    """Name of the pep, its folder under `pep/docs/`."""
+    """Name of the member, its folder under `pep/pipelines/`."""
     phase: Phase
-    """Phase the last approval PR reached; `verifying` before the first one."""
-    pin: str | None
-    """Release tag that prod runs, e.g. `pep-ukb-ppp@v2026.12.10`."""
-    history: tuple[Approval, ...]
-    """Approval PRs, in the order they were merged."""
+    """The phase of the member."""
+    history: tuple[Move, ...] = ()
+    """The moves, oldest first."""
 
     @classmethod
     def from_toml(cls, text: str) -> Self:
-        r"""The status in the TOML `text`, checked against the rules of the ingestion process.
+        r"""The status in the TOML `text`.
 
         >>> Status.from_toml('pep = "ukb_ppp"\nphase = "approved"\n')  # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
-        pep_tools.errors.InvalidStatusError: phase approved differs from verifying, which the history reaches
+        pep_tools.errors.InvalidStatusError: phase approved is none of due-diligence, development, test, prod
 
         Raises:
-            InvalidStatusError: If `text` is not TOML or breaks a rule; the message names the first problem.
+            InvalidStatusError: If `text` is not TOML or not a status; the message names the first problem.
         """
         try:
             data = tomllib.loads(text)
         except tomllib.TOMLDecodeError as e:
             raise InvalidStatusError(f'not valid TOML: {e}') from e
         try:
-            keys(data, required={'pep', 'phase'}, optional={'pin', 'history'})
-            history = array(data.get('history', []), 'history')
-            status = cls(
+            keys(data, required={'pep', 'phase'}, optional={'history'})
+            return cls(
                 pep=PepName.of(string(data, 'pep')).folder,
                 phase=choice(data['phase'], Phase, 'phase'),
-                pin=string(data, 'pin') if 'pin' in data else None,
-                history=tuple(_approval(entry) for entry in history),
+                history=tuple(_move(entry) for entry in array(data.get('history', []), 'history')),
             )
         except InvalidPepNameError as e:
             raise InvalidStatusError(f'pep {e}') from e
         except InvalidTableError as e:
             raise InvalidStatusError(str(e)) from e
-        status._check_history()
-        return status
 
     def to_toml(self) -> str:
-        r"""The status as TOML, in the layout the scaffold writes.
+        r"""The status as TOML.
 
-        >>> approval = Approval(Phase.APPROVED, 12, dt.date(2026, 12, 11))
-        >>> print(Status('ukb_ppp', Phase.APPROVED, None, (approval,)).to_toml())
+        >>> move = Move(Phase.DEVELOPMENT, 12, dt.date(2026, 12, 11))
+        >>> print(Status('ukb_ppp', Phase.DEVELOPMENT, (move,)).to_toml())
         pep = "ukb_ppp"
-        phase = "approved"
+        phase = "development"
         <BLANKLINE>
         [[history]]
-        phase = "approved"
+        phase = "development"
         pr = 12
         merged = 2026-12-11
         <BLANKLINE>
         """
         lines = [f'pep = "{self.pep}"', f'phase = "{self.phase}"']
-        if self.pin is not None:
-            lines.append(f'pin = "{self.pin}"')
-        for approval in self.history:
-            lines += [
-                '',
-                '[[history]]',
-                f'phase = "{approval.phase}"',
-                f'pr = {approval.pr}',
-                f'merged = {approval.merged}',
-            ]
+        for move in self.history:
+            lines += ['', '[[history]]', f'phase = "{move.phase}"']
+            lines += [f'pr = {move.pr}'] if move.pr is not None else []
+            lines += [f'merged = {move.merged}']
         return '\n'.join(lines) + '\n'
-
-    def _check_history(self) -> None:
-        """The check of the history: one phase at a time, in merge order, up to `phase`, with a pin from production on.
-
-        >>> Status('ukb_ppp', Phase.VERIFYING, 'pep-ukb-ppp@v2026.12.9', ())._check_history()
-        Traceback (most recent call last):
-        pep_tools.errors.InvalidStatusError: a pin comes with the first production entry of the history
-        """
-        phases = [Phase.VERIFYING, *(a.phase for a in self.history)]
-        for previous, current in pairwise(phases):
-            if current != previous.successor:
-                raise InvalidStatusError(f'history moves from {previous} to {current}')
-        for previous, current in pairwise(self.history):
-            if current.merged < previous.merged:
-                raise InvalidStatusError(f'the approval of {current.phase} is merged before that of {previous.phase}')
-        if phases[-1] != self.phase:
-            raise InvalidStatusError(f'phase {self.phase} differs from {phases[-1]}, which the history reaches')
-        if self.phase.pinned and self.pin is None:
-            raise InvalidStatusError(f'phase {self.phase} needs a pin, the release tag prod runs')
-        if self.pin is not None and Phase.PRODUCTION not in phases:
-            raise InvalidStatusError('a pin comes with the first production entry of the history')
 
 
 @dataclass(frozen=True)
-class PepStatus:
-    r"""The status of a pep, with the path of its status file.
+class Member:
+    """A member with its status, read from its folder.
 
-    >>> PepStatus('pep/docs/ukb_ppp/status.toml', Status.from_toml('pep = "ukb_ppp"\nphase = "verifying"\n')).path
-    'pep/docs/ukb_ppp/status.toml'
+    >>> Member('pep/pipelines/ukb_ppp', Status('ukb_ppp', Phase.TEST)).status.phase
+    <Phase.TEST: 'test'>
     """
 
     path: str
-    """Path of the status file, relative to the repository root."""
+    """The folder of the member, relative to the repository root."""
     status: Status
-    """The status in the file."""
+    """The status in its status file."""
 
 
-def load(repo: Path) -> tuple[list[PepStatus], list[str]]:
-    """Every valid status file of `repo`, and the problems as `<path>: <message>`."""
-    found: list[PepStatus] = []
+def members(repo: Path) -> list[Path]:
+    """The member folders of `repo`: every folder under `pep/pipelines/` but hidden ones, by name."""
+    folder = repo / PIPELINES
+    return sorted(p for p in folder.iterdir() if p.is_dir() and not p.name.startswith('.')) if folder.is_dir() else []
+
+
+def load(repo: Path) -> tuple[list[Member], list[str]]:
+    """Every member of `repo` with a valid status, and the other status files' problems as `<path>: <message>`."""
+    found: list[Member] = []
     problems: list[str] = []
-    for path in sorted(repo.glob(f'{DOCS}/*/{STATUS_FILE}')):
-        relative = path.relative_to(repo).as_posix()
+    for folder in members(repo):
+        relative = folder.relative_to(repo).as_posix()
+        if not (folder / STATUS_FILE).exists():
+            continue
         try:
-            found.append(PepStatus(relative, Status.from_toml(path.read_text())))
+            found.append(Member(relative, Status.from_toml((folder / STATUS_FILE).read_text())))
         except InvalidStatusError as e:
-            problems.append(f'{relative}: {e}')
+            problems.append(f'{relative}/{STATUS_FILE}: {e}')
     return found, problems
 
 
 def check(repo: Path, base: str | None = None, git: Git = repository.git) -> CheckResult:
-    """Check the status files of `repo`.
+    """Check every member of `repo`: its three files, its status and, from development on, its `Makefile`.
 
-    Each status must match its folder and name an existing DAG folder, and a pin must be an
-    existing release tag of the pep. With `base`, a git revision, each file is also
-    compared with its version there. `git` runs git; the default runs it for real.
-
-    Raises:
-        RepositoryError: If git cannot list the status files at `base`.
+    With `base`, a git revision, each phase is also checked as a move from the phase at
+    `base`: a new member starts at due-diligence. `git` runs git; the default runs it for
+    real.
     """
     if base is not None and git(repo, 'rev-parse', '--verify', '--quiet', f'{base}^{{commit}}').returncode != 0:
         return CheckResult(0, (f'base revision {base} not found',))
-    peps, problems = load(repo)
-    base_paths = _base_paths(git, repo, base) if base is not None else set()
-    for pep in peps:
-        found = _references(git, repo, pep)
-        if base is not None:
-            found += _against_base(git, repo, pep, base, base_paths)
-        problems.extend(f'{pep.path}: {p}' for p in found)
-    problems.extend(
-        f'{path}: exists at {base} but is gone: a status file is never removed'
-        for path in sorted(base_paths)
-        if not (repo / path).exists()
-    )
-    return CheckResult(len(peps), tuple(problems))
+    problems: list[str] = []
+    valid = 0
+    for folder in members(repo):
+        path = folder.relative_to(repo).as_posix()
+        found = [f'{path}: {name} is missing' for name in FILES if not (folder / name).exists()]
+        if (folder / STATUS_FILE).exists():
+            try:
+                member = Member(path, Status.from_toml((folder / STATUS_FILE).read_text()))
+            except InvalidStatusError as e:
+                found.append(f'{path}/{STATUS_FILE}: {e}')
+            else:
+                moved = _move_from(git, repo, member, base) if base is not None else []
+                found += [f'{path}: {p}' for p in [*_structure(folder, member.status), *moved]]
+        valid += not found
+        problems += found
+    return CheckResult(valid, tuple(sorted(problems)))
 
 
-def advance(
-    repo: Path,
-    name: str,
-    pr: int,
-    merged: dt.date | None = None,
-    pin: str | None = None,
-    git: Git = repository.git,
-) -> Path:
-    """Move the pep `name` to the next phase, by the approval PR `pr` merged on `merged` (default today).
+def advance(repo: Path, name: str, phase: Phase, pr: int | None = None, merged: dt.date | None = None) -> Path:
+    """Move the member `name` to `phase`, recording the move by PR `pr` merged on `merged` (default today).
 
-    The move to production sets the pin, an existing release tag of the pep, and only that
-    move does. The new status is checked against the rules of the ingestion process before
-    it is written. Return the path of the status file.
+    Return the path of the status file.
 
     Raises:
-        PepNotFoundError: If the pep has no status file.
-        InvalidStatusError: If the move breaks a rule of the ingestion process.
+        PepNotFoundError: If the member has no status file.
+        InvalidStatusError: If the member cannot move from its phase to `phase` in one PR.
     """
-    pep = PepName.of(name)
-    path = repo / DOCS / pep.folder / STATUS_FILE
+    path = repo / PIPELINES / PepName.of(name).folder / STATUS_FILE
     if not path.exists():
-        raise PepNotFoundError(f'pep {name} has no status file {path.relative_to(repo).as_posix()}')
+        raise PepNotFoundError(f'member {name} has no status file {path.relative_to(repo).as_posix()}')
     current = Status.from_toml(path.read_text())
-    phase = current.phase.successor
-    match phase, pin:
-        case Phase.PRODUCTION, None:
-            raise InvalidStatusError('phase production needs a pin, the release tag prod runs: pass --pin')
-        case Phase.PRODUCTION, str():
-            if not pep.is_release_tag(pin):
-                raise InvalidStatusError(f'pin {pin} is not a release tag {pep.distribution}@v<date>')
-            if git(repo, 'rev-parse', '--verify', '--quiet', f'refs/tags/{pin}').returncode != 0:
-                raise InvalidStatusError(f'pin {pin} is not a tag of the repository')
-        case _, str():
-            raise InvalidStatusError('a pin is set only with the move to production')
-    history = (*current.history, Approval(phase, pr, merged or dt.date.today()))
-    moved = Status.from_toml(Status(current.pep, phase, pin or current.pin, history).to_toml())
+    if not current.phase.reaches(phase):
+        raise InvalidStatusError(f'{name} cannot move from {current.phase} to {phase}: {_rule(current.phase)}')
+    moved = Status(current.pep, phase, (*current.history, Move(phase, pr, merged or dt.date.today())))
     path.write_text(moved.to_toml())
     return path
 
 
-def summary(peps: list[PepStatus]) -> str:
-    """A table of `peps`, one row of pep, phase and pin each under a header, sorted by pep.
+def summary(found: list[Member]) -> str:
+    """A table of the members, one row of name and phase each under a header, sorted by name.
 
-    >>> print(summary([PepStatus('pep/docs/ukb_ppp/status.toml', Status('ukb_ppp', Phase.TESTED, None, ()))]))
-    pep      phase   pin
-    ukb_ppp  tested  -
+    >>> print(summary([Member('pep/pipelines/ukb_ppp', Status('ukb_ppp', Phase.TEST))]))
+    member   phase
+    ukb_ppp  test
     """
-    statuses = sorted((p.status for p in peps), key=lambda s: s.pep)
-    rows = [list(COLUMNS), *([str(getattr(s, c) or '-') for c in COLUMNS] for s in statuses)]
-    widths = [max(len(row[i]) for row in rows) for i in range(len(COLUMNS))]
-    return '\n'.join('  '.join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip() for row in rows)
+    rows = [['member', 'phase'], *sorted([m.status.pep, str(m.status.phase)] for m in found)]
+    width = max(len(row[0]) for row in rows)
+    return '\n'.join(f'{row[0].ljust(width)}  {row[1]}' for row in rows)
 
 
-def _approval(entry: Any) -> Approval:
-    """The approval PR in a history `entry`.
-
-    >>> _approval({'phase': 'approved', 'pr': 312, 'merged': dt.date(2026, 12, 10)}).phase
-    <Phase.APPROVED: 'approved'>
-    """
-    if not isinstance(entry, dict):
-        raise InvalidTableError('each history entry must be a table')
-    keys(entry, required={'phase', 'pr', 'merged'}, optional=set())
-    return Approval(
-        choice(entry['phase'], Phase, 'phase'),
-        positive_integer(entry['pr'], 'history pr'),
-        date(entry['merged'], 'history merged'),
-    )
-
-
-def _references(git: Git, repo: Path, pep: PepStatus) -> list[str]:
-    """Problems with the folder, the DAG folder and the pin a status names."""
-    status, problems = pep.status, []
-    if status.pep != (folder := Path(pep.path).parent.name):
-        problems.append(f'pep {status.pep} does not match the folder {folder}')
-    if not (repo / DAGS / status.pep).is_dir():
-        problems.append(f'pep {status.pep} has no DAG folder {DAGS}/{status.pep}')
-    elif status.phase.runs and (repo / DAGS / status.pep / AIRFLOWIGNORE).exists():
-        problems.append(f'phase {status.phase} runs the DAG: delete {DAGS}/{status.pep}/{AIRFLOWIGNORE}')
-    if status.pin is None:
-        return problems
-    name = PepName.of(status.pep)
-    if not name.is_release_tag(status.pin):
-        problems.append(f'pin {status.pin} is not a release tag {name.distribution}@v<date>')
-    elif git(repo, 'rev-parse', '--verify', '--quiet', f'refs/tags/{status.pin}').returncode != 0:
-        problems.append(f'pin {status.pin} is not a tag of the repository')
+def _structure(folder: Path, status: Status) -> list[str]:
+    """Problems with a member's status against its folder."""
+    problems = []
+    if status.pep != folder.name:
+        problems.append(f'{STATUS_FILE} names the member {status.pep}, not {folder.name}, its folder')
+    if status.phase.built and not (folder / MAKEFILE).exists():
+        problems.append(f'phase {status.phase} needs a {MAKEFILE} with the targets dev, test and lint')
     return problems
 
 
-def _base_paths(git: Git, repo: Path, base: str) -> set[str]:
-    """The status files at `base`, relative to the repository root."""
-    listed = git(repo, 'ls-tree', '-r', '--name-only', base, '--', f'{DOCS}/')
-    if listed.returncode != 0:
-        raise RepositoryError(f'git ls-tree of {DOCS} at {base} failed: {listed.stderr.strip()}')
-    paths = listed.stdout.splitlines()
-    return {p for p in paths if Path(p).parent.parent.as_posix() == DOCS and Path(p).name == STATUS_FILE}
-
-
-def _against_base(git: Git, repo: Path, pep: PepStatus, base: str, base_paths: set[str]) -> list[str]:
-    """Problems with a status compared with its version at `base`."""
-    new = pep.status
+def _move_from(git: Git, repo: Path, member: Member, base: str) -> list[str]:
+    """Problems with a member's phase as a move from its phase at `base`."""
+    shown = git(repo, 'show', f'{base}:{member.path}/{STATUS_FILE}')
+    new = member.status.phase
+    if shown.returncode != 0:
+        return [] if new is Phase.DUE_DILIGENCE else [f'is new at {base}, so it starts at {Phase.DUE_DILIGENCE}']
     try:
-        old = Status.from_toml(git(repo, 'show', f'{base}:{pep.path}').stdout) if pep.path in base_paths else None
+        old = Status.from_toml(shown.stdout).phase
     except InvalidStatusError:
-        old = None
-    if old is None:
-        if [a.phase for a in new.history] not in ([], [Phase.APPROVED]):
-            return [f'is new or invalid at {base}, so it starts at verifying, or at approved by its own PR']
         return []
-    if new.history[: len(old.history)] != old.history:
-        return [f'rewrites history entries merged at {base}: the history only grows']
-    appended = new.history[len(old.history) :]
-    if len(appended) > 1:
-        return [f'phase moves from {old.phase} to {new.phase} since {base}, more than one step']
-    if new.pin != old.pin and [a.phase for a in appended] != [Phase.PRODUCTION]:
-        return [f'pin changes from {old.pin} to {new.pin} without a new production entry']
-    return []
+    if old == new or old.reaches(new):
+        return []
+    return [f'moves from {old} to {new} since {base}: {_rule(old)}']
+
+
+def _rule(phase: Phase) -> str:
+    """The moves allowed from `phase`, in words.
+
+    >>> _rule(Phase.DEVELOPMENT)
+    'a member moves one phase forward per PR, to test'
+    """
+    if phase is Phase.PROD:
+        return 'from prod a member returns to an earlier phase'
+    return f'a member moves one phase forward per PR, to {list(Phase)[list(Phase).index(phase) + 1]}'
+
+
+def _move(entry: Any) -> Move:
+    """The move in a history `entry`.
+
+    >>> _move({'phase': 'test', 'merged': dt.date(2026, 12, 11)}).pr is None
+    True
+    """
+    if not isinstance(entry, dict):
+        raise InvalidTableError('each history entry must be a table')
+    keys(entry, required={'phase', 'merged'}, optional={'pr'})
+    return Move(
+        choice(entry['phase'], Phase, 'phase'),
+        positive_integer(entry['pr'], 'history pr') if 'pr' in entry else None,
+        date(entry['merged'], 'history merged'),
+    )

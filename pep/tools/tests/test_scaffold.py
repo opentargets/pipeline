@@ -8,9 +8,10 @@ import pytest
 
 from pep_tools.cli import main
 from pep_tools.errors import InvalidPepNameError, LockError, PepExistsError
+from pep_tools.repository import DAGS, FILES
 from pep_tools.runners import Runner
 from pep_tools.scaffold import scaffold
-from pep_tools.status import DAGS, check
+from pep_tools.status import check
 
 TOOLS_PYPROJECT = """\
 [project]
@@ -91,7 +92,9 @@ def test_a_scaffold_writes_the_module_the_dag_folder_and_the_status(repo: Path) 
         f'{DAGS}/ukb_ppp/config.yaml',
         f'{DAGS}/ukb_ppp/__init__.py',
         f'{DAGS}/ukb_ppp/.airflowignore',
-        'pep/docs/ukb_ppp/status.toml',
+        'pep/pipelines/ukb_ppp/status.toml',
+        'pep/pipelines/ukb_ppp/facts.md',
+        'pep/pipelines/ukb_ppp/decisions.md',
     }
     pyproject = tomllib.loads((module / 'pyproject.toml').read_text())
     assert pyproject['project']['name'] == 'pep-ukb-ppp'
@@ -265,7 +268,7 @@ def test_each_runner_adds_its_files_and_dependencies(
     scaffold(repo, 'ukb_ppp', runs_on=tuple(Runner(r) for r in runners), lock=fake_lock)
     module = repo / 'pep' / 'pipelines' / 'ukb_ppp'
     written = {p.relative_to(module).as_posix() for p in module.rglob('*') if p.is_file()}
-    assert written - {'pyproject.toml', 'ruff.toml', 'uv.lock', 'src/pep_ukb_ppp/__init__.py'} == {
+    assert written - {'pyproject.toml', 'ruff.toml', 'uv.lock', 'src/pep_ukb_ppp/__init__.py', *FILES} == {
         'src/pep_ukb_ppp/__main__.py',
         'tests/test_pep_ukb_ppp.py',
         *files,

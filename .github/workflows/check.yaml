@@ -216,21 +216,19 @@ jobs:
   check-pep:
     needs: matrix
     if: needs.matrix.outputs.pep_checks == 'true'
-    name: Check pep status and decisions
+    name: Check pep members
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # each status moves from its version at the PR base, and a pin is a tag
+          fetch-depth: 0 # each phase moves from its version at the PR base
           fetch-tags: true
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.13'
           prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
-      - name: Check the status files against the PR base
+      - name: Check every member's files and phase move against the PR base
         run: uv run --frozen --project pep/tools --no-dev pep status check --base HEAD^1
-      - name: Check the decision records
-        run: uv run --frozen --project pep/tools --no-dev pep decisions check
       - name: Check the core points against pep/EXPECTATIONS
         run: uv run --frozen --project pep/tools --no-dev pep expectations --check
 

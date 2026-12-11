@@ -4,7 +4,7 @@ The pep guide and the `pep-run` skill each open with a `## Core` section: a numb
 of short sentences, each tagged with a stable id. The core points are the expectations
 the pep process must meet, and each is one line `step_num:step_id:expectation_text:file`:
 
-    3:phases:The phases are verifying, approved, tested, production, integrated.:pep/AGENTS.md
+    4:phases:The phases are due-diligence, development, test and prod.:pep/AGENTS.md
 
 The committed snapshot `pep/EXPECTATIONS` holds every line; a change to a core point
 updates it in the same PR, so the change shows in the diff.
@@ -34,8 +34,8 @@ POINT = re.compile(r'(?P<num>\d+)\.\s+(?:\[(?P<id>[a-z][a-z0-9-]*)\]\s+)?(?P<tex
 class Expectation:
     """A core point of a pep document.
 
-    >>> Expectation(3, 'phases', 'The phases are verifying, approved.', 'pep/AGENTS.md').line
-    '3:phases:The phases are verifying, approved.:pep/AGENTS.md'
+    >>> Expectation(4, 'phases', 'The phases are due-diligence, development.', 'pep/AGENTS.md').line
+    '4:phases:The phases are due-diligence, development.:pep/AGENTS.md'
     """
 
     step_num: int

@@ -319,11 +319,11 @@ def test_on(run: Run, stamp: str) -> None:
 
 STAGES = (
     Stage('setup', (), setup),
-    Stage('verify', ('pep', 'phases', 'approval', 'records', 'release', 'runners'), verify),
-    Stage('develop and test', ('entry', 'refs', 'images', 'test-run', 'approval', 'release'), develop),
-    Stage('production', ('pin', 'refs', 'images', 'approval'), production),
-    Stage('hand-off', ('phases', 'approval'), hand_off),
-    Stage('rerun', ('rerun', 'release', 'phases'), rerun),
+    Stage('verify', ('member', 'files', 'phases', 'runners'), verify),
+    Stage('develop and test', ('makefile', 'refs', 'images', 'test-run'), develop),
+    Stage('production', ('refs', 'images', 'phases'), production),
+    Stage('hand-off', ('phases',), hand_off),
+    Stage('rerun', ('phases', 'release'), rerun),
 )
 """The stages of a run, in order."""
 

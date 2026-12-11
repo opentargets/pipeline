@@ -43,15 +43,6 @@ class InvalidPepNameError(PepToolsError):
     """
 
 
-class InvalidDecisionError(PepToolsError):
-    """A decision record whose frontmatter breaks its schema.
-
-    >>> raise InvalidDecisionError('scope needs at least one path')
-    Traceback (most recent call last):
-    pep_tools.errors.InvalidDecisionError: scope needs at least one path
-    """
-
-
 class RepositoryError(PepToolsError):
     """A repository that pep-tools cannot read: a missing folder, or a failed git command.
 
@@ -100,7 +91,7 @@ class InvalidExpectationsError(PepToolsError):
 class PepNotFoundError(PepToolsError):
     """A pep with no status file or docs folder in the repository.
 
-    >>> raise PepNotFoundError('pep finngen has no status file pep/docs/finngen/status.toml')
+    >>> raise PepNotFoundError('member finngen has no status file pep/pipelines/finngen/status.toml')
     Traceback (most recent call last):
-    pep_tools.errors.PepNotFoundError: pep finngen has no status file pep/docs/finngen/status.toml
+    pep_tools.errors.PepNotFoundError: member finngen has no status file pep/pipelines/finngen/status.toml
     """

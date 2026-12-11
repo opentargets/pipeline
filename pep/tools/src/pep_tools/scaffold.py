@@ -8,7 +8,7 @@ A scaffold writes, for the snake_case `<name>`:
 - the DAG folder `orchestration/src/orchestration/dags/<name>/`: `config.yaml` with every
   top-level field empty, the DAG module, and an `.airflowignore` that hides the folder from
   Airflow until `config.yaml` is filled in;
-- the status file `pep/docs/<name>/status.toml`, at `verifying`;
+- `facts.md`, `decisions.md` and `status.toml`, at `due-diligence`, in the member folder;
 - a root folder of the pep in `pipeline.code-workspace`, before the repository root.
 
 `--add-pts` makes the pep depend on pts at its latest release tag, from the git repository.
@@ -31,7 +31,7 @@ from typing import Any
 
 from pep_tools.errors import LockError, NoReleaseError, PepExistsError, RepositoryError
 from pep_tools.names import PepName
-from pep_tools.repository import AIRFLOWIGNORE, DAGS, DOCS, PIPELINES, STATUS_FILE, git
+from pep_tools.repository import AIRFLOWIGNORE, DAGS, PIPELINES, STATUS_FILE, git
 from pep_tools.runners import Runner, dag_config, dependencies, runner_files
 
 TOOLS_PYPROJECT = 'pep/tools/pyproject.toml'
@@ -114,13 +114,26 @@ if __name__ == '__main__':
 
 AIRFLOWIGNORE_TEXT = """\
 # Airflow skips this DAG folder while config.yaml is a skeleton.
-# Delete this file once config.yaml is filled in, in step 2 (develop and test).
+# Delete this file once config.yaml is filled in, before the test phase.
 *
 """
 
 STATUS = """\
 pep = "{name}"
-phase = "verifying"
+phase = "due-diligence"
+"""
+
+FACTS = """\
+# {name}: facts
+
+The due diligence on the source: what it is, where its data lives, and whether it can be
+ingested.
+"""
+
+DECISIONS = """\
+# {name}: decisions
+
+The calls made on the data, newest last.
 """
 
 FOLDER_ENTRY = '{{\n\t"name": "pep: {name}",\n\t"path": "{path}"\n}},\n'
@@ -131,7 +144,7 @@ FOLDER_ENTRY = '{{\n\t"name": "pep: {name}",\n\t"path": "{path}"\n}},\n'
 class Scaffolded:
     """What a scaffold wrote: the files of the pep, and a workspace folder entry it could not add.
 
-    >>> Scaffolded(files=(Path('pep/docs/ukb_ppp/status.toml'),), workspace_entry=None).workspace_entry is None
+    >>> Scaffolded(files=(Path('pep/pipelines/ukb_ppp/status.toml'),), workspace_entry=None).workspace_entry is None
     True
     """
 
@@ -158,7 +171,7 @@ def scaffold(
     """
     pep = PepName.of(name)
     module = repo / PIPELINES / name
-    folders = (module, repo / DAGS / name, repo / DOCS / name)
+    folders = (module, repo / DAGS / name)
     if existing := [f for f in folders if f.exists()]:
         raise PepExistsError(f'{existing[0].relative_to(repo).as_posix()} exists')
     if dag := _dag_named(repo, name):
@@ -238,7 +251,9 @@ def _files(
         dag / 'config.yaml': dag_config(pep, runners),
         dag / '__init__.py': DAG_MODULE.format(name=pep.folder),
         dag / AIRFLOWIGNORE: AIRFLOWIGNORE_TEXT,
-        repo / DOCS / pep.folder / STATUS_FILE: STATUS.format(name=pep.folder),
+        module / STATUS_FILE: STATUS.format(name=pep.folder),
+        module / 'facts.md': FACTS.format(name=pep.folder),
+        module / 'decisions.md': DECISIONS.format(name=pep.folder),
     }
     files.update({module / path: text for path, text in runner_files(pep, runners, uv).items()} if runners else {})
     return files
