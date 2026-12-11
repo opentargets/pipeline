@@ -1,13 +1,20 @@
 # pep
 
-pep (Platform Ephemeral Pipelines) holds the pipelines that ingest and harmonise
-datasources needing heavy preprocessing before they become pis or pts inputs. Each
-pipeline is a **member**. Agents investigate, build and run members; people approve each
-phase by merging a PR. Terms are defined in [GLOSSARY.md](GLOSSARY.md).
+pep (Platform Ephemeral Pipelines) turns datasources that need heavy preprocessing into
+inputs of the unified pipeline.
 
-The core points below are the contract, pinned in `pep/EXPECTATIONS`. Everything else in
-this guide and in the `pep-run` skill is guidance: how a member is built, documented and
-tested is the agent's choice.
+```
+datasource → member (pep) → outputs in GCS → pis input → pts → pos
+```
+
+- Each pipeline is a **member**: a folder `pep/pipelines/<member>/` and a staging DAG in
+  `orchestration/src/orchestration/dags/<member>/`.
+- Agents investigate, build and run members. People approve each phase by merging a PR.
+- The core points below are the contract, checked in CI. Everything else is the agent's
+  choice.
+
+**How to do the work** (scaffold, write, test, release, run): the `pep-run` skill,
+`.agents/skills/pep-run/SKILL.md`.
 
 ## Core
 
@@ -20,124 +27,126 @@ tested is the agent's choice.
 7. [refs] The test and prod phases run the member's latest release tag; work before them may run any pushed commit by its full SHA.
 8. [tools] pep-tools runs on the Python standard library alone.
 
-## A member
+## The three parts
 
-A member's name, `<member>`, is snake_case (`ukb_ppp`). Its distribution and release
-tags use the kebab-case spelling, `pep-<kebab>` (`pep-ukb-ppp`), and its package is
-`pep_<member>`. `pep scaffold <member>` writes this layout, and the agent keeps what the
-member needs:
-
-```
-pep/pipelines/<member>/
-├── facts.md          # the due diligence: source, publications, data, feasibility
-├── decisions.md      # the calls made on the data, a dated log, newest last
-├── status.toml       # the phase
-├── readme.md
-├── Makefile          # dev, test and lint, which CI runs
-├── pyproject.toml    # with uv.lock and ruff.toml
-├── src/pep_<member>/
-├── test/
-├── docs/             # further documentation
-├── assets/
-├── data/             # small structured data, e.g. metadata collected from publications
-└── Dockerfile        # or setup.sh: what the runner needs, added by the agent
-```
-
-- **`facts.md`** holds what is known about the source, as facts: what the study is,
-  where its data lives, its tables or files with their size, format and genome build,
-  whether ingestion is feasible, and what is still open. Metadata collected from
-  publications or supplements goes into `data/` as structured files (TSV, CSV, JSON,
-  Parquet), which `facts.md` links to and summarises.
-- **`decisions.md`** logs each call made on the data, newest last: a dated heading, the
-  decision, why, and its evidence (a link, a count, a sample, or a pointer into
-  `facts.md`).
-- **`status.toml`** names the member and its phase, with an optional `[[history]]` of
-  the moves (`phase`, `pr`, `merged`).
-
-The member's staging DAG lives in `orchestration/src/orchestration/dags/<member>/`.
-`pep/tools/` holds pep-tools, the command `pep`.
-
-## pep and up
-
-**up** is the unified-pipeline packages: pis, pts and datamodels, with pep-tools among
-them. They are libraries with strong opinions, maintained for as long as their features
-exist; a member is short-lived code. Dependencies go one way, from a member to up:
-
-- A member may depend on an up package from its release tag (`pep scaffold <member> --add-pts`).
-  An up package never depends on a member; a test in `scripts/tests` fails when one does.
-- Up changes only for functionality that is reused. A member that needs something new
-  implements it in its own code. The one change a member brings to up is the config that
-  adds its outputs as pis or pts inputs.
-- Where code goes depends on how strongly it is maintained. Strongly maintained,
-  reusable methods go to up, where every member can reuse them: the GWAS Catalog methods
-  of gentropy (harmonisation, clumping, SuSiE, PICS) belong in pts. Loosely maintained
-  code stays in its member: the ingestion of deCODE or of UKB PPP runs at least once and
-  is maintained only when it runs again.
-
-## Commands
-
-From the repository root:
-
-```sh
-uv run --frozen --project pep/tools pep scaffold <member> [--add-pts]
-uv run --frozen --project pep/tools pep status check --base origin/main
-uv run --frozen --project pep/tools pep status advance <member> <phase> [--pr <n>]
-uv run --frozen --project pep/tools pep release cut <member>
-uv run --frozen --project pep/tools pep release check <tag>
-uv run --frozen --project pep/tools pep expectations [--check | --write]
-make -C pep/pipelines/<member> dev test lint
-make pep-e2e [KEEP=1]                    # the process end to end on a throwaway member
-```
+| Part | What it is | Rule |
+| --- | --- | --- |
+| **member** | The code that ingests one datasource. | Loosely maintained. Holds all its own code; code two members need is copied. |
+| **up** | pis, pts, datamodels and pep-tools. | Dependencies flow one way: member → up. |
+| **pep-tools** | The `pep` command, in `pep/tools/`. | Keeps the contract of every member: scaffolds, checks, releases. |
 
 ## Phases
 
-| Phase | The member's PR brings |
-| ----- | ---------------------- |
-| `due-diligence` | `facts.md`, `decisions.md`, `status.toml`: the investigation of the source |
-| `development` | the code, its tests and the `Makefile`; after the merge, the release tag |
-| `test` | the DAG, run on the test environment at the release tag, with its report |
-| `prod` | the DAG on the prod environment at the same tag, run after the merge, with its report |
+| Phase | What the member holds when its PR merges |
+| --- | --- |
+| `due-diligence` | `facts.md`, `decisions.md`, `status.toml`: the investigation of the source. |
+| `development` | The code, its tests and the `Makefile`. A release is cut after the merge. |
+| `test` | The staging DAG at the latest release, run on the test environment. |
+| `prod` | The same release on the prod environment, run after the merge. |
 
-Each phase is reached by its own PR, which a person approves by merging it; the PR moves
-the status with `pep status advance <member> <phase>`. A member moves one phase forward
-at a time. From prod it may return to any earlier phase: to due-diligence for a new
-source release, to development for a code fix or a lock refresh, to test for a DAG
-change. A member's dependencies move only then, so Renovate leaves members alone.
+- One phase forward per approved PR.
+- From `prod`, back to any earlier phase: a new source release → `due-diligence`; a code
+  fix or a lock refresh → `development`; a DAG change → `test`.
+- Work after the prod run (data checks, cost, docs, output promotion, the pis or pts
+  change) lands in PRs that keep the member at `prod`.
+- A member's dependencies move only on a return from `prod`. Renovate leaves members alone.
 
-After the prod run, the data checks, the cost, the documentation, the promotion of the
-outputs and the pis or pts change that consumes them land in PRs that keep the member at
-prod.
+## pep and up
 
-`pep status check --base <PR base>` checks the contract: the three files in every member,
-a known phase, each move one phase forward or back from prod, a new member at
-due-diligence, and a `Makefile` from development on. It checks nothing in the files.
+- **up** is the unified-pipeline packages: pis, pts and datamodels, with pep-tools. They
+  are libraries, maintained for as long as their features exist.
+- A member may depend on an up package from its release tag. An up package never depends
+  on a member; a test in `scripts/tests` fails when one does.
+- Up changes only for reused functionality. A member that needs something new writes it
+  in its own code. The one change a member brings to up is the config that adds its
+  outputs as pis or pts inputs.
+- Strongly maintained, reusable methods go to up: the GWAS Catalog methods of gentropy
+  (harmonisation, clumping, SuSiE, PICS) belong in pts. Loosely maintained ingestion code
+  stays in its member: deCODE or UKB PPP runs at least once and is fixed only when it
+  runs again.
 
-## Releases and refs
+## Glossary
 
-A member is released by its agent. After a development PR merges, the agent runs
-`pep release cut <member>`: it tags the remote's main `pep-<kebab>@v<YYYY.M.D>` (UTC),
-with `.N` for a later release the same day, checks the tag and pushes it. The check
-refuses a tag off main, or one where the member is not at development; CI runs it again
-on every pushed member tag. The test and prod phases run the member's latest release tag, found with
-`git tag --list 'pep-<kebab>@v*'`; before them, a test run may use any pushed commit by
-its full SHA. The `pep-run` skill covers building, wiring the DAG and running it.
+**Member**:
+One pipeline of pep: a folder `pep/pipelines/<member>/` and the staging DAG that runs it. Its name is snake_case (`ukb_ppp`); its distribution and tags are `pep-<kebab>` (`pep-ukb-ppp`); its package is `pep_<member>`.
+_Avoid_: pep (for one pipeline), source package
 
-## Rules
+**up**:
+The unified-pipeline packages a member may depend on: pis, pts, datamodels and pep-tools.
+_Avoid_: core, shared code
 
-- A member holds its own code. Code two members need is copied, or comes from a
-  released package such as pts.
-- A member keeps the ruff and ty pins it was scaffolded with.
+**pep-tools**:
+The package behind the `pep` command, which keeps the contract of the members.
+_Avoid_: pep core
+
+**Contract**:
+The core points above: what every member meets and CI checks.
+_Avoid_: process (for the rules), spec
+
+**Datasource**:
+A source of data a member ingests, such as a publication or a catalogue.
+_Avoid_: source (alone), dataset, input
+
+**Facts**:
+What is known about a member's datasource, as facts: the study, its publications, its data and whether it can be ingested. Kept in `facts.md`; collected metadata in `data/` as structured files.
+_Avoid_: summary, notes
+
+**Decisions**:
+The dated log of the calls a member makes on its data, each with its reason and evidence. Kept in `decisions.md`, newest last.
+_Avoid_: decision record, ADR
+
+**Status file**:
+`status.toml`: the member's phase and the moves that led there.
+_Avoid_: state file
+
+**Phase**:
+The position of a member: due-diligence, development, test or prod.
+_Avoid_: state, stage, step
+
+**Due diligence**:
+The investigation of a datasource that opens a member and produces its facts.
+_Avoid_: verify, discovery
+
+**Approval PR**:
+A pull request whose merge by a person moves a member to a phase.
+_Avoid_: gate PR
+
+**Return**:
+A move from prod back to an earlier phase.
+_Avoid_: rerun (for the move), rollback
+
+**Release**:
+A date-versioned tag of a member, `pep-<kebab>@v<date>`, cut by its agent after a development merge.
+_Avoid_: rc, pin
+
+**Ref**:
+The commit or release tag a run builds and installs a member from.
+_Avoid_: version (for a commit), branch
+
+**Staging DAG**:
+The Airflow DAG of a member, whose steps run the member's commands on Dataproc, Batch or a VM.
+_Avoid_: runner
+
+**Setup**:
+The tasks of a staging DAG that run before its steps: copies of files from the repository, and image builds.
+_Avoid_: CI image, image publish
+
+**Strongly maintained**:
+Of functionality reused across members and kept working for as long as it exists; it lives in up.
+_Avoid_: shared (alone)
+
+**Loosely maintained**:
+Of code that runs at least once and is fixed only when it is needed again; it lives in its member.
+_Avoid_: throwaway, legacy
 
 ## Changing the process
 
-The process is written three times: as the contract in this guide, as behaviour in
-pep-tools and the pep jobs of `.github/workflows/check.yaml`, and as the stages of the
-e2e, `scripts/pep_e2e.py`. A change to one changes the others in the same PR:
+The process is written three times: as the contract here, as behaviour in pep-tools and
+the pep jobs of `.github/workflows/check.yaml`, and as the stages of the e2e,
+`scripts/pep_e2e.py`. A change to one changes the others in the same PR.
 
-- A changed core point runs `pep expectations --write`; the pep-tools tests in
-  `pep/tools/tests/test_core.py` check the core points that name code values.
-- A change to pep-tools, the pep skills or the pep jobs runs `make pep-e2e` before the PR
-  opens. It walks the member `e2e_demo` through every phase in a temporary copy of HEAD,
-  with act running the pep jobs after each merge and the DAG run through a stubbed
-  `dag.test()`, and needs gh, act and a running Docker. Each stage names the core points
-  it exercises.
+- A changed core point runs `pep expectations --write`. The tests in
+  `pep/tools/tests/test_core.py` check core points and documented commands against the code.
+- A change to pep-tools, the pep skill or the pep jobs runs `make pep-e2e` before the PR
+  opens. It walks the member `e2e_demo` through every phase, and each of its stages names
+  the core points it exercises.
