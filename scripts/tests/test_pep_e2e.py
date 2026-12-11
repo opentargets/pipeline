@@ -150,24 +150,31 @@ def test_another_act_version_docker_down_and_no_token_are_reported(monkeypatch: 
     ]
 
 
-def test_every_package_and_pep_is_tagged_at_its_version(tmp_path: Path) -> None:
+def test_every_package_is_tagged_at_its_version(tmp_path: Path) -> None:
     for folder, version in [*((f, '26.12.0rc3') for f in pep_e2e.PACKAGES), ('pep/tools', '27.3.0rc0')]:
         (tmp_path / folder).mkdir(parents=True)
         (tmp_path / folder / 'pyproject.toml').write_text(f'[project]\nname = "x"\nversion = "{version}"\n')
-    (tmp_path / 'pep' / 'pipelines' / 'ukb_ppp').mkdir(parents=True)
-    (tmp_path / 'pep' / 'pipelines' / 'ukb_ppp' / 'pyproject.toml').write_text('[project]\nversion = "0.0.0"\n')
     assert pep_e2e.release_tags(tmp_path) == [
         *(f'{p}@v26.12.0rc3' for p in pep_e2e.PACKAGES),
         'pep-tools@v27.3.0rc0',
-        'pep-ukb-ppp@v2000.1.1',
     ]
 
 
-def test_a_merge_that_should_release_the_pep_and_does_not_fails_the_stage(
+def test_a_cut_that_pushes_no_release_of_today_fails_the_stage(
     source: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    approve = Stage('develop and test', (), lambda run: run.approve('develop', 'e2e_demo: develop', releases=True))
-    assert main([], [approve], tmp_path / 'runs', FakeShell(), every_tool, source) == 1
+    cut = Stage('development', (), lambda run: run.cut() and None)
+    assert main([], [cut], tmp_path / 'runs', FakeShell(), every_tool, source) == 1
     err = capsys.readouterr().err
-    assert 'command: scripts/pr.py' in err
-    assert 'the merge of develop cut no release of pep-e2e-demo' in err
+    assert 'command: pep release cut e2e_demo' in err
+    assert f'not pep-e2e-demo@v{pep_e2e._today()}' in err
+
+
+def test_a_tag_check_that_accepts_a_bad_tag_fails_the_stage(
+    source: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    refuses = Stage('test', (), lambda run: run.refuses('pep-e2e-demo@v2026.1.01', 'is not pep-<kebab>'))
+    shell = FakeShell()
+    assert main([], [refuses], tmp_path / 'runs', shell, every_tool, source) == 1
+    assert 'accepted pep-e2e-demo@v2026.1.01' in capsys.readouterr().err
+    assert shell.commands[-1] == 'git tag -d pep-e2e-demo@v2026.1.01'

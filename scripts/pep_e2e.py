@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
 # ruff: noqa: T201
-"""The pep e2e: walk one throwaway pep through the pep process, with no cloud.
+"""The pep e2e: walk one throwaway member through the pep process, with no cloud.
 
     make pep-e2e [KEEP=1]     # GITHUB_TOKEN from gh, then this script
     make pep-e2e-clean        # remove the repositories a failed run kept
 
 The run copies HEAD into a temporary repository with its own history and a local bare
-origin, installs pep-tools and orchestration in development mode, and walks the pep
-`e2e_demo` through the stages of the ingestion process in `pep/AGENTS.md`:
+origin, installs pep-tools and orchestration in development mode, and walks the member
+`e2e_demo` through the phases of `pep/AGENTS.md`:
 
-1. verify: scaffold on every runner, a decision record, `approved`;
-2. develop and test: the DAG filled at the branch's commit, the stubbed `dag.test()` on
-   test, `tested`;
-3. production: prod pinned to the release of step 2, the stubbed `dag.test()` on prod,
-   `production`;
-4. hand-off: `integrated`, in the status file only;
-5. rerun: a change and a refreshed lock, the stubbed `dag.test()` on test, `tested`.
+1. due-diligence: scaffold on every runner, with its facts, decisions and status;
+2. development: the member written, then `pep release cut` tags main;
+3. test: the DAG at the latest release, run through the stubbed `dag.test()` on test;
+4. prod: the same release, through the stubbed `dag.test()` on prod;
+5. return: back to development for a change and a refreshed lock, a `.1` release, and
+   forward again through test and prod at it.
 
-Each stage is a branch merged with `--no-ff` into `main`, as a person approves a PR. After
+Each move is a branch merged with `--no-ff` into `main`, as a person approves a PR. After
 each merge act runs the pep jobs of `.github/workflows/check.yaml` on the merge, and
-`scripts/pr.py` releases what changed, as CI does on main. Each stage names the core
-points of `pep/EXPECTATIONS` it exercises; a missing one fails the run before it starts.
+`scripts/pr.py` bumps the packages that changed, as CI does on main. The run also shows
+`pep release check` refusing a malformed tag, a tag off main and a tag where the member
+is not at development. Each stage names the core points of `pep/EXPECTATIONS` it
+exercises; a missing one fails the run before it starts.
 
 A run that succeeds leaves nothing, unless `--keep`. A failed or interrupted run keeps the
 repository and prints the stage and the command that failed.
@@ -112,7 +113,7 @@ class Run:
     prs: int = 0
     """The number of the last PR."""
     releases: list[str] = field(default_factory=list)
-    """The release tags of the pep, in the order they were cut."""
+    """The release tags of the member, in the order they were cut."""
     last: list[str] = field(default_factory=list)
     """The last command the run started."""
 
@@ -141,22 +142,23 @@ class Run:
         """Start the branch `name` from `main`."""
         self.sh('git', 'checkout', '-q', '-b', name, 'main')
 
-    def approve(self, branch: str, title: str, releases: bool) -> None:
-        """Commit the branch, merge it into `main` as the approval of PR `prs`, check it with act, and release.
-
-        `releases` states whether the merge changes the pep's folder, and so releases it.
-
-        Raises:
-            CommandError: If the merge released the pep when it should not, or the reverse.
-        """
+    def approve(self, branch: str, title: str) -> None:
+        """Commit the branch, merge and push it to `main` as the approval of PR `prs`, check it with act, bump."""
         self.sh('git', 'add', '-A')
         self.sh('git', 'commit', '-q', '-m', title)
         self.sh('git', 'checkout', '-q', 'main')
         self.sh('git', 'merge', '-q', '--no-ff', branch, '-m', f'Merge pull request #{self.prs} from {branch}')
+        self.sh('git', 'push', '-q', 'origin', 'main')
         self.act(branch)
-        if bool(new := self.release()) != releases:
-            found = ', '.join(new) or 'no release'
-            raise CommandError(['scripts/pr.py'], f'the merge of {branch} cut {found} of {DISTRIBUTION}')
+        self.sh('uv', 'run', '--script', 'scripts/pr.py')
+
+    def move(self, branch: str, phase: str, title: str, change: Callable[[Run], None] | None = None) -> None:
+        """Move the member to `phase` on the branch `branch`, after `change`, and approve it."""
+        self.branch(branch)
+        if change is not None:
+            change(self)
+        self.pep('status', 'advance', PEP, phase, '--pr', str(self.next_pr()))
+        self.approve(branch, title)
 
     def next_pr(self) -> int:
         """The number of the next PR."""
@@ -176,17 +178,36 @@ class Run:
             )  # fmt: skip
             (self.folder / f'act-{self.prs}-{job}.log').write_text(output)
 
-    def release(self) -> list[str]:
-        """Release what the merge changed, as CI does on `main`, and return the pep's new release tags."""
-        before = set(self.tags())
-        self.sh('uv', 'run', '--script', 'scripts/pr.py')
-        new = sorted(set(self.tags()) - before)
-        self.releases += new
-        return new
+    def cut(self) -> str:
+        """Cut the member's next release as its agent does, and return the tag.
 
-    def tags(self) -> list[str]:
-        """The release tags of the pep."""
-        return self.sh('git', 'tag', '--list', f'{DISTRIBUTION}@v*').split()
+        Raises:
+            CommandError: If the tag is not the next one of today.
+        """
+        found = re.search(r'^pushed (\S+) to ', self.pep('release', 'cut', PEP), re.MULTILINE)
+        tag = found[1] if found else ''
+        expected = f'{DISTRIBUTION}@v{_today()}' + (f'.{len(self.releases)}' if self.releases else '')
+        if tag != expected:
+            raise CommandError(['pep', 'release', 'cut', PEP], f'cut {tag}, not {expected}')
+        self.releases.append(tag)
+        return tag
+
+    def refuses(self, tag: str, reason: str, target: str = 'main') -> None:
+        """Check that `pep release check` refuses `tag` on `target` for `reason`, then delete the tag.
+
+        Raises:
+            CommandError: If the check accepts the tag, or refuses it for another reason.
+        """
+        self.sh('git', 'tag', tag, target)
+        try:
+            self.pep('release', 'check', tag)
+        except CommandError as refused:
+            if reason not in refused.output:
+                raise CommandError(['pep', 'release', 'check', tag], f'refused, but not for {reason!r}') from refused
+        else:
+            raise CommandError(['pep', 'release', 'check', tag], f'accepted {tag}, which is {reason}')
+        finally:
+            self.sh('git', 'tag', '-d', tag)
 
     def head(self) -> str:
         """The commit of the branch checked out."""
@@ -250,90 +271,92 @@ def setup(run: Run) -> None:
     run.sh('make', 'dev-pep', 'dev-orchestration')
 
 
-def verify(run: Run) -> None:
-    """Step 1: scaffold the pep on every runner, record a decision, and move it to `approved`."""
-    run.branch('verify')
+def due_diligence(run: Run) -> None:
+    """Due diligence: scaffold the member on every runner, with its facts, decisions and status."""
+    run.branch('due-diligence')
     run.pep('scaffold', PEP, '--runs-on', 'dataproc', '--runs-on', 'batch', '--runs-on', 'vm')
-    run.pep('decisions', 'new', PEP, 'Ingest the demo release of the example source')
-    run.pep('status', 'advance', PEP, '--pr', str(run.next_pr()))
-    run.approve('verify', f'{PEP}: verify the example source', releases=True)
+    facts = run.repo / MODULE / 'facts.md'
+    facts.write_text(facts.read_text() + '\nThe example source of the pep e2e: three genes and their symbols.\n')
+    run.next_pr()
+    run.approve('due-diligence', f'{PEP}: due diligence on the example source')
 
 
-def develop(run: Run) -> None:
-    """Step 2: write the pep, fill the DAG at the branch's commit, run it stubbed on test, and move it to `tested`."""
-    run.branch('develop')
-    pyproject = run.repo / MODULE / 'pyproject.toml'
-    pyproject.write_text(pyproject.read_text().replace('description = ""', 'description = "The pep of the pep e2e"'))
-    (run.repo / DAG / '.airflowignore').unlink()
-    stamp = dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%S')
-    run.set_environment('prod', output=OUTPUT.format(env='prod', stamp=stamp))
-    run.sh('git', 'add', '-A')
-    run.sh('git', 'commit', '-q', '-m', f'{PEP}: write the pep and wire its DAG')
-    test_on(run, stamp)
-    run.pep('status', 'advance', PEP, '--pr', str(run.next_pr()))
-    run.approve('develop', f'{PEP}: develop and test', releases=True)
+def development(run: Run) -> None:
+    """Development: write the member, merge, and cut its first release from main."""
+
+    def write(run: Run) -> None:
+        pyproject = run.repo / MODULE / 'pyproject.toml'
+        pyproject.write_text(pyproject.read_text().replace('description = ""', 'description = "The pep e2e member"'))
+        decisions = run.repo / MODULE / 'decisions.md'
+        decisions.write_text(decisions.read_text() + f'\n## {_today_iso()} Write the dataset as parquet\n')
+
+    run.move('development', 'development', f'{PEP}: write the member', write)
+    run.cut()
 
 
-def production(run: Run) -> None:
-    """Step 3: pin prod to the latest release, run it stubbed on prod, and move the pep to `production`."""
-    run.branch('production')
-    pin = run.releases[-1]
-    run.set_environment('prod', pep_ref=pin, image=f'{REGISTRY}/{DISTRIBUTION}:{pin.split("@v")[1]}')
-    run.stubbed_dag_test('prod')
-    run.pep('status', 'advance', PEP, '--pr', str(run.next_pr()), '--pin', pin)
-    run.approve('production', f'{PEP}: run on prod at {pin}', releases=False)
+def on_test(run: Run) -> None:
+    """Test: wire the DAG at the latest release and run it stubbed on test; then show the tag check refusing."""
+
+    def wire(run: Run) -> None:
+        (run.repo / DAG / '.airflowignore').unlink()
+        stamp = dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%S')
+        run.set_environment('prod', output=OUTPUT.format(env='prod', stamp=stamp))
+        at_release(run, 'test', stamp)
+
+    run.move('test', 'test', f'{PEP}: run on test at {run.releases[-1]}', wire)
+    run.refuses(f'{DISTRIBUTION}@v{_today()}.9', f'where {PEP} is at test')
+    run.refuses(f'{DISTRIBUTION}@v2026.1.01', 'is not pep-<kebab>@v<YYYY.M.D>[.N]')
+    run.branch('off-main')
+    run.sh('git', 'commit', '-q', '--allow-empty', '-m', 'a commit no PR merged')
+    run.sh('git', 'checkout', '-q', 'main')
+    run.refuses(f'{DISTRIBUTION}@v{_today()}.8', 'which is not on origin/main', target='off-main')
 
 
-def hand_off(run: Run) -> None:
-    """Step 4: move the pep to `integrated`; the throwaway pep feeds no pis or pts input."""
-    run.branch('hand-off')
-    run.pep('status', 'advance', PEP, '--pr', str(run.next_pr()))
-    run.approve('hand-off', f'{PEP}: hand off the outputs', releases=False)
+def on_prod(run: Run) -> None:
+    """Prod: switch the prod environment to the latest release and run it stubbed on prod."""
+    run.move('prod', 'prod', f'{PEP}: run on prod at {run.releases[-1]}', lambda run: at_release(run, 'prod'))
 
 
-def rerun(run: Run) -> None:
-    """A rerun: refresh the lock, change the pep, run it stubbed on test, and move it back to `tested`."""
-    run.branch('rerun')
-    run.sh('uvx', 'uv@0.13.13', 'lock', '--upgrade', cwd=run.repo / MODULE)
-    main = run.repo / MODULE / 'src' / f'pep_{PEP}' / '__main__.py'
-    main.write_text(main.read_text().replace("'TP53', 'BRCA1', 'BRCA2']", "'TP53', 'BRCA1', 'BRCA2', 'EGFR']"))
-    main.write_text(main.read_text().replace("'ENSG00000139618']", "'ENSG00000139618', 'ENSG00000146648']"))
-    run.sh('git', 'add', '-A')
-    run.sh('git', 'commit', '-q', '-m', f'{PEP}: add EGFR to the dataset')
-    test_on(run, dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%S'))
-    run.pep('status', 'advance', PEP, '--pr', str(run.next_pr()))
-    run.approve('rerun', f'{PEP}: rerun with EGFR', releases=True)
+def return_(run: Run) -> None:
+    """Return from prod: change the member and refresh its lock, cut a `.1` release, and go forward to prod at it."""
+
+    def change(run: Run) -> None:
+        run.sh('uvx', 'uv@0.13.13', 'lock', '--upgrade', cwd=run.repo / MODULE)
+        main = run.repo / MODULE / 'src' / f'pep_{PEP}' / '__main__.py'
+        main.write_text(main.read_text().replace("'TP53', 'BRCA1', 'BRCA2']", "'TP53', 'BRCA1', 'BRCA2', 'EGFR']"))
+        main.write_text(main.read_text().replace("'ENSG00000139618']", "'ENSG00000139618', 'ENSG00000146648']"))
+
+    run.move('return', 'development', f'{PEP}: add EGFR to the dataset', change)
+    run.cut()
+    run.move('retest', 'test', f'{PEP}: run on test at {run.releases[-1]}', lambda run: at_release(run, 'test'))
+    run.move('reprod', 'prod', f'{PEP}: run on prod at {run.releases[-1]}', lambda run: at_release(run, 'prod'))
 
 
-def test_on(run: Run, stamp: str) -> None:
-    """Point the test environment at the branch's commit and a new output folder, and run the DAG stubbed on test."""
-    commit = run.head()
-    run.set_environment(
-        'test',
-        output=OUTPUT.format(env='test', stamp=stamp),
-        pep_ref=f"'{commit}'",
-        image=f'{REGISTRY}/{DISTRIBUTION}:{commit[:7]}',
-    )
-    run.stubbed_dag_test('test')
+def at_release(run: Run, env: str, stamp: str | None = None) -> None:
+    """Point `env` at the member's latest release, and a new output folder when `stamp` is given; run it stubbed."""
+    tag = run.releases[-1]
+    values = {'pep_ref': tag, 'image': f'{REGISTRY}/{DISTRIBUTION}:{tag.split("@v")[1]}'}
+    if stamp is not None:
+        values['output'] = OUTPUT.format(env=env, stamp=stamp)
+    run.set_environment(env, **values)
+    run.stubbed_dag_test(env)
 
 
 STAGES = (
     Stage('setup', (), setup),
-    Stage('verify', ('member', 'files', 'phases'), verify),
-    Stage('develop and test', ('makefile', 'refs'), develop),
-    Stage('production', ('refs', 'phases'), production),
-    Stage('hand-off', ('phases',), hand_off),
-    Stage('rerun', ('phases', 'release'), rerun),
+    Stage('due-diligence', ('member', 'files', 'phases'), due_diligence),
+    Stage('development', ('makefile', 'release', 'phases'), development),
+    Stage('test', ('refs', 'release', 'phases'), on_test),
+    Stage('prod', ('refs', 'phases'), on_prod),
+    Stage('return', ('phases', 'release', 'refs'), return_),
 )
 """The stages of a run, in order."""
 
 
 def release_tags(repo: Path) -> list[str]:
-    """A release tag of every package and pep of `repo`, at its current version, so none of them is new."""
+    """A release tag of every package of `repo` at its current version, so the bump script finds none new."""
     packages = {**PACKAGES, 'pep-tools': 'pep/tools'}
-    tags = [f'{p}@v{_version(repo / f / "pyproject.toml")}' for p, f in packages.items()]
-    peps = sorted(p.parent.name for p in (repo / 'pep' / 'pipelines').glob('*/pyproject.toml'))
-    return tags + [f'pep-{name.replace("_", "-")}@v2000.1.1' for name in peps]
+    return [f'{p}@v{_version(repo / f / "pyproject.toml")}' for p, f in packages.items()]
 
 
 def prerequisites(which: Callable[[str], str | None] = shutil.which, run_command: Shell = shell) -> list[str]:
@@ -418,6 +441,17 @@ def _report(run: Run, stage: Stage, command: Sequence[str], output: str) -> None
         f'  clean up: make pep-e2e-clean\n{tail}',
         file=sys.stderr,
     )
+
+
+def _today() -> str:
+    """Today in UTC as a date version, as `pep release cut` writes it."""
+    day = dt.datetime.now(dt.UTC).date()
+    return f'{day.year}.{day.month}.{day.day}'
+
+
+def _today_iso() -> str:
+    """Today in UTC as an ISO date."""
+    return dt.datetime.now(dt.UTC).date().isoformat()
 
 
 def _version(pyproject: Path) -> str:
