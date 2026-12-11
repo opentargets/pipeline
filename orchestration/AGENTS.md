@@ -21,6 +21,9 @@ the main DAG that runs the full pipeline; other DAGs handle ingestion/harmonisat
   wrap the cloud calls; `models/` holds the typed specs (`pts_step`, `batch`, `secret`).
 - `assets/dataproc_pts_run.py` is the Dataproc cluster entrypoint, excluded from
   ruff and ty.
+- `assets/dataproc_pts_task_run.py` runs one pts task as a Dataproc job of a staging
+  DAG, with the paths the DAG's `config.yaml` gives it and no `pts/config.yaml`
+  (`gwas_catalog_genetic_correlation`).
 
 Local dev spins Airflow via Docker Compose (`make local-airflow` from this
 directory, UI at `localhost:8080`, creds `airflow`/`airflow`). New DAGs under

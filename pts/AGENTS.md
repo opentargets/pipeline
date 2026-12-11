@@ -14,6 +14,10 @@ from `config.yaml`:
 To add one: create the module with a same-named callable, then wire it into
 `config.yaml`.
 
+A task run by a staging DAG instead of a release step is not in `config.yaml`: the
+DAG's own `config.yaml` gives its paths (`genetic_correlation`, run by
+`gwas_catalog_genetic_correlation`; see `orchestration/AGENTS.md`).
+
 Prefer a polars transformer for new work, unless the scale of the task requires a
 cluster. Stay eager in small, self-contained steps; go lazy for big chains and
 anything shared across datasources. When porting a pyspark job to polars, use the
