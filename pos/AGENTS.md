@@ -128,8 +128,8 @@ cd pos && uv run pos-ddl --all --product ppp
 
 ## Scratch mode
 
-`POS_SCRATCH=1` (unset otherwise; any other value fails) runs a step against scratch
-destinations, for test runs that must not touch the public release:
+`POS_SCRATCH=1` runs a step against scratch destinations (unset or empty is normal mode;
+any other value fails), for test runs that must not touch the public release:
 
 - The run location moves from `release_uri` to
   `gs://open-targets-pos-scratch/runs/<prefix>-<run>`, so the manifest and every
@@ -144,7 +144,7 @@ destinations, for test runs that must not touch the public release:
 - `scratch_cleanup` (`scratch: only`) drops the scratch datasets; it refuses any
   project but `open-targets-eu-dev` and any dataset not ending in `_scratch` or
   `_scratch_staging`.
-- The log opens with a `SCRATCH MODE` line listing the swapped values.
+- A `SCRATCH MODE` warning, after otter's start-up lines, lists the swapped values.
 - A task gated with `scratch: skip|only` runs only outside or only in scratch mode.
 - An image without scratch mode ignores the variable: orchestration refuses scratch on
   older images.

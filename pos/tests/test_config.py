@@ -1,5 +1,6 @@
 """The one config: its steps, no per-release values, and the paths its tasks share."""
 
+import errno
 import re
 import sys
 from pathlib import Path
@@ -223,6 +224,48 @@ def test_publish_manifest_and_scratch_cleanup_resolve(load, mocker):
     core.main()
     run.assert_not_called()
     assert any('step scratch_cleanup does not apply to ppp' in line for line in lines)
+
+
+def test_ppp_scratch_cleanup_refuses_normal_mode(load):
+    """The mode refusal comes before the product's empty-step pass: a PPP cleanup outside scratch mode fails."""
+    _load, lines = load
+    with pytest.raises(SystemExit) as e:
+        _load('scratch_cleanup', run='ppp-2612-1')
+    assert e.value.code == errno.EINVAL
+    assert any('step scratch_cleanup does not run in normal mode' in line for line in lines)
+
+
+def test_platform_scratch_cleanup_drops_the_scratch_datasets(load, tmp_path, monkeypatch):
+    """The real step through the real runner, with the BigQuery client faked; the task runs in a forked worker."""
+    _load, lines = load
+    dropped = tmp_path / 'dropped'
+
+    class Client:
+        def __init__(self, project):
+            self.project = project
+
+        def delete_dataset(self, dataset, **kwargs):
+            with dropped.open('a') as f:
+                f.write(f'{self.project} {dataset} {sorted(kwargs.items())}\n')
+
+    monkeypatch.setattr('pos.tasks.bigquery_drop_datasets.bigquery.Client', Client)
+    monkeypatch.setattr('otter.core.Manifest', _NoManifest)
+    runner, _ = _load('scratch_cleanup', scratch=True)
+    monkeypatch.setattr(core, 'setup', lambda: runner)
+    core.main()
+    assert dropped.read_text().splitlines() == [
+        f"open-targets-eu-dev open-targets-eu-dev.{d} [('delete_contents', True), ('not_found_ok', True)]"
+        for d in ('platform_scratch', 'platform_scratch_staging')
+    ]
+    assert not any('does not apply' in line for line in lines)
+
+
+class _NoManifest:
+    def __init__(self, *_):
+        pass
+
+    async def update(self, *_):
+        pass
 
 
 RUNS = 'gs://open-targets-pipeline-runs/do'
