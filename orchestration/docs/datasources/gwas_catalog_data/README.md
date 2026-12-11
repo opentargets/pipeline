@@ -1,9 +1,10 @@
 # GWAS Catalog data source
 
-This document was updated on 2026-11-11.
+This document was updated on 2026-12-11.
 
-Data stored under 4 buckets:
+Data stored under 5 buckets:
 
+- `gs://gwas_catalog_genetic_correlation`
 - `gs://gwas_catalog_inputs`
 - `gs://gwas_catalog_sumstats_pics`
 - `gs://gwas_catalog_sumstats_susie`
@@ -259,6 +260,12 @@ Produced by the `gwas_catalog_sumstats_pics` DAG into `gs://gwas_catalog_sumstat
 
 ---
 
+## GWAS Catalog genetic correlation
+
+Produced by the `gwas_catalog_genetic_correlation` DAG into `gs://gwas_catalog_genetic_correlation`, see [GWAS Catalog genetic correlation](gwas_catalog_genetic_correlation/README.md).
+
+---
+
 ## GWAS Catalog susie summary statistics
 
 Bucket `gs://gwas_catalog_sumstats_susie` contains:
@@ -430,3 +437,7 @@ To adjust the parameters for google batch infrastructure refer to the `google_ba
 ### 2026-11-11
 
 - [chore: 2026/11 GWAS Catalog harmonisation](https://github.com/opentargets/issues/issues/4677): 4,907 of the 4,908 new summary statistics harmonised into `gs://gwas_catalog_inputs/harmonised_summary_statistics/`; GCST90473587 (12 GB unzipped) runs out of disk in the batch task and is not harmonised. The harmonisation batch tasks run with an external IP address, as gentropy 3.4.0-rc.3 fetches the gcs connector jar from github.com.
+
+### 2026-12-11
+
+- feat: LDSC genetic correlation of the representative studies of release 26.12, by the new `gwas_catalog_genetic_correlation` DAG, in the new bucket `gs://gwas_catalog_genetic_correlation` (`prod/20261211T135529/`): 768,180 pairs of 1,240 studies, see [GWAS Catalog genetic correlation](gwas_catalog_genetic_correlation/README.md).

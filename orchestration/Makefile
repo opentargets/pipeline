@@ -7,7 +7,7 @@ LOCAL_DEV_CREDENTIALS ?= ~/.config/gcloud/application_default_credentials.json
 				upload-eqtl-catalogue-readme upload-ukb-ppp-readme \
 				upload-finngen-gwas-readme upload-finngen-multiome-readme \
 				upload-finngen-meta-three-way-readme \
-				upload-gwas-catalog-buckets-readme \
+				upload-gwas-catalog-buckets-readme upload-gwas-catalog-genetic-correlation-readme \
 				upload-gnomad-bucket-readme upload-intervals-bucket-readme \
 				upload-decode-readme upload-decode-smp-finemapping-readme upload-eqtlgen-readme upload-eqtlgen-ingestion-readme upload-sle-map-readme upload-otar2065-microglia-readme upload-aida-readme
 
@@ -77,6 +77,7 @@ build-dag-svgs: ## Generate visual representations of Airflow DAGs for documenta
 		datasources/gwas_catalog_data/gwas_catalog_sumstats_susie_finemapping \
 		datasources/gwas_catalog_data/gwas_catalog_top_hits/gwas_catalog_top_hits \
 		datasources/gwas_catalog_data/gwas_catalog_heritability_estimate \
+		datasources/gwas_catalog_data/gwas_catalog_genetic_correlation/gwas_catalog_genetic_correlation \
 		datasources/gnomad_data/gnomad_ingestion \
 		datasources/ukb_ppp_eur_data/ukb_ppp_eur_finemapping \
 		datasources/ukb_ppp_eur_data/ukb_ppp_eur_harmonisation \
@@ -126,6 +127,10 @@ upload-gwas-catalog-top-hits-readme: ## Upload the gwas_catalog_top_hits readme 
 upload-gwas-catalog-sumstats-pics-readme: ## Upload the gwas_catalog_sumstats_pics readme to a run folder: make upload-gwas-catalog-sumstats-pics-readme BUCKET=gs://gwas_catalog_sumstats_pics/prod/<YYYYMMDDTHHMMSS>
 	$(if $(BUCKET),,$(error BUCKET is not set: make upload-gwas-catalog-sumstats-pics-readme BUCKET=gs://gwas_catalog_sumstats_pics/prod/<YYYYMMDDTHHMMSS>))
 	@gcloud storage rsync docs/datasources/gwas_catalog_data/gwas_catalog_sumstats_pics $(BUCKET)/docs
+
+upload-gwas-catalog-genetic-correlation-readme: ## Upload the gwas_catalog_genetic_correlation readme to a run folder: make upload-gwas-catalog-genetic-correlation-readme BUCKET=gs://gwas_catalog_genetic_correlation/prod/<YYYYMMDDTHHMMSS>
+	$(if $(BUCKET),,$(error BUCKET is not set: make upload-gwas-catalog-genetic-correlation-readme BUCKET=gs://gwas_catalog_genetic_correlation/prod/<YYYYMMDDTHHMMSS>))
+	@gcloud storage rsync docs/datasources/gwas_catalog_data/gwas_catalog_genetic_correlation $(BUCKET)/docs
 
 upload-gnomad-bucket-readme: ## Upload gnomad_data readme to the bucket
 	@gcloud storage rsync docs/datasources/gnomad_data gs://gnomad_data_2/docs

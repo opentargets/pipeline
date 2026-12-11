@@ -12,11 +12,11 @@ environments:
       # gnomAD r2.1.1 LD scores per ancestry, those of the heritability estimates
       ldscore: gs://genetics-portal-dev-analysis/xg1/LDSC_pyspark/inputs/custom_panel
       sumstats: gs://gwas_catalog_inputs/harmonised_summary_statistics
-    output: gs://gwas_catalog_genetic_correlation/prod/20261211T000000
+    output: gs://gwas_catalog_genetic_correlation/prod/20261211T135529
     scratchpad:
-      # tag, branch or commit of this repository that pts is installed from on the cluster, and
-      # that the setup files are read at
-      pipeline_ref: feat/genetic-correlation
+      # tag (pts@v<version>), branch or commit of this repository that pts is installed from on
+      # the cluster, and that the setup files are read at
+      pipeline_ref: 06d1c5a8bdb8c10b1ae2e2045fd91aea1239b349
       # billed for the requester pays release and summary statistics buckets
       billing_project: open-targets-genetics-dev
       # output/ folder of the previous run: its munged studies, heritabilities and pairs are
