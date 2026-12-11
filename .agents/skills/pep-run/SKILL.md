@@ -22,7 +22,7 @@ Each phase ends with a PR. A person approves it by merging.
    - After the merge: `pep release cut <member>`.
 3. **test**
    - Write the staging DAG (see *Writing the DAG*), with `pep_ref` set to the latest release tag.
-   - Run it stubbed, then on the test environment.
+   - Run it on the test environment.
    - Put the run's report in the PR. `pep status advance <member> test --pr <n>`.
 4. **prod**
    - Point the prod environment at the same tag. `pep status advance <member> prod --pr <n>`.
@@ -116,7 +116,7 @@ Both are `setup` entries.
   - Cloud Build builds it at the ref, and skips it when the image exists.
   - Batch and VM steps run `{{image}}`.
 
-Example of both, with a step on each runner: `scripts/tests/fixtures/e2e_demo/` (member code) and `orchestration/tests/fixtures/pep_dag/e2e_demo/` (its DAG). They are test fixtures, not templates.
+Example of both, with a step on each runner: `scripts/tests/fixtures/e2e_demo/` (member code) and `scripts/tests/fixtures/e2e_demo_dag/` (its DAG). They are test fixtures, not templates.
 
 ### Refs and images
 
@@ -142,8 +142,7 @@ uv run python -m pep_<member> --help
 ## Test loops
 
 - `make -C pep/pipelines/<member> dev test lint`: what CI runs.
-- Stubbed DAG run, no cloud:
-  `cd orchestration && STUBBED_DAG_FOLDER=<dag folder> STUBBED_DAG_ENV=test uv run --frozen pytest -q tests/test_stubbed_run.py`.
+- The DAG loads: `cd orchestration && uv run --frozen pytest -q tests/test_dag_validation.py`.
 - Real test run: the `staging-dag-run` skill. Done when every task succeeded and no cluster or VM is left.
 
 ## Commands

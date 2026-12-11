@@ -52,7 +52,7 @@ test-scripts:  ## Run the release script tests
 	@uv run --no-project --with pytest==9.0.3 --with packaging==26.2 pytest scripts/tests -rxs
 	@echo "tests completed for scripts"
 
-# the pep process end to end on a throwaway pep, with act and a stubbed DAG run (scripts/pep_e2e.py)
+# the pep process end to end on a throwaway member, with act (scripts/pep_e2e.py)
 pep-e2e:  ## Walk a throwaway pep through the pep process (KEEP=1 keeps it)
 	@GITHUB_TOKEN=$$(gh auth token 2>/dev/null) uv run --no-project --python 3.13 scripts/pep_e2e.py $(if $(KEEP),--keep)
 

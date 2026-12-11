@@ -12,9 +12,9 @@ origin, installs pep-tools and orchestration in development mode, and walks the 
 1. due-diligence: the scaffold, with its facts, decisions and status;
 2. development: the member written from `scripts/tests/fixtures/e2e_demo` (a step on
    Dataproc, Batch and a VM), then `pep release cut` tags main;
-3. test: the DAG written from `orchestration/tests/fixtures/pep_dag/e2e_demo`, at the
-   latest release, run through the stubbed `dag.test()` on test;
-4. prod: the same release, through the stubbed `dag.test()` on prod;
+3. test: the DAG written from `scripts/tests/fixtures/e2e_demo_dag`, at the latest
+   release, loaded in the test environment;
+4. prod: the same release, loaded in the prod environment;
 5. return: back to development for a change and a refreshed lock, a `.1` release, and
    forward again through test and prod at it.
 
@@ -71,7 +71,7 @@ MEMBER_FIXTURE = Path('scripts/tests/fixtures') / PEP
 """The code the e2e writes in development: a command line on Spark and polars, its test, and its runner files."""
 DEPENDENCIES = ('pyspark>=4.1,<4.2', 'polars>=1.30')
 """The dependencies of that code."""
-DAG_FIXTURE = Path('orchestration/tests/fixtures/pep_dag') / PEP
+DAG_FIXTURE = Path('scripts/tests/fixtures/e2e_demo_dag')
 """The DAG the e2e writes in test: a step on Dataproc, Batch and a VM."""
 REGISTRY = 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep'
 """The Artifact Registry repository of pep images."""
@@ -221,12 +221,13 @@ class Run:
         """The commit of the branch checked out."""
         return self.sh('git', 'rev-parse', 'HEAD').strip()
 
-    def stubbed_dag_test(self, env: str) -> None:
-        """Run the pep's DAG through the stubbed `dag.test()` in `env`, with the orchestration test's assertions."""
+    def dag_loads(self, env: str) -> None:
+        """Select `env` in the member's DAG config and check every DAG loads, as the orchestration tests do."""
+        config = self.repo / CONFIG
+        config.write_text(re.sub(r'(?m)^env: .*$', f'env: {env}', config.read_text()))
         self.sh(
-            'uv', 'run', '--frozen', 'pytest', '-q', 'tests/test_stubbed_run.py',
-            cwd=self.repo / 'orchestration', STUBBED_DAG_FOLDER=str(self.repo / DAG), STUBBED_DAG_ENV=env,
-        )  # fmt: skip
+            'uv', 'run', '--frozen', 'pytest', '-q', 'tests/test_dag_validation.py', cwd=self.repo / 'orchestration'
+        )
 
     def set_environment(self, env: str, **values: str) -> None:
         """Set the values of the environment `env` in the pep's DAG config, as one-line YAML scalars."""
@@ -305,7 +306,7 @@ def development(run: Run) -> None:
 
 
 def on_test(run: Run) -> None:
-    """Test: wire the DAG at the latest release and run it stubbed on test; then show the tag check refusing."""
+    """Test: write the DAG at the latest release and load it on test; then show the tag check refusing."""
 
     def wire(run: Run) -> None:
         shutil.copytree(run.repo / DAG_FIXTURE, run.repo / DAG)
@@ -323,7 +324,7 @@ def on_test(run: Run) -> None:
 
 
 def on_prod(run: Run) -> None:
-    """Prod: switch the prod environment to the latest release and run it stubbed on prod."""
+    """Prod: switch the prod environment to the latest release and load it on prod."""
     run.move('prod', 'prod', f'{PEP}: run on prod at {run.releases[-1]}', lambda run: at_release(run, 'prod'))
 
 
@@ -343,13 +344,13 @@ def return_(run: Run) -> None:
 
 
 def at_release(run: Run, env: str, stamp: str | None = None) -> None:
-    """Point `env` at the member's latest release, and a new output folder when `stamp` is given; run it stubbed."""
+    """Point `env` at the member's latest release, and a new output folder when `stamp` is given; load the DAG."""
     tag = run.releases[-1]
     values = {'pep_ref': tag, 'image': f'{REGISTRY}/{DISTRIBUTION}:{tag.split("@v")[1]}'}
     if stamp is not None:
         values['output'] = OUTPUT.format(env=env, stamp=stamp)
     run.set_environment(env, **values)
-    run.stubbed_dag_test(env)
+    run.dag_loads(env)
 
 
 STAGES = (

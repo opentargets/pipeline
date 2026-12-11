@@ -1,6 +1,6 @@
 """scripts/pep_e2e.py with fake stages and a fake shell: sequencing, teardown and the prerequisite checks.
 
-The stages themselves, act and the stubbed DAG run are exercised by `make pep-e2e`.
+The stages themselves, act and the DAG loads are exercised by `make pep-e2e`.
 """
 
 from __future__ import annotations
