@@ -2045,6 +2045,11 @@ steps:
         approved_clinical_phases:
           - APPROVAL
           - PREAPPROVAL
+        # drug-derived records with no drug id; the clinical precedence source covers drugs
+        gold_standard_excluded_sets:
+          - ot_platform
+        # pairs only from drugs with more targets are flagged isPlausible
+        max_targets_per_drug: 5
     - name: transform l2g_training_set
       requires:
         - transform l2g_effector_gene_list

@@ -5,6 +5,8 @@ when the gene is an effector gene list target for a disease of the credible set'
 other gene of a credible set with a positive is a negative; credible sets without a positive are
 left out. The labels are then cleaned, each step optional:
 
+* plausible effectors: drop a negative when its gene is an effector gene list pair flagged
+  `isPlausible` for a disease of the study; such pairs are never positives;
 * replication: keep only the credible sets flagged REPLICATED;
 * positives per locus: drop credible sets with more than `max_gsp_per_locus` positives;
 * interactions: drop a negative when a positive of its credible set is `targetA` and the negative
@@ -109,6 +111,27 @@ def label(feature_matrix: pl.LazyFrame, effector_gene_list: pl.LazyFrame) -> pl.
     )
 
 
+def drop_plausible_negatives(labelled: pl.LazyFrame, plausible: pl.LazyFrame) -> pl.LazyFrame:
+    """Drop a negative whose gene is a plausible effector for a disease of its credible set's study.
+
+    Matched on the exact `diseaseId`, as in `label`. Positives are never dropped.
+    """
+    negatives = labelled.filter(pl.col(GSP) == 0).select(
+        'credibleSetId', 'geneId', pl.col('diseaseIds').alias('diseaseId')
+    )
+    plausible_negatives = (
+        explode(negatives, 'diseaseId')
+        .join(
+            plausible.select('diseaseId', pl.col('targetId').alias('geneId')),
+            on=['diseaseId', 'geneId'],
+            how='semi',
+        )
+        .select('credibleSetId', 'geneId', pl.lit(0, pl.Int32).alias(GSP))
+        .unique()
+    )
+    return labelled.join(plausible_negatives, on=['credibleSetId', 'geneId', GSP], how='anti')
+
+
 def cap_positives_per_locus(labelled: pl.LazyFrame, max_gsp_per_locus: int) -> pl.LazyFrame:
     """Keep only the credible sets with between one and `max_gsp_per_locus` positives."""
     return labelled.filter(pl.col(GSP).sum().over('credibleSetId').is_between(1, max_gsp_per_locus))
@@ -196,7 +219,7 @@ def build(
         feature_matrix: the L2G feature matrix.
         credible_set: credible sets, carrying the REPLICATED flag.
         study: studies.
-        effector_gene_list: the output of `effector_gene_list`.
+        effector_gene_list: the output of `effector_gene_list`, with `isPlausible`.
         interaction: the interaction dataset, or None to skip the interaction filter.
         settings: see `training_set`.
 
@@ -210,7 +233,8 @@ def build(
         how='inner',
     )
 
-    labelled = label(keyed, effector_gene_list)
+    labelled = label(keyed, effector_gene_list.filter(~pl.col('isPlausible')))
+    labelled = drop_plausible_negatives(labelled, effector_gene_list.filter(pl.col('isPlausible')))
     # counted on the raw labels, before the filters below remove any positive
     labelled = cap_positives_per_locus(labelled, max_gsp)
     if interaction is not None:
