@@ -97,7 +97,10 @@ builds a union, and the API chooses tables from the datasource ids.
 A load drops and creates the landing table, inserts the parquet files (on an error it truncates and inserts
 them all once more), checks a RocksDB key is unique in the landing table, builds the table (`allow_nullable_key`
 when an `order_by` column is nullable, `OPTIMIZE FINAL` on a MergeTree) and its dictionaries, then drops the
-landing table. A view with no parquet fails its load. `load_view` raises `ClickhouseLoadError` naming the view, the
+landing table. A view with no parquet fails its load, and so does a parquet without one of the view's columns
+(`INSERT_SETTINGS` sets `input_format_parquet_allow_missing_columns` to 0; ClickHouse's default 1 would load it as
+the type's default). pts writes every column: each `view/` writer validates against its model (`@writes`, or
+`copy_view`'s `validate`), and no view model has an optional column. `load_view` raises `ClickhouseLoadError` naming the view, the
 file and the generated landing table when the retry fails too.
 
 **Load order** (`config/config.yaml`): `clickhouse_load_views load served views` appends one `clickhouse_load
@@ -153,7 +156,9 @@ destinations, for test runs that must not touch the public release:
     snapshots.
 - **ClickHouse config:** the image ships `config.d/` and `users.d/` at
   `/app/config/clickhouse/`. Extract them and write them to the ClickHouse data disk
-  root before starting ClickHouse, so `tarballs` contains them.
+  root before starting ClickHouse, so `tarballs` contains them. pos loads as `default`; the `readonly` user
+  has the `readonly` profile (`readonly` 2: no writes or DDL, per-query settings allowed, as the API's client
+  sends them; `tests/test_clickhouse_users.py`). The Platform deployment mounts its own `users.xml`.
 - **Secrets:** `AWS_SHARED_CREDENTIALS_FILE` for `aws_sync` and `publish_manifest`, as a
   file mount from Secret Manager; the service account reads the secret for the mount.
 - **Exit code:** non-zero on failure.

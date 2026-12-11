@@ -245,6 +245,16 @@ def test_duplicate_rocksdb_key_fails_the_load(tmp_path, clickhouse_database):
     assert not clickhouse_database.command('EXISTS TABLE declared_view')
 
 
+@pytest.mark.parametrize('column', ['name', 'target'])
+def test_a_parquet_without_a_view_column_fails_the_load(tmp_path, clickhouse_database, column):
+    """ClickHouse would fill the column with its type's default ('' or NULL); the load fails naming it instead."""
+    (file,) = _files(tmp_path, ROWS)
+    pl.read_parquet(file).drop(column).write_parquet(file)
+    with pytest.raises(ClickhouseLoadError, match=rf'loading declared_view .*\b{column}\b'):
+        load_view(clickhouse_database, Declared, [file])
+    assert not clickhouse_database.command('EXISTS TABLE declared_view')
+
+
 def test_rerun_after_a_failed_build_loads_one_copy(tmp_path, clickhouse_database, monkeypatch):
     live = clickhouse_database
     real = load_sql(Declared)

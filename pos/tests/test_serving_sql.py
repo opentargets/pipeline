@@ -257,15 +257,17 @@ def _parquet(client, dataset: str, folder: Path) -> Path:
 
 
 def test_pharmacogenomics_load_rejects_repeated_ids(tmp_path):
-    """A parquet with a repeated pharmacogenomicsId, or one without the column (ClickHouse fills 0), fails the load
-    instead of collapsing the served table."""
+    """A parquet with a repeated pharmacogenomicsId, one row's or every row's, fails the load instead of collapsing
+    the served table."""
     model = VIEWS['pharmacogenomics_view']
     with _database() as client:
         rows = pl.read_parquet(_parquet(client, 'pharmacogenomics_view', tmp_path))
-        repeated, missing = tmp_path / 'repeated.parquet', tmp_path / 'missing.parquet'
+        repeated, constant = tmp_path / 'repeated.parquet', tmp_path / 'constant.parquet'
         pl.concat([rows, rows.head(1)]).write_parquet(repeated)
-        rows.drop('pharmacogenomicsId').write_parquet(missing)
-        for file in (repeated, missing):
+        rows.with_columns(pl.lit(0, rows['pharmacogenomicsId'].dtype).alias('pharmacogenomicsId')).write_parquet(
+            constant
+        )
+        for file in (repeated, constant):
             with pytest.raises(ClickhouseLoadError, match='duplicate pharmacogenomicsId in pharmacogenomics_view'):
                 load_view(client, model, [file])
             assert not client.command('EXISTS TABLE pharmacogenomics_view')
