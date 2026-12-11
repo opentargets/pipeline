@@ -31,13 +31,16 @@ jobs:
         # A PR tests pep-tools when it changes pep/tools/ or the core points of the pep guide, and
         # each member whose folder it changes once the member has a Makefile; a call tests
         # pep-tools and the members (pep-<name>) it names. A PR changing pep/ or a DAG folder
-        # runs the member checks.
+        # runs the member checks. Values from the event or the caller reach the shell as env only.
+        env:
+          PACKAGES: ${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels"]' }}
+          EVENT: ${{ github.event_name }}
         run: |
-          packages='${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels"]' }}'
+          packages="$PACKAGES"
           include=$(jq -c '[.[] | select(. != "pts" and (startswith("pep-") | not)) | {package: .}]' <<< "$packages")
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
           pep_checks=false
-          if [[ "${{ github.event_name }}" == pull_request ]]; then
+          if [[ "$EVENT" == pull_request ]]; then
             # the core points of the pep documents are checked by the tests of pep-tools
             peps=$(git diff --name-only HEAD^1 HEAD \
               | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p; s#^(pep/AGENTS\.md|pep/EXPECTATIONS|\.agents/skills/pep-[^/]+/.*)$#tools#p' \
@@ -192,11 +195,14 @@ jobs:
 
       # the Makefile is the interface: what dev, test and lint do is the member's choice
       - name: Install
-        run: make -C pep/${{ matrix.dir }} dev
+        env: {DIR: '${{ matrix.dir }}'}
+        run: make -C "pep/$DIR" dev
       - name: Test
-        run: make -C pep/${{ matrix.dir }} test
+        env: {DIR: '${{ matrix.dir }}'}
+        run: make -C "pep/$DIR" test
       - name: Lint
-        run: make -C pep/${{ matrix.dir }} lint
+        env: {DIR: '${{ matrix.dir }}'}
+        run: make -C "pep/$DIR" lint
 
   test-pep-gate:
     name: Test pep
@@ -205,9 +211,12 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          if [[ '${{ needs.matrix.outputs.peps }}' != '[]' ]]; then
-            [[ "${{ needs.test-pep.result }}" == "success" ]] || exit 1
+      - env:
+          PEPS: ${{ needs.matrix.outputs.peps }}
+          RESULT: ${{ needs.test-pep.result }}
+        run: |
+          if [[ "$PEPS" != '[]' ]]; then
+            [[ "$RESULT" == "success" ]] || exit 1
           fi
 
   check-pep:
