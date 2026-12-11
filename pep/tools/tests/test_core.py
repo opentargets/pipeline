@@ -13,6 +13,8 @@ from pep_tools.status import Phase
 
 REPO = Path(__file__).resolve().parents[3]
 """The repository these tests run in."""
+SKILL = '.agents/skills/pep-run/SKILL.md'
+"""The skill for building a member, whose commands are checked too."""
 COMMAND = re.compile(r'(?:^|(?<=\s)|(?<=`))(?<!-C )pep[ \t]+(?P<args>[a-z][^`#\n]*)')
 """A `pep` command written in a document, outside `make -C pep …`, up to a closing backtick or a comment."""
 PLACEHOLDER = re.compile(r'<[^>]+>')
@@ -32,7 +34,7 @@ def core(step_id: str) -> str:
 def documented_commands() -> list[str]:
     """Every `pep` command the pep documents write, in code spans and code blocks."""
     commands = []
-    for document in DOCUMENTS:
+    for document in (*DOCUMENTS, SKILL):
         text = (REPO / document).read_text()
         code = re.findall(r'```[a-z]*\n(.*?)```', text, re.DOTALL) + re.findall(r'`([^`\n]+)`', text)
         commands += [m['args'].strip() for block in code for m in COMMAND.finditer(block)]
@@ -51,9 +53,8 @@ def test_the_phases_core_point_names_the_phases_in_order_and_the_return_from_pro
     assert all(Phase.PROD.reaches(p) for p in Phase if p is not Phase.PROD)
 
 
-def test_the_runners_core_point_names_every_runner_in_order() -> None:
-    named = re.findall('|'.join(r.value for r in Runner), core('runners').split(';')[0].lower())
-    assert named == [r.value for r in Runner]
+def test_the_skill_names_every_runner_the_scaffold_writes() -> None:
+    assert f'--runs-on {"|".join(r.value for r in Runner)}' in (REPO / SKILL).read_text()
 
 
 @pytest.mark.parametrize('command', documented_commands())

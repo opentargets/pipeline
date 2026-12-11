@@ -13,10 +13,10 @@ It holds six independent parts. Five are Python packages, each with its own
 - **`datamodels`** holds the dataset models (`ot_datamodels`). It is a library with no image; a change
   there bumps and tests pts and pos too.
 - **`pep`** (Platform Ephemeral Pipelines) ingests and harmonises the datasources that
-  need heavy preprocessing before they become pipeline inputs. Each pep is a
-  self-contained uv project in `pep/pipelines/<name>/`, run by a staging DAG, and
-  agents build them ([`pep/AGENTS.md`](pep/AGENTS.md)). A pep may depend on pis, pts
-  and datamodels; they never depend on a pep, and change only for reused functionality.
+  need heavy preprocessing before they become pipeline inputs. Each pipeline is a
+  member, a self-contained folder in `pep/pipelines/<member>/` run by a staging DAG, and
+  agents build them ([`pep/AGENTS.md`](pep/AGENTS.md)). A member may depend on pis, pts
+  and datamodels; they never depend on a member, and change only for reused functionality.
 
 Before changing a package, read its own `AGENTS.md` (`pis/`, `pts/`, `orchestration/`,
 `pos/`, `datamodels/`, `pep/`).
@@ -67,7 +67,7 @@ same folder):
 - `port-pyspark-to-polars`: moving a pts step from Spark to polars.
 - `staging-dag-run`: test-running a staging DAG (datasource ingestion, fine-mapping)
   on Dataproc from a laptop.
-- `pep-run`: building a pep's DAG (Dataproc, Batch or a VM) and test-running it.
+- `pep-run`: building a pep member's DAG (Dataproc, Batch or a VM) and test-running it.
 
 ## Style
 
@@ -85,10 +85,11 @@ Versions are per package, and tags name the package (`pts@v26.12.0rc48`).
 - **rc versions come from CI.** `.github/workflows/bump.yaml` runs `scripts/pr.py` on
   every push to `main`: it bumps each package changed since its last tag, commits,
   tags and pushes, and the tag builds the image. Merging a PR is how an rc is cut.
-- **Peps get date versions from CI.** The same script releases each pep
-  (`pep-<kebab-name>@v2026.12.9`, `.1` for a later same-day release) when its folder changed
-  outside Markdown; CI builds no pep image, as a pep's DAG builds it. pep-tools keeps
-  the rc cycle. `make test-scripts` tests the release scripts.
+- **pep members are released by their agents.** After a member's development PR merges,
+  its agent runs `pep release cut <member>`, which tags main `pep-<kebab>@v2026.12.9`
+  (`.1` for a later same-day release); CI checks the tag and builds no member image, as
+  the member's DAG builds it. pep-tools keeps the rc cycle. `make test-scripts` tests the
+  release scripts.
 - **A dev image comes from a dev version.** On a feature branch, set one with
   `uv --directory <package> version <base>.dev<N>` (`scripts/tag.py` builds only dev
   versions off `main`), then run `make build` inside the package directory. It pushes

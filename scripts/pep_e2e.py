@@ -319,9 +319,9 @@ def test_on(run: Run, stamp: str) -> None:
 
 STAGES = (
     Stage('setup', (), setup),
-    Stage('verify', ('member', 'files', 'phases', 'runners'), verify),
-    Stage('develop and test', ('makefile', 'refs', 'images', 'test-run'), develop),
-    Stage('production', ('refs', 'images', 'phases'), production),
+    Stage('verify', ('member', 'files', 'phases'), verify),
+    Stage('develop and test', ('makefile', 'refs'), develop),
+    Stage('production', ('refs', 'phases'), production),
     Stage('hand-off', ('phases',), hand_off),
     Stage('rerun', ('phases', 'release'), rerun),
 )

@@ -1,8 +1,3 @@
-1:entry:A pep runs as `python -m pep_<name>`, with every input and output path an argument.:.agents/skills/pep-run/SKILL.md
-2:runners:A step runs on Dataproc (an install script and a job file, copied by setup), on Batch or on a VM (the pep's Dockerfile, built by setup); `pep scaffold <name> --runs-on <runner>` writes each.:.agents/skills/pep-run/SKILL.md
-3:refs:`pep_ref` is a full commit SHA on test and a release tag on prod, quoted in YAML.:.agents/skills/pep-run/SKILL.md
-4:images:An image tag is the short SHA on test and the date version on prod, and each tag is built once.:.agents/skills/pep-run/SKILL.md
-5:test-run:A test run writes to a new, empty output folder and leaves no cluster or VM.:.agents/skills/pep-run/SKILL.md
 1:member:A member is one uv project in `pep/pipelines/<member>/`, run by a staging DAG in `orchestration/src/orchestration/dags/<member>/`.:pep/AGENTS.md
 2:up:A member may depend on up (pis, pts, datamodels, pep-tools) from a release tag; up never depends on a member and changes only for reused functionality.:pep/AGENTS.md
 3:files:`facts.md`, `decisions.md` and `status.toml` exist in every member, in every phase.:pep/AGENTS.md

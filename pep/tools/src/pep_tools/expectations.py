@@ -1,8 +1,8 @@
-"""The core points of the pep documents: `pep expectations [--check | --write]`.
+"""The core points of the pep guide: `pep expectations [--check | --write]`.
 
-The pep guide and the `pep-run` skill each open with a `## Core` section: a numbered list
-of short sentences, each tagged with a stable id. The core points are the expectations
-the pep process must meet, and each is one line `step_num:step_id:expectation_text:file`:
+The pep guide opens with a `## Core` section: a numbered list of short sentences, each
+tagged with a stable id. The core points are the contract every member meets, and each
+is one line `step_num:step_id:expectation_text:file`:
 
     4:phases:The phases are due-diligence, development, test and prod.:pep/AGENTS.md
 
@@ -20,8 +20,8 @@ from typing import Self
 from pep_tools.checks import CheckResult
 from pep_tools.errors import InvalidExpectationsError
 
-DOCUMENTS = ('pep/AGENTS.md', '.agents/skills/pep-run/SKILL.md')
-"""The documents whose core points are pinned, relative to the repository root."""
+DOCUMENTS = ('pep/AGENTS.md',)
+"""The documents whose core points are pinned, relative to the repository root: the contract of the pep guide."""
 SNAPSHOT = 'pep/EXPECTATIONS'
 """The committed snapshot of every core point, relative to the repository root."""
 CORE_HEADING = '## Core'
