@@ -26,11 +26,9 @@ from loguru import logger
 #: Link types that tie a PPR record and a MED record as preprint and published copy; lower-cased, letters only.
 PREPRINT_LINKS = ('preprintof', 'preprintin')
 
-#: Two versions whose titles share less than this (Jaccard index of their title words) are not the same work.
-MIN_VERSION_TITLE_SIMILARITY = 0.1
-
-#: The most records a work may have; a larger component is reported, not merged.
-MAX_WORK_SIZE = 50
+#: A DOI of a platform that numbers versions after the article number, F1000Research and its family
+#: (`10.12688/f1000research.8182.2`, `10.12688/f1000research.2-166.v2`, `10.3310/nihropenres.13678.2`).
+PLATFORM_VERSION_DOI = r'^(10\.\d+/[a-z0-9]+\.[\d-]+)\.v?\d+$'
 
 #: Why an edge is accepted or rejected.
 EDGE_REASONS = {
@@ -40,7 +38,8 @@ EDGE_REASONS = {
     'linked': 'a PPR and a MED record share a DOI and link each other as preprint and published copy',
     'one_to_one': 'a PPR and a MED record are the only PPR and MED records of a DOI',
     'single_copy': 'of the MED records of a DOI, this one alone is typed Preprint, linked or has the same title',
-    'version_titles_differ': 'rejected: versions whose titles share almost no words',
+    'version_ids_differ': 'rejected: versions whose DOIs (or arXiv ids), versions aside, differ',
+    'no_version_id': 'rejected: versions of which one has no DOI or arXiv id to check the link by',
     'several_preprints': 'rejected: the DOI is on several PPR records',
     'several_copies': 'rejected: several MED records of the DOI qualify as the copy',
     'not_the_copy': 'rejected: another MED record of the DOI is the copy',
@@ -50,8 +49,7 @@ EDGE_REASONS = {
 
 #: Why a component of accepted edges is not a work; its records are then works on their own.
 WORK_REASONS = {
-    'several_published': 'more than one MED record not typed Preprint',
-    'too_large': f'more than {MAX_WORK_SIZE} records',
+    'several_published': 'more than one MED record not typed Preprint, and not all versions of one article',
 }
 
 
@@ -78,6 +76,36 @@ def title_words(title: pl.Expr) -> pl.Expr:
     )
 
 
+def base_doi(doi: pl.Expr) -> pl.Expr:
+    """A DOI without its version suffix: what the versions of one preprint or platform article share.
+
+    Preprints.org `.v2`, Research Square and Authorea `/v2`, ChemRxiv `-v2` or `.v2`, PeerJ Preprints `1437v2`, Qeios
+    `onkxwc.2` (the first version has no suffix), F1000Research and its family `8182.2`. Other DOIs are kept whole.
+    """
+    return (
+        pl
+        .when(doi.str.contains(PLATFORM_VERSION_DOI))
+        .then(doi.str.extract(PLATFORM_VERSION_DOI, 1))
+        .when(doi.str.starts_with('10.32388/'))
+        .then(doi.str.replace(r'\.\d+$', ''))
+        .when(doi.str.starts_with('10.7287/'))
+        .then(doi.str.replace(r'v\d+$', ''))
+        .otherwise(doi.str.replace(r'[./-]v\d+$', ''))
+    )
+
+
+def base_ids(xrefs: pl.Expr) -> pl.Expr:
+    """The DOIs and arXiv ids of a record without their versions, as `doi:…` and `arxiv:…`."""
+    xref = pl.element().struct
+    source = xref.field('source').cast(pl.String)
+    return pl.concat_list(
+        xrefs.list.eval(pl.concat_str(pl.lit('doi:'), base_doi(xref.field('id'))).filter(source == 'doi')),
+        xrefs.list.eval(
+            pl.concat_str(pl.lit('arxiv:'), xref.field('id').str.replace(r'v\d+$', '')).filter(source == 'arxiv')
+        ),
+    ).list.unique()
+
+
 def nodes(records: pl.LazyFrame) -> pl.LazyFrame:
     """The facts about each record the edges and the work checks use."""
     return records.select(
@@ -85,6 +113,7 @@ def nodes(records: pl.LazyFrame) -> pl.LazyFrame:
         source=pl.col('source').cast(pl.String),
         preprint=pl.col('publicationTypes').cast(pl.List(pl.String)).list.contains('PREPRINT'),
         titleWords=title_words(pl.col('title')),
+        baseIds=base_ids(pl.col('dbXrefs')),
     )
 
 
@@ -225,9 +254,10 @@ def title_similarity(a: pl.Expr, b: pl.Expr) -> pl.Expr:
 def edges(records: pl.LazyFrame) -> pl.DataFrame:
     """Every same-work edge, accepted or rejected, with its reason and the title similarity of its records.
 
-    An edge whose records are not both in `records` is rejected (`missing_record`); a version edge between records
-    whose titles share almost no words is rejected (`version_titles_differ`). On a pair with several edges, each is
-    kept.
+    An edge whose records are not both in `records` is rejected (`missing_record`). A version edge is accepted only
+    where the server confirms it: the two records share a DOI or arXiv id once versions are set aside
+    (`version_ids_differ`, `no_version_id`); titles are not compared, as authors retitle versions. On a pair with
+    several edges, each is kept.
     """
     facts = nodes(records).collect(engine='streaming')
     logger.info(f'collected the facts of {facts.height} records')
@@ -238,30 +268,33 @@ def edges(records: pl.LazyFrame) -> pl.DataFrame:
     )
     candidates = pl.concat([plain, doi_edges(records, facts.lazy())]).collect(engine='streaming')
     logger.info(f'collected {candidates.height} candidate edges')
-    words = facts.select('key', 'titleWords')
-    checked = (
-        candidates
-        .join(words.rename({'key': 'a', 'titleWords': 'aWords'}), on='a', how='left')
-        .join(words.rename({'key': 'b', 'titleWords': 'bWords'}), on='b', how='left')
-        .join(facts.select(a='key', aFound=pl.lit(True)), on='a', how='left')
-        .join(facts.select(b='key', bFound=pl.lit(True)), on='b', how='left')
-        .with_columns(titleSimilarity=title_similarity(pl.col('aWords'), pl.col('bWords')))
-    )
+    side = facts.select('key', 'titleWords', 'baseIds', found=pl.lit(True))
+    checked = candidates
+    for end in ('a', 'b'):
+        prefixed = side.rename(lambda column, end=end: f'{end}{column[0].upper()}{column[1:]}')
+        checked = checked.join(prefixed, left_on=end, right_on=f'{end}Key', how='left')
     missing = pl.col('aFound').is_null() | pl.col('bFound').is_null()
-    titles_differ = (pl.col('type') == 'version') & (pl.col('titleSimilarity') < MIN_VERSION_TITLE_SIMILARITY)
+    version = pl.col('type') == 'version'
+    no_id = version & ((pl.col('aBaseIds').list.len() == 0) | (pl.col('bBaseIds').list.len() == 0))
+    ids_differ = version & (pl.col('aBaseIds').list.set_intersection('bBaseIds').list.len() == 0)
+    reason = (
+        pl
+        .when(missing)
+        .then(pl.lit('missing_record'))
+        .when(no_id)
+        .then(pl.lit('no_version_id'))
+        .when(ids_differ)
+        .then(pl.lit('version_ids_differ'))
+        .otherwise('reason')
+    )
     return checked.select(
         'a',
         'b',
         'type',
-        accepted=pl.col('accepted') & ~missing & ~titles_differ.fill_null(False),
-        reason=pl
-        .when(missing)
-        .then(pl.lit('missing_record'))
-        .when(titles_differ.fill_null(False))
-        .then(pl.lit('version_titles_differ'))
-        .otherwise('reason'),
+        accepted=pl.col('accepted') & ~reason.is_in(['missing_record', 'no_version_id', 'version_ids_differ']),
+        reason=reason,
         doi='doi',
-        titleSimilarity='titleSimilarity',
+        titleSimilarity=title_similarity(pl.col('aTitleWords'), pl.col('bTitleWords')),
     )
 
 
@@ -304,18 +337,31 @@ def works(edges_: pl.DataFrame, records: pl.LazyFrame) -> pl.DataFrame:
             key=record_key(pl.col('source'), pl.col('id')),
             published=(pl.col('source').cast(pl.String) == 'MED')
             & ~pl.col('publicationTypes').cast(pl.List(pl.String)).list.contains('PREPRINT'),
+            baseIds=base_ids(pl.col('dbXrefs')),
         )
         .join(labels.lazy(), on='key')
         .collect(engine='streaming')
     )
-    checked = facts.with_columns(
-        size=pl.len().over('component'), nPublished=pl.col('published').sum().over('component')
-    ).with_columns(
-        reason=pl
-        .when(pl.col('nPublished') > 1)
-        .then(pl.lit('several_published'))
-        .when(pl.col('size') > MAX_WORK_SIZE)
-        .then(pl.lit('too_large'))
+    # several published records are one work only as the versions of one platform article: all share a base DOI
+    shared = (
+        facts
+        .filter('published')
+        .explode('baseIds')
+        .drop_nulls('baseIds')
+        .group_by('component', 'baseIds')
+        .agg(n=pl.len())
+        .group_by('component')
+        .agg(maxShared=pl.col('n').max())
+    )
+    checked = (
+        facts
+        .with_columns(size=pl.len().over('component'), nPublished=pl.col('published').sum().over('component'))
+        .join(shared, on='component', how='left')
+        .with_columns(
+            reason=pl
+            .when((pl.col('nPublished') > 1) & (pl.col('maxShared').fill_null(0) < pl.col('nPublished')))
+            .then(pl.lit('several_published'))
+        )
     )
     rejected = pl.col('reason').is_not_null()
     return checked.select(
