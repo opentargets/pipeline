@@ -20,8 +20,6 @@ FILES = ('facts.md', 'decisions.md', STATUS_FILE)
 """The files every member holds in every phase."""
 MAKEFILE = 'Makefile'
 """The file a member registers from development on, whose targets CI runs."""
-AIRFLOWIGNORE = '.airflowignore'
-"""The file that hides a DAG folder from Airflow while its config is a skeleton."""
 
 
 class Git(Protocol):

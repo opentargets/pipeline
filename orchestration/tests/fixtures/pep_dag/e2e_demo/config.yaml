@@ -1,0 +1,70 @@
+---
+description: the DAG of the pep e2e member, on Dataproc, Batch and a VM
+env: test
+
+environments:
+  prod:
+    input: {}
+    output: gs://ot_orchestration/test/pep_e2e_demo/prod/20261211T120000
+    scratchpad:
+      pep_ref: pep-e2e-demo@v2026.12.11
+      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-e2e-demo:2026.12.11
+  test:
+    input: {}
+    output: gs://ot_orchestration/test/pep_e2e_demo/test/20261211T120000
+    scratchpad:
+      pep_ref: '0123456789abcdef0123456789abcdef01234567'
+      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-e2e-demo:0123456
+
+setup:
+  - from: https://raw.githubusercontent.com/opentargets/pipeline/{{pep_ref}}/pep/pipelines/e2e_demo/install.sh
+    to: '{{output}}/bin/install.sh'
+  - from: https://raw.githubusercontent.com/opentargets/pipeline/{{pep_ref}}/pep/pipelines/e2e_demo/src/pep_e2e_demo/__main__.py
+    to: '{{output}}/bin/e2e_demo.py'
+  - build:
+      ref: '{{pep_ref}}'
+      folder: pep/pipelines/e2e_demo
+      image: '{{image}}'
+
+infrastructure:
+  clusters:
+    pep-e2e-demo:
+      image_version: '3.0.3-debian13'
+      master_machine_type: n2d-standard-4
+      master_disk_size: 64
+      num_workers: 2
+      worker_machine_type: n2d-standard-4
+      worker_disk_size: 64
+      idle_delete_ttl: 1800
+      metadata: {PEP_REF: '{{pep_ref}}'}
+      init_actions_uris: ['{{output}}/bin/install.sh']
+
+steps:
+  dataproc:
+    kind: dataproc
+    definition:
+      cluster: pep-e2e-demo
+      main: '{{output}}/bin/e2e_demo.py'
+      args: [spark, --output, '{{output}}/output/dataproc']
+  batch:
+    kind: batch
+    definition:
+      job:
+        job:
+          task_group:
+            parallelism: 1
+            task_environments: {environments: []}
+            task_config:
+              instance_resource_spec: {cpu_milli: 2000, memory_mib: 4096, boot_disk_mib: 20000}
+              max_run_duration: 1200s
+              runnable_spec:
+                image_uri: '{{image}}'
+                inline_commands: [-c, 'python -m pep_e2e_demo polars --output {{output}}/output/batch.parquet']
+          allocation: {instance: {machine_type: n2-standard-2, provisioning_model: STANDARD}}
+          logs: {}
+  vm:
+    kind: vm
+    definition:
+      image: '{{image}}'
+      machine_type: e2-standard-2
+      command: python -m pep_e2e_demo polars --output {{output}}/output/vm.parquet

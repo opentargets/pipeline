@@ -40,7 +40,7 @@ pep/pipelines/<member>/
 ├── docs/             # further documentation
 ├── assets/
 ├── data/             # small structured data, e.g. metadata collected from publications
-└── Dockerfile        # or install.sh, for the runner a step uses
+└── Dockerfile        # or setup.sh: what the runner needs, added by the agent
 ```
 
 - **`facts.md`** holds what is known about the source, as facts: what the study is,
@@ -79,7 +79,7 @@ exist; a member is short-lived code. Dependencies go one way, from a member to u
 From the repository root:
 
 ```sh
-uv run --frozen --project pep/tools pep scaffold <member> [--add-pts] [--runs-on dataproc|batch|vm]
+uv run --frozen --project pep/tools pep scaffold <member> [--add-pts]
 uv run --frozen --project pep/tools pep status check --base origin/main
 uv run --frozen --project pep/tools pep status advance <member> <phase> [--pr <n>]
 uv run --frozen --project pep/tools pep release cut <member>

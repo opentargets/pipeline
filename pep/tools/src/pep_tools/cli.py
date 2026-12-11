@@ -9,7 +9,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from pep_tools import expectations, release, repository, runners, scaffold, status
+from pep_tools import expectations, release, repository, scaffold, status
 from pep_tools.checks import CheckResult
 from pep_tools.errors import PepToolsError
 
@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
         repo = repository.root(getattr(args, 'repo', Path.cwd()))
         match args.command, getattr(args, 'action', None):
             case 'scaffold', _:
-                return _scaffold(repo, args.name, args.add_pts, tuple(args.runs_on), lock)
+                return _scaffold(repo, args.name, args.add_pts, lock)
             case 'status', 'advance':
                 path = status.advance(repo, args.name, args.phase, args.pr, args.merged)
                 moved = status.Status.from_toml(path.read_text())
@@ -61,14 +61,6 @@ def parser() -> argparse.ArgumentParser:
     scaffold_parser = commands.add_parser('scaffold', parents=[repo_option], help='create a pep')
     scaffold_parser.add_argument('name', help='snake_case name of the pep, e.g. ukb_ppp')
     scaffold_parser.add_argument('--add-pts', action='store_true', help='depend on pts at its latest release tag')
-    scaffold_parser.add_argument(
-        '--runs-on',
-        action='append',
-        default=[],
-        type=runners.Runner,
-        choices=list(runners.Runner),
-        help='add an example step on this runner; repeat for several',
-    )
     status_parser = commands.add_parser('status', parents=[repo_option], help='summarise or check the members')
     status_commands = status_parser.add_subparsers(dest='action')
     check_parser = status_commands.add_parser('check', parents=[repo_option], help='check every member')
@@ -101,11 +93,9 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
-def _scaffold(
-    repo: Path, name: str, add_pts: bool, runs_on: tuple[runners.Runner, ...], lock: scaffold.Lock | None
-) -> int:
+def _scaffold(repo: Path, name: str, add_pts: bool, lock: scaffold.Lock | None) -> int:
     """Scaffold a pep and list what it wrote."""
-    done = scaffold.scaffold(repo, name, add_pts=add_pts, runs_on=runs_on, lock=lock)
+    done = scaffold.scaffold(repo, name, add_pts=add_pts, lock=lock)
     for path in done.files:
         print(f'wrote {path.relative_to(repo).as_posix()}')  # noqa: T201
     if done.workspace_entry:

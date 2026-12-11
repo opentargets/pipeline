@@ -42,9 +42,9 @@ CI checks only these. Everything else is your choice. The full text is in `pep/A
 
 Each phase ends with a PR. A person approves it by merging.
 
-1. **due-diligence.** Run `pep scaffold <member> --runs-on <runner>`. Investigate the source. Write the facts into `facts.md`. Save collected metadata (from publications, supplements) in `data/` as TSV, CSV, JSON or Parquet.
+1. **due-diligence.** Run `pep scaffold <member>`. Investigate the source. Write the facts into `facts.md`. Save collected metadata (from publications, supplements) in `data/` as TSV, CSV, JSON or Parquet.
 2. **development.** Write the code and its tests. Run `make -C pep/pipelines/<member> dev test lint`. Move the status: `pep status advance <member> development --pr <n>`. After the merge, run `pep release cut <member>`.
-3. **test.** Wire the DAG at the latest release tag. Run it stubbed, then on the test environment. Put the report in the PR. Move the status to `test`.
+3. **test.** Write the staging DAG (see *DAG layout*) at the latest release tag. Run it stubbed, then on the test environment. Put the report in the PR. Move the status to `test`.
 4. **prod.** Point the prod environment at the same tag. Move the status to `prod`. After the merge, run on prod. Report the results and the cost.
 5. **After prod.** Data checks, docs, output promotion and the pis or pts change land in PRs that keep the status at `prod`.
 
@@ -73,7 +73,7 @@ pep/pipelines/<member>/
 ├── docs/             # any further docs
 ├── assets/
 ├── data/             # small structured data
-└── Dockerfile        # Batch or VM; install.sh for Dataproc
+└── Dockerfile        # or setup.sh: what the runner needs, added by you
 ```
 
 - `<member>` is snake_case (`ukb_ppp`). Distribution and tags use kebab case (`pep-ukb-ppp`).
@@ -83,9 +83,13 @@ pep/pipelines/<member>/
 ```
 orchestration/src/orchestration/dags/<member>/
 ├── __init__.py       # builds the staging DAG from config.yaml
-├── config.yaml       # environments, setup, clusters, steps
-└── .airflowignore    # hides the DAG until config.yaml is filled; delete it before test
+└── config.yaml       # environments, setup, clusters, steps
 ```
+
+You write the DAG. The scaffold does not. Follow an existing staging DAG:
+
+- `orchestration/src/orchestration/dags/bigbrain_ingestion/`: Dataproc and VM steps, an install script copied in setup. Its `__init__.py` is the module to copy.
+- `orchestration/src/orchestration/models/staging_dag/`: the config schema (setup, clusters, steps of each kind).
 
 `config.yaml`, in short:
 
@@ -96,7 +100,7 @@ environments:
     output: gs://<bucket>/test/<timestamp>          # a new, empty folder per run
     scratchpad: {pep_ref: <tag or full SHA>, image: <registry>/pep-<kebab>:<tag>}
   prod: {...}
-setup:            # copies (Dataproc) or a build (Batch, VM)
+setup:            # copy files from the repo, or build an image
 infrastructure:
   clusters: {}    # Dataproc only
 steps:            # kind: dataproc | batch | vm
@@ -104,17 +108,29 @@ steps:            # kind: dataproc | batch | vm
 
 ## What you can build with
 
-- **Templates.** `pep scaffold <member> --runs-on dataproc|batch|vm` writes a working example step per runner. Replace it with your own.
-- **Runners.**
+- **Two ways to get the member onto a runner**, both set up in the DAG's `setup`:
+  - **Copy a script from the repo.** Put a `setup.sh` (or `install.sh`) in the member. A setup copy entry fetches it at the ref:
 
-  | Runner | Ships with the member | Setup does |
-  | --- | --- | --- |
-  | Dataproc | `install.sh` (init action) | copies `install.sh` and the job file from GitHub at `pep_ref` |
-  | Batch | `Dockerfile` | builds the image at `pep_ref`, skipped if it exists |
-  | VM | `Dockerfile` | same as Batch |
+    ```yaml
+    setup:
+      - from: https://raw.githubusercontent.com/opentargets/pipeline/{{pep_ref}}/pep/pipelines/<member>/setup.sh
+        to: '{{output}}/bin/setup.sh'
+    ```
 
-  Dataproc: use image 3.0 (Spark 4.1, Python 3.12). The cluster installs the member at the ref in metadata key `PEP_REF`.
+    On Dataproc it is the cluster's init action (`init_actions_uris`). Pass the ref in cluster `metadata` (e.g. `PEP_REF: '{{pep_ref}}'`) so the script installs the member at it. Copy the job's main file the same way. Use image 3.0 (Spark 4.1, Python 3.12).
+  - **Build an image.** Put a `Dockerfile` in the member. A setup build entry builds it with Cloud Build at the ref, and skips it when the image exists:
+
+    ```yaml
+    setup:
+      - build:
+          ref: '{{pep_ref}}'
+          folder: pep/pipelines/<member>
+          image: '{{image}}'
+    ```
+
+    Batch and VM steps run that `{{image}}`.
 - **Dependencies.** Any package in the member's own lock. Up packages from a release tag (`pep scaffold <member> --add-pts`).
+- **Worked example.** `scripts/tests/fixtures/e2e_demo/` (member code with `install.sh` and a `Dockerfile`) and `orchestration/tests/fixtures/pep_dag/e2e_demo/` (its DAG, a step on Dataproc, Batch and a VM). These are test fixtures, not templates.
 - **Refs and images.**
   - `pep_ref`: the latest release tag in `test` and `prod` (`git tag --list 'pep-<kebab>@v*'`). Before that, any pushed commit by full SHA, quoted in YAML.
   - Image tag: the release's date version, or a commit's short SHA. A tag is built once: new code needs a new tag.
@@ -128,7 +144,7 @@ steps:            # kind: dataproc | batch | vm
 From the repository root, prefixed with `uv run --frozen --project pep/tools`:
 
 ```sh
-pep scaffold <member> [--add-pts] [--runs-on dataproc|batch|vm]
+pep scaffold <member> [--add-pts]
 pep status check --base origin/main
 pep status advance <member> <phase> [--pr <n>]
 pep release cut <member>

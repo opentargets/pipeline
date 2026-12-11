@@ -8,7 +8,6 @@ import pytest
 
 from pep_tools.cli import parser
 from pep_tools.expectations import DOCUMENTS, check, extract
-from pep_tools.runners import Runner
 from pep_tools.status import Phase
 
 REPO = Path(__file__).resolve().parents[3]
@@ -21,7 +20,7 @@ PLACEHOLDER = re.compile(r'<[^>]+>')
 """A placeholder of a documented command, e.g. `<name>` or `<PR base>`."""
 ALTERNATIVE = re.compile(r'\s*\|\s*[^\s\]]+')
 """An alternative after the first of a documented command, e.g. ` | --write` of `[--check | --write]`."""
-EXAMPLES = {'<n>': '1', '<runner>': 'vm', '<phase>': 'development', '<tag>': 'pep-demo@v2026.12.11'}
+EXAMPLES = {'<n>': '1', '<phase>': 'development', '<tag>': 'pep-demo@v2026.12.11'}
 """The value a placeholder takes in a parsed command, `demo` when unlisted."""
 
 
@@ -51,10 +50,6 @@ def test_the_phases_core_point_names_the_phases_in_order_and_the_return_from_pro
     assert named == [p.value for p in Phase]
     assert 'from prod a member may return to any earlier phase' in text
     assert all(Phase.PROD.reaches(p) for p in Phase if p is not Phase.PROD)
-
-
-def test_the_skill_names_every_runner_the_scaffold_writes() -> None:
-    assert f'--runs-on {"|".join(r.value for r in Runner)}' in (REPO / SKILL).read_text()
 
 
 @pytest.mark.parametrize('command', documented_commands())

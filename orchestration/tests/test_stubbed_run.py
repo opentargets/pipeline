@@ -1,60 +1,32 @@
 """Tests of a pep's staging DAG run through `dag.test()` with every cloud call stubbed (see `stubbed_run`).
 
-The DAG is built from the pep-tools runner templates, with a step on Dataproc, Batch and a
-VM. With `STUBBED_DAG_FOLDER` set, the tests run that DAG folder instead, and with
+The DAG is the fixture `tests/fixtures/pep_dag/e2e_demo`, with a step on Dataproc, Batch and
+a VM. With `STUBBED_DAG_FOLDER` set, the tests run that DAG folder instead, and with
 `STUBBED_DAG_ENV` set, in that environment only: the pep e2e points them at the DAG of
 its throwaway pep and the environment of its stage.
 """
 
-import importlib
 import json
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[2]
-"""The repository these tests run in."""
 HARNESS = Path(__file__).with_name('stubbed_run.py')
 """The script that runs a DAG with its cloud calls stubbed."""
 RAW = 'https://raw.githubusercontent.com/opentargets/pipeline/'
 """The GitHub prefix setup copies pep files from."""
-VALUES = {
-    'prod': {
-        'output': 'gs://ot_orchestration/test/pep_stub_demo/prod/20261211T120000',
-        'pep_ref': 'pep-stub-demo@v2026.12.11',
-        'image': 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-stub-demo:2026.12.11',
-    },
-    'test': {
-        'output': 'gs://ot_orchestration/test/pep_stub_demo/test/20261211T120000',
-        'pep_ref': "'0123456789abcdef0123456789abcdef01234567'",
-        'image': 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-stub-demo:0123456',
-    },
-}
-"""The values each environment of the template DAG is filled with, as step 3 of the pep-run skill fills them."""
+FIXTURE = Path(__file__).parent / 'fixtures' / 'pep_dag' / 'e2e_demo'
+"""The DAG of the pep e2e member, with a step on each runner and both environments filled in."""
 
 
 @pytest.fixture(scope='module')
-def dag_folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The DAG folder to run: `STUBBED_DAG_FOLDER`, or the template DAG of the pep `stub_demo` on every runner."""
-    if folder := os.environ.get('STUBBED_DAG_FOLDER'):
-        return Path(folder)
-    # pep-tools is a standard-library package of this repository, imported from its source
-    sys.path.insert(0, str(REPO / 'pep' / 'tools' / 'src'))
-    names: Any = importlib.import_module('pep_tools.names')
-    runners: Any = importlib.import_module('pep_tools.runners')
-    scaffold: Any = importlib.import_module('pep_tools.scaffold')
-    pep = names.PepName.of('stub_demo')
-    prod, test = runners.dag_config(pep, tuple(runners.Runner)).split('\n  test:\n')
-    folder = tmp_path_factory.mktemp('dags') / pep.folder
-    folder.mkdir()
-    (folder / 'config.yaml').write_text(_fill(prod, VALUES['prod']) + '\n  test:\n' + _fill(test, VALUES['test']))
-    (folder / '__init__.py').write_text(scaffold.DAG_MODULE.format(name=pep.folder))
-    return folder
+def dag_folder() -> Path:
+    """The DAG folder to run: `STUBBED_DAG_FOLDER`, or the fixture DAG."""
+    return Path(os.environ.get('STUBBED_DAG_FOLDER', FIXTURE))
 
 
 @pytest.fixture(scope='module', params=os.environ.get('STUBBED_DAG_ENV', 'test prod').split())
@@ -113,10 +85,3 @@ def test_every_output_sits_under_the_output_folder(record: dict) -> None:
 def calls(record: dict, kind: str) -> list[dict]:
     """The stubbed calls of one kind."""
     return [c for c in record['calls'] if c['kind'] == kind]
-
-
-def _fill(config: str, values: dict[str, str]) -> str:
-    """The environment block `config` with its empty `output`, `pep_ref` and `image` set to `values`."""
-    for key, value in values.items():
-        config = config.replace(f"{key}: ''", f'{key}: {value}')
-    return config

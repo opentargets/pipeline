@@ -9,9 +9,11 @@ The run copies HEAD into a temporary repository with its own history and a local
 origin, installs pep-tools and orchestration in development mode, and walks the member
 `e2e_demo` through the phases of `pep/AGENTS.md`:
 
-1. due-diligence: scaffold on every runner, with its facts, decisions and status;
-2. development: the member written, then `pep release cut` tags main;
-3. test: the DAG at the latest release, run through the stubbed `dag.test()` on test;
+1. due-diligence: the scaffold, with its facts, decisions and status;
+2. development: the member written from `scripts/tests/fixtures/e2e_demo` (a step on
+   Dataproc, Batch and a VM), then `pep release cut` tags main;
+3. test: the DAG written from `orchestration/tests/fixtures/pep_dag/e2e_demo`, at the
+   latest release, run through the stubbed `dag.test()` on test;
 4. prod: the same release, through the stubbed `dag.test()` on prod;
 5. return: back to development for a change and a refreshed lock, a `.1` release, and
    forward again through test and prod at it.
@@ -64,7 +66,13 @@ DAG = Path('orchestration/src/orchestration/dags') / PEP
 CONFIG = DAG / 'config.yaml'
 """The DAG config of the throwaway pep."""
 MODULE = Path('pep/pipelines') / PEP
-"""The folder of the throwaway pep."""
+"""The folder of the throwaway member."""
+MEMBER_FIXTURE = Path('scripts/tests/fixtures') / PEP
+"""The code the e2e writes in development: a command line on Spark and polars, its test, and its runner files."""
+DEPENDENCIES = ('pyspark>=4.1,<4.2', 'polars>=1.30')
+"""The dependencies of that code."""
+DAG_FIXTURE = Path('orchestration/tests/fixtures/pep_dag') / PEP
+"""The DAG the e2e writes in test: a step on Dataproc, Batch and a VM."""
 REGISTRY = 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep'
 """The Artifact Registry repository of pep images."""
 OUTPUT = 'gs://ot_orchestration/test/pep_e2e_demo/{env}/{stamp}'
@@ -272,9 +280,9 @@ def setup(run: Run) -> None:
 
 
 def due_diligence(run: Run) -> None:
-    """Due diligence: scaffold the member on every runner, with its facts, decisions and status."""
+    """Due diligence: scaffold the member, with its facts, decisions and status."""
     run.branch('due-diligence')
-    run.pep('scaffold', PEP, '--runs-on', 'dataproc', '--runs-on', 'batch', '--runs-on', 'vm')
+    run.pep('scaffold', PEP)
     facts = run.repo / MODULE / 'facts.md'
     facts.write_text(facts.read_text() + '\nThe example source of the pep e2e: three genes and their symbols.\n')
     run.next_pr()
@@ -285,6 +293,8 @@ def development(run: Run) -> None:
     """Development: write the member, merge, and cut its first release from main."""
 
     def write(run: Run) -> None:
+        shutil.copytree(run.repo / MEMBER_FIXTURE, run.repo / MODULE, dirs_exist_ok=True)
+        run.sh('uvx', 'uv@0.13.13', 'add', '--quiet', *DEPENDENCIES, cwd=run.repo / MODULE)
         pyproject = run.repo / MODULE / 'pyproject.toml'
         pyproject.write_text(pyproject.read_text().replace('description = ""', 'description = "The pep e2e member"'))
         decisions = run.repo / MODULE / 'decisions.md'
@@ -298,7 +308,7 @@ def on_test(run: Run) -> None:
     """Test: wire the DAG at the latest release and run it stubbed on test; then show the tag check refusing."""
 
     def wire(run: Run) -> None:
-        (run.repo / DAG / '.airflowignore').unlink()
+        shutil.copytree(run.repo / DAG_FIXTURE, run.repo / DAG)
         stamp = dt.datetime.now(dt.UTC).strftime('%Y%m%dT%H%M%S')
         run.set_environment('prod', output=OUTPUT.format(env='prod', stamp=stamp))
         at_release(run, 'test', stamp)

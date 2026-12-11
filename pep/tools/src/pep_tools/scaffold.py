@@ -1,4 +1,4 @@
-"""Scaffold a member: `pep scaffold <member> [--add-pts] [--runs-on <runner>]…`.
+"""Scaffold a member: `pep scaffold <member> [--add-pts]`.
 
 A scaffold writes, for the snake_case `<member>`, the folder `pep/pipelines/<member>/`:
 
@@ -12,12 +12,9 @@ A scaffold writes, for the snake_case `<member>`, the folder `pep/pipelines/<mem
 and a folder of the member in `pipeline.code-workspace`, before the repository root.
 
 `--add-pts` makes the member depend on pts at its latest release tag, from the git
-repository. Each `--runs-on dataproc|batch|vm` adds a working example step on that
-runner: the command line `python -m pep_<member>`, its test, an install script or a
-Dockerfile, and the DAG folder `orchestration/src/orchestration/dags/<member>/` with the
-step, its setup and its cluster (see `pep_tools.runners`). The agent keeps what the
-member needs. A failed scaffold removes every file it wrote and restores the workspace
-file.
+repository. The staging DAG, the runner files (an install script or a Dockerfile) and the
+command line are the agent's to write, following the staging DAGs of orchestration. A
+failed scaffold removes every file it wrote and restores the workspace file.
 """
 
 import re
@@ -33,8 +30,7 @@ from typing import Any
 
 from pep_tools.errors import LockError, NoReleaseError, PepExistsError, RepositoryError
 from pep_tools.names import PepName
-from pep_tools.repository import AIRFLOWIGNORE, DAGS, MAKEFILE, PIPELINES, STATUS_FILE, git
-from pep_tools.runners import Runner, dag_config, dependencies, runner_files
+from pep_tools.repository import DAGS, MAKEFILE, PIPELINES, STATUS_FILE, git
 
 TOOLS_PYPROJECT = 'pep/tools/pyproject.toml'
 """The pyproject of pep-tools, whose tool pins a new pep copies."""
@@ -85,40 +81,6 @@ import {module}
 def test_the_package_imports() -> None:
     assert {module}.__doc__
 '''
-
-DAG_MODULE = '''"""Airflow DAG of the pep {name}."""
-
-from pathlib import Path
-
-from airflow.sdk import DAG
-
-from orchestration.dags.config.staging_pipeline import StagingDagConfig
-from orchestration.utils import strhash
-from orchestration.utils.common import shared_dag_args, shared_dag_kwargs
-from orchestration.utils.staging import build_staging_dag
-
-config = StagingDagConfig(Path(__file__).parent)
-
-with DAG(
-    dag_id=config.dag_id,
-    description=config.dag.description,
-    default_args=shared_dag_args,
-    user_defined_filters={{'strhash': strhash}},
-    max_active_runs=1,
-    **shared_dag_kwargs,
-) as dag:
-    build_staging_dag(config)
-
-
-if __name__ == '__main__':
-    dag.test()
-'''
-
-AIRFLOWIGNORE_TEXT = """\
-# Airflow skips this DAG folder while config.yaml is a skeleton.
-# Delete this file once config.yaml is filled in, before the test phase.
-*
-"""
 
 STATUS = """\
 pep = "{name}"
@@ -214,13 +176,11 @@ class Scaffolded:
     """The folder entry to add to the VS Code workspace by hand, when the file has no repository root folder."""
 
 
-def scaffold(
-    repo: Path, name: str, add_pts: bool = False, runs_on: tuple[Runner, ...] = (), lock: Lock | None = None
-) -> Scaffolded:
+def scaffold(repo: Path, name: str, add_pts: bool = False, lock: Lock | None = None) -> Scaffolded:
     """Scaffold the pep `name` in `repo`, and add it to the VS Code workspace.
 
-    `runs_on` lists the runners to add an example step for. `lock` locks the new module;
-    the default runs `uv lock` with the uv the repository pins.
+    `lock` locks the new module; the default runs `uv lock` with the uv the repository
+    pins.
 
     Raises:
         InvalidPepNameError: If `name` is not snake_case.
@@ -237,10 +197,8 @@ def scaffold(
     if dag := _dag_named(repo, name):
         raise PepExistsError(f'{dag} defines the DAG {name}')
     tools = _tools(repo)
-    uv = _uv_pin(tools)
-    lock = lock or partial(_uv_lock, uv=uv)
-    runners = tuple(r for r in Runner if r in runs_on)
-    files = _files(repo, pep, tools, [_pts_requirement(repo)] if add_pts else [], runners, uv)
+    lock = lock or partial(_uv_lock, uv=_uv_pin(tools))
+    files = _files(repo, pep, tools, [_pts_requirement(repo)] if add_pts else [])
     workspace = repo / WORKSPACE
     original = workspace.read_bytes() if workspace.exists() else None
     created = [f for f in _parents(repo, folders) if not f.exists()]
@@ -291,13 +249,10 @@ def _add_to_workspace(repo: Path, name: str) -> str | None:
     return None
 
 
-def _files(
-    repo: Path, pep: PepName, tools: dict[str, Any], requirements: list[str], runners: tuple[Runner, ...], uv: str
-) -> dict[Path, str]:
+def _files(repo: Path, pep: PepName, tools: dict[str, Any], requirements: list[str]) -> dict[Path, str]:
     """The files of a new pep, by path, with their text."""
     module = repo / PIPELINES / pep.folder
-    dag = repo / DAGS / pep.folder
-    files = {
+    return {
         module / STATUS_FILE: STATUS.format(name=pep.folder),
         module / 'facts.md': FACTS.format(name=pep.folder),
         module / 'decisions.md': DECISIONS.format(name=pep.folder),
@@ -306,7 +261,7 @@ def _files(
         **{module / folder / '.gitkeep': KEEP for folder in ('docs', 'assets', 'data')},
         module / 'pyproject.toml': PYPROJECT.format(
             distribution=pep.distribution,
-            dependencies=', '.join(f'"{d}"' for d in [*requirements, *dependencies(runners)]),
+            dependencies=', '.join(f'"{d}"' for d in requirements),
             dev=_array(tools['dependency-groups']['dev']),
             test=_array(tools['dependency-groups']['test']),
             build=_array(tools['build-system']['requires']),
@@ -315,14 +270,6 @@ def _files(
         module / 'src' / pep.module / '__init__.py': PACKAGE.format(name=pep.folder),
         module / 'test' / f'test_{pep.module}.py': TEST.format(module=pep.module),
     }
-    if runners:
-        files |= {module / path: text for path, text in runner_files(pep, runners, uv).items()}
-        files |= {
-            dag / 'config.yaml': dag_config(pep, runners),
-            dag / '__init__.py': DAG_MODULE.format(name=pep.folder),
-            dag / AIRFLOWIGNORE: AIRFLOWIGNORE_TEXT,
-        }
-    return files
 
 
 def _tools(repo: Path) -> dict[str, Any]:

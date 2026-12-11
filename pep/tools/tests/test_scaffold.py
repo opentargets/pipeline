@@ -10,7 +10,6 @@ import pytest
 from pep_tools.cli import main
 from pep_tools.errors import InvalidPepNameError, LockError, PepExistsError
 from pep_tools.repository import DAGS
-from pep_tools.runners import Runner
 from pep_tools.scaffold import scaffold
 from pep_tools.status import check
 
@@ -122,20 +121,6 @@ def test_the_member_starts_at_due_diligence_with_a_makefile_for_ci(repo: Path) -
     assert 'data/' in (module / 'facts.md').read_text()
 
 
-def test_the_dag_config_of_a_runner_has_its_environments_empty(repo: Path) -> None:
-    scaffold(repo, 'ukb_ppp', runs_on=(Runner.VM,), lock=fake_lock)
-    config = (repo / DAGS / 'ukb_ppp' / 'config.yaml').read_text()
-    for line in ("description: ''", 'env: test', '  prod:', '  test:', "      pep_ref: ''", "    output: ''"):
-        assert f'\n{line}' in config
-    assert 'build_staging_dag(config)' in (repo / DAGS / 'ukb_ppp' / '__init__.py').read_text()
-
-
-def test_airflow_skips_the_dag_folder_until_its_config_is_filled_in(repo: Path) -> None:
-    scaffold(repo, 'ukb_ppp', runs_on=(Runner.BATCH,), lock=fake_lock)
-    ignore = (repo / DAGS / 'ukb_ppp' / '.airflowignore').read_text()
-    assert ignore.splitlines()[-1] == '*'
-
-
 def test_add_pts_depends_on_the_latest_pts_release_from_its_tag(repo: Path) -> None:
     scaffold(repo, 'ukb_ppp', add_pts=True, lock=fake_lock)
     pyproject = tomllib.loads((repo / 'pep' / 'pipelines' / 'ukb_ppp' / 'pyproject.toml').read_text())
@@ -181,11 +166,6 @@ def test_a_failed_lock_leaves_no_partial_pep(repo: Path) -> None:
 def test_the_command_line_rejects_a_name_that_is_not_snake_case(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(['scaffold', 'UkbPpp', '--repo', str(repo)], lock=fake_lock) == 1
     assert capsys.readouterr().err == "pep: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp\n"
-
-
-def test_the_dag_config_has_one_space_before_a_comment_as_yamlfmt_writes(repo: Path) -> None:
-    scaffold(repo, 'ukb_ppp', runs_on=tuple(Runner), lock=fake_lock)
-    assert not re.search(r'\S  +#', (repo / DAGS / 'ukb_ppp' / 'config.yaml').read_text())
 
 
 def test_a_failed_workspace_edit_leaves_no_partial_pep(repo: Path) -> None:
@@ -267,69 +247,3 @@ def test_an_existing_workspace_entry_with_other_spacing_is_kept(repo: Path) -> N
 def test_the_name_of_pep_tools_is_reserved(repo: Path) -> None:
     with pytest.raises(InvalidPepNameError, match="'tools' is reserved"):
         scaffold(repo, 'tools', lock=fake_lock)
-
-
-@pytest.mark.parametrize(
-    ('runners', 'files', 'dependencies'),
-    [
-        (('dataproc',), {'install.sh'}, ['pyspark>=4.1,<4.2']),
-        (('batch',), {'Dockerfile', '.dockerignore'}, ['polars>=1.30']),
-        (('vm', 'batch'), {'Dockerfile', '.dockerignore'}, ['polars>=1.30']),
-        (('vm', 'dataproc'), {'install.sh', 'Dockerfile', '.dockerignore'}, ['pyspark>=4.1,<4.2', 'polars>=1.30']),
-    ],
-)
-def test_each_runner_adds_its_files_and_dependencies(
-    repo: Path, runners: tuple[str, ...], files: set[str], dependencies: list[str]
-) -> None:
-    scaffold(repo, 'ukb_ppp', runs_on=tuple(Runner(r) for r in runners), lock=fake_lock)
-    module = repo / 'pep' / 'pipelines' / 'ukb_ppp'
-    written = {p.relative_to(module).as_posix() for p in module.rglob('*') if p.is_file()}
-    assert written - SKELETON == {'src/pep_ukb_ppp/__main__.py', 'test/test_pep_ukb_ppp.py', *files}
-    assert (repo / DAGS / 'ukb_ppp' / 'config.yaml').exists()
-    assert tomllib.loads((module / 'pyproject.toml').read_text())['project']['dependencies'] == dependencies
-
-
-def test_the_dag_config_runs_a_step_on_each_runner(repo: Path) -> None:
-    argv = [
-        'scaffold',
-        'ukb_ppp',
-        '--runs-on',
-        'vm',
-        '--runs-on',
-        'dataproc',
-        '--runs-on',
-        'batch',
-        '--repo',
-        str(repo),
-    ]
-    assert main(argv, lock=fake_lock) == 0
-    config = (repo / DAGS / 'ukb_ppp' / 'config.yaml').read_text()
-    steps = config.split('\nsteps:\n')[1]
-    assert [line.strip() for line in steps.splitlines() if line.startswith('    kind:')] == [
-        'kind: dataproc',
-        'kind: batch',
-        'kind: vm',
-    ]
-    raw = 'https://raw.githubusercontent.com/opentargets/pipeline/{{pep_ref}}/pep/pipelines/ukb_ppp'
-    for line in (
-        f'  - from: {raw}/install.sh',
-        f'  - from: {raw}/src/pep_ukb_ppp/__main__.py',
-        '      folder: pep/pipelines/ukb_ppp',
-        "      metadata: {PEP_REF: '{{pep_ref}}'}",
-        '      command: python -m pep_ukb_ppp polars --output {{output}}/output/vm.parquet',
-    ):
-        assert f'\n{line}\n' in config
-    assert config.count("      image: '' # europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-ukb-ppp:") == 2
-
-
-def test_a_dataproc_pep_builds_no_image(repo: Path) -> None:
-    scaffold(repo, 'ukb_ppp', runs_on=(Runner.DATAPROC,), lock=fake_lock)
-    config = (repo / DAGS / 'ukb_ppp' / 'config.yaml').read_text()
-    assert 'image' not in config.replace('image_version', '')
-    assert '- build:' not in config
-
-
-def test_the_command_line_rejects_an_unknown_runner(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit):
-        main(['scaffold', 'ukb_ppp', '--runs-on', 'lambda', '--repo', str(repo)], lock=fake_lock)
-    assert "invalid Runner value: 'lambda'" in capsys.readouterr().err
