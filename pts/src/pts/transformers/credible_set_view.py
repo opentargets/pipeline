@@ -252,7 +252,7 @@ def bucket_views(rows: pl.DataFrame, sets: pl.DataFrame, pairs: pl.DataFrame) ->
     frames = {
         'view': full,
         'locus': locus_frame(rows),
-        'study': read_model.filter(pl.col('studyType') == 'gwas'),
+        'study': read_model,
         'target': target.sort('targetId', 'credibleSetId'),
         'variant': variant,
     }
