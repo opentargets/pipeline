@@ -79,6 +79,7 @@ steps:
     - name: bigquery_load release tables
       products: [platform]
       release_uri: ${data_source}
+      product: ${product}
       release: ${release}
       project_id: ${bigquery_project}
       dataset_id: ${bigquery_dataset}

@@ -45,9 +45,12 @@ datasets) from it. A task with `products: [...]` runs only for those products.
   knows rclone's flags, `config/rclone.conf` and its remote syntax. Tasks and `config.yaml` pass plain `gs://`
   or `s3://` URIs, or local paths; `tests/test_rclone.py` pins the command lines.
 - The two backend steps are independent, each needs only its own server: run them on separate VMs or one after the other on one.
-- `bigquery` tables are `ot_datamodels` datasets present under `<release_uri>/output/`;
-  `ot_release` is kept. It leaves prod untouched if any staging load fails or is empty.
-  Rerun it after a failed swap: staging stays complete.
+- `bigquery` tables are the `ot_datamodels` datasets whose model lists the run's product (`products`); each must
+  have a `*.parquet` directly under `<release_uri>/output/<name>/`, and an output of a dataset the product does not
+  publish fails the step too, both before anything is loaded. A folder with no model is left out with a WARNING.
+  It leaves prod untouched if any staging load fails or is empty. The swap copies `ot_release` only after every
+  data table's copy succeeded, then drops prod tables it did not publish (retired datasets). Rerun it after a
+  failed swap: staging stays complete, and prod `ot_release` still names the previous release.
 - The ClickHouse tables are declared on the served view models (ClickHouse landing tables, below), and the
   OpenSearch indices on the search models (OpenSearch indices, below).
   `config/clickhouse/` holds the server config (`config.d/`, `users.d/`) and nothing else;
