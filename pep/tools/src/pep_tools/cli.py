@@ -1,4 +1,4 @@
-"""The `pep` command: `scaffold`, `status [check | advance]` and `expectations`.
+"""The `pep` command: `scaffold`, `status [check | advance]`, `release check` and `expectations`.
 
 Each subcommand takes the repository with `--repo`, by default the git repository of the
 current folder.
@@ -9,7 +9,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from pep_tools import expectations, repository, runners, scaffold, status
+from pep_tools import expectations, release, repository, runners, scaffold, status
 from pep_tools.checks import CheckResult
 from pep_tools.errors import PepToolsError
 
@@ -30,6 +30,9 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
                 moved = status.Status.from_toml(path.read_text())
                 print(f'{path.relative_to(repo).as_posix()}: {moved.pep} moved to {moved.phase}')  # noqa: T201
                 return 0
+            case 'release', 'check':
+                problems = [p for tag in args.tags for p in release.check_tag(repo, tag, args.remote)]
+                return _report(CheckResult(len(args.tags), tuple(problems)), 'release tag(s)')
             case 'expectations', _:
                 return _expectations(repo, args.check, args.write)
             case 'status', 'check':
@@ -71,6 +74,13 @@ def parser() -> argparse.ArgumentParser:
     advance_parser.add_argument('phase', type=status.Phase, choices=list(status.Phase), help='the phase to move to')
     advance_parser.add_argument('--pr', type=int, help='number of the PR that makes the move')
     advance_parser.add_argument('--merged', type=dt.date.fromisoformat, help='day of the merge (default: today)')
+    release_parser = commands.add_parser('release', help='check the release tags of the members')
+    release_commands = release_parser.add_subparsers(dest='action', required=True)
+    release_check = release_commands.add_parser(
+        'check', parents=[repo_option], help='check member release tags before they are pushed'
+    )
+    release_check.add_argument('tags', nargs='+', help='release tags, e.g. pep-ukb-ppp@v2026.12.11')
+    release_check.add_argument('--remote', default='origin', help='the remote whose main the tags must be on')
     expectations_parser = commands.add_parser(
         'expectations', parents=[repo_option], help='list, check or write the core points of the pep documents'
     )

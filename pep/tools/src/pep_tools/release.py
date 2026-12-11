@@ -1,0 +1,80 @@
+"""The release tags of the members: `pep release check <tag>…`.
+
+A member is released by its agent: after a development PR merges, the agent tags main's
+merge commit `pep-<kebab>@v<YYYY.M.D>`, with `.N` for a later release the same day. A
+tag is valid when the member exists, the tagged commit is on the remote's main, and the
+member is at development in that commit.
+
+>>> problems = check_tag(Path('/'), 'pep-ukb-ppp@v2026.12.09')
+>>> problems
+['pep-ukb-ppp@v2026.12.09 is not pep-<kebab>@v<YYYY.M.D>[.N], e.g. pep-ukb-ppp@v2026.12.9']
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pep_tools import repository
+from pep_tools.errors import InvalidPepNameError, InvalidStatusError
+from pep_tools.names import PepName
+from pep_tools.repository import PIPELINES, STATUS_FILE, Git
+from pep_tools.status import Phase, Status, members
+
+TAG_PREFIX = 'pep-'
+"""The prefix of every member's release tags."""
+
+
+def check_tag(repo: Path, tag: str, remote: str = 'origin', git: Git = repository.git) -> list[str]:
+    """The problems with the member release tag `tag` in `repo`, empty when it is valid.
+
+    The commit must be on `<remote>/main`, fetched; `git` runs git, by default for real.
+    """
+    member = _member(repo, tag)
+    if member is None:
+        if _has_release_form(tag):
+            return [f'{tag} names no member: no folder under {PIPELINES}/ is {tag.partition("@v")[0]}']
+        return [f'{tag} is not pep-<kebab>@v<YYYY.M.D>[.N], e.g. pep-ukb-ppp@v2026.12.9']
+    commit = git(repo, 'rev-parse', '--verify', '--quiet', f'refs/tags/{tag}^{{commit}}')
+    if commit.returncode != 0:
+        return [f'{tag} is not a tag of the repository']
+    sha = commit.stdout.strip()
+    if git(repo, 'merge-base', '--is-ancestor', sha, f'{remote}/main').returncode != 0:
+        return [f'{tag} tags {sha[:7]}, which is not on {remote}/main: tag main after the development PR merges']
+    shown = git(repo, 'show', f'{sha}:{PIPELINES}/{member.folder}/{STATUS_FILE}')
+    try:
+        phase = Status.from_toml(shown.stdout).phase if shown.returncode == 0 else None
+    except InvalidStatusError:
+        phase = None
+    if phase is not Phase.DEVELOPMENT:
+        found = f'at {phase}' if phase else 'without a valid status'
+        return [f'{tag} tags {sha[:7]}, where {member.folder} is {found}: a release follows a development merge']
+    return []
+
+
+def _member(repo: Path, tag: str) -> PepName | None:
+    """The member whose release tag `tag` is, when it has the form of one."""
+    names = [_name(folder.name) for folder in members(repo)]
+    return next((name for name in names if name is not None and name.is_release_tag(tag)), None)
+
+
+def _has_release_form(tag: str) -> bool:
+    """Whether `tag` has the form of a member release tag, whichever member it names.
+
+    >>> _has_release_form('pep-finngen@v2026.12.11.1'), _has_release_form('pep-finngen@v1.0.0rc1')
+    (True, False)
+    """
+    prefix = tag.partition('@v')[0]
+    name = _name(prefix.removeprefix(TAG_PREFIX).replace('-', '_')) if prefix.startswith(TAG_PREFIX) else None
+    return name is not None and name.is_release_tag(tag)
+
+
+def _name(folder: str) -> PepName | None:
+    """The name of the member in `folder`, or None when the folder name is no member name.
+
+    >>> _name('ukb_ppp').distribution, _name('Ukb-PPP')
+    ('pep-ukb-ppp', None)
+    """
+    try:
+        return PepName.of(folder)
+    except InvalidPepNameError:
+        return None

@@ -23,15 +23,11 @@ INITIAL = '1.0.0rc1'
 PEP_INITIAL = '2026.1.1'
 PEPS = ('alpha', 'beta')
 """Peps of the throwaway repository, each its own uv project in pep/pipelines/."""
-TODAY = '2030-06-05'
-"""The UTC date pr.py releases on, through `PR_RELEASE_DATE`."""
-DATE = '2030.6.5'
 ENV = {
     **os.environ,
     'UV_OFFLINE': '1',
     'UV_NO_PROGRESS': '1',
     'GIT_CONFIG_GLOBAL': os.devnull,
-    'PR_RELEASE_DATE': TODAY,
 }
 
 
@@ -120,12 +116,12 @@ def repo(tmp_path: Path, uv: str) -> Path:
 
 
 def test_several_releases_land_in_one_commit_with_their_tags(repo: Path):
-    commit(repo, {'pep/pipelines/alpha/run.sh': 'echo a\n', 'pep/pipelines/beta/run.sh': 'echo b\n', 'pis/x.py': ''})
+    commit(repo, {'pep/pipelines/alpha/run.sh': 'echo a\n', 'pis/x.py': '', 'pos/x.py': ''})
     before = head(repo)
 
     released = bump(repo)
 
-    assert released == {f'pep-alpha@v{DATE}', f'pep-beta@v{DATE}', 'pis@v1.0.0rc2'}
+    assert released == {'pis@v1.0.0rc2', 'pos@v1.0.0rc2'}
     assert run(repo, 'git', 'rev-parse', 'HEAD^') == before
     assert set(run(repo, 'git', 'tag', '--points-at', 'HEAD').splitlines()) == released
     assert run(repo, 'git', 'ls-remote', 'origin', 'refs/heads/main').split()[0] == head(repo)
@@ -157,64 +153,16 @@ def test_nothing_changed_releases_nothing(repo: Path):
     assert head(repo) == before
 
 
-def pep_lock_version(repo: Path, name: str) -> str:
-    lock = tomllib.loads((repo / 'pep' / 'pipelines' / name / 'uv.lock').read_text())
-    return next(p['version'] for p in lock['package'] if p['name'] == f'pep-{name}')
-
-
-def test_a_pep_change_releases_that_pep_with_a_date_version(repo: Path):
+def test_a_changed_member_is_released_by_its_agent_not_here(repo: Path):
     commit(repo, {'pep/pipelines/alpha/src/pep_alpha/__init__.py': '"""alpha."""\n'})
-    assert bump(repo) == {f'pep-alpha@v{DATE}'}
-    assert version_of(repo, 'pep/pipelines/alpha') == DATE
-    assert pep_lock_version(repo, 'alpha') == DATE
-    assert version_of(repo, 'pep/pipelines/beta') == PEP_INITIAL
-
-
-def test_a_second_pep_release_the_same_day_takes_a_suffix(repo: Path):
-    commit(repo, {'pep/pipelines/alpha/run.sh': 'echo 1\n'})
-    bump(repo)
-    commit(repo, {'pep/pipelines/alpha/run.sh': 'echo 2\n'})
-    assert bump(repo) == {f'pep-alpha@v{DATE}.1'}
-
-
-def test_markdown_in_a_pep_releases_nothing(repo: Path):
-    commit(repo, {'pep/pipelines/alpha/README.md': '# alpha\n'})
     assert bump(repo) == set()
-
-
-def test_a_new_pep_is_released(repo: Path, uv: str):
-    write(repo, {'pep/pipelines/gamma/pyproject.toml': pyproject('pep-gamma', '0.0.0', [])})
-    run(repo / 'pep' / 'pipelines' / 'gamma', uv, 'lock', '-q')
-    commit(repo, {})
-    assert bump(repo) == {f'pep-gamma@v{DATE}'}
+    assert version_of(repo, 'pep/pipelines/alpha') == PEP_INITIAL
 
 
 def test_a_pep_tools_change_takes_the_next_rc(repo: Path):
     commit(repo, {'pep/tools/src/pep_tools/__init__.py': '"""pep-tools."""\n'})
     assert bump(repo) == {'pep-tools@v1.0.0rc2'}
     assert version_of(repo, 'pep/tools') == '1.0.0rc2'
-
-
-def test_a_pep_named_apart_from_its_folder_fails_the_bump(repo: Path):
-    commit(repo, {'pep/pipelines/alpha/pyproject.toml': pyproject('pep_alpha', PEP_INITIAL, [])})
-    result = subprocess.run([sys.executable, 'scripts/pr.py'], cwd=repo, capture_output=True, text=True, env=ENV)
-    assert result.returncode == 1
-    assert 'names the pep pep_alpha, not pep-alpha, the name of its folder' in result.stderr
-
-
-def test_markdown_beside_code_in_a_pep_releases_it(repo: Path):
-    commit(repo, {'pep/pipelines/beta/README.md': '# beta\n', 'pep/pipelines/beta/run.sh': 'echo beta\n'})
-    assert bump(repo) == {f'pep-beta@v{DATE}'}
-
-
-@pytest.mark.parametrize('folder', ['ukb_ppp', 'smoke_batch', 'gwas2_catalog'])
-def test_the_release_script_names_a_pep_as_pep_tools_does(folder: str):
-    # the script and pep-tools are imported from the checkout, as pytest runs here without either installed
-    sys.path[:0] = [str(REPO / 'scripts'), str(REPO / 'pep' / 'tools' / 'src')]
-    from pep_tools.names import PepName
-    from pr import pep_distribution
-
-    assert pep_distribution(folder) == PepName.of(folder).distribution
 
 
 def test_no_package_of_the_unified_pipeline_depends_on_a_pep():

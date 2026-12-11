@@ -7,22 +7,14 @@
 # ///
 # ruff: noqa: T201
 
-# RELEASE BUMP SCRIPT
-#####################
+# RC BUMP SCRIPT
+################
 #
-# For each package changed since its last release tag on main: bump it, commit all
-# bumps in one commit, tag each one and push.
-#
-# Packages get the next rc version; pep-tools (pep/tools/) is one of them. Each pep, a
-# uv project in pep/pipelines/<name>/ with its own lock, gets a date version,
-# `YYYY.M.D` (UTC) with a `.N` suffix for a later release on the same day, tagged
-# `pep-<name>@v<version>`, when its folder changed outside Markdown since its last tag.
+# For each package changed since its last release tag on main, pep-tools (pep/tools/)
+# included: bump to the next rc version, commit, tag, and push. The members of pep
+# (pep/pipelines/<member>/) are released by their agents (pep/AGENTS.md).
 
-import os
 import sys
-import tomllib
-from datetime import UTC, date, datetime
-from pathlib import Path
 
 from packaging.version import Version
 from tag import (
@@ -35,10 +27,6 @@ from tag import (
 )
 
 DEPENDANTS: dict[str, tuple[str, ...]] = {'datamodels': ('pts', 'pos')}
-PEPS = Path('pep/pipelines')
-"""The folder of the peps, each a uv project with its own lock."""
-DATE_VARIABLE = 'PR_RELEASE_DATE'
-"""An ISO date that replaces today's UTC date in pep versions, for tests."""
 
 
 def has_changed(package: str, versions: list[Version]) -> bool:
@@ -99,59 +87,13 @@ def dependencies_first(packages: list[str]) -> list[str]:
     return ordered
 
 
-# peps
-######
-
-
-def get_next_date_version(versions: list[Version]) -> Version:
-    today = date.fromisoformat(os.environ[DATE_VARIABLE]) if DATE_VARIABLE in os.environ else datetime.now(UTC).date()
-    version = Version(f'{today.year}.{today.month}.{today.day}')
-    same_day = [v.release[3] if len(v.release) > 3 else 0 for v in versions if v.release[:3] == version.release]
-    return Version(f'{version}.{max(same_day) + 1}') if same_day else version
-
-
-def pep_distribution(folder: str) -> str:
-    """The distribution of the pep in `folder`, `pep-<folder in kebab case>`, as pep-tools names it."""
-    return 'pep-' + folder.replace('_', '-')
-
-
-def pep_folders() -> dict[str, Path]:
-    """The folder of each pep, by distribution name, which is `pep-<folder in kebab case>`."""
-    found = {}
-    for folder in sorted(path.parent for path in PEPS.glob('*/pyproject.toml')):
-        name = tomllib.loads((folder / 'pyproject.toml').read_text())['project']['name']
-        if name != (expected := pep_distribution(folder.name)):
-            bail(f'{folder}/pyproject.toml names the pep {name}, not {expected}, the name of its folder')
-        found[name] = folder
-    return found
-
-
-def pep_changed(package: str, folder: Path) -> bool:
-    """Whether `package` was never released, or its folder changed outside Markdown since its last tag."""
-    versions = get_release_tags(package, merged='origin/main')
-    if not versions:
-        return True
-    diff = subprocess_run(['git', 'diff', '--name-only', f'{package}@v{versions[-1]}', 'HEAD', '--', f'{folder}/'])
-    return any(not path.endswith('.md') for path in diff.splitlines())
-
-
-def pep_bumps() -> list[tuple[str, Version]]:
-    """A date version for each pep to release."""
-    return [
-        (package, get_next_date_version(get_release_tags(package, merged='origin/main')))
-        for package, folder in pep_folders().items()
-        if pep_changed(package, folder)
-    ]
-
-
 def main():
     package_bumps = []
     for package in packages_to_bump():
         tags = get_release_tags(package, merged='origin/main')
         current = get_package_version(package)
         package_bumps.append((package, get_next_version(package, current, tags)))
-    peps = pep_bumps()
-    bumps = package_bumps + peps
+    bumps = package_bumps
 
     if not bumps:
         print('no packages changed', file=sys.stderr)
@@ -162,12 +104,6 @@ def main():
 
     for package, _ in package_bumps:
         folder = package_folder(package).as_posix()
-        subprocess_run(['uv', '--directory', folder, 'lock', '--check'])
-        subprocess_run(['git', 'add', f'{folder}/pyproject.toml', f'{folder}/uv.lock'])
-    folders = pep_folders()
-    for package, version in peps:
-        folder = folders[package].as_posix()
-        subprocess_run(['uv', '--directory', folder, 'version', str(version), '--no-sync'])
         subprocess_run(['uv', '--directory', folder, 'lock', '--check'])
         subprocess_run(['git', 'add', f'{folder}/pyproject.toml', f'{folder}/uv.lock'])
     summary = ', '.join(f'{p} to {v}' for p, v in bumps)
