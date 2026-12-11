@@ -103,7 +103,7 @@ def call(
             wait = policy.delay(attempt, rng)
             if verdict.wait is not None:
                 wait = min(policy.max_delay, max(wait, verdict.wait))
-            if clock() - start + wait >= policy.deadline:
+            if clock() - start + wait > policy.deadline:
                 raise
             logger.warning(f'{what}: attempt {attempt}/{policy.attempts} failed ({error!r}), retrying in {wait:.1f}s')
             sleep(wait)

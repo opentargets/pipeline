@@ -97,6 +97,16 @@ def test_no_wait_starts_that_would_cross_the_deadline(clock):
     assert len(calls) == 3
 
 
+def test_a_wait_that_ends_at_the_deadline_starts(clock):
+    timing, sleeps = clock
+    fn, calls = _failing(10)
+    with pytest.raises(FlakyError):
+        call(fn, policy=RetryPolicy(deadline=6), classify=_transient, what='x', **timing, rng=lambda: NO_JITTER)
+    # the wait of 4 s ends at 6 s, on the deadline
+    assert sleeps == [2, 4]
+    assert len(calls) == 3
+
+
 @pytest.mark.parametrize(('asked', 'slept'), [(30, 30), (0.5, 2), (500, 60)])
 def test_a_server_requested_wait_is_honoured_up_to_max_delay(clock, asked: float, slept: float):
     timing, sleeps = clock
