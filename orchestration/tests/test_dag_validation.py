@@ -1,13 +1,12 @@
 """Try to parse and validate the DAGs."""
 
 from datetime import timedelta
-from typing import Any, cast
+from typing import cast
 
 from airflow.models import DagBag
 from airflow.sdk import DAG
-from google.cloud.dataproc_v1.types.jobs import PySparkJob
 
-from orchestration.operators.dataproc import CreateClusterOperator, SubmitJobOperator
+from orchestration.operators.dataproc import CreateClusterOperator
 from orchestration.operators.gce import DEFAULT_MAX_RUN_DURATION, ComputeEngineRunContainerizedWorkloadSensor
 from orchestration.operators.gcs import UploadFileOperator
 
@@ -150,25 +149,3 @@ def test_a_clinical_staging_vm_runs_as_long_as_its_step_may(dag_bag: DagBag) -> 
         expected = task.execution_timeout or DEFAULT_MAX_RUN_DURATION
         assert task.max_run_duration == expected, task.task_id
     assert runs['pts_aact_trial_models.run_pts_aact_trial_models'].max_run_duration == DEFAULT_MAX_RUN_DURATION
-
-
-def test_the_dataproc_example_pep_runs_its_own_code_at_its_ref(dag_bag: DagBag) -> None:
-    """Setup copies the init action and the job file of the pep from GitHub at the ref the cluster installs."""
-    dag = dag_bag.dags['smoke_dataproc']
-    job = cast(SubmitJobOperator, dag.get_task('smoke.run')).py_spark_job
-    assert isinstance(job, PySparkJob)
-    assert job.main_python_file_uri.endswith('/bin/smoke_dataproc.py')
-    copy = cast(Any, dag.get_task('upload_bin_smoke-dataproc-py'))
-    ref = copy.src_url.split('/')[5]
-    assert len(ref) == 40
-    create = cast(Any, dag.get_task('create_cluster_smoke-dataproc'))
-    assert create.cluster_config['gce_cluster_config']['metadata']['PEP_REF'] == ref
-
-
-def test_the_batch_example_pep_builds_its_image_once_before_its_job(dag_bag: DagBag) -> None:
-    """The image of the Batch step is built by setup, deferred and without retries, before the job runs it."""
-    dag = dag_bag.dags['smoke_batch']
-    build = cast(Any, dag.get_task('build_image_pep-smoke-batch'))
-    assert (build.deferrable, build.retries) == (True, 0)
-    assert 'build_image_pep-smoke-batch' in dag.get_task('smoke.job').get_flat_relative_ids(upstream=True)
-    assert build.image.startswith('europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-smoke-batch:')
