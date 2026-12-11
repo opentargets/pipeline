@@ -272,26 +272,21 @@ class BatchStep(StepDefinition):
     def build(self, task_id: str, labels: Labels) -> TaskGroup:
         """Return the task group of the step: `index`, then `job` per index row, then `collect`.
 
-        Without an index, `job` is one job. `collect` is part of the group only with a collect
-        spec in `job`.
+        Without an index, `job` is mapped over one row, the job's own task environments.
+        `collect` is part of the group only with a collect spec in `job`.
         """
         with TaskGroup(group_id=task_id) as group:
+            job = BatchJobOperator.partial(
+                task_id='job', job_name=clean_name(task_id), batch_job_spec=self.job, labels=labels
+            )
             if self.index is None:
-                jobs = BatchJobOperator(
-                    task_id='job',
-                    job_name=clean_name(task_id),
-                    batch_index_row=BatchIndexRow(idx=0, environments=self.job.job.task_group.task_environments),
-                    batch_job_spec=self.job,
-                    labels=labels,
+                jobs = job.expand(
+                    batch_index_row=[BatchIndexRow(idx=0, environments=self.job.job.task_group.task_environments)]
                 )
             else:
-                index = BatchIndexOperator(task_id='index', batch_index_specs=self.index)
-                jobs = BatchJobOperator.partial(
-                    task_id='job',
-                    job_name=clean_name(task_id),
-                    batch_job_spec=self.job,
-                    labels=labels,
-                ).expand(batch_index_row=index.output)
+                jobs = job.expand(
+                    batch_index_row=BatchIndexOperator(task_id='index', batch_index_specs=self.index).output
+                )
             if self.job.collect is not None:
                 jobs >> BatchCollectOperator(task_id='collect', collect_spec=self.job.collect)
         return group
