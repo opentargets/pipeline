@@ -20,16 +20,24 @@ RELEASE_TABLE = 'ot_release'
 RELEASE_SCHEMA = [bigquery.SchemaField('release', 'STRING')]
 
 
-def published_tables(release_uri: str) -> list[str]:
-    """Modelled datasets with at least one `*.parquet` in `<release_uri>/output/<name>/`."""
+def published_tables(release_uri: str, product: str) -> list[str]:
+    """The datasets whose models list `product`; raise unless each has a `*.parquet` in `<release_uri>/output/<name>/`.
+
+    Also raise on an output whose model leaves `product` out: another product's data is never published.
+    """
     found = StorageHandle(f'{release_uri.rstrip("/")}/output').glob('*/*.parquet')
     folders = {path.rstrip('/').rsplit('/', 2)[-2] for path in found}
-    models = set(discover_datasets())
-    for name in sorted(models - folders):
-        logger.warning(f'{name} has a model but no output, skipped')
-    for name in sorted(folders - models):
+    models = discover_datasets()
+    expected = {name for name, model in models.items() if product in model.products}
+    if not expected:
+        raise BigQueryError(f'no dataset model lists product {product!r}')
+    if missing := sorted(expected - folders):
+        raise BigQueryError(f'no parquet under {release_uri}/output/ for {product} datasets: {", ".join(missing)}')
+    if foreign := sorted((folders & set(models)) - expected):
+        raise BigQueryError(f'{release_uri}/output/ holds datasets {product} does not publish: {", ".join(foreign)}')
+    for name in sorted(folders - set(models)):
         logger.warning(f'output/{name} has no model, not published')
-    return sorted(models & folders)
+    return sorted(expected)
 
 
 class BigQueryRelease:
@@ -95,26 +103,27 @@ class BigQueryRelease:
             raise BigQueryError(f'empty staging tables: {", ".join(empty)}')
 
     def swap(self, tables: list[str]) -> None:
-        """Copy every staged table over prod, then drop prod tables not in `tables`."""
+        """Copy every staged table over prod, `ot_release` last, then drop prod tables not in `tables`.
+
+        `ot_release` is copied only once every other copy succeeded, so after a failed swap prod still names the
+        release it held before.
+        """
         self._ensure_dataset(self._dataset)
-        config = bigquery.CopyJobConfig(write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE)
-        self._await_all(
-            'copy',
-            {
-                t: lambda t=t: self._client.copy_table(
-                    self._id(self._staging, t),
-                    self._id(self._dataset, t),
-                    job_config=config,
-                    location=self._location,
-                )
-                for t in tables
-            },
-        )
+        data = [t for t in tables if t != RELEASE_TABLE]
+        self._await_all('copy', {t: lambda t=t: self._copy(t) for t in data})
+        if RELEASE_TABLE in tables:
+            self._await_all('copy', {RELEASE_TABLE: lambda: self._copy(RELEASE_TABLE)})
         keep = set(tables)
         for table in self._client.list_tables(f'{self._project}.{self._dataset}'):
             if table.table_type == 'TABLE' and table.table_id not in keep:
                 logger.info(f'dropping {self._dataset}.{table.table_id}, no longer published')
                 self._client.delete_table(self._id(self._dataset, table.table_id), not_found_ok=True)
+
+    def _copy(self, table: str) -> Any:
+        config = bigquery.CopyJobConfig(write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE)
+        return self._client.copy_table(
+            self._id(self._staging, table), self._id(self._dataset, table), job_config=config, location=self._location
+        )
 
     def _ensure_dataset(self, dataset: str) -> None:
         """Create `dataset` only if `get_dataset` says it is missing; never delete or recreate one."""

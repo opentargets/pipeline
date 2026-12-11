@@ -18,6 +18,7 @@ from pos.tasks.clickhouse_load_views import ClickhouseLoadViewsSpec, load_spec
 from pos.tasks.open_search_load import OpenSearchLoadSpec
 from pos.tasks.open_search_load_indices import OpenSearchLoadIndicesSpec
 from pos.tasks.open_search_load_indices import load_spec as open_search_load_spec
+from pos.tasks.tarball import Tarball
 
 ROOT = Path(__file__).parents[1]
 CONFIG = yaml.safe_load((ROOT / 'config' / 'config.yaml').read_text())
@@ -222,6 +223,108 @@ def test_publish_manifest_and_scratch_cleanup_resolve(load, mocker):
     core.main()
     run.assert_not_called()
     assert any('step scratch_cleanup does not apply to ppp' in line for line in lines)
+
+
+RUNS = 'gs://open-targets-pipeline-runs/do'
+SCRATCH_RUNS = 'gs://open-targets-pos-scratch/runs/do'
+CREDENTIALS = 'gs://open-targets-ops/credentials/pis-service_account.json'
+BQ_PROD = {'project_id': 'open-targets-prod', 'dataset_id': 'platform', 'staging_dataset_id': 'platform_staging'}
+BQ_SCRATCH = {
+    'project_id': 'open-targets-eu-dev', 'dataset_id': 'platform_scratch',
+    'staging_dataset_id': 'platform_scratch_staging',
+}  # fmt: skip
+
+
+def _gcs_sync(run: str, bucket: str) -> list[dict]:
+    return [{'source': f'{RUNS}/{run}/', 'destination': f'{bucket}/26.12/', 'include': None, 'exclude': ['view/'],
+             'max_delete': 5000}]  # fmt: skip
+
+
+def _tarballs(location: str) -> list[dict]:
+    return [
+        {'source': f'/mnt/{disk}', 'destination': f'disk_images/{disk}.tgz', 'threads': 0,
+         'uri': f'{location}/disk_images/{disk}.tgz'}
+        for disk in ('opensearch', 'clickhouse')
+    ]  # fmt: skip
+
+
+def _manifest(location: str, *destinations: str) -> list[dict]:
+    return [{'source': f'{location}/manifest.json', 'destination': f'{d}/26.12/manifest.json'} for d in destinations]
+
+
+#: (step, run, scratch): the resolved fields of every task the step builds, or the refusal
+PUBLISH = {
+    ('tarballs', 'platform-2612-3', False): _tarballs(f'{RUNS}/platform-2612-3'),
+    ('tarballs', 'platform-2612-3', True): _tarballs(f'{SCRATCH_RUNS}-platform-2612-3'),
+    ('tarballs', 'ppp-2612-1', False): _tarballs(f'{RUNS}/ppp-2612-1'),
+    ('tarballs', 'ppp-2612-1', True): _tarballs(f'{SCRATCH_RUNS}-ppp-2612-1'),
+    ('gcs_sync', 'platform-2612-3', False): _gcs_sync('platform-2612-3', 'gs://open-targets-data-releases'),
+    ('gcs_sync', 'platform-2612-3', True): _gcs_sync('platform-2612-3', 'gs://open-targets-pos-scratch/platform'),
+    ('gcs_sync', 'ppp-2612-1', False): _gcs_sync('ppp-2612-1', 'gs://open-targets-ppp-data-releases'),
+    ('gcs_sync', 'ppp-2612-1', True): _gcs_sync('ppp-2612-1', 'gs://open-targets-pos-scratch/ppp'),
+    ('aws_sync', 'platform-2612-3', False): [{
+        'source': f'{RUNS}/platform-2612-3', 'destination': 's3://open-targets-public-data-releases/platform/26.12',
+        'include': 'config/aws_sync.txt', 'exclude': [], 'max_delete': None,
+    }],
+    ('aws_sync', 'platform-2612-3', True): 'step aws_sync does not run in scratch mode',
+    ('aws_sync', 'ppp-2612-1', False): 'step aws_sync does not run for ppp',
+    ('aws_sync', 'ppp-2612-1', True): 'step aws_sync does not run in scratch mode',
+    ('ftp_sync', 'platform-2612-3', False): [{
+        'source_data': f'{RUNS}/platform-2612-3', 'release_id': '26.12', 'gcs_credentials_file_remote': CREDENTIALS,
+        'host': 'codon-slurm-login', 'slurm_queue': 'datamover', 'remote_working_dir': 'ot-ops',
+    }],
+    ('ftp_sync', 'platform-2612-3', True): 'step ftp_sync does not run in scratch mode',
+    ('ftp_sync', 'ppp-2612-1', False): 'step ftp_sync does not run for ppp',
+    ('ftp_sync', 'ppp-2612-1', True): 'step ftp_sync does not run in scratch mode',
+    ('bigquery', 'platform-2612-3', False): [{
+        'release_uri': f'{RUNS}/platform-2612-3', 'product': 'platform', 'release': '26.12', **BQ_PROD,
+        'location': 'eu',
+    }],
+    ('bigquery', 'platform-2612-3', True): [{
+        'release_uri': f'{RUNS}/platform-2612-3', 'product': 'platform', 'release': '26.12', **BQ_SCRATCH,
+        'location': 'eu',
+    }],
+    ('bigquery', 'ppp-2612-1', False): 'step bigquery does not run for ppp',
+    ('bigquery', 'ppp-2612-1', True): 'step bigquery does not run for ppp',
+    ('publish_manifest', 'platform-2612-3', False): _manifest(
+        f'{RUNS}/platform-2612-3', 'gs://open-targets-data-releases', 's3://open-targets-public-data-releases/platform'
+    ),
+    ('publish_manifest', 'platform-2612-3', True): _manifest(
+        f'{SCRATCH_RUNS}-platform-2612-3', 'gs://open-targets-pos-scratch/platform'
+    ),
+    ('publish_manifest', 'ppp-2612-1', False): _manifest(f'{RUNS}/ppp-2612-1', 'gs://open-targets-ppp-data-releases'),
+    ('publish_manifest', 'ppp-2612-1', True): _manifest(f'{SCRATCH_RUNS}-ppp-2612-1', 'gs://open-targets-pos-scratch/ppp'),
+}  # fmt: skip
+#: Spec fields that are not where a task reads or writes
+NOT_ADDRESSES = {'name', 'requires', 'scratchpad_ignore_missing', 'products', 'scratch'}
+
+
+def test_publish_covers_every_publish_step():
+    steps = {'tarballs', 'gcs_sync', 'aws_sync', 'ftp_sync', 'bigquery', 'publish_manifest'}
+    assert {(s, r, m) for s in steps for r in ('platform-2612-3', 'ppp-2612-1') for m in (False, True)} == set(PUBLISH)
+
+
+@pytest.mark.parametrize(('step', 'run', 'scratch'), list(PUBLISH))
+def test_publish_destinations(load, step, run, scratch):
+    """Every publish task as the registry builds it, every placeholder resolved, pinned to exact addresses."""
+    _load, lines = load
+    expected = PUBLISH[step, run, scratch]
+    if isinstance(expected, str):
+        with pytest.raises(SystemExit):
+            _load(step, run=run, scratch=scratch)
+        assert any(expected in line for line in lines)
+        return
+    runner, _ = _load(step, run=run, scratch=scratch)
+    built = []
+    for spec in runner.specs:
+        task = runner.task_registry.build(spec)
+        fields = task.spec.model_dump(mode='json', exclude=NOT_ADDRESSES)
+        if isinstance(task, Tarball):
+            fields['uri'] = str(task.destination)
+        built.append(fields)
+    assert built == expected
+    for fields in built:
+        assert '${' not in str(fields)
 
 
 def test_ftp_and_aws_skip_scratch():

@@ -32,22 +32,25 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 | --- | --- | --- |
 | `backend_clickhouse` | syncs `view/` to the work dir, creates and loads the ClickHouse database | ClickHouse `:8123` on an empty disk: it fails if the database has tables |
 | `backend_opensearch` | syncs `output/` and `search/` to the work dir, writes `croissant.json` to `release_uri`, creates and loads the OpenSearch indices | OpenSearch `:9200` on an empty disk: it fails if an index exists; a complete `output/` (every dataset another dataset references must be present, or croissant generation fails) |
-| `tarballs` | streams `/mnt/clickhouse` and `/mnt/opensearch` through tar, pigz and `rclone rcat` to `<release_uri>/disk_images/` | the two disks, restored from snapshots |
+| `tarballs` | streams `/mnt/clickhouse` and `/mnt/opensearch` through tar, pigz and `rclone rcat` to `<release_uri>/disk_images/<x>.tgz.partial`, moved to `<x>.tgz` once every stage exited 0; on a failure it deletes the `.partial` and leaves an earlier `<x>.tgz` as it was (`rcat` commits whatever it got at EOF) | the two disks, restored from snapshots |
 | `bigquery` | loads every modelled output into `platform_staging`, then swaps each table into `platform` (Platform only) | BigQuery access |
-| `gcs_sync` | `<release_uri>` to the public release bucket, except `view/` | |
+| `gcs_sync` | `rclone sync` of `<release_uri>` to `<release_gcs_bucket>/<release>/`, except `view/` and `*.partial`: the release folder ends up holding the run, so the files an earlier publish of the release left that the run lacks are deleted (`max_delete` 5000, then it fails). Nothing else writes there but `publish_manifest`'s `manifest.json`, which every run also holds | |
 | `aws_sync` | `rclone sync` to S3 of only what `config/aws_sync.txt` lists: `croissant.json`, `output/`, `manifest.json` and `release_data_integrity*`; no `view/`, `search/`, `disk_images/` or anything else (Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `ftp_sync` | manual, from a workstation: `uv run pos -s ftp_sync -r <release_uri>`; over SSH to the EBI cluster, where `gcloud` runs; leaves out `view/` and `excluded/` (Platform only) | SSH key for `$USER` (unset in a container, so paramiko would log in as root) |
 | `publish_manifest` | last, after every other step: copies `<release_uri>/manifest.json` to the release bucket and S3 (S3 Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `scratch_cleanup` | scratch mode only: drops the scratch BigQuery datasets (Platform only; for PPP it does nothing and exits 0) | BigQuery access |
 
 - `backend_opensearch` writes nothing to the release buckets besides `croissant.json`.
-- Every rclone call goes through `pos.rclone` (`copy`, `sync`, `copyto`, `rcat_command`), the only place that
+- Every rclone call goes through `pos.rclone` (`copy`, `sync`, `copyto`, `moveto`, `deletefile`, `rcat_command`), the only place that
   knows rclone's flags, `config/rclone.conf` and its remote syntax. Tasks and `config.yaml` pass plain `gs://`
   or `s3://` URIs, or local paths; `tests/test_rclone.py` pins the command lines.
 - The two backend steps are independent, each needs only its own server: run them on separate VMs or one after the other on one.
-- `bigquery` tables are `ot_datamodels` datasets present under `<release_uri>/output/`;
-  `ot_release` is kept. It leaves prod untouched if any staging load fails or is empty.
-  Rerun it after a failed swap: staging stays complete.
+- `bigquery` tables are the `ot_datamodels` datasets whose model lists the run's product (`products`); each must
+  have a `*.parquet` directly under `<release_uri>/output/<name>/`, and an output of a dataset the product does not
+  publish fails the step too, both before anything is loaded. A folder with no model is left out with a WARNING.
+  It leaves prod untouched if any staging load fails or is empty. The swap copies `ot_release` only after every
+  data table's copy succeeded, then drops prod tables it did not publish (retired datasets). Rerun it after a
+  failed swap: staging stays complete, and prod `ot_release` still names the previous release.
 - The ClickHouse tables are declared on the served view models (ClickHouse landing tables, below), and the
   OpenSearch indices on the search models (OpenSearch indices, below).
   `config/clickhouse/` holds the server config (`config.d/`, `users.d/`) and nothing else;

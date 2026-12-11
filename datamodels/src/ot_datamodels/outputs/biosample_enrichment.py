@@ -36,6 +36,8 @@ class BiosampleEnrichment(DatasetModel):
         'or for the studies of one disease pooled together'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Genetics', 'Disease')
+    # the unified pipeline runs pts_biosample_enrichment for PPP only
+    products: ClassVar[tuple[str, ...]] = ('ppp',)
     example: ClassVar[dict] = {
         'diseaseId': 'EFO_0000270',
         'studyId': None,

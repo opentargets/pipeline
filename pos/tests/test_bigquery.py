@@ -7,12 +7,14 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from google.api_core.exceptions import NotFound
+from ot_datamodels.discovery import discover_datasets
 from otter.task.model import Spec
 from otter.util.errors import OtterError
 
 from pos.gcp.bigquery import BigQueryError, BigQueryRelease, published_tables
 from pos.run import for_product
 from pos.tasks.bigquery_drop_datasets import BigqueryDropDatasets, BigqueryDropDatasetsSpec
+from pos.tasks.bigquery_load import BigqueryLoad, BigqueryLoadSpec
 
 CONFIG = yaml.safe_load((Path(__file__).parents[1] / 'config' / 'config.yaml').read_text())
 PROJECT, PROD, STAGING = 'p', 'platform', 'platform_staging'
@@ -112,16 +114,62 @@ def _output(root: Path, *names: str) -> str:
     return str(root)
 
 
-def test_published_tables(tmp_path):
-    uri = _output(tmp_path, 'disease', 'mouse_phenotype', 'not_a_model')
-    (tmp_path / 'output' / 'target').mkdir()  # no parquet
-    assert published_tables(uri) == ['disease', 'mouse_phenotype']
+DATASETS = discover_datasets()
+PPP_ONLY = {'biosample_enrichment', 'evidence_encore', 'evidence_ot_crispr', 'evidence_ot_crispr_validation', 'otar'}
+
+
+def _datasets(product: str) -> list[str]:
+    return sorted(n for n, m in DATASETS.items() if product in m.products)
+
+
+def test_the_products_datasets():
+    assert set(_datasets('ppp')) == set(DATASETS)
+    assert set(_datasets('platform')) == set(DATASETS) - PPP_ONLY
+
+
+@pytest.mark.parametrize('product', ['platform', 'ppp'])
+def test_published_tables_are_the_products_datasets(tmp_path, product):
+    uri = _output(tmp_path, *_datasets(product), 'not_a_model')
+    assert published_tables(uri, product) == _datasets(product)
+
+
+@pytest.mark.parametrize('layout', ['absent', 'empty', 'partitioned'])
+def test_a_missing_dataset_fails(tmp_path, layout):
+    uri = _output(tmp_path, *(d for d in _datasets('platform') if d != 'colocalisation'))
+    folder = tmp_path / 'output' / 'colocalisation'
+    if layout == 'empty':
+        folder.mkdir()
+    if layout == 'partitioned':  # only */*.parquet is loaded
+        (folder / 'chromosome=1').mkdir(parents=True)
+        (folder / 'chromosome=1' / 'part-0.parquet').write_bytes(b'')
+    with pytest.raises(BigQueryError, match=r'for platform datasets: colocalisation$'):
+        published_tables(uri, 'platform')
+
+
+@pytest.mark.parametrize('foreign', sorted(PPP_ONLY))
+def test_another_products_dataset_fails(tmp_path, foreign):
+    uri = _output(tmp_path, *_datasets('platform'), foreign)
+    with pytest.raises(BigQueryError, match=f'holds datasets platform does not publish: {foreign}$'):
+        published_tables(uri, 'platform')
+
+
+def test_a_missing_dataset_fails_the_task_before_bigquery(tmp_path, mocker):
+    client = mocker.patch('pos.tasks.bigquery_load.bigquery.Client')
+    uri = _output(tmp_path, 'disease')
+    spec = BigqueryLoadSpec(
+        name='bigquery_load x', release_uri=uri, product='platform', release='26.12', project_id=PROJECT,
+        dataset_id=PROD, staging_dataset_id=STAGING, location='eu',
+    )  # fmt: skip
+    task = BigqueryLoad(spec, SimpleNamespace())  # ty: ignore[invalid-argument-type]
+    with pytest.raises(BigQueryError, match='colocalisation'):
+        task.run.__wrapped__(task)  # ty: ignore[missing-attribute]
+    client.assert_not_called()
 
 
 def test_mouse_phenotype_name(tmp_path):
     uri = _output(tmp_path, 'mouse_phenotype')
     client = FakeClient()
-    _release(client).publish(published_tables(uri), uri, '26.12')
+    _release(client).publish(['mouse_phenotype'], uri, '26.12')
     (load,) = client.made('load')
     assert load[1:3] == (f'{uri}/output/mouse_phenotype/*.parquet', f'{PROJECT}.{STAGING}.mouse_phenotype')
     assert load[3:] == ('WRITE_TRUNCATE', 'PARQUET')
@@ -182,20 +230,43 @@ def test_swap_keeps_views():
 
 def test_swap_rerun_idempotent():
     tables = ['disease', 'go', 'so']
-    client = FakeClient(prod=['disease', 'known_drug'], fail_copy=['go'])
+    client = FakeClient(prod=['disease', 'known_drug', 'ot_release'], fail_copy=['go'])
+    old_release = client.tables[f'{PROJECT}.{PROD}.ot_release']
     with pytest.raises(BigQueryError, match=r'\bgo\b'):
         _release(client).publish(tables, 'gs://b/r', '26.12')
     first = [c for c in client.calls if c[0] in ('load', 'copy')]
-    assert len(client.made('copy')) == 4  # the other copies still ran
+    # the other data copies still ran; ot_release, copied last, did not
+    assert [c[2] for c in client.made('copy')] == [f'{PROJECT}.{PROD}.{t}' for t in tables]
+    assert client.tables[f'{PROJECT}.{PROD}.ot_release'] is old_release
     assert client.made('delete') == []
     assert 'known_drug' in client.prod()
 
     client.fail_copy.clear()
     client.calls.clear()
     _release(client).publish(tables, 'gs://b/r', '26.12')
-    assert [c for c in client.calls if c[0] in ('load', 'copy')] == first
+    copy_ot_release = ('copy', f'{PROJECT}.{STAGING}.ot_release', f'{PROJECT}.{PROD}.ot_release', 'WRITE_TRUNCATE')
+    assert [c for c in client.calls if c[0] in ('load', 'copy')] == [*first, copy_ot_release]
     assert client.made('delete') == [('delete', f'{PROJECT}.{PROD}.known_drug')]
     assert client.prod() == {*tables, 'ot_release'}
+    assert client.tables[f'{PROJECT}.{PROD}.ot_release'] is not old_release
+
+
+def test_ot_release_copy_starts_after_every_data_copy_finished():
+    client = FakeClient(prod=['ot_release'])
+    finished: list[str] = []
+    copy = client.copy_table
+
+    def recording(source, destination, job_config, location=None):
+        if destination.endswith('.ot_release'):
+            assert finished == [f'{PROJECT}.{PROD}.{t}' for t in ('disease', 'go')]
+        job = copy(source, destination, job_config, location)
+        result = job.result
+        job.result = lambda: (finished.append(destination), result())[1]
+        return job
+
+    client.copy_table = recording
+    _release(client).publish(['disease', 'go'], 'gs://b/r', '26.12')
+    assert finished[-1] == f'{PROJECT}.{PROD}.ot_release'
 
 
 def test_existing_datasets_are_not_created():
@@ -245,20 +316,6 @@ def test_bigquery_refuses_ppp():
     with pytest.raises(ValueError, match='step bigquery does not run for ppp'):
         for_product(specs, 'ppp', 'bigquery')
     assert [s.name for s in for_product(specs, 'platform', 'bigquery')] == ['bigquery_load release tables']
-
-
-def test_bigquery_step_fields():
-    (spec,) = CONFIG['steps']['bigquery']
-    assert spec == {
-        'name': 'bigquery_load release tables',
-        'products': ['platform'],
-        'release_uri': '${data_source}',
-        'release': '${release}',
-        'project_id': '${bigquery_project}',
-        'dataset_id': '${bigquery_dataset}',
-        'staging_dataset_id': '${bigquery_staging_dataset}',
-        'location': '${bigquery_location}',
-    }
 
 
 def _drop(mocker, project_id, dataset_ids):

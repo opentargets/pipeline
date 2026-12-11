@@ -31,20 +31,34 @@ def test_sync_bucket_to_the_work_dir(tmp_path, mocker):
     assert (tmp_path / 'release_data/output').is_dir()
 
 
-def test_sync_bucket_to_a_bucket(tmp_path, mocker):
-    copy = mocker.patch('pos.rclone.copy')
-    context = SimpleNamespace(config=SimpleNamespace(work_path=tmp_path, pool_size=7))
-    spec = SyncBucketSpec(name='sync_bucket x', source='gs://a/r/', destination='gs://b/26.12/', exclude=['view/'])
-    _run(SyncBucket(spec, context))  # ty: ignore[invalid-argument-type]
-    copy.assert_called_once_with('gs://a/r/', 'gs://b/26.12/', transfers=7, exclude=['view/'])
-    assert not any(tmp_path.iterdir())
+@pytest.mark.parametrize('destination', ['gs://b/26.12/', 's3://b/26.12/'])
+def test_sync_bucket_refuses_a_bucket(destination):
+    with pytest.raises(ValueError, match='use rclone_sync'):
+        SyncBucketSpec(name='sync_bucket x', source='gs://a/r/', destination=destination)
 
 
 def test_rclone_sync_task(mocker):
     sync = mocker.patch('pos.rclone.sync')
-    spec = RcloneSyncSpec(name='rclone_sync x', source='gs://a/r', destination='s3://b/26.12')
-    _run(RcloneSync(spec, SimpleNamespace()))  # ty: ignore[invalid-argument-type]
-    sync.assert_called_once_with('gs://a/r', 's3://b/26.12', include_from='config/aws_sync.txt')
+    context = SimpleNamespace(config=SimpleNamespace(pool_size=7))
+    spec = RcloneSyncSpec(
+        name='rclone_sync x', source='gs://a/r', destination='s3://b/26.12', include='config/aws_sync.txt'
+    )
+    _run(RcloneSync(spec, context))  # ty: ignore[invalid-argument-type]
+    sync.assert_called_once_with(
+        'gs://a/r', 's3://b/26.12', transfers=7, include_from='config/aws_sync.txt', exclude=[], max_delete=None
+    )
+
+
+def test_rclone_sync_task_excludes_and_caps(mocker):
+    sync = mocker.patch('pos.rclone.sync')
+    context = SimpleNamespace(config=SimpleNamespace(pool_size=7))
+    spec = RcloneSyncSpec(
+        name='rclone_sync x', source='gs://a/r/', destination='gs://b/26.12/', exclude=['view/'], max_delete=9
+    )
+    _run(RcloneSync(spec, context))  # ty: ignore[invalid-argument-type]
+    sync.assert_called_once_with(
+        'gs://a/r/', 'gs://b/26.12/', transfers=7, include_from=None, exclude=['view/'], max_delete=9
+    )
 
 
 def test_rclone_copyto_task(mocker):
@@ -59,11 +73,6 @@ def test_rclone_copyto_task(mocker):
 def test_config_passes_uris_not_rclone_remotes():
     text = (ROOT / 'config' / 'config.yaml').read_text()
     assert not re.search(r':\s*(gcs|aws):', text)
-
-
-def test_gcs_sync_excludes_view():
-    (task,) = CONFIG['steps']['gcs_sync']
-    assert task['exclude'] == ['view/']
 
 
 def _ftp_exclude():
