@@ -16,6 +16,8 @@ COMMAND = re.compile(r'(?:^|(?<=\s)|(?<=`))(?<!-C )pep\s+(?P<args>[a-z][^`#\n]*)
 """A `pep` command written in a document, outside `make -C pep …`, up to a closing backtick or a comment."""
 PLACEHOLDER = re.compile(r'<[^>]+>')
 """A placeholder of a documented command, e.g. `<name>` or `<PR base>`."""
+ALTERNATIVE = re.compile(r'\s*\|\s*[^\s\]]+')
+"""An alternative after the first of a documented command, e.g. ` | --write` of `[--check | --write]`."""
 
 
 def core(step_id: str) -> str:
@@ -48,8 +50,8 @@ def test_the_phases_core_point_names_the_phases_in_order_and_the_rerun() -> None
 
 @pytest.mark.parametrize('command', documented_commands())
 def test_every_documented_pep_command_parses(command: str) -> None:
-    words = shlex.split(PLACEHOLDER.sub('demo', command).replace('[', ' ').replace(']', ' '))
-    words = [w.split('|')[0] for w in words if w not in {'…', '...'}]
+    filled = PLACEHOLDER.sub(lambda m: '1' if m[0] == '<n>' else 'demo', ALTERNATIVE.sub('', command))
+    words = [w for w in shlex.split(filled.replace('[', ' ').replace(']', ' ')) if w not in {'…', '...'}]
     try:
         parser().parse_args(words)
     except SystemExit as e:

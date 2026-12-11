@@ -6,10 +6,10 @@
 1:pep:A pep is one self-contained pipeline: its own uv project in `pep/pipelines/<name>/`, its staging DAG, and its docs in `pep/docs/<name>/`.:pep/AGENTS.md
 2:pep-up:A pep may depend on up (pis, pts, datamodels, pep-tools) from a release tag; up never depends on a pep and changes only for reused functionality.:pep/AGENTS.md
 3:phases:The phases are verifying, approved, tested, production, integrated; a rerun moves integrated to tested.:pep/AGENTS.md
-4:approval:Each step ends with an approval PR whose merge moves the pep one phase forward in `status.toml`.:pep/AGENTS.md
+4:approval:Each step ends with an approval PR whose merge moves the pep one phase forward in `status.toml`, written by `pep status advance <name> --pr <n>`.:pep/AGENTS.md
 5:release:Every merge that changes a pep's folder outside Markdown releases it as `pep-<kebab-name>@v<date>`.:pep/AGENTS.md
 6:pin:Prod runs a release tag, the pin, set in the production step and kept equal in the DAG config and `status.toml`.:pep/AGENTS.md
-7:records:Decision records hold the judgement calls one pep makes about its data, with evidence, in `pep/docs/<name>/decisions/`.:pep/AGENTS.md
+7:records:Decision records hold the judgement calls one pep makes about its data, with evidence, in `pep/docs/<name>/decisions/`, each started by `pep decisions new <name> "<title>"`.:pep/AGENTS.md
 8:rerun:A pep's dependencies move only in a rerun, which refreshes its lock; Renovate leaves peps alone.:pep/AGENTS.md
 9:tools:pep-tools runs on the Python standard library alone.:pep/AGENTS.md
 10:snapshot:The core points of this guide and the `pep-run` skill are pinned in `pep/EXPECTATIONS`; a change to one runs `pep expectations --write` in the same PR.:pep/AGENTS.md

@@ -10,10 +10,10 @@ build and run them; people approve each step by merging a PR. Terms are defined 
 1. [pep] A pep is one self-contained pipeline: its own uv project in `pep/pipelines/<name>/`, its staging DAG, and its docs in `pep/docs/<name>/`.
 2. [pep-up] A pep may depend on up (pis, pts, datamodels, pep-tools) from a release tag; up never depends on a pep and changes only for reused functionality.
 3. [phases] The phases are verifying, approved, tested, production, integrated; a rerun moves integrated to tested.
-4. [approval] Each step ends with an approval PR whose merge moves the pep one phase forward in `status.toml`.
+4. [approval] Each step ends with an approval PR whose merge moves the pep one phase forward in `status.toml`, written by `pep status advance <name> --pr <n>`.
 5. [release] Every merge that changes a pep's folder outside Markdown releases it as `pep-<kebab-name>@v<date>`.
 6. [pin] Prod runs a release tag, the pin, set in the production step and kept equal in the DAG config and `status.toml`.
-7. [records] Decision records hold the judgement calls one pep makes about its data, with evidence, in `pep/docs/<name>/decisions/`.
+7. [records] Decision records hold the judgement calls one pep makes about its data, with evidence, in `pep/docs/<name>/decisions/`, each started by `pep decisions new <name> "<title>"`.
 8. [rerun] A pep's dependencies move only in a rerun, which refreshes its lock; Renovate leaves peps alone.
 9. [tools] pep-tools runs on the Python standard library alone.
 10. [snapshot] The core points of this guide and the `pep-run` skill are pinned in `pep/EXPECTATIONS`; a change to one runs `pep expectations --write` in the same PR.
@@ -30,8 +30,8 @@ snake_case (`ukb_ppp`); its distribution and release tags use the kebab-case spe
 - `orchestration/src/orchestration/dags/<name>/`: an ordinary staging DAG that runs it.
 - `pep/docs/<name>/`: its summary, metadata, decision records and `status.toml`.
 
-`pep/tools/` holds pep-tools, the command `pep`: `scaffold`, `status [check]` and
-`decisions check`. It runs on the Python standard library alone; a runtime dependency
+`pep/tools/` holds pep-tools, the command `pep`: `scaffold`, `status [check | advance]`,
+`decisions [check | new]` and `expectations`. It runs on the Python standard library alone; a runtime dependency
 fails CI.
 
 ## pep and up
@@ -58,7 +58,10 @@ From the repository root:
 ```sh
 uv run --frozen --project pep/tools pep scaffold <name> [--add-pts]
 uv run --frozen --project pep/tools pep status check --base origin/main
+uv run --frozen --project pep/tools pep status advance <name> --pr <n> [--pin <tag>]
 uv run --frozen --project pep/tools pep decisions check
+uv run --frozen --project pep/tools pep decisions new <name> "<title>"
+uv run --frozen --project pep/tools pep expectations [--check | --write]
 make -C pep dev|test|lint PEP=<name>     # one pep, in its own .venv
 make -C pep dev|test|lint                # pep-tools and every pep
 ```
@@ -72,7 +75,9 @@ off the skeleton until `config.yaml` is filled in.
 
 Each step ends with a PR. A step that says **Stop** waits until a person merges it, and
 the merge is the approval. Each approval PR appends one `[[history]]` entry to
-`status.toml` (`phase`, `pr`, `merged`) and sets `phase` to it.
+`status.toml` (`phase`, `pr`, `merged`) and sets `phase` to it: open the PR, then run
+`pep status advance <name> --pr <n>` with its number and push the change to it.
+`--merged <date>` sets the merge day when it differs from today.
 
 | Step | Phase while working | Phase the PR appends |
 | ---- | ------------------- | -------------------- |
@@ -84,14 +89,16 @@ the merge is the approval. Each approval PR appends one `[[history]]` entry to
 1. **Verify.** Run `pep scaffold <name>`. Fetch the publication and the source tables
    with code in the pep. Write a summary and a metadata JSON (tables, row counts,
    columns, versions) in `pep/docs/<name>/`, and a decision record for each judgement
-   call about the source. Append `approved` and open a PR. **Stop.**
+   call about the source, started with `pep decisions new <name> "<title>"`. Append
+   `approved` and open a PR. **Stop.**
 2. **Develop and test.** On a branch, write the pep's code and its DAG with the `pep-run`
    skill, and run the DAG on the `test` environment at the pushed commit. Write a
    decision record for each judgement call about the data. Report the results against the step-1 metadata in the PR and append
    `tested`. **Stop.** Its merge releases the tested code as `pep-<kebab-name>@v<date>`;
    every merge that changes the pep folder, outside Markdown, cuts such a release.
-3. **Production.** Set `pep_ref` of the `prod` environment and `pin` in `status.toml` to
-   that release tag, the same in both, append `production`, and open a PR. **Stop.** After the merge, run
+3. **Production.** Set `pep_ref` of the `prod` environment to that release tag, append
+   `production` with the same tag as the pin (`pep status advance <name> --pr <n> --pin <tag>`),
+   and open a PR. **Stop.** After the merge, run
    the DAG on prod and report the results and the cost in the PR's issue.
 4. **Hand-off.** When a person asks for it, open a PR adding the outputs as pis or pts
    inputs, and append `integrated`.

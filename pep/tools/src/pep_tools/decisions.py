@@ -41,7 +41,8 @@ from pathlib import Path
 from typing import Any, Self
 
 from pep_tools.checks import CheckResult
-from pep_tools.errors import InvalidDecisionError, InvalidTableError
+from pep_tools.errors import InvalidDecisionError, InvalidTableError, PepNotFoundError
+from pep_tools.names import PepName
 from pep_tools.tables import array, choice, date, keys, positive_integer, string
 
 FOLDERS = ('pep/docs/*/decisions',)
@@ -60,6 +61,37 @@ TASK_MARKER = re.compile(r'^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]', re.MUL
 """A task-list marker, `- [ ]`, `1. [x]` or `> - [ ]`, which is no citation."""
 CODE = re.compile(r'^(`{3,}|~{3,}).*?^\1[^\n]*$|`[^`\n]*`|<!--.*?-->', re.MULTILINE | re.DOTALL)
 """A fenced code block, closed by a fence at least as long, inline code, or an HTML comment: none holds a citation."""
+
+
+RECORD = """\
++++
+id = {id}
+title = "{title}"
+status = "accepted"
+date = {date}
+
+[scope]
+paths = ["{pipelines}"]
+
+[[evidence]]
+id = "source"
+source = "the publication, the documentation of the source, or a count or sample of its data"
+claim = "What the source states, in one sentence."
++++
+
+## Context
+
+The question about the data that the call answers, citing its evidence [source].
+
+## Decision
+
+The call.
+
+## Consequences
+
+What the call changes in the outputs of the pep.
+"""
+"""A new decision record, its placeholders to replace."""
 
 
 class RecordStatus(StrEnum):
@@ -215,6 +247,36 @@ def check(repo: Path) -> CheckResult:
             problems[path].extend(found)
     flat = tuple(f'{path}: {p}' for path, found in problems.items() for p in found)
     return CheckResult(sum(1 for found in problems.values() if not found), flat)
+
+
+def new(repo: Path, name: str, title: str, today: dt.date | None = None) -> Path:
+    """Write the next numbered decision record of the pep `name`, titled `title`, and return its path.
+
+    The frontmatter is filled; the evidence and the sections hold placeholders to replace,
+    and the record passes the check as written.
+
+    Raises:
+        PepNotFoundError: If the pep has no docs folder.
+    """
+    pep = PepName.of(name)
+    docs = repo / 'pep' / 'docs' / pep.folder
+    if not docs.is_dir():
+        raise PepNotFoundError(f'pep {name} has no docs folder {docs.relative_to(repo).as_posix()}')
+    folder = docs / 'decisions'
+    numbers = [int(found[1]) for p in folder.glob('*.md') if (found := FILE_NAME.fullmatch(p.name))]
+    number = max(numbers, default=0) + 1
+    slug = '-'.join(re.findall(r'[a-z0-9]+', title.lower())[:8])
+    path = folder / f'{number:04d}-{slug}.md'
+    folder.mkdir(exist_ok=True)
+    path.write_text(
+        RECORD.format(
+            id=number,
+            title=title.replace('\\', '\\\\').replace('"', '\\"'),
+            date=today or dt.date.today(),
+            pipelines=f'pep/pipelines/{pep.folder}/**',
+        )
+    )
+    return path
 
 
 def _parse(path: str, text: str) -> tuple[Frontmatter | None, list[str]]:

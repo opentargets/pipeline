@@ -5,6 +5,7 @@ current folder.
 """
 
 import argparse
+import datetime as dt
 import sys
 from pathlib import Path
 
@@ -24,8 +25,17 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
         match args.command, getattr(args, 'action', None):
             case 'scaffold', _:
                 return _scaffold(repo, args.name, args.add_pts, lock)
+            case 'decisions', 'new':
+                path = decisions.new(repo, args.name, args.title)
+                print(f'wrote {path.relative_to(repo).as_posix()}')  # noqa: T201
+                return 0
             case 'decisions', _:
                 return _report(decisions.check(repo), 'decision record(s)')
+            case 'status', 'advance':
+                path = status.advance(repo, args.name, args.pr, args.merged, args.pin)
+                moved = status.Status.from_toml(path.read_text())
+                print(f'{path.relative_to(repo).as_posix()}: {moved.pep} moved to {moved.phase}')  # noqa: T201
+                return 0
             case 'expectations', _:
                 return _expectations(repo, args.check, args.write)
             case 'status', 'check':
@@ -54,9 +64,19 @@ def parser() -> argparse.ArgumentParser:
     status_commands = status_parser.add_subparsers(dest='action')
     check_parser = status_commands.add_parser('check', parents=[repo_option], help='validate every status file')
     check_parser.add_argument('--base', help='git revision to compare with, e.g. the PR base')
+    advance_parser = status_commands.add_parser(
+        'advance', parents=[repo_option], help='move a pep to its next phase, by a merged approval PR'
+    )
+    advance_parser.add_argument('name', help='name of the pep, e.g. ukb_ppp')
+    advance_parser.add_argument('--pr', type=int, required=True, help='number of the approval PR')
+    advance_parser.add_argument('--merged', type=dt.date.fromisoformat, help='day of the merge (default: today)')
+    advance_parser.add_argument('--pin', help='the release tag prod runs, on the move to production')
     decisions_parser = commands.add_parser('decisions', help='check the decision records')
     decisions_commands = decisions_parser.add_subparsers(dest='action', required=True)
     decisions_commands.add_parser('check', parents=[repo_option], help='validate every decision record')
+    new_parser = decisions_commands.add_parser('new', parents=[repo_option], help='write the next record of a pep')
+    new_parser.add_argument('name', help='name of the pep, e.g. ukb_ppp')
+    new_parser.add_argument('title', help='the decision, as one sentence')
     expectations_parser = commands.add_parser(
         'expectations', parents=[repo_option], help='list, check or write the core points of the pep documents'
     )

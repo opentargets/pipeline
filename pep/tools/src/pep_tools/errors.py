@@ -95,3 +95,12 @@ class InvalidExpectationsError(PepToolsError):
     Traceback (most recent call last):
     pep_tools.errors.InvalidExpectationsError: pep/AGENTS.md has no ## Core section
     """
+
+
+class PepNotFoundError(PepToolsError):
+    """A pep with no status file or docs folder in the repository.
+
+    >>> raise PepNotFoundError('pep finngen has no status file pep/docs/finngen/status.toml')
+    Traceback (most recent call last):
+    pep_tools.errors.PepNotFoundError: pep finngen has no status file pep/docs/finngen/status.toml
+    """

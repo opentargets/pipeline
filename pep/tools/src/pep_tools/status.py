@@ -33,7 +33,13 @@ from typing import Any, Self
 
 from pep_tools import repository
 from pep_tools.checks import CheckResult
-from pep_tools.errors import InvalidPepNameError, InvalidStatusError, InvalidTableError, RepositoryError
+from pep_tools.errors import (
+    InvalidPepNameError,
+    InvalidStatusError,
+    InvalidTableError,
+    PepNotFoundError,
+    RepositoryError,
+)
 from pep_tools.names import PepName
 from pep_tools.repository import AIRFLOWIGNORE, DAGS, DOCS, STATUS_FILE, Git
 from pep_tools.tables import array, choice, date, keys, positive_integer, string
@@ -157,6 +163,33 @@ class Status:
         status._check_history()
         return status
 
+    def to_toml(self) -> str:
+        r"""The status as TOML, in the layout the scaffold writes.
+
+        >>> approval = Approval(Phase.APPROVED, 12, dt.date(2026, 12, 11))
+        >>> print(Status('ukb_ppp', Phase.APPROVED, None, (approval,)).to_toml())
+        pep = "ukb_ppp"
+        phase = "approved"
+        <BLANKLINE>
+        [[history]]
+        phase = "approved"
+        pr = 12
+        merged = 2026-12-11
+        <BLANKLINE>
+        """
+        lines = [f'pep = "{self.pep}"', f'phase = "{self.phase}"']
+        if self.pin is not None:
+            lines.append(f'pin = "{self.pin}"')
+        for approval in self.history:
+            lines += [
+                '',
+                '[[history]]',
+                f'phase = "{approval.phase}"',
+                f'pr = {approval.pr}',
+                f'merged = {approval.merged}',
+            ]
+        return '\n'.join(lines) + '\n'
+
     def _check_history(self) -> None:
         """The check of the history: one phase at a time, in merge order, up to `phase`, with a pin from production on.
 
@@ -231,6 +264,46 @@ def check(repo: Path, base: str | None = None, git: Git = repository.git) -> Che
         if not (repo / path).exists()
     )
     return CheckResult(len(peps), tuple(problems))
+
+
+def advance(
+    repo: Path,
+    name: str,
+    pr: int,
+    merged: dt.date | None = None,
+    pin: str | None = None,
+    git: Git = repository.git,
+) -> Path:
+    """Move the pep `name` to the next phase, by the approval PR `pr` merged on `merged` (default today).
+
+    The move to production sets the pin, an existing release tag of the pep, and only that
+    move does. The new status is checked against the rules of the ingestion process before
+    it is written. Return the path of the status file.
+
+    Raises:
+        PepNotFoundError: If the pep has no status file.
+        InvalidStatusError: If the move breaks a rule of the ingestion process.
+    """
+    pep = PepName.of(name)
+    path = repo / DOCS / pep.folder / STATUS_FILE
+    if not path.exists():
+        raise PepNotFoundError(f'pep {name} has no status file {path.relative_to(repo).as_posix()}')
+    current = Status.from_toml(path.read_text())
+    phase = current.phase.successor
+    match phase, pin:
+        case Phase.PRODUCTION, None:
+            raise InvalidStatusError('phase production needs a pin, the release tag prod runs: pass --pin')
+        case Phase.PRODUCTION, str():
+            if not pep.is_release_tag(pin):
+                raise InvalidStatusError(f'pin {pin} is not a release tag {pep.distribution}@v<date>')
+            if git(repo, 'rev-parse', '--verify', '--quiet', f'refs/tags/{pin}').returncode != 0:
+                raise InvalidStatusError(f'pin {pin} is not a tag of the repository')
+        case _, str():
+            raise InvalidStatusError('a pin is set only with the move to production')
+    history = (*current.history, Approval(phase, pr, merged or dt.date.today()))
+    moved = Status.from_toml(Status(current.pep, phase, pin or current.pin, history).to_toml())
+    path.write_text(moved.to_toml())
+    return path
 
 
 def summary(peps: list[PepStatus]) -> str:
