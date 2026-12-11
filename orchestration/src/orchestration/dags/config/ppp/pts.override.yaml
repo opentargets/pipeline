@@ -76,6 +76,7 @@ steps:
           - input/gwas/pgc/study
           # molQTL PPP
           - input/molqtl/otar2077/microglia/study
+          - input/molqtl/otar2077/aida/study
           - input/molqtl/eQTLGen/single_cell_eqtl/study
           - input/molqtl/eQTLGen/coeqtl/study
           - input/molqtl/deCODE_proteomics/study
@@ -122,6 +123,7 @@ steps:
         - molqtl/ukb_ppp_eur
         - molqtl/finngen_multiome
         - molqtl/otar2077/microglia
+        - molqtl/otar2077/aida
         - molqtl/eQTLGen/single_cell_eqtl
         - molqtl/eQTLGen/coeqtl
         - molqtl/deCODE_proteomics
@@ -166,6 +168,7 @@ steps:
           - intermediate/qc/molqtl/ukb_ppp_eur/credible_set
           - intermediate/qc/molqtl/finngen_multiome/credible_set
           - intermediate/qc/molqtl/otar2077/microglia/credible_set
+          - intermediate/qc/molqtl/otar2077/aida/credible_set
           - intermediate/qc/molqtl/eQTLGen/single_cell_eqtl/credible_set
           - intermediate/qc/molqtl/eQTLGen/coeqtl/credible_set
           - intermediate/qc/molqtl/deCODE_proteomics/credible_set
@@ -183,6 +186,7 @@ steps:
           - intermediate/qc/molqtl/ukb_ppp_eur/credible_set_variant
           - intermediate/qc/molqtl/finngen_multiome/credible_set_variant
           - intermediate/qc/molqtl/otar2077/microglia/credible_set_variant
+          - intermediate/qc/molqtl/otar2077/aida/credible_set_variant
           - intermediate/qc/molqtl/eQTLGen/single_cell_eqtl/credible_set_variant
           - intermediate/qc/molqtl/eQTLGen/coeqtl/credible_set_variant
           - intermediate/qc/molqtl/deCODE_proteomics/credible_set_variant

@@ -12,7 +12,9 @@ environments:
     scratchpad:
       gentropy_ref: v4.0.0-dev.15
       studies: '{QTS000069,QTS000070}'
-      metadata_uri: https://raw.githubusercontent.com/eQTL-Catalogue/eQTL-Catalogue-resources/db4ae125d83878fb2e7e714423a21dc1543107d4/data_tables/dataset_metadata_upcoming.tsv
+      # the 36 AIDA rows of dataset_metadata_upcoming.tsv (eQTL-Catalogue-resources db4ae125), in the
+      # 11 columns gentropy reads (no ingest_type), with the leading space of pmid removed
+      metadata_uri: gs://eqtl_catalogue_data/aida/source/dataset_metadata.tsv
 
 setup:
   - from: https://raw.githubusercontent.com/opentargets/gentropy/{{gentropy_ref}}/utils/install_dependencies_on_cluster.sh
