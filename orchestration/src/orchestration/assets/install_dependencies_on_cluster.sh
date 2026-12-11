@@ -84,9 +84,10 @@ function main() {
     run_with_retry git -C "${src}" checkout -q FETCH_HEAD
     git -C "${src}" log -1 --format='pts source: %H %s'
 
-    # pyspark and py4j come from the image's Spark
+    # pyspark and py4j come from the image's Spark. --no-editable puts datamodels in the
+    # environment: the executors' Python workers are not root, and cannot read ${src}
     "${python}" -m uv export --quiet --project "${src}/pts" --frozen --no-dev --no-emit-project \
-        --format pylock.toml --no-emit-package pyspark --no-emit-package py4j \
+        --no-editable --format pylock.toml --no-emit-package pyspark --no-emit-package py4j \
         --output-file "${src}/pylock.toml"
 
     "${python}" -m uv pip uninstall --python "${python}" pts || true
