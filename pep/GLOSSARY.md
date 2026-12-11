@@ -17,6 +17,18 @@ _Avoid_: subpackage, workspace member
 The package that scaffolds peps and checks their status files and decision records.
 _Avoid_: pep core
 
+**up**:
+The unified-pipeline packages, pis, pts and datamodels, with pep-tools among them: libraries a pep may depend on, and which never depend on a pep.
+_Avoid_: core, shared code
+
+**Strongly maintained**:
+Of functionality reused across peps and kept working for as long as it exists, which therefore lives in up.
+_Avoid_: shared (alone), core
+
+**Loosely maintained**:
+Of code that runs at least once and is fixed only when it is needed again, which therefore lives in its pep.
+_Avoid_: throwaway, legacy
+
 **Datasource**:
 A source of data a pep ingests, such as a publication or a catalogue.
 _Avoid_: source (alone), dataset, input

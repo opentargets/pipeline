@@ -15,7 +15,8 @@ It holds six independent parts. Five are Python packages, each with its own
 - **`pep`** (Platform Ephemeral Pipelines) ingests and harmonises the datasources that
   need heavy preprocessing before they become pipeline inputs. Each pep is a
   self-contained uv project in `pep/pipelines/<name>/`, run by a staging DAG, and
-  agents build them ([`pep/AGENTS.md`](pep/AGENTS.md)).
+  agents build them ([`pep/AGENTS.md`](pep/AGENTS.md)). A pep may depend on pis, pts
+  and datamodels; they never depend on a pep, and change only for reused functionality.
 
 Before changing a package, read its own `AGENTS.md` (`pis/`, `pts/`, `orchestration/`,
 `pos/`, `datamodels/`, `pep/`).

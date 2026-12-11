@@ -8,6 +8,7 @@ Run from the repository root (pytest and packaging, as the scripts use):
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -214,3 +215,23 @@ def test_the_release_script_names_a_pep_as_pep_tools_does(folder: str):
     from pr import pep_distribution
 
     assert pep_distribution(folder) == PepName.of(folder).distribution
+
+
+def test_no_package_of_the_unified_pipeline_depends_on_a_pep():
+    """Dependencies go from a pep to up only (pep/docs/decisions/0009)."""
+    sys.path[:0] = [str(REPO / 'scripts')]
+    from tag import PACKAGES, package_folder
+
+    for package in PACKAGES:
+        pyproject = tomllib.loads((REPO / package_folder(package) / 'pyproject.toml').read_text())
+        project = pyproject['project']
+        groups = pyproject.get('dependency-groups', {})
+        requirements = [
+            *project.get('dependencies', []),
+            *(r for extra in project.get('optional-dependencies', {}).values() for r in extra),
+            *(r for group in groups.values() for r in group if isinstance(r, str)),
+        ]
+        names = {re.split(r'[\s<>=!~;\[@]', r, maxsplit=1)[0].lower().replace('_', '-') for r in requirements}
+        sources = pyproject.get('tool', {}).get('uv', {}).get('sources', {})
+        assert not {n for n in names if n.startswith('pep-') and n != 'pep-tools'}, package
+        assert not [s for s in sources.values() if 'pep/pipelines' in str(s)], package

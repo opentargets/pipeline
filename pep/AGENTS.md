@@ -19,6 +19,24 @@ snake_case (`ukb_ppp`); its distribution and release tags use the kebab-case spe
 `decisions check`. It runs on the Python standard library alone; a runtime dependency
 fails CI.
 
+## pep and up
+
+**up** is the unified-pipeline packages: pis, pts and datamodels, with pep-tools among
+them. They are libraries with strong opinions, maintained for as long as their features
+exist; a pep is short-lived code. Dependencies go one way, from a pep to up
+([decision 0009](docs/decisions/0009-dependencies-go-from-pep-to-up.md)):
+
+- A pep may depend on an up package from its release tag (`pep scaffold --add-pts`). An
+  up package never depends on a pep; a test in `scripts/tests` fails when one does.
+- Up changes only for functionality that is reused. A pep that needs something new
+  implements it in its own code. The one change a pep brings to up is the config that
+  adds its outputs as pis or pts inputs, at hand-off.
+- Where code goes depends on how strongly it is maintained. Strongly maintained,
+  reusable methods go to up, where every pep can reuse them: the GWAS Catalog methods of
+  gentropy (harmonisation, clumping, SuSiE, PICS) belong in pts. Loosely maintained code
+  stays in its pep: the ingestion of deCODE or of UKB PPP runs at least once and is
+  maintained only when it runs again.
+
 ## Commands
 
 From the repository root:
