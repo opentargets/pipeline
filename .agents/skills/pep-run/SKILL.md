@@ -120,14 +120,24 @@ Example of both, with a step on each runner: `scripts/tests/fixtures/e2e_demo/` 
 
 ### Refs and images
 
-- `pep_ref` in `test` and `prod`: the latest release tag, `git tag --list 'pep-<kebab>@v*'`.
-- `pep_ref` before that: any pushed commit, by full SHA, quoted in YAML.
-- Image tag: the release's date version, or a commit's short SHA. A tag is built once, so new code needs a new tag.
+| When | `pep_ref` | Image tag |
+| --- | --- | --- |
+| Before `test` | a pushed commit, full SHA, quoted | its short SHA |
+| `test` and `prod` | the latest release tag, `git tag --list 'pep-<kebab>@v*'` | the tag's date version |
 
-## Dependencies
+An image tag is built once: new code needs a new commit or release.
 
-- Any package, in the member's own lock: `uvx uv@0.13.13 add <package>` in the member folder.
-- pts at its latest release tag: `pep scaffold <member> --add-pts`.
+## Environment and dependencies
+
+Work inside the member folder, in its own environment:
+
+```sh
+cd pep/pipelines/<member>
+make dev                      # uv sync: the member's own .venv
+uv add polars                 # a package, into the member's lock
+uv add "pts @ git+https://github.com/opentargets/pipeline@pts%40v<version>#subdirectory=pts"   # an up package, at its release tag
+uv run python -m pep_<member> --help
+```
 
 ## Test loops
 
