@@ -30,6 +30,10 @@
 			"path": "pep/pipelines/smoke_batch"
 		},
 		{
+			"name": "pep: smoke_vm",
+			"path": "pep/pipelines/smoke_vm"
+		},
+		{
 			"name": "pipeline (root)",
 			"path": "."
 		}

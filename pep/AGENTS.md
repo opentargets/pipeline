@@ -98,9 +98,9 @@ hand.
 
 ## Building a pep
 
-A pep's DAG is a staging DAG whose steps carry raw commands. Two examples run on test:
-[smoke_dataproc](pipelines/smoke_dataproc) and [smoke_batch](pipelines/smoke_batch),
-with their DAG folders of the same names.
+A pep's DAG is a staging DAG whose steps carry raw commands. Three examples run on test:
+[smoke_dataproc](pipelines/smoke_dataproc), [smoke_batch](pipelines/smoke_batch) and
+[smoke_vm](pipelines/smoke_vm), with their DAG folders of the same names.
 
 - **On Dataproc.** The pep ships an init action (`install.sh`) that installs it, at the
   ref in the cluster metadata key `PEP_REF`, into the Python PySpark jobs run under; its
@@ -118,7 +118,9 @@ with their DAG folders of the same names.
         image: '{{image}}' # europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-<kebab-name>:<tag>
   ```
 
-  The step names the same `{{image}}`, a scratchpad value of each environment. A Batch runnable runs `/bin/bash` with its
+  The build is a Cloud Build task, deferred while it runs. The step names the same
+  `{{image}}`, a scratchpad value of each environment. A VM step runs its `command` in the
+  image as the container's command. A Batch runnable runs `/bin/bash` with its
   `inline_commands`, e.g. `[-c, 'python -m pep_<name> --output {{output}}/output']`.
 
 `pep_ref` is a full 40-character commit SHA, quoted in YAML (an all-digit SHA is read as

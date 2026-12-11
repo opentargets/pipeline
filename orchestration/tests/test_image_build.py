@@ -7,14 +7,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from airflow.exceptions import AirflowException
+from airflow.providers.google.cloud.operators.cloud_build import CloudBuildCreateBuildOperator
 from airflow.sdk import DAG, BaseOperator
 from pydantic import ValidationError
 
 from orchestration.dags.config.staging_pipeline import StagingDagConfig
 from orchestration.models.staging_dag.setup import ImageBuild
+from orchestration.operators.cloud_build import BuildImageOperator, ImageRegistryError, build_spec, image_exists
 from orchestration.utils import strhash
-from orchestration.utils.image_build import GoogleImages, ImageBuildError, build_image
 from orchestration.utils.staging import build_staging_dag
 
 SHA = '3f9c2a1d8e7b6c5a4f3e2d1c0b9a8f7e6d5c4b3a'
@@ -95,63 +95,18 @@ class FakeSession:
 
 def test_an_image_exists_when_the_registry_has_its_manifest() -> None:
     session = FakeSession(200)
-    assert GoogleImages(session=session, cloud_build=FakeCloudBuild()).exists(IMAGE) is True
+    assert image_exists(IMAGE, session) is True
     [(url, headers, timeout)] = session.requests
     assert timeout == 30.0
     assert url == 'https://europe-west1-docker.pkg.dev/v2/open-targets-genetics-dev/pep/pep-ukb-ppp/manifests/3f9c2a1'
     assert 'application/vnd.oci.image.index.v1+json' in headers['Accept']
-    assert GoogleImages(session=FakeSession(404), cloud_build=FakeCloudBuild()).exists(IMAGE) is False
+    assert image_exists(IMAGE, FakeSession(404)) is False
 
 
 @pytest.mark.parametrize('status', [401, 403])
 def test_a_registry_error_is_not_taken_for_a_missing_image(status: int) -> None:
-    with pytest.raises(ImageBuildError, match=rf'registry answered {status} for \S+: denied'):
-        GoogleImages(session=FakeSession(status), cloud_build=FakeCloudBuild()).exists(IMAGE)
-
-
-@dataclass
-class FakeOperation:
-    pass
-
-
-@dataclass
-class FakeCloudBuild:
-    """A Cloud Build hook that records the builds it is asked for, and can fail them."""
-
-    builds: list[tuple[dict[str, Any], str]] = field(default_factory=list)
-    fail: bool = False
-
-    def create_build_without_waiting_for_result(self, build: dict[str, Any], project_id: str) -> tuple[Any, str]:
-        self.builds.append((build, project_id))
-        return FakeOperation(), 'b-123'
-
-    def wait_for_operation(self, operation: Any) -> None:
-        if self.fail:
-            raise AirflowException('step 0 exited with 1')
-
-
-def test_a_build_runs_the_dockerfile_of_the_folder_at_the_ref_and_pushes_the_image() -> None:
-    cloud_build = FakeCloudBuild()
-    GoogleImages(session=FakeSession(404), cloud_build=cloud_build).build(BUILD)
-    [(spec, project)] = cloud_build.builds
-    assert project == 'open-targets-genetics-dev'
-    assert spec['source'] == {
-        'git_source': {
-            'url': 'https://github.com/opentargets/pipeline',
-            'dir': 'pep/pipelines/ukb_ppp',
-            'revision': SHA,
-        }
-    }
-    assert spec['steps'] == [{'name': 'gcr.io/cloud-builders/docker', 'args': ['build', '--tag', IMAGE, '.']}]
-    assert spec['images'] == [IMAGE]
-
-
-def test_a_failed_cloud_build_names_the_build() -> None:
-    images = GoogleImages(session=FakeSession(404), cloud_build=FakeCloudBuild(fail=True))
-    with pytest.raises(
-        ImageBuildError, match=r'Cloud Build b-123 of .*pep-ukb-ppp:3f9c2a1 failed: step 0 exited with 1'
-    ):
-        images.build(BUILD)
+    with pytest.raises(ImageRegistryError, match=rf'registry answered {status} for \S+: denied'):
+        image_exists(IMAGE, FakeSession(status))
 
 
 CONFIG = """
@@ -211,26 +166,53 @@ def test_a_setup_build_runs_before_the_steps(tmp_path: Path) -> None:
         build_staging_dag(config)
     tasks = {task.task_id: task for task in dag.tasks if isinstance(task, BaseOperator)}
     build: Any = tasks['build_image_pep-ukb-ppp']
-    assert build.op_args == [BUILD]
-    assert build.retries == 0
+    assert isinstance(build, BuildImageOperator)
+    assert build.image == IMAGE
     assert 'build_image_pep-ukb-ppp' in dag.task_dict['check.run'].get_flat_relative_ids(upstream=True)
 
 
-def test_a_missing_image_is_built() -> None:
-    cloud_build = FakeCloudBuild()
-    assert build_image(BUILD, session=FakeSession(404), cloud_build=cloud_build) is True
-    assert [spec['images'] for spec, _ in cloud_build.builds] == [[IMAGE]]
+@pytest.fixture
+def started(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """The builds handed to the provider's Cloud Build operator, which is kept from reaching Cloud Build."""
+    builds: list[Any] = []
+
+    def start(operator: CloudBuildCreateBuildOperator, context: Any) -> str:
+        builds.append(operator.build)
+        return 'deferred'
+
+    monkeypatch.setattr(CloudBuildCreateBuildOperator, 'execute', start)
+    return builds
 
 
-def test_an_existing_image_is_not_built_again() -> None:
-    cloud_build = FakeCloudBuild()
-    assert build_image(BUILD, session=FakeSession(200), cloud_build=cloud_build) is False
-    assert cloud_build.builds == []
+def test_a_missing_image_starts_its_build(started: list[Any]) -> None:
+    operator = BuildImageOperator(task_id='build_image_pep-ukb-ppp', image_build=BUILD, session=FakeSession(404))
+    assert operator.execute({}) == 'deferred'
+    assert started == [build_spec(BUILD)]
 
 
-def test_a_failed_build_fails_the_task() -> None:
-    with pytest.raises(ImageBuildError, match=r'Cloud Build b-123 of \S+ failed'):
-        build_image(BUILD, session=FakeSession(404), cloud_build=FakeCloudBuild(fail=True))
+def test_an_existing_image_is_not_built_again(started: list[Any]) -> None:
+    operator = BuildImageOperator(task_id='build_image_pep-ukb-ppp', image_build=BUILD, session=FakeSession(200))
+    assert operator.execute({}) == IMAGE
+    assert started == []
+
+
+def test_the_build_is_deferred_runs_once_and_runs_in_the_genetics_project() -> None:
+    operator = BuildImageOperator(task_id='build_image_pep-ukb-ppp', image_build=BUILD)
+    assert (operator.deferrable, operator.retries, operator.project_id) == (True, 0, 'open-targets-genetics-dev')
+
+
+def test_a_build_fetches_the_commit_then_builds_and_pushes_the_folder() -> None:
+    spec = build_spec(BUILD)
+    fetch, docker = spec['steps']
+    assert fetch['name'] == 'gcr.io/cloud-builders/git'
+    assert f'git fetch -q --depth 1 https://github.com/opentargets/pipeline {SHA} ' in fetch['args'][-1]
+    assert docker == {
+        'name': 'gcr.io/cloud-builders/docker',
+        'dir': 'pep/pipelines/ukb_ppp',
+        'args': ['build', '--tag', IMAGE, '.'],
+    }
+    assert spec['images'] == [IMAGE]
+    assert 'source' not in spec
 
 
 def test_two_builds_whose_task_ids_clash_are_rejected(tmp_path: Path) -> None:

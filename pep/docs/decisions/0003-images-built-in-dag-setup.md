@@ -5,7 +5,7 @@ status = "accepted"
 date = 2026-12-10
 
 [scope]
-paths = ["orchestration/src/orchestration/models/staging_dag/setup.py", "orchestration/src/orchestration/utils/image_build.py", "pep/pipelines/*/Dockerfile"]
+paths = ["orchestration/src/orchestration/models/staging_dag/setup.py", "orchestration/src/orchestration/operators/cloud_build.py", "pep/pipelines/*/Dockerfile"]
 
 [[evidence]]
 id = "spec-build"
@@ -19,7 +19,7 @@ claim = "The image tag is the implementer's choice."
 
 [[evidence]]
 id = "fetch-refs"
-source = "orchestration/src/orchestration/models/staging_dag/setup.py; google.cloud.devtools.cloudbuild_v1 GitSource (revision fetched with git fetch)"
+source = "orchestration/src/orchestration/models/staging_dag/setup.py; orchestration/src/orchestration/operators/cloud_build.py (the build fetches the ref with git fetch)"
 claim = "Cloud Build fetches a commit by its full SHA only, so a build ref is a 40-character SHA or a release tag, sent as refs/tags/<tag>."
 
 [[evidence]]
@@ -34,7 +34,7 @@ A Batch or VM step runs an image. Images built in CI on tags only would need a d
 
 ## Decision
 
-A setup entry `build: {ref, folder, image}` builds the Dockerfile of `folder` at `ref` with Cloud Build and pushes `image`, unless the registry holds it [spec-build]. The ref is a full commit SHA or a release tag, so it cannot move and an existing image is the image of that ref [fetch-refs]. The implementer names the image and its tag, and the step uses the same string [user-tag-scheme]. This departs from the PRD, which tags every image by commit SHA and resolves the ref when the task runs [spec-build]: a tag of the implementer's own, such as the release version for prod, keeps the scheme in their hands, and a static ref needs no resolution. CI builds no images [spec-ci]. A pep has a Dockerfile only when one of its steps runs in a container.
+A setup entry `build: {ref, folder, image}` builds the Dockerfile of `folder` at `ref` with Cloud Build and pushes `image`, unless the registry holds it [spec-build]. Its task is an Airflow operator built on the provider's Cloud Build operator, deferred while the build runs. The ref is a full commit SHA or a release tag, so it cannot move and an existing image is the image of that ref [fetch-refs]. The implementer names the image and its tag, and the step uses the same string [user-tag-scheme]. This departs from the PRD, which tags every image by commit SHA and resolves the ref when the task runs [spec-build]: a tag of the implementer's own, such as the release version for prod, keeps the scheme in their hands, and a static ref needs no resolution. CI builds no images [spec-ci]. A pep has a Dockerfile only when one of its steps runs in a container.
 
 ## Consequences
 

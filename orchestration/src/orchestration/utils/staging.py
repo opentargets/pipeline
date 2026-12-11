@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from airflow.providers.standard.operators.python import PythonOperator
 from airflow.task.trigger_rule import TriggerRule
 
+from orchestration.operators.cloud_build import BuildImageOperator
 from orchestration.operators.dataproc import CreateClusterOperator, DeleteClusterOperator
 from orchestration.operators.gcs import UploadRemoteFileOperator, UploadStringOperator
 from orchestration.utils.common import GCP_PROJECT_GENETICS, GCP_REGION
-from orchestration.utils.image_build import build_image
 from orchestration.utils.labels import Labels
 from orchestration.utils.utils import clean_name
 
@@ -106,10 +105,7 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
             for copy in config.dag.copies
         ),
         *(
-            # once: a retry would start a second build while the first runs on
-            PythonOperator(
-                task_id=f'build_image_{clean_name(build.name)}', python_callable=build_image, op_args=[build], retries=0
-            )
+            BuildImageOperator(task_id=f'build_image_{clean_name(build.name)}', image_build=build)
             for build in config.dag.builds
         ),
     ]

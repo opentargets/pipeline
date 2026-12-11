@@ -166,10 +166,9 @@ def test_the_dataproc_example_pep_runs_its_own_code_at_its_ref(dag_bag: DagBag) 
 
 
 def test_the_batch_example_pep_builds_its_image_once_before_its_job(dag_bag: DagBag) -> None:
-    """The image of the Batch step is built by setup, without retries, before the job runs it."""
+    """The image of the Batch step is built by setup, deferred and without retries, before the job runs it."""
     dag = dag_bag.dags['smoke_batch']
     build = cast(Any, dag.get_task('build_image_pep-smoke-batch'))
-    assert build.retries == 0
+    assert (build.deferrable, build.retries) == (True, 0)
     assert 'build_image_pep-smoke-batch' in dag.get_task('smoke.job').get_flat_relative_ids(upstream=True)
-    [image] = {b.image for b in build.op_args}
-    assert image.startswith('europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-smoke-batch:')
+    assert build.image.startswith('europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-smoke-batch:')
