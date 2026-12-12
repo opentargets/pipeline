@@ -67,6 +67,7 @@ scratchpad:
   l2g_otg_gold_standard_version: '2026-09-30'
   l2g_test_split_version: '2026-10-01'
   encore_version: '2026-09-21'
+  biosample_enrichment_cellect_ldsc_version: '2026-11-29'
   # Credible set source runs: the prod/<timestamp> folder of each source bucket.
   staging_gcca_ts: '20261111T160107'
   staging_gcss_pics_ts: '20261111T160107'
@@ -187,6 +188,14 @@ steps:
         - name: copy parent mapping for ${each}
           source: gs://baseline_expression/parent_mappings/${each}-parent_mapping.tsv
           destination: input/baseline_expression/${each}-parent_mapping.tsv
+  ##################################################################################################
+
+  #: BIOSAMPLE_ENRICHMENT_CELLECT STEP :############################################################
+  biosample_enrichment_cellect:
+    # precomputed CELLECT-LDSC results, one file per representative GWAS study and specificity panel
+    - name: copy_many cellect_ldsc results
+      sources: gs://biosample_enrichment/CELLECT-LDSC/${biosample_enrichment_cellect_ldsc_version}/out/prioritization/*.cell_type_results.txt
+      destination: input/biosample_enrichment/cellect_ldsc
   ##################################################################################################
 
   #: BIOSAMPLE STEP :###############################################################################
