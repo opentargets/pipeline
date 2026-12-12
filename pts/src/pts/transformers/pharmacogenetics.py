@@ -249,8 +249,11 @@ def pharmacogenetics(
         .rename({MAPPED_ID_COLUMN: 'phenotypeFromSourceId'})
         .collect()
     )
+    # non-strict for nested types: polars matches struct fields by name only then
     enriched = enrich_with_drugs(mapped, chembl_molecule, drug_mechanism_of_action).select(
-        pl.col(name).cast(dtype) for name, dtype in PHARMACOGENOMICS.items() if name != _ID
+        pl.col(name).cast(dtype, strict=not dtype.is_nested())
+        for name, dtype in PHARMACOGENOMICS.items()
+        if name != _ID
     )
 
     logger.info(f'save associations to {destination["associations"]}')
