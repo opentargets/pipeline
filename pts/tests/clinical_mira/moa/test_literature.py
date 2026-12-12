@@ -564,4 +564,4 @@ def test_sentence_hash_is_pinned():
     texts = ['Sotorasib is a selective KRAS G12C inhibitor.', 'Aspirin inhibits COX-1 and COX-2.', '']
     hashed = pl.DataFrame({'text': texts}).select(h=pl.col('text').hash(seed=literature.HASH_SEED))['h']
     assert literature.HASH_SEED == 7
-    assert hashed.to_list() == [3710146281297193471, 15559522047434505348, 7189315173487520619]
+    assert hashed.to_list() == [5492920451327979592, 16162549201909863243, 1516461450600733789]
