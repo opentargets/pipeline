@@ -1,0 +1,47 @@
+# Facts the locus_to_gene model card and config.json state about the model; pts sets them
+# (preprocessing: pts/src/pts/transformers/l2g/features.py, threshold: l2g_threshold in pts/config.yaml,
+# SHAP: l2g/explain.py, versions: pts/uv.lock). The engine reads `renderer` and `name`
+# (pos.huggingface.Asset); the l2g renderer reads the whole file (pos.huggingface.renderers.l2g.L2GFacts).
+renderer: l2g
+name: L2G model
+card_template: card.md.j2
+# the card's usage example; its `REPO_ID = '...'` line is set to the repo published to
+usage: usage.py
+license: mit
+tags:
+  - sklearn
+  - skops
+  - xgboost
+  - tabular-classification
+  - genomics
+  - gwas
+  - fine-mapping
+  - gene-prioritization
+  - causal-gene
+  - open-targets
+# rows of the card's evaluation table: metrics.json key, model-index type and label;
+# model_index: also shown in the Hub's metrics panel
+metrics:
+  - {key: areaUnderROC, type: roc_auc, label: AUROC, model_index: true}
+  - {key: averagePrecision, type: average_precision, label: Average precision, model_index: true}
+  - {key: topOneAccuracy, type: accuracy, label: Top-1 accuracy, model_index: true}
+  - {key: f1, type: f1, label: F1 (weighted)}
+config:
+  label: goldStandardSet
+  id_columns: [credibleSetId, geneId, associationUnitId]
+  preprocessing:
+    dtype: float32
+    impute_credible_set_mean: [geneCount500kb, proteinGeneCount500kb]
+    impute_constant: 0.0
+  score_threshold: 0.05
+  shap:
+    background: shap_background.parquet
+    feature_perturbation: interventional
+    model_output: probability
+# exact versions; a pos test keeps them equal to pts/uv.lock
+requirements:
+  xgboost: 3.4.1
+  scikit-learn: 1.9.1
+  skops: 0.16.0
+  shap: 0.53.0
+  polars: 2.0.0
