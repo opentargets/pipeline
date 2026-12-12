@@ -16,8 +16,8 @@ COMMIT = re.compile(r'[0-9a-f]{40}')
 """A full commit SHA: Cloud Build fetches a commit only by its full SHA."""
 MIN_SHA_TAG = 7
 """The shortest commit SHA prefix an image tag may be: shorter ones are shared by commits."""
-MEMBER_FOLDER = re.compile(r'pep/pipelines/([a-z][a-z0-9_]*)')
-"""The folder of a pep member, whose image is named after it."""
+MEMBER_FOLDER = re.compile(r'pep/pipelines/([a-z][a-z0-9_]*)(/.*)?')
+"""The folder of a pep member, or a folder inside it, whose image is named after the member."""
 RELEASE_TAG = re.compile(r'[a-z0-9][a-z0-9-]*@v[0-9][0-9A-Za-z.]*')
 """A release tag of the repository, such as `pep-ukb-ppp@v2026.12.10` or `pts@v27.3.0rc10`."""
 ARTIFACT_REGISTRY_IMAGE = re.compile(
@@ -121,7 +121,7 @@ class ImageBuild(BaseModel):
 
         1. A release ref `<package>@v<version>`: the image is `<package>:<version>`.
         2. A commit ref: the image tag is a prefix of the SHA, at least `MIN_SHA_TAG` long.
-        3. A pep member folder `pep/pipelines/<member>`: the image is `pep-<member in kebab case>`.
+        3. A pep member folder `pep/pipelines/<member>`, or one inside it: the image is `pep-<member in kebab case>`.
         """
         tag = self.image.rsplit(':', 1)[-1]
         package, _, version = self.ref.partition('@v')

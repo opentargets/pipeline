@@ -1,7 +1,7 @@
 """The release tags of the members: `pep release cut | latest <member>`, `pep release check <tag>…`, `check-refs`.
 
 A member is released by its agent: after a development PR merges, the agent runs
-`pep release cut <member>`, which tags the commit of that merge on the remote's main
+`pep release cut <member>`, which tags the member's newest development merge on the remote's main
 `pep-<kebab>@v<YYYY.M.D>`, with `.N` for a later release the same day (UTC), checks the tag
 and pushes it. A tag is valid when the tagged commit is on the remote's main and the member
 is at development in that commit. CI checks every pushed member tag again, and checks that
@@ -29,10 +29,11 @@ TAG_PREFIX = 'pep-'
 
 
 def cut(repo: Path, name: str, remote: str = 'origin', today: dt.date | None = None, git: Git = repository.git) -> str:
-    """Tag the development merge of the member `name` with its next release, check the tag and push it; return it.
+    """Tag the newest development merge of the member `name` with its next release, check the tag and push it.
 
-    The tagged commit is the one on the remote's main where the member last became
-    development. `today` is the day of the version, by default today in UTC.
+    The tagged commit is the newest on the remote's main that changed the member's folder
+    or DAG folder while the member was at development; return the tag. `today` is the day of
+    the version, by default today in UTC.
 
     Raises:
         ReleaseError: If the remote cannot be fetched, the member has no development merge
@@ -131,7 +132,12 @@ def check_refs(repo: Path, remote: str = 'origin', git: Git = repository.git) ->
         tags = git(repo, 'tag', '--list', f'{member.distribution}@v*').stdout.split()
         expected = latest_valid(repo, member, tags, remote, git)
         ref = pep_ref(config.read_text(), env) if config.exists() else None
-        if ref != expected:
+        if ref is None:
+            problems.append(
+                f'{DAGS}/{member.folder}/config.yaml: no {env} pep_ref found; set it as '
+                f'environments: {env}: scratchpad: pep_ref:, one key per line, indented by two spaces'
+            )
+        elif ref != expected:
             problems.append(
                 f'{DAGS}/{member.folder}/config.yaml: {env} pep_ref is {ref}, not the latest release {expected}'
             )
@@ -150,22 +156,18 @@ def pep_ref(config: str, env: str) -> str | None:
 
 
 def _development_merge(repo: Path, member: MemberName, remote: str, git: Git) -> str:
-    """The commit on the remote's main where `member` last became development.
+    """The newest commit on the remote's main that changed `member` while it was at development.
 
-    1. List the commits of the remote's main, first parents only, that change the status.
-    2. Walk them newest first, and keep the oldest of the newest run at development.
+    1. List the commits of the remote's main, first parents only, that change the member's
+       folder or its DAG folder, newest first; commits of other PRs are left out.
+    2. Return the first at which the member is at development: a code-only fix merged after
+       the move to development is included, and a later move to test is skipped.
     """
-    status = f'{PIPELINES}/{member.folder}/{STATUS_FILE}'
-    log = git(repo, 'log', '--first-parent', '--format=%H', f'{remote}/main', '--', status).stdout.split()
-    found = None
-    for sha in log:
-        if _phase_at(repo, member, sha, git) is Phase.DEVELOPMENT:
-            found = sha
-        elif found:
-            break
-    if found is None:
-        raise ReleaseError(f'{member.folder} has no development merge on {remote}/main to release')
-    return found
+    paths = [f'{PIPELINES}/{member.folder}/', f'{DAGS}/{member.folder}/']
+    log = git(repo, 'log', '--first-parent', '--format=%H', f'{remote}/main', '--', *paths).stdout.split()
+    if found := next((sha for sha in log if _phase_at(repo, member, sha, git) is Phase.DEVELOPMENT), None):
+        return found
+    raise ReleaseError(f'{member.folder} has no development merge on {remote}/main to release')
 
 
 def _phase_at(repo: Path, member: MemberName, sha: str, git: Git) -> Phase | None:

@@ -63,9 +63,10 @@ def test_a_build_ref_is_a_commit_or_a_release_tag(ref: str, accepted: bool) -> N
         (SHA, 'pep-finngen:3f9c2a1', 'is not the image of member folder'),
     ],
 )
-def test_an_image_that_does_not_name_the_ref_is_refused(ref: str, image: str, message: str) -> None:
+@pytest.mark.parametrize('folder', ['pep/pipelines/ukb_ppp', 'pep/pipelines/ukb_ppp/docker/batch'])
+def test_an_image_that_does_not_name_the_ref_is_refused(ref: str, image: str, message: str, folder: str) -> None:
     with pytest.raises(ValidationError, match=message):
-        ImageBuild(ref=ref, folder='pep/pipelines/ukb_ppp', image=f'{REGISTRY}/{image}')
+        ImageBuild(ref=ref, folder=folder, image=f'{REGISTRY}/{image}')
 
 
 @pytest.mark.parametrize(

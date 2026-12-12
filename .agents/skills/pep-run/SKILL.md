@@ -19,7 +19,7 @@ Each phase ends with a PR. A person approves it by merging.
    - Write the code in `src/pep_<member>/` and its tests in `test/`.
    - `make -C pep/pipelines/<member> dev test lint` until it passes.
    - Open the PR, then add the move with its number: `pep status advance <member> development --pr <n>`.
-   - After the merge: `pep release cut <member>`. It tags that merge, even when other PRs landed after it.
+   - After the merge: `pep release cut <member>`. It tags the newest merge that changed the member while it was at development, so a fix merged in a second PR is released too; other PRs' commits are left out.
 3. **test**
    - Write the staging DAG (see *Writing the DAG*), with `pep_ref` set to the latest release tag.
    - Run it on the test environment.
@@ -131,7 +131,7 @@ Example of both, with a step on each runner: `scripts/tests/fixtures/e2e_demo/` 
 
 - The image is named after the member, `pep-<kebab>`; the build refuses an image that does not name its ref.
 - An image tag is built once: new code needs a new commit or release.
-- CI checks that a member at `test` or `prod` runs its latest release in that environment.
+- CI checks that a member at `test` or `prod` runs its latest release in that environment. It reads the `pep_ref` key of `environments: <env>: scratchpad:`, written one key per line with two-space indents, as above.
 
 ## Environment and dependencies
 

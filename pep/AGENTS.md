@@ -23,7 +23,7 @@ datasource → member (pep) → outputs in GCS → pis input → pts → pos
 3. [files] `facts.md`, `decisions.md` and `status.toml` exist in every member, in every phase.
 4. [phases] The phases are due-diligence, development, test and prod, each reached by its own approved PR; from test a member may return to development, and from prod to any earlier phase.
 5. [makefile] From development on, a member has a `Makefile`, and CI runs its `dev`, `test` and `lint` targets on every PR that touches it.
-6. [release] After a development PR merges, the agent runs `pep release cut <member>`, which tags that merge on main `pep-<kebab>@v<date>`; CI checks every pushed member tag, and that test and prod run the latest release.
+6. [release] After a development PR merges, the agent runs `pep release cut <member>`, which tags the member's newest development merge on main `pep-<kebab>@v<date>`; CI checks every pushed member tag, and that test and prod run the latest release as `pep_ref`.
 7. [tools] pep-tools runs on the Python standard library alone.
 
 ## The three parts

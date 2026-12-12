@@ -3,5 +3,5 @@
 3:files:`facts.md`, `decisions.md` and `status.toml` exist in every member, in every phase.:pep/AGENTS.md
 4:phases:The phases are due-diligence, development, test and prod, each reached by its own approved PR; from test a member may return to development, and from prod to any earlier phase.:pep/AGENTS.md
 5:makefile:From development on, a member has a `Makefile`, and CI runs its `dev`, `test` and `lint` targets on every PR that touches it.:pep/AGENTS.md
-6:release:After a development PR merges, the agent runs `pep release cut <member>`, which tags that merge on main `pep-<kebab>@v<date>`; CI checks every pushed member tag, and that test and prod run the latest release.:pep/AGENTS.md
+6:release:After a development PR merges, the agent runs `pep release cut <member>`, which tags the member's newest development merge on main `pep-<kebab>@v<date>`; CI checks every pushed member tag, and that test and prod run the latest release as `pep_ref`.:pep/AGENTS.md
 7:tools:pep-tools runs on the Python standard library alone.:pep/AGENTS.md

@@ -117,6 +117,25 @@ def test_cut_tags_the_development_merge_with_the_next_release_and_pushes_it(repo
     assert {f'refs/tags/{TAG}', f'refs/tags/{TAG}.1'} <= set(git(repo, 'ls-remote', '--tags', 'origin').split())
 
 
+def merge_code(repo: Path, text: str) -> str:
+    """Merge a PR that changes only the member's code, which stays at development; return the merge."""
+    (repo / 'pep' / 'pipelines' / 'ukb_ppp' / 'code.py').write_text(text)
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-q', '-m', f'ukb_ppp code {text}')
+    git(repo, 'push', '-q', 'origin', 'HEAD:main')
+    return git(repo, 'rev-parse', 'HEAD').strip()
+
+
+def test_a_fix_merged_after_the_development_merge_is_released(repo: Path) -> None:
+    assert cut(repo, 'ukb_ppp', today=DAY) == TAG
+    fix = merge_code(repo, 'v2')
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'another PR lands on main')
+    git(repo, 'push', '-q', 'origin', 'HEAD:main')
+    assert cut(repo, 'ukb_ppp', today=DAY) == f'{TAG}.1'
+    assert git(repo, 'rev-parse', f'{TAG}.1^{{commit}}').strip() == fix
+    assert git(repo, 'show', f'{TAG}.1:pep/pipelines/ukb_ppp/code.py') == 'v2'
+
+
 def test_a_development_merge_is_released_once(repo: Path) -> None:
     cut(repo, 'ukb_ppp', today=DAY)
     with pytest.raises(ReleaseError, match=f'released already at \\w+, its development merge, as {TAG}'):
