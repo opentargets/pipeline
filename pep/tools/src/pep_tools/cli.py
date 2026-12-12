@@ -5,7 +5,6 @@ current folder.
 """
 
 import argparse
-import datetime as dt
 import sys
 from pathlib import Path
 
@@ -26,7 +25,7 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
             case 'scaffold', _:
                 return _scaffold(repo, args.name, args.add_pts, lock)
             case 'status', 'advance':
-                path = status.advance(repo, args.name, args.phase, args.pr, args.merged)
+                path = status.advance(repo, args.name, args.phase, args.pr)
                 moved = status.Status.from_toml(path.read_text())
                 print(f'{path.relative_to(repo).as_posix()}: {moved.member} moved to {moved.phase}')  # noqa: T201
                 return 0
@@ -37,6 +36,8 @@ def main(argv: list[str] | None = None, lock: scaffold.Lock | None = None) -> in
             case 'release', 'latest':
                 print(release.latest(repo, args.name, args.remote))  # noqa: T201
                 return 0
+            case 'release', 'check-refs':
+                return _report(release.check_refs(repo, args.remote), 'member(s) at test or prod')
             case 'release', 'check':
                 problems = [p for tag in args.tags for p in release.check_tag(repo, tag, args.remote)]
                 return _report(CheckResult(len(args.tags), tuple(problems)), 'release tag(s)')
@@ -71,8 +72,7 @@ def parser() -> argparse.ArgumentParser:
     advance_parser = status_commands.add_parser('advance', parents=[repo_option], help='move a member to a phase')
     advance_parser.add_argument('name', help='name of the member, e.g. ukb_ppp')
     advance_parser.add_argument('phase', type=status.Phase, choices=list(status.Phase), help='the phase to move to')
-    advance_parser.add_argument('--pr', type=int, help='number of the PR that makes the move')
-    advance_parser.add_argument('--merged', type=dt.date.fromisoformat, help='day of the merge (default: today)')
+    advance_parser.add_argument('--pr', type=_positive, help='number of the PR that makes the move')
     release_parser = commands.add_parser('release', help='cut, find and check the release tags of the members')
     release_commands = release_parser.add_subparsers(dest='action', required=True)
     release_cut = release_commands.add_parser(
@@ -86,6 +86,10 @@ def parser() -> argparse.ArgumentParser:
     release_latest.add_argument('name', help='name of the member, e.g. ukb_ppp')
     release_latest.add_argument('--remote', default='origin', help='the remote to fetch the tags from')
     release_check = release_commands.add_parser('check', parents=[repo_option], help='check member release tags')
+    refs_check = release_commands.add_parser(
+        'check-refs', parents=[repo_option], help='check each member at test or prod runs its latest release'
+    )
+    refs_check.add_argument('--remote', default='origin', help='the remote whose main the releases must be on')
     release_check.add_argument('tags', nargs='+', help='release tags, e.g. pep-ukb-ppp@v2026.12.11')
     release_check.add_argument('--remote', default='origin', help='the remote whose main the tags must be on')
     expectations_parser = commands.add_parser(
@@ -122,6 +126,17 @@ def _expectations(repo: Path, check: bool, write: bool) -> int:
     for point in expectations.extract(repo):
         print(point.line)  # noqa: T201
     return 0
+
+
+def _positive(value: str) -> int:
+    """A PR number: a positive integer.
+
+    >>> _positive('12')
+    12
+    """
+    if not value.isdigit() or int(value) < 1:
+        raise argparse.ArgumentTypeError(f'{value!r} is not a positive integer')
+    return int(value)
 
 
 def _report(result: CheckResult, counted: str | None) -> int:

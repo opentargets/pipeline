@@ -10,7 +10,6 @@ with an optional history of the moves:
     [[history]]
     phase = "development"
     pr = 312
-    merged = 2026-12-11
 
 The phases run due-diligence, development, test, prod. A member starts at due-diligence
 and moves one phase forward per approved PR; from test it may return to development, and
@@ -22,7 +21,6 @@ Nothing checks what the files hold.
 
 from __future__ import annotations
 
-import datetime as dt
 import tomllib
 from dataclasses import dataclass
 from enum import StrEnum
@@ -34,7 +32,7 @@ from pep_tools.checks import CheckResult
 from pep_tools.errors import InvalidMemberNameError, InvalidStatusError, InvalidTableError, MemberNotFoundError
 from pep_tools.names import MemberName
 from pep_tools.repository import DAGS, FILES, MAKEFILE, PIPELINES, STATUS_FILE, Git
-from pep_tools.tables import array, choice, date, keys, positive_integer, string
+from pep_tools.tables import array, choice, keys, positive_integer, string
 
 
 class Phase(StrEnum):
@@ -92,16 +90,14 @@ class Phase(StrEnum):
 class Move:
     """A move of a member to a phase, by an approved PR.
 
-    >>> Move(Phase.DEVELOPMENT, pr=312, merged=dt.date(2026, 12, 11)).pr
+    >>> Move(Phase.DEVELOPMENT, pr=312).pr
     312
     """
 
     phase: Phase
     """The phase the PR moved the member to."""
     pr: int | None
-    """Number of the PR, when known."""
-    merged: dt.date
-    """Day the PR was merged."""
+    """Number of the PR, when known; git records the day it merged."""
 
 
 @dataclass(frozen=True)
@@ -149,22 +145,19 @@ class Status:
     def to_toml(self) -> str:
         r"""The status as TOML.
 
-        >>> move = Move(Phase.DEVELOPMENT, 12, dt.date(2026, 12, 11))
-        >>> print(Status('ukb_ppp', Phase.DEVELOPMENT, (move,)).to_toml())
+        >>> print(Status('ukb_ppp', Phase.DEVELOPMENT, (Move(Phase.DEVELOPMENT, 12),)).to_toml())
         member = "ukb_ppp"
         phase = "development"
         <BLANKLINE>
         [[history]]
         phase = "development"
         pr = 12
-        merged = 2026-12-11
         <BLANKLINE>
         """
         lines = [f'member = "{self.member}"', f'phase = "{self.phase}"']
         for move in self.history:
             lines += ['', '[[history]]', f'phase = "{move.phase}"']
             lines += [f'pr = {move.pr}'] if move.pr is not None else []
-            lines += [f'merged = {move.merged}']
         return '\n'.join(lines) + '\n'
 
 
@@ -230,14 +223,15 @@ def check(repo: Path, base: str | None = None, git: Git = repository.git) -> Che
     return CheckResult(valid, tuple(sorted(problems)))
 
 
-def advance(repo: Path, name: str, phase: Phase, pr: int | None = None, merged: dt.date | None = None) -> Path:
-    """Move the member `name` to `phase`, recording the move by PR `pr` merged on `merged` (default today, UTC).
+def advance(repo: Path, name: str, phase: Phase, pr: int | None = None) -> Path:
+    """Move the member `name` to `phase`, recording the move by PR `pr`, and return the path of the status file.
 
-    Return the path of the status file.
+    The new status is read back from its TOML before the file is written, so a move that
+    fails leaves the file as it was.
 
     Raises:
         MemberNotFoundError: If the member has no status file.
-        InvalidStatusError: If the member cannot move from its phase to `phase` in one PR.
+        InvalidStatusError: If the member cannot move from its phase to `phase` in one PR, or the move is invalid.
     """
     path = repo / PIPELINES / MemberName.of(name).folder / STATUS_FILE
     if not path.exists():
@@ -245,8 +239,9 @@ def advance(repo: Path, name: str, phase: Phase, pr: int | None = None, merged: 
     current = Status.from_toml(path.read_text())
     if not current.phase.reaches(phase):
         raise InvalidStatusError(f'{name} cannot move from {current.phase} to {phase}: {_rule(current.phase)}')
-    moved = Status(current.member, phase, (*current.history, Move(phase, pr, merged or dt.datetime.now(dt.UTC).date())))
-    path.write_text(moved.to_toml())
+    text = Status(current.member, phase, (*current.history, Move(phase, pr))).to_toml()
+    Status.from_toml(text)
+    path.write_text(text)
     return path
 
 
@@ -304,14 +299,12 @@ def _rule(phase: Phase) -> str:
 def _move(entry: Any) -> Move:
     """The move in a history `entry`.
 
-    >>> _move({'phase': 'test', 'merged': dt.date(2026, 12, 11)}).pr is None
+    >>> _move({'phase': 'test'}).pr is None
     True
     """
     if not isinstance(entry, dict):
         raise InvalidTableError('each history entry must be a table')
-    keys(entry, required={'phase', 'merged'}, optional={'pr'})
+    keys(entry, required={'phase'}, optional={'pr'})
     return Move(
-        choice(entry['phase'], Phase, 'phase'),
-        positive_integer(entry['pr'], 'history pr') if 'pr' in entry else None,
-        date(entry['merged'], 'history merged'),
+        choice(entry['phase'], Phase, 'phase'), positive_integer(entry['pr'], 'history pr') if 'pr' in entry else None
     )

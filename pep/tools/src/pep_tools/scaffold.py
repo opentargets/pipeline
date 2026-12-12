@@ -220,12 +220,12 @@ def scaffold(repo: Path, name: str, add_pts: bool = False, lock: Lock | None = N
 
 
 def _add_to_workspace(repo: Path, name: str) -> str | None:
-    """The folder entry of the pep `name` left to add by hand, once the VS Code workspace has it if it can.
+    """The folder entry of the member `name` to add by hand, or None once the VS Code workspace holds it.
 
-    The pep goes in as a root folder before the repository root. The workspace file is
-    edited as text, so its comments, line endings and indentation stay as they are. The
-    entry is None when the folder was added or was there, and the entry text when the file
-    has no repository root folder.
+    The member goes in as a root folder before the repository root. The workspace file is
+    edited as text, so its comments, line endings and indentation stay as they are. The edit
+    is made only when the root folder is an object of its own, opened by a `{` line inside
+    `"folders"`; any other layout (one line, `[{`) is left alone and the entry returned.
     """
     path = repo / WORKSPACE
     entry_path = f'{PIPELINES}/{name}'
@@ -238,8 +238,11 @@ def _add_to_workspace(repo: Path, name: str) -> str | None:
     opening = (
         next((i for i in range(anchor - 1, -1, -1) if code[i].strip() == '{'), None) if anchor is not None else None
     )
+    folders = next((i for i, line in enumerate(code) if '"folders"' in line), None)
     entry = FOLDER_ENTRY.format(name=name, path=entry_path)
-    if opening is None:
+    if anchor is None or opening is None or folders is None or not folders < opening:
+        return entry
+    if any(brace in line for line in code[opening + 1 : anchor] for brace in '{}'):
         return entry
     indent = lines[opening][: len(lines[opening]) - len(lines[opening].lstrip())]
     unit = '\t' if indent.startswith('\t') or not indent else indent[: len(indent) // 2] or '  '

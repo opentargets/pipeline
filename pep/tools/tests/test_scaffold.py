@@ -1,5 +1,6 @@
 """Tests for scaffolding a pep: `pep scaffold <name> [--add-pts]`."""
 
+import os
 import re
 import subprocess
 import tomllib
@@ -168,6 +169,7 @@ def test_the_command_line_rejects_a_name_that_is_not_snake_case(repo: Path, caps
     assert capsys.readouterr().err == "pep: 'UkbPpp' is not a snake_case name, e.g. ukb_ppp\n"
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason='root writes a read-only file, so the edit does not fail')
 def test_a_failed_workspace_edit_leaves_no_partial_pep(repo: Path) -> None:
     workspace = repo / 'pipeline.code-workspace'
     workspace.chmod(0o444)
@@ -247,3 +249,19 @@ def test_an_existing_workspace_entry_with_other_spacing_is_kept(repo: Path) -> N
 def test_the_name_of_pep_tools_is_reserved(repo: Path) -> None:
     with pytest.raises(InvalidMemberNameError, match="'tools' is reserved"):
         scaffold(repo, 'tools', lock=fake_lock)
+
+
+@pytest.mark.parametrize(
+    'layout',
+    [
+        '{"folders": [{"name": "pipeline (root)", "path": "."}]}\n',
+        '{\n\t"folders": [{\n\t\t"name": "pipeline (root)",\n\t\t"path": "."\n\t}]\n}\n',
+    ],
+)
+def test_a_workspace_layout_the_scaffold_cannot_edit_is_left_alone(
+    repo: Path, layout: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / 'pipeline.code-workspace').write_text(layout)
+    assert main(['scaffold', 'ukb_ppp', '--repo', str(repo)], lock=fake_lock) == 0
+    assert (repo / 'pipeline.code-workspace').read_text() == layout
+    assert '"path": "pep/pipelines/ukb_ppp"' in capsys.readouterr().out

@@ -1,6 +1,5 @@
 """Tests for the structure of the members: `pep status [check [--base <rev>] | advance]`."""
 
-import datetime as dt
 import subprocess
 from pathlib import Path
 
@@ -10,8 +9,6 @@ from pep_tools.cli import main
 from pep_tools.errors import InvalidStatusError, MemberNotFoundError
 from pep_tools.repository import DAGS
 from pep_tools.status import Phase, Status, advance, check
-
-DAY = dt.date(2026, 12, 11)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -162,16 +159,16 @@ def test_an_unknown_base_is_reported(repo: Path) -> None:
 
 def test_advance_writes_the_phase_and_a_history_entry(repo: Path) -> None:
     member(repo)
-    path = advance(repo, 'ukb_ppp', Phase.DEVELOPMENT, pr=12, merged=DAY)
+    path = advance(repo, 'ukb_ppp', Phase.DEVELOPMENT, pr=12)
     status = Status.from_toml(path.read_text())
     assert status.phase == Phase.DEVELOPMENT
-    assert [(m.phase, m.pr, m.merged) for m in status.history] == [(Phase.DEVELOPMENT, 12, DAY)]
+    assert [(m.phase, m.pr) for m in status.history] == [(Phase.DEVELOPMENT, 12)]
 
 
 def test_advance_back_from_prod_keeps_the_history(repo: Path) -> None:
     member(repo, 'prod')
-    advance(repo, 'ukb_ppp', Phase.DEVELOPMENT, merged=DAY)
-    path = advance(repo, 'ukb_ppp', Phase.TEST, merged=DAY)
+    advance(repo, 'ukb_ppp', Phase.DEVELOPMENT)
+    path = advance(repo, 'ukb_ppp', Phase.TEST)
     status = Status.from_toml(path.read_text())
     assert [(m.phase, m.pr) for m in status.history] == [(Phase.DEVELOPMENT, None), (Phase.TEST, None)]
 
@@ -197,3 +194,12 @@ def test_the_command_line_checks_advances_and_summarises(repo: Path, capsys: pyt
     assert 'needs a Makefile' in capsys.readouterr().err
     assert main(['status', '--repo', str(repo)]) == 0
     assert capsys.readouterr().out.splitlines()[1].split() == ['ukb_ppp', 'development']
+
+
+def test_a_pr_number_below_one_is_refused_and_the_status_kept(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    status = member(repo) / 'status.toml'
+    before = status.read_text()
+    with pytest.raises(SystemExit):
+        main(['status', 'advance', 'ukb_ppp', 'development', '--pr', '0', '--repo', str(repo)])
+    assert "'0' is not a positive integer" in capsys.readouterr().err
+    assert status.read_text() == before

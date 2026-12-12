@@ -8,7 +8,7 @@ import pytest
 
 from pep_tools.cli import main
 from pep_tools.errors import ReleaseError
-from pep_tools.release import check_tag, cut, latest
+from pep_tools.release import check_refs, check_tag, cut, latest
 
 TAG = 'pep-ukb-ppp@v2026.12.11'
 DAY = dt.date(2026, 12, 11)
@@ -57,9 +57,11 @@ def test_a_tag_of_another_form_is_refused(repo: Path, tag: str) -> None:
     assert check_tag(repo, tag) == [f'{tag} is not pep-<kebab>@v<YYYY.M.D>[.N], e.g. pep-ukb-ppp@v2026.12.9']
 
 
-def test_a_tag_naming_no_member_is_refused(repo: Path) -> None:
+def test_a_tag_naming_no_member_at_its_commit_is_refused(repo: Path) -> None:
+    git(repo, 'tag', 'pep-finngen@v2026.12.11')
+    sha = git(repo, 'rev-parse', 'HEAD').strip()
     assert check_tag(repo, 'pep-finngen@v2026.12.11') == [
-        'pep-finngen@v2026.12.11 names no member: no folder under pep/pipelines/ is pep-finngen'
+        f'pep-finngen@v2026.12.11 names no member at {sha[:7]}: pep/pipelines/finngen/status.toml is missing'
     ]
 
 
@@ -95,21 +97,50 @@ def test_the_command_line_checks_each_tag(repo: Path, capsys: pytest.CaptureFixt
     assert 'pep-ukb-ppp@v2026.12.12 is not a tag of the repository' in capsys.readouterr().err
 
 
-def test_cut_tags_main_with_the_next_release_and_pushes_it(repo: Path) -> None:
+def develop_again(repo: Path) -> str:
+    """Move the member through test and back to development on the remote's main; return that merge."""
+    phase(repo, 'test')
+    sha = phase(repo, 'development')
+    git(repo, 'push', '-q', 'origin', 'HEAD:main')
+    return sha
+
+
+def test_cut_tags_the_development_merge_with_the_next_release_and_pushes_it(repo: Path) -> None:
+    merge = git(repo, 'rev-parse', 'HEAD').strip()
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'another PR lands on main')
+    git(repo, 'push', '-q', 'origin', 'HEAD:main')
     assert cut(repo, 'ukb_ppp', today=DAY) == TAG
+    assert git(repo, 'rev-parse', f'{TAG}^{{commit}}').strip() == merge
+    second = develop_again(repo)
     assert cut(repo, 'ukb_ppp', today=DAY) == f'{TAG}.1'
-    remote = git(repo, 'ls-remote', '--tags', 'origin').split()
-    assert {f'refs/tags/{TAG}', f'refs/tags/{TAG}.1'} <= set(remote)
-    assert git(repo, 'rev-parse', f'{TAG}^{{commit}}') == git(repo, 'rev-parse', 'origin/main')
+    assert git(repo, 'rev-parse', f'{TAG}.1^{{commit}}').strip() == second
+    assert {f'refs/tags/{TAG}', f'refs/tags/{TAG}.1'} <= set(git(repo, 'ls-remote', '--tags', 'origin').split())
 
 
-def test_cut_refuses_a_member_not_at_development_and_leaves_no_tag(repo: Path) -> None:
+def test_a_development_merge_is_released_once(repo: Path) -> None:
+    cut(repo, 'ukb_ppp', today=DAY)
+    with pytest.raises(ReleaseError, match=f'released already at \\w+, its development merge, as {TAG}'):
+        cut(repo, 'ukb_ppp', today=DAY)
+
+
+def test_a_release_forgotten_before_the_move_to_test_is_still_cut_at_the_development_merge(repo: Path) -> None:
+    merge = git(repo, 'rev-parse', 'HEAD').strip()
     phase(repo, 'test')
     git(repo, 'push', '-q', 'origin', 'HEAD:main')
-    with pytest.raises(ReleaseError, match='where ukb_ppp is at test'):
+    assert cut(repo, 'ukb_ppp', today=DAY) == TAG
+    assert git(repo, 'rev-parse', f'{TAG}^{{commit}}').strip() == merge
+
+
+def test_a_member_never_at_development_has_nothing_to_cut(tmp_path: Path) -> None:
+    origin, repo = tmp_path / 'origin.git', tmp_path / 'repo'
+    git(tmp_path, 'init', '-q', '--bare', '-b', 'main', str(origin))
+    git(tmp_path, 'clone', '-q', str(origin), str(repo))
+    git(repo, 'config', 'user.email', 'pep@opentargets.org')
+    git(repo, 'config', 'user.name', 'pep')
+    phase(repo, 'due-diligence')
+    git(repo, 'push', '-q', 'origin', 'HEAD:main')
+    with pytest.raises(ReleaseError, match='ukb_ppp has no development merge on origin/main'):
         cut(repo, 'ukb_ppp', today=DAY)
-    assert git(repo, 'tag', '--list', 'pep-ukb-ppp@v*') == ''
-    assert 'pep-ukb-ppp' not in git(repo, 'ls-remote', '--tags', 'origin')
 
 
 def test_cut_on_the_command_line(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -126,19 +157,42 @@ def test_a_failed_push_keeps_no_tag_here(repo: Path) -> None:
 
 def test_a_stale_local_tag_gives_way_to_the_remote_one(repo: Path) -> None:
     assert cut(repo, 'ukb_ppp', today=DAY) == TAG
+    develop_again(repo)
     git(repo, 'tag', '-f', TAG, 'HEAD~1')
     assert cut(repo, 'ukb_ppp', today=DAY) == f'{TAG}.1'
-    assert git(repo, 'rev-parse', f'{TAG}^{{commit}}') == git(repo, 'rev-parse', 'origin/main')
 
 
-def test_latest_is_the_highest_date_version_on_the_remote(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    for day in (dt.date(2026, 12, 9), DAY, DAY):
-        cut(repo, 'ukb_ppp', today=day)
-    assert latest(repo, 'ukb_ppp') == f'{TAG}.1'
+def test_latest_is_the_highest_valid_release_on_the_remote(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    cut(repo, 'ukb_ppp', today=dt.date(2026, 12, 9))
+    develop_again(repo)
+    cut(repo, 'ukb_ppp', today=DAY)
+    git(repo, 'checkout', '-q', '-b', 'unmerged')
+    phase(repo, 'development')
+    git(repo, 'tag', 'pep-ukb-ppp@v2026.12.30')
+    git(repo, 'push', '-q', 'origin', 'refs/tags/pep-ukb-ppp@v2026.12.30')
+    git(repo, 'tag', 'pep-ukb-ppp@v2026.12.31')
+    assert latest(repo, 'ukb_ppp') == TAG
     assert main(['release', 'latest', 'ukb_ppp', '--repo', str(repo)]) == 0
-    assert capsys.readouterr().out == f'{TAG}.1\n'
+    assert capsys.readouterr().out == f'{TAG}\n'
 
 
 def test_latest_of_a_member_without_a_release_is_an_error(repo: Path) -> None:
-    with pytest.raises(ReleaseError, match='ukb_ppp has no release'):
+    with pytest.raises(ReleaseError, match='ukb_ppp has no valid release on origin'):
         latest(repo, 'ukb_ppp')
+
+
+def test_each_member_at_test_or_prod_runs_its_latest_release(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    cut(repo, 'ukb_ppp', today=DAY)
+    phase(repo, 'test')
+    dag = repo / 'orchestration' / 'src' / 'orchestration' / 'dags' / 'ukb_ppp'
+    dag.mkdir(parents=True)
+    config = (
+        "environments:\n  prod:\n    scratchpad:\n      pep_ref: ''\n  test:\n    scratchpad:\n      pep_ref: {ref}\n"
+    )
+    (dag / 'config.yaml').write_text(config.format(ref=TAG))
+    assert check_refs(repo).problems == ()
+    (dag / 'config.yaml').write_text(config.format(ref="'0123456789abcdef0123456789abcdef01234567'"))
+    assert main(['release', 'check-refs', '--repo', str(repo)]) == 1
+    assert f'test pep_ref is 0123456789abcdef0123456789abcdef01234567, not the latest release {TAG}' in (
+        capsys.readouterr().err
+    )

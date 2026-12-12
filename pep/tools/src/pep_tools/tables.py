@@ -4,7 +4,6 @@
 'ukb_ppp'
 """
 
-import datetime as dt
 from enum import StrEnum
 from typing import Any
 
@@ -70,15 +69,4 @@ def positive_integer(value: Any, key: str) -> int:
     """
     if type(value) is not int or value <= 0:
         raise InvalidTableError(f'{key} must be a positive integer, not {value!r}')
-    return value
-
-
-def date(value: Any, key: str) -> dt.date:
-    """The TOML date `value` at `key`; a date with a time of day is none.
-
-    >>> date(dt.date(2026, 12, 10), 'merged')
-    datetime.date(2026, 12, 10)
-    """
-    if type(value) is not dt.date:
-        raise InvalidTableError(f'{key} must be a date, e.g. 2026-12-10, not {value!r}')
     return value
