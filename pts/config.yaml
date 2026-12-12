@@ -1432,7 +1432,7 @@ steps:
         store_uri: ${clinical_staging}/store
         input_release: '26.09'
         import_experiment_cache: ${clinical_staging}/store/moa_literature/seed/moa_literature_seed-2026-11-09.jsonl
-        import_for_tag: claude-opus-5-5-p15139b69
+        import_for_tag: claude-opus-5-5-pdce4f29a
         import_for_release: '26.09'
         min_seeded_share: 0.60
         max_compute: 4500
