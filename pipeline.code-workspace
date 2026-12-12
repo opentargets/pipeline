@@ -34,7 +34,8 @@
 			"**/.ruff_cache": true,
 			"*.egg-info": true,
 			"pis": true,
-			"pep": true,
+			"pep/tools": true,
+			"pep/pipelines": true,
 			"pts": true,
 			"orchestration": true,
 			"pos": true

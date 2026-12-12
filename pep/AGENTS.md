@@ -23,7 +23,7 @@ datasource → member (pep) → outputs in GCS → pis input → pts → pos
 3. [files] `facts.md`, `decisions.md` and `status.toml` exist in every member, in every phase.
 4. [phases] The phases are due-diligence, development, test and prod, each reached by its own approved PR; from test a member may return to development, and from prod to any earlier phase.
 5. [makefile] From development on, a member has a `Makefile`, and CI runs its `dev`, `test` and `lint` targets on every PR that touches it.
-6. [release] After a development PR merges, the agent runs `pep release cut <member>`, which tags main's commit `pep-<kebab>@v<date>`; CI checks every pushed member tag.
+6. [release] After a development PR merges, the agent runs `pep release cut <member>`, which tags that merge on main `pep-<kebab>@v<date>`; CI checks every pushed member tag, and that test and prod run the latest release.
 7. [tools] pep-tools runs on the Python standard library alone.
 
 ## The three parts
@@ -38,14 +38,14 @@ datasource → member (pep) → outputs in GCS → pis input → pts → pos
 
 | Phase | What the member holds when its PR merges |
 | --- | --- |
-| `due-diligence` | `facts.md`, `decisions.md`, `status.toml`: the investigation of the source. |
+| `due-diligence` | `facts.md`, `decisions.md`, `status.toml`: the investigation of the datasource. |
 | `development` | The code, its tests and the `Makefile`. A release is cut after the merge. |
 | `test` | The staging DAG at the latest release (`pep release latest <member>`), run on the test environment. |
 | `prod` | The same release on the prod environment, run after the merge. |
 
 - One phase forward per approved PR.
 - From `test`, back to `development`: a fix found in the test run, or a release forgotten.
-- From `prod`, back to any earlier phase: a new source release → `due-diligence`; a code
+- From `prod`, back to any earlier phase: a new datasource release → `due-diligence`; a code
   fix or a lock refresh → `development`; a DAG change → `test`.
 - Work after the prod run (data checks, cost, docs, output promotion, the pis or pts
   change) lands in PRs that keep the member at `prod`.
@@ -112,7 +112,7 @@ A pull request whose merge by a person moves a member to a phase.
 _Avoid_: gate PR
 
 **Return**:
-A move from prod back to an earlier phase.
+A move from test back to development, or from prod back to any earlier phase.
 _Avoid_: rerun (for the move), rollback
 
 **Release**:

@@ -13,20 +13,21 @@ Each phase ends with a PR. A person approves it by merging.
 
 1. **due-diligence**
    - `pep scaffold <member>`.
-   - Investigate the source. Write what you find in `facts.md`.
+   - Investigate the datasource. Write what you find in `facts.md`.
    - Save metadata collected from publications or supplements in `data/` as TSV, CSV, JSON or Parquet. Link it from `facts.md`.
 2. **development**
    - Write the code in `src/pep_<member>/` and its tests in `test/`.
    - `make -C pep/pipelines/<member> dev test lint` until it passes.
    - Open the PR, then add the move with its number: `pep status advance <member> development --pr <n>`.
-   - After the merge: `pep release cut <member>`.
+   - After the merge: `pep release cut <member>`. It tags that merge, even when other PRs landed after it.
 3. **test**
    - Write the staging DAG (see *Writing the DAG*), with `pep_ref` set to the latest release tag.
    - Run it on the test environment.
    - Put the run's report in the PR. `pep status advance <member> test --pr <n>`.
    - A fix found in the test run, or a release forgotten: move back to `development`, fix it, cut a new release.
 4. **prod**
-   - Point the prod environment at the same tag. `pep status advance <member> prod --pr <n>`.
+   - In the DAG config, set `env: prod`, the prod `pep_ref` and `image` to the same release as test, and the prod `output` to a new, empty folder.
+   - `pep status advance <member> prod --pr <n>`.
    - After the merge, run on prod. Report the results and the cost.
 5. **After prod:** data checks, docs, output promotion and the pis or pts change, in PRs that keep the status at `prod`.
 
@@ -46,7 +47,7 @@ Worked example: `make pep-e2e` runs every phase on a throwaway member, `e2e_demo
 pep/pipelines/<member>/
 ├── facts.md
 ├── decisions.md
-├── status.toml       # pep = "<member>", phase = "<phase>"
+├── status.toml       # member = "<member>", phase = "<phase>"
 ├── readme.md
 ├── Makefile          # dev, test, lint
 ├── pyproject.toml    # with uv.lock and ruff.toml
@@ -116,6 +117,8 @@ Both are `setup` entries.
 
   - Cloud Build builds it at the ref, and skips it when the image exists.
   - Batch and VM steps run `{{image}}`.
+  - Install git in the image when the lock pins git sources, as an up package does: `uv sync` fetches them.
+  - Sync the runtime dependencies only: `uv sync --frozen --no-default-groups`.
 
 Example of both, with a step on each runner: `scripts/tests/fixtures/e2e_demo/` (member code) and `scripts/tests/fixtures/e2e_demo_dag/` (its DAG). Copy their shape; they are test fixtures.
 
@@ -126,17 +129,20 @@ Example of both, with a step on each runner: `scripts/tests/fixtures/e2e_demo/` 
 | Before `test` | a pushed commit, full SHA, quoted | its short SHA |
 | `test` and `prod` | the latest release tag, `pep release latest <member>` | the tag's date version |
 
-An image tag is built once: new code needs a new commit or release.
+- The image is named after the member, `pep-<kebab>`; the build refuses an image that does not name its ref.
+- An image tag is built once: new code needs a new commit or release.
+- CI checks that a member at `test` or `prod` runs its latest release in that environment.
 
 ## Environment and dependencies
 
-Work inside the member folder, in its own environment:
+Work inside the member folder, in its own environment, with the uv the repository pins (the
+`uv_build` lower bound in `pep/tools/pyproject.toml`, today 0.13.13):
 
 ```sh
 cd pep/pipelines/<member>
-make dev                      # uv sync: the member's own .venv
-uv add polars                 # a package, into the member's lock
-uv add "pts @ git+https://github.com/opentargets/pipeline@pts%40v<version>#subdirectory=pts"   # an up package, at its release tag
+make dev                                   # uv sync: the member's own .venv
+uvx uv@0.13.13 add polars                  # a package, into the member's lock
+uvx uv@0.13.13 add "pts @ git+https://github.com/opentargets/pipeline@pts%40v<version>#subdirectory=pts"   # an up package
 uv run python -m pep_<member> --help
 ```
 

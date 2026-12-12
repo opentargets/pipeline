@@ -31,7 +31,7 @@ git -C "${src}" sparse-checkout set "${FOLDER}"
 retry git -C "${src}" fetch -q --depth 1 --filter=blob:none origin "${ref}"
 retry git -C "${src}" checkout -q FETCH_HEAD
 
-"${python}" -m uv export --quiet --project "${src}/${FOLDER}" --frozen --no-dev --no-editable \
+"${python}" -m uv export --quiet --project "${src}/${FOLDER}" --frozen --no-default-groups --no-editable \
     --format pylock.toml --no-emit-package pyspark --no-emit-package py4j --output-file "${src}/pylock.toml"
 retry "${python}" -m uv pip install --python "${python}" --no-break-system-packages \
     --preview-features pylock -r "${src}/pylock.toml"

@@ -41,13 +41,15 @@ jobs:
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
           pep_checks=false
           if [[ "$EVENT" == pull_request ]]; then
+            # every path a PR touches, both sides of a rename, unquoted
+            changed=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
             # a change to the pep guide or a pep skill tests pep-tools, whose tests check the documented commands
-            peps=$(git diff --name-only HEAD^1 HEAD \
+            peps=$(printf '%s\n' "$changed" \
               | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p; s#^orchestration/src/orchestration/dags/([^/]+)/.*#pipelines/\1#p; s#^(pep/AGENTS\.md|pep/EXPECTATIONS|\.agents/skills/pep-[^/]+/.*)$#tools#p' \
               | sort -u \
               | while read -r dir; do if [[ -f "pep/$dir/Makefile" ]]; then echo "$dir"; fi; done \
               | jq -Rcn '[inputs | {dir: ., name: (if . == "tools" then "pep-tools" else "pep-" + (ltrimstr("pipelines/") | gsub("_"; "-")) end)}]')
-            if git diff --name-only HEAD^1 HEAD | grep -qE '^(pep/|orchestration/src/orchestration/dags/|\.agents/skills/pep-)'; then
+            if grep -qE '^(pep/|orchestration/src/orchestration/dags/|\.agents/skills/pep-)' <<< "$changed"; then
               pep_checks=true
             fi
           else
@@ -235,6 +237,8 @@ jobs:
           prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
       - name: Check every member's files and phase move against the PR base
         run: uv run --frozen --project pep/tools --no-dev pep status check --base HEAD^1
+      - name: Check each member at test or prod runs its latest release
+        run: uv run --frozen --project pep/tools --no-dev pep release check-refs
       - name: Check the core points against pep/EXPECTATIONS
         run: uv run --frozen --project pep/tools --no-dev pep expectations --check
 

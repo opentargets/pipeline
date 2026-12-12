@@ -28,10 +28,10 @@ lint-%: %/pyproject.toml
 	@cd $* && uv run --frozen ruff check . && uv run --frozen ty check
 	@echo "lint completed for $*"
 
-# pep: pep-tools and each member are linted and tested in their own environment (pep/Makefile)
+# pep: pep-tools only; CI tests each member on its own, and make -C pep walks them all
 lint-pep:
-	@$(MAKE) --no-print-directory -C pep lint
-	@echo "lint completed for pep"
+	@$(MAKE) --no-print-directory -C pep/tools lint
+	@echo "lint completed for pep-tools"
 
 lint: versions $(addprefix lint-,$(COMPONENTS))  ## Run linter for all components
 	@echo "lint completed for all components"
@@ -44,8 +44,8 @@ test-%: dev-%
 	@echo "tests completed for $*"
 
 test-pep: dev-pep
-	@$(MAKE) --no-print-directory -C pep test
-	@echo "tests completed for pep"
+	@$(MAKE) --no-print-directory -C pep/tools test
+	@echo "tests completed for pep-tools"
 
 # the release scripts, on a throwaway git repository
 test-scripts:  ## Run the release script tests
@@ -75,8 +75,8 @@ dev-%: %/pyproject.toml .git/hooks/pre-commit
 	@echo "dev dependencies installed for $*"
 
 dev-pep: pep/tools/pyproject.toml .git/hooks/pre-commit
-	@$(MAKE) --no-print-directory -C pep dev
-	@echo "dev dependencies installed for pep"
+	@$(MAKE) --no-print-directory -C pep/tools dev
+	@echo "dev dependencies installed for pep-tools"
 
 dev: $(addprefix dev-,$(COMPONENTS))  ## Install dev dependencies for all components
 	@echo "dev dependencies installed for all components"

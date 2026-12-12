@@ -28,7 +28,9 @@ package suffix (`make test-pts`). Run `make dev` first: it installs every packag
 dependencies and the `prek` pre-commit hook. `make lint` runs `ruff check` and
 `ty check`, after checking ruff, ty and uv are pinned to one version everywhere.
 
-Run a package from inside its own directory; there is no root `pyproject.toml`:
+Run a package from inside its own directory; there is no root `pyproject.toml`. pep-tools is
+the exception: it checks the whole repository, so it runs from the root with
+`uv run --frozen --project pep/tools pep …`. For the other packages:
 
 ```sh
 cd pts && uv run pts --step <step>

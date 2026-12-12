@@ -8,7 +8,7 @@ on:
       - 'pis@v[0-9]+.[0-9]+.[0-9]+*'
       - 'pts@v[0-9]+.[0-9]+.[0-9]+*'
       - 'pos@v[0-9]+.[0-9]+.[0-9]+*'
-      - 'pep-*@v[0-9]+.[0-9]+.[0-9]+*'
+      - 'pep-*@*' # every member tag, so a malformed one fails here instead of passing unseen
 
 permissions:
   contents: read
