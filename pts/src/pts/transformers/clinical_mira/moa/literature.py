@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
+import polars_hash as plh
 from loguru import logger
 from otter.storage.synchronous.handle import StorageHandle
 
@@ -28,6 +29,11 @@ CUE = (
 MATCH_COLUMNS = ['pmid', 'pmcid', 'section', 'year', 'type', 'mappedId', 'label', 'text', 'isValid']
 CD_COLUMNS = ['parent', 'mappedId', 'pub', 'pmid', 'pmcid', 'section', 'year', 'label', 'text', 'h', 'cue', 'srank']
 HASH_SEED = 7
+
+
+def _sentence_hash(column: str) -> pl.Expr:
+    """xxhash64 of `column`, a null as the empty string: stable across polars versions, unlike `Expr.hash`."""
+    return plh.NonCryptographicHashingNameSpace(pl.col(column).fill_null('')).xxhash64(seed=HASH_SEED)
 
 
 def clinical_parents(drug_molecule: pl.DataFrame) -> pl.DataFrame:
@@ -78,7 +84,7 @@ def pass_file(match: pl.DataFrame, parents: pl.DataFrame) -> tuple[pl.DataFrame,
         ``CD_COLUMNS`` columns. ``gp`` holds the distinct ``pub``, ``h``, ``gene`` of valid gene mentions.
     """
     t = match.filter(pl.col('isValid') & pl.col('type').is_in(['CD', 'GP'])).with_columns(
-        pub=pl.coalesce('pmid', 'pmcid'), h=pl.col('text').hash(seed=HASH_SEED)
+        pub=pl.coalesce('pmid', 'pmcid'), h=_sentence_hash('text')
     )
     gp = t.filter(pl.col('type') == 'GP').select('pub', 'h', gene='mappedId').unique()
     cd = (
