@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 import google.auth
 import requests
 from airflow.providers.google.cloud.operators.cloud_build import CloudBuildCreateBuildOperator
+from google.auth.exceptions import RefreshError, TransportError
 from google.auth.transport.requests import AuthorizedSession
 
 from orchestration.utils.common import GCP_PROJECT_GENETICS
@@ -82,7 +83,8 @@ class BuildImageOperator(CloudBuildCreateBuildOperator):
     """The Cloud Build of an `ImageBuild`, skipped when Artifact Registry holds its image.
 
     `session` reaches the registry; the default uses the application default credentials
-    of the task. The task returns the image when it was there, and the build when it ran.
+    of the task, and ignores `gcp_conn_id` and `impersonation_chain`, which the build itself
+    uses. The task returns the image when it was there, and the build when it ran.
     """
 
     def __init__(self, *, image_build: ImageBuild, session: Session | None = None, **kwargs: Any) -> None:
@@ -132,7 +134,8 @@ def build_spec(build: ImageBuild) -> dict[str, Any]:
 def image_exists(image: str, session: Session | None = None, sleep: Callable[[float], None] = time.sleep) -> bool:
     """Whether Artifact Registry holds `image`: it answers 200 for its manifest, and 404 without it.
 
-    A lost connection, a timeout, a 429 or a 5xx is tried again, `REGISTRY_ATTEMPTS` times in
+    A lost connection, a timeout, a failed refresh of the credentials, a 429 or a 5xx is tried
+    again, `REGISTRY_ATTEMPTS` times in
     all, `sleep` waiting between tries; the build that may follow runs once.
 
     Raises:
@@ -145,7 +148,7 @@ def image_exists(image: str, session: Session | None = None, sleep: Callable[[fl
     for attempt in range(1, REGISTRY_ATTEMPTS + 1):
         try:
             response = registry.get(url, headers={'Accept': MANIFEST_TYPES}, timeout=REGISTRY_TIMEOUT)
-        except (requests.ConnectionError, requests.Timeout) as e:
+        except (requests.ConnectionError, requests.Timeout, TransportError, RefreshError) as e:
             failure = f'{type(e).__name__}: {e}'
         else:
             match response.status_code:

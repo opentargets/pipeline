@@ -5,14 +5,9 @@ from __future__ import annotations
 import re
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
-from orchestration.models.staging_dag.placeholders import (
-    RESERVED_PLACEHOLDERS,
-    TIMESTAMP_RE,
-    check_rendered,
-    stringify,
-)
+from orchestration.models.staging_dag.placeholders import RESERVED_PLACEHOLDERS, TIMESTAMP_RE, check_rendered
 
 EnvironmentName = Literal['prod', 'test']
 
@@ -57,13 +52,9 @@ class StagingEnvironment(BaseModel):
     output: str
     """Folder of the run: `<data bucket>/<env>/<timestamp>`, set for each run of the DAG."""
     scratchpad: dict[str, str] = {}
-    """Values of the other placeholders of the DAG config, such as a tool version or a cluster size."""
+    """Values of the other placeholders of the DAG config, such as a tool version or a cluster size.
 
-    @field_validator('scratchpad', mode='before')
-    @classmethod
-    def _stringify_scratchpad(cls, scratchpad: Any) -> Any:
-        """Read a number or a boolean as its string, the value of its placeholder."""
-        return {k: stringify(v) for k, v in scratchpad.items()} if isinstance(scratchpad, dict) else scratchpad
+    Each is a quoted string: YAML 1.1 reads an unquoted `0123456` as 42798 and `no` as false."""
 
     @model_validator(mode='after')
     def _validate_scratchpad(self) -> Self:

@@ -14,6 +14,10 @@ from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_val
 
 COMMIT = re.compile(r'[0-9a-f]{40}')
 """A full commit SHA: Cloud Build fetches a commit only by its full SHA."""
+MIN_SHA_TAG = 7
+"""The shortest commit SHA prefix an image tag may be: shorter ones are shared by commits."""
+MEMBER_FOLDER = re.compile(r'pep/pipelines/([a-z][a-z0-9_]*)')
+"""The folder of a pep member, whose image is named after it."""
 RELEASE_TAG = re.compile(r'[a-z0-9][a-z0-9-]*@v[0-9][0-9A-Za-z.]*')
 """A release tag of the repository, such as `pep-ukb-ppp@v2026.12.10` or `pts@v27.3.0rc10`."""
 ARTIFACT_REGISTRY_IMAGE = re.compile(
@@ -70,9 +74,10 @@ class SetupCopy(BaseModel):
 class ImageBuild(BaseModel):
     """A container image built from the Dockerfile of a repository folder, at a fixed ref.
 
-    The ref is a full commit SHA or a release tag, so it cannot move, and the image tag names
-    it: the release's version, or a prefix of the commit SHA. An image already in the registry
-    is therefore the image of that ref, and the build is skipped. The build context is the
+    The ref is a full commit SHA or a release tag, so it cannot move, and the image names it:
+    `<package>:<version>` for a release, a prefix of the SHA for a commit, and the member's
+    name for a pep member's folder. An image already in the registry is therefore the image of
+    that ref, and the build is skipped. The build context is the
     folder alone.
 
     Examples:
@@ -108,12 +113,27 @@ class ImageBuild(BaseModel):
             raise ValueError(f'image {self.image!r} has a tag with @, which a docker tag cannot hold: use the version')
         if not ARTIFACT_REGISTRY_IMAGE.fullmatch(self.image):
             raise ValueError(f'image {self.image!r} is not an Artifact Registry image with a tag other than latest')
-        tag = self.image.rsplit(':', 1)[-1]
-        if not (tag == self.ref.partition('@v')[2] or (COMMIT.fullmatch(self.ref) and self.ref.startswith(tag))):
-            raise ValueError(
-                f'image tag {tag!r} does not name ref {self.ref!r}: use the release version or a commit SHA prefix'
-            )
+        self._check_image_names_ref()
         return self
+
+    def _check_image_names_ref(self) -> None:
+        """Check the image names the ref it is built from, so a reused image is the image of this ref.
+
+        1. A release ref `<package>@v<version>`: the image is `<package>:<version>`.
+        2. A commit ref: the image tag is a prefix of the SHA, at least `MIN_SHA_TAG` long.
+        3. A pep member folder `pep/pipelines/<member>`: the image is `pep-<member in kebab case>`.
+        """
+        tag = self.image.rsplit(':', 1)[-1]
+        package, _, version = self.ref.partition('@v')
+        if COMMIT.fullmatch(self.ref):
+            if len(tag) < MIN_SHA_TAG or not self.ref.startswith(tag):
+                raise ValueError(
+                    f'image tag {tag!r} is not a prefix of commit {self.ref}, {MIN_SHA_TAG} characters or more'
+                )
+        elif (self.name, tag) != (package, version):
+            raise ValueError(f'image {self.name}:{tag} does not name ref {self.ref!r}: use {package}:{version}')
+        if (member := MEMBER_FOLDER.fullmatch(self.folder)) and self.name != f'pep-{member[1].replace("_", "-")}':
+            raise ValueError(f'image {self.name!r} is not the image of member folder {self.folder!r}')
 
     @property
     def revision(self) -> str:

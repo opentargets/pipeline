@@ -10,6 +10,7 @@ import pytest
 import requests
 from airflow.providers.google.cloud.operators.cloud_build import CloudBuildCreateBuildOperator
 from airflow.sdk import DAG, BaseOperator
+from google.auth.exceptions import TransportError
 from pydantic import ValidationError
 
 from orchestration.dags.config.staging_pipeline import StagingDagConfig
@@ -25,8 +26,9 @@ REGISTRY = 'europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep'
 
 
 def image_of(ref: str) -> str:
-    """The image whose tag names `ref`: the release version, or the commit's short SHA."""
-    return f'{REGISTRY}/pep-ukb-ppp:{ref.partition("@v")[2] or ref[:7]}'
+    """The image that names `ref`: `<package>:<version>` for a release, `pep-ukb-ppp:<short SHA>` for a commit."""
+    package, _, version = ref.partition('@v')
+    return f'{REGISTRY}/{package}:{version}' if version else f'{REGISTRY}/pep-ukb-ppp:{ref[:7]}'
 
 
 @pytest.mark.parametrize(
@@ -42,20 +44,28 @@ def image_of(ref: str) -> str:
     ],
 )
 def test_a_build_ref_is_a_commit_or_a_release_tag(ref: str, accepted: bool) -> None:
+    folder = 'pts' if ref.startswith('pts@') else 'pep/pipelines/ukb_ppp'
     if accepted:
-        assert ImageBuild(ref=ref, folder='pep/pipelines/ukb_ppp', image=image_of(ref)).ref == ref
+        assert ImageBuild(ref=ref, folder=folder, image=image_of(ref)).ref == ref
     else:
         with pytest.raises(ValidationError, match='is not a full commit SHA or a release tag'):
             ImageBuild(ref=ref, folder='pep/pipelines/ukb_ppp', image=IMAGE)
 
 
 @pytest.mark.parametrize(
-    ('ref', 'tag'),
-    [('pep-ukb-ppp@v2026.12.11', '2026.12.10'), ('pep-ukb-ppp@v2026.12.11', '3f9c2a1'), (SHA, 'cafe123')],
+    ('ref', 'image', 'message'),
+    [
+        ('pep-ukb-ppp@v2026.12.11', 'pep-ukb-ppp:2026.12.10', 'does not name ref'),
+        ('pep-ukb-ppp@v2026.12.11', 'pep-ukb-ppp:3f9c2a1', 'does not name ref'),
+        ('pep-finngen@v2026.12.11', 'pep-ukb-ppp:2026.12.11', 'does not name ref'),
+        (SHA, 'pep-ukb-ppp:cafe123', 'is not a prefix of commit'),
+        (SHA, 'pep-ukb-ppp:3f9c', 'is not a prefix of commit'),
+        (SHA, 'pep-finngen:3f9c2a1', 'is not the image of member folder'),
+    ],
 )
-def test_an_image_tag_that_does_not_name_the_ref_is_refused(ref: str, tag: str) -> None:
-    with pytest.raises(ValidationError, match=f'image tag {tag!r} does not name ref'):
-        ImageBuild(ref=ref, folder='pep/pipelines/ukb_ppp', image=f'{REGISTRY}/pep-ukb-ppp:{tag}')
+def test_an_image_that_does_not_name_the_ref_is_refused(ref: str, image: str, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        ImageBuild(ref=ref, folder='pep/pipelines/ukb_ppp', image=f'{REGISTRY}/{image}')
 
 
 @pytest.mark.parametrize(
@@ -145,7 +155,7 @@ class FlakySession:
 
 
 def test_a_temporary_registry_failure_is_tried_again() -> None:
-    session = FlakySession([requests.ConnectionError('reset'), 503], status_code=404)
+    session = FlakySession([requests.ConnectionError('reset'), TransportError('metadata')], status_code=404)
     assert image_exists(IMAGE, session, sleep=session.sleeps.append) is False
     assert session.sleeps == [5.0, 10.0]
 
@@ -268,7 +278,7 @@ def test_two_builds_whose_task_ids_clash_are_rejected(tmp_path: Path) -> None:
     clash = CONFIG.replace(
         '      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-ukb-ppp:{{pep_image_tag}}\nsteps:',
         '      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep-ukb-ppp:{{pep_image_tag}}\n'
-        "  - build:\n      ref: '{{pep_ref}}'\n      folder: pep/pipelines/ukb_ppp\n"
+        "  - build:\n      ref: '{{pep_ref}}'\n      folder: docker/ukb_ppp\n"
         '      image: europe-west1-docker.pkg.dev/open-targets-genetics-dev/pep/pep.ukb.ppp:{{pep_image_tag}}\nsteps:',
     )
     (dag_dir / 'config.yaml').write_text(clash)
