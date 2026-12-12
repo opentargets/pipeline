@@ -30,7 +30,7 @@ from airflow.task.trigger_rule import TriggerRule
 from google.cloud.dataproc_v1.types.jobs import PySparkJob
 from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator, model_validator
 
-from orchestration.models.batch.operator import BatchIndexOperatorSpec, BatchJobOperatorSpec
+from orchestration.models.batch.operator import BatchIndexOperatorSpec, BatchIndexRow, BatchJobOperatorSpec
 from orchestration.operators.batch import BatchCollectOperator, BatchIndexOperator, BatchJobOperator
 from orchestration.operators.dataproc import SubmitJobOperator
 from orchestration.operators.gce import ComputeEngineRunContainerizedWorkloadSensor, DeleteInstanceOperator
@@ -224,7 +224,8 @@ class BatchStep(StepDefinition):
 
     `index` is a `BatchIndexOperatorSpec` and `job` a `BatchJobOperatorSpec`. The runnable
     of the job (`runnable_spec`) is the image and the command of each task. The variables
-    of the index rows, such as `$INPUT_PARTITION`, are available in the command.
+    of the index rows, such as `$INPUT_PARTITION`, are available in the command. Without
+    `index`, the job runs once, with the tasks of its own `task_environments`.
 
     Examples:
         >>> step = BatchStep.model_validate({
@@ -256,8 +257,8 @@ class BatchStep(StepDefinition):
         ('/bin/bash', ['-c', 'gentropy step=susie_finemapping step.study_locus_manifest_path=$INPUT_PARTITION'])
     """  # noqa: E501
 
-    index: BatchIndexOperatorSpec
-    """The index the job is fanned out over."""
+    index: BatchIndexOperatorSpec | None = None
+    """The index the job is fanned out over, if any."""
     job: BatchJobOperatorSpec
     """The job, run once per index row. Its labels are the labels of the step."""
 
@@ -271,16 +272,21 @@ class BatchStep(StepDefinition):
     def build(self, task_id: str, labels: Labels) -> TaskGroup:
         """Return the task group of the step: `index`, then `job` per index row, then `collect`.
 
+        Without an index, `job` is mapped over one row, the job's own task environments.
         `collect` is part of the group only with a collect spec in `job`.
         """
         with TaskGroup(group_id=task_id) as group:
-            index = BatchIndexOperator(task_id='index', batch_index_specs=self.index)
-            jobs = BatchJobOperator.partial(
-                task_id='job',
-                job_name=clean_name(task_id),
-                batch_job_spec=self.job,
-                labels=labels,
-            ).expand(batch_index_row=index.output)
+            job = BatchJobOperator.partial(
+                task_id='job', job_name=clean_name(task_id), batch_job_spec=self.job, labels=labels
+            )
+            if self.index is None:
+                jobs = job.expand(
+                    batch_index_row=[BatchIndexRow(idx=0, environments=self.job.job.task_group.task_environments)]
+                )
+            else:
+                jobs = job.expand(
+                    batch_index_row=BatchIndexOperator(task_id='index', batch_index_specs=self.index).output
+                )
             if self.job.collect is not None:
                 jobs >> BatchCollectOperator(task_id='collect', collect_spec=self.job.collect)
         return group

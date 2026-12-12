@@ -1,8 +1,8 @@
 # AGENTS.md
 
 The **Open Targets Data Pipeline** monorepo generates an Open Targets data release.
-It holds five independent Python packages, each with its own `pyproject.toml`,
-`uv.lock` and `Dockerfile`:
+It holds six independent parts. Five are Python packages, each with its own
+`pyproject.toml`, `uv.lock` and `Dockerfile`; `pep` is a folder of such packages:
 
 - **`pis`** (Pipeline Input Stage) fetches, validates and arranges input data.
 - **`pts`** (Pipeline Transformation Stage) turns inputs into the release datasets.
@@ -12,9 +12,14 @@ It holds five independent Python packages, each with its own `pyproject.toml`,
   descriptor). It runs from an image against running servers.
 - **`datamodels`** holds the dataset models (`ot_datamodels`). It is a library with no image; a change
   there bumps and tests pts and pos too.
+- **`pep`** (Platform Ephemeral Pipelines) ingests and harmonises the datasources that
+  need heavy preprocessing before they become pipeline inputs. Each pipeline is a
+  member, a self-contained folder in `pep/pipelines/<member>/` run by a staging DAG, and
+  agents build them ([`pep/AGENTS.md`](pep/AGENTS.md)). Dependencies flow one way, from a
+  member to pis, pts, datamodels and pep-tools, which change only for reused functionality.
 
 Before changing a package, read its own `AGENTS.md` (`pis/`, `pts/`, `orchestration/`,
-`pos/`, `datamodels/`).
+`pos/`, `datamodels/`, `pep/`).
 
 ## Commands
 
@@ -23,7 +28,9 @@ package suffix (`make test-pts`). Run `make dev` first: it installs every packag
 dependencies and the `prek` pre-commit hook. `make lint` runs `ruff check` and
 `ty check`, after checking ruff, ty and uv are pinned to one version everywhere.
 
-Run a package from inside its own directory; there is no root `pyproject.toml`:
+Run a package from inside its own directory; there is no root `pyproject.toml`. pep-tools is
+the exception: it checks the whole repository, so it runs from the root with
+`uv run --frozen --project pep/tools pep …`. For the other packages:
 
 ```sh
 cd pts && uv run pts --step <step>
@@ -62,6 +69,7 @@ same folder):
 - `port-pyspark-to-polars`: moving a pts step from Spark to polars.
 - `staging-dag-run`: test-running a staging DAG (datasource ingestion, fine-mapping)
   on Dataproc from a laptop.
+- `pep-run`: working with pep: a member, its staging DAG, pep-tools or `make pep-e2e`.
 
 ## Style
 
@@ -79,6 +87,11 @@ Versions are per package, and tags name the package (`pts@v26.12.0rc48`).
 - **rc versions come from CI.** `.github/workflows/bump.yaml` runs `scripts/pr.py` on
   every push to `main`: it bumps each package changed since its last tag, commits,
   tags and pushes, and the tag builds the image. Merging a PR is how an rc is cut.
+- **pep members are released by their agents.** After a member's development PR merges,
+  its agent runs `pep release cut <member>`, which tags main `pep-<kebab>@v2026.12.9`
+  (`.1` for a later same-day release); CI checks the tag and builds no member image, as
+  the member's DAG builds it. pep-tools keeps the rc cycle. `make test-scripts` tests the
+  release scripts.
 - **A dev image comes from a dev version.** On a feature branch, set one with
   `uv --directory <package> version <base>.dev<N>` (`scripts/tag.py` builds only dev
   versions off `main`), then run `make build` inside the package directory. It pushes
