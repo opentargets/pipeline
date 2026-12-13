@@ -182,13 +182,18 @@ def gene_df() -> pl.DataFrame:
     )
 
 
-DRUG_SCHEMA = {'id': pl.String, 'parentId': pl.String, 'childChemblIds': pl.List(pl.String)}
+DRUG_SCHEMA = {
+    'id': pl.String,
+    'parentId': pl.String,
+    'childChemblIds': pl.List(pl.String),
+    'obsoleteIds': pl.List(pl.String),
+}
 
 
 @pytest.fixture
 def drug_df() -> pl.DataFrame:
     # CHEMBL_M1 is a salt of CHEMBL_D1, which lists it as a child; CHEMBL_M3 is not a drug
-    return _frame([('CHEMBL_D1', None, ['CHEMBL_M1']), ('CHEMBL_M2', None, None)], DRUG_SCHEMA)
+    return _frame([('CHEMBL_D1', None, ['CHEMBL_M1'], None), ('CHEMBL_M2', None, None, None)], DRUG_SCHEMA)
 
 
 @pytest.fixture
@@ -323,12 +328,23 @@ class TestBioactivity:
 
     def test_parent_missing_from_drug_molecule_falls_back_to_the_molecule(self, tables, gene_df, moa_df):
         # CHEMBL_M2's parent is not in the drug molecule dataset, so drugId must not point to it
-        drugs = _frame([('CHEMBL_D1', None, ['CHEMBL_M1']), ('CHEMBL_M2', 'CHEMBL_GONE', None)], DRUG_SCHEMA)
+        drugs = _frame(
+            [('CHEMBL_D1', None, ['CHEMBL_M1'], None), ('CHEMBL_M2', 'CHEMBL_GONE', None, None)], DRUG_SCHEMA
+        )
         row = _by_id(process_bioactivity(tables, gene_df, drugs, moa_df))[102]
         assert (row['drugFromSourceId'], row['drugId']) == ('CHEMBL_M2', 'CHEMBL_M2')
 
+    def test_a_retired_molecule_resolves_to_the_drug_it_was_merged_into(self, tables, gene_df, moa_df):
+        drugs = _frame(
+            [('CHEMBL_D1', None, ['CHEMBL_M1'], ['CHEMBL_M3']), ('CHEMBL_M2', None, None, None)], DRUG_SCHEMA
+        )
+        out = process_bioactivity(tables, gene_df, drugs, moa_df).filter(pl.col('activityId') == 109)
+        assert out.select('drugFromSourceId', 'drugId').unique().rows() == [('CHEMBL_M3', 'CHEMBL_D1')]
+
     def test_molecule_resolving_to_two_drugs_fails(self, tables, gene_df, moa_df):
-        drugs = _frame([('CHEMBL_D1', None, ['CHEMBL_M1']), ('CHEMBL_D2', None, ['CHEMBL_M1'])], DRUG_SCHEMA)
+        drugs = _frame(
+            [('CHEMBL_D1', None, ['CHEMBL_M1'], None), ('CHEMBL_D2', None, ['CHEMBL_M1'], None)], DRUG_SCHEMA
+        )
         with pytest.raises(ValueError, match='CHEMBL_M1'):
             process_bioactivity(tables, gene_df, drugs, moa_df)
 

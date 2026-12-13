@@ -88,6 +88,13 @@ class TestProcessDrugWarnings:
     def test_chembl_ids_deduplicates_a_self_parent(self, tables: dict) -> None:
         assert rows_by_id(process_drug_warnings(**tables))[11]['chemblIds'] == ['CHEMBL3']
 
+    def test_retired_ids_resolve_to_the_molecule_they_were_merged_into(self, tables: dict) -> None:
+        obsolete = pl.DataFrame({'obsoleteId': ['CHEMBL2', 'CHEMBL3'], 'id': ['CHEMBL9', 'CHEMBL9']})
+        rows = rows_by_id(process_drug_warnings(**tables, obsolete=obsolete))
+        # the retired parent becomes the survivor; a retired self-parent becomes it once
+        assert rows[10]['chemblIds'] == ['CHEMBL1', 'CHEMBL9']
+        assert rows[11]['chemblIds'] == ['CHEMBL9']
+
     def test_references(self, tables: dict) -> None:
         refs = rows_by_id(process_drug_warnings(**tables))[10]['references']
         assert {r['source'] for r in refs} == {'ISBN', 'DOI'}

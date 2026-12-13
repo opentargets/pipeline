@@ -95,7 +95,7 @@ class DrugMolecule(DatasetModel):
         'tradeNames': [{'label': 'Clavulanate potassium component of augmentin', 'source': 'ChEMBL'}],
         'crossReferences': [{'source': 'drugbank', 'ids': ['DB21154']}],
         'childChemblIds': ['CHEMBL1201113'],
-        'obsoleteIds': [],
+        'obsoleteIds': ['CHEMBL4297944'],
         'maximumClinicalStage': 'PREAPPROVAL',
         'description': (
             'Small molecule drug with a maximum clinical stage of Preapproval '
