@@ -81,6 +81,9 @@ def _key(label: pl.Expr) -> pl.Expr:
 def inn_substances(records: pl.DataFrame, names: pl.DataFrame) -> pl.DataFrame:
     """The UNII substances with an INN number, one row per INN name.
 
+    The INN is a name UNII tags `[INN]`, or, for a substance with none, its official name
+    in lower case.
+
     Args:
         records: The UNII records list.
         names: The UNII names list.
@@ -89,13 +92,21 @@ def inn_substances(records: pl.DataFrame, names: pl.DataFrame) -> pl.DataFrame:
         DataFrame of :data:`pts.schemas.unii.unii_inn_schema`.
     """
     inn_records = records.filter(pl.col('INN_ID').is_not_null()).select('UNII', 'INCHIKEY')
-    return (
+    tagged = names.filter(pl.col('NAME').str.contains(_INN_TAG)).select('UNII', inn=_strip_tags(pl.col('NAME')))
+    # UNII does not tag the INN of every record with an INN number (`REMDESIVIR`, `OPELCONAZOLE(INN)`)
+    official = (
         names
-        .filter(pl.col('NAME').str.contains(_INN_TAG))
+        .filter(pl.col('TYPE') == OFFICIAL)
+        .join(tagged, on='UNII', how='anti')
+        .select('UNII', inn=_strip_tags(pl.col('NAME')).str.to_lowercase())
+    )
+    return (
+        pl
+        .concat([tagged, official])
         .join(inn_records, on='UNII', how='inner')
         .select(
             pl.col('UNII').alias('unii'),
-            _strip_tags(pl.col('NAME')).alias('inn'),
+            'inn',
             pl.col('INCHIKEY').alias('inchiKey'),
         )
         .filter(pl.col('inn').str.len_chars() > 0)
