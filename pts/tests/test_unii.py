@@ -111,6 +111,35 @@ class TestInnSubstances:
             ('U_TWIN2', 'twinamide', 'KEY-TWIN'),
         }
 
+    def test_an_untagged_inn_is_the_official_name(self) -> None:
+        records = pl.DataFrame(
+            [
+                ('U_REMD', 'REMDESIVIR', None, '1', 'KEY-REMD', 'chemical'),
+                ('U_CODE', '47D11', None, '2', None, 'protein'),
+                ('U_DARA', 'DARAXONRASIB', None, '3', 'KEY-DARA', 'chemical'),
+            ],
+            schema=RECORD_COLUMNS,
+            orient='row',
+        )
+        names = pl.DataFrame(
+            [
+                ('REMDESIVIR', 'of', 'U_REMD'),
+                ('REMDESIVIR [USAN]', 'cn', 'U_REMD'),
+                ('GS-5734', 'cd', 'U_REMD'),
+                # a code alone is no INN
+                ('47D11', 'cd', 'U_CODE'),
+                # a tagged INN wins over the official name
+                ('daraxonrasib [INN]', 'cn', 'U_DARA'),
+                ('Daraxonrasib Other', 'of', 'U_DARA'),
+            ],
+            schema=['NAME', 'TYPE', 'UNII'],
+            orient='row',
+        )
+        assert set(inn_substances(records, names).rows()) == {
+            ('U_REMD', 'remdesivir', 'KEY-REMD'),
+            ('U_DARA', 'daraxonrasib', 'KEY-DARA'),
+        }
+
 
 class TestUniiAnnotations:
     def test_one_row_per_inn_substance(self) -> None:
