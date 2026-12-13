@@ -94,7 +94,10 @@ def flatten_cat(*exprs: pl.Expr) -> pl.Expr:
     filled = [expr.cast(LIST_STR).fill_null(EMPTY_LIST) for expr in exprs]
     token = pl.element().str.strip_chars(' ').str.replace_all(',', '', literal=True)
     return (
-        pl.concat_list(filled).list.eval(token.filter(token != '')).list.unique(maintain_order=True).list.drop_nulls()
+        pl.concat_list(filled)
+        .list.eval(token.filter(token != ''))
+        .list.unique(maintain_order=True)
+        .list.drop_nulls()
     )
 
 
@@ -119,8 +122,7 @@ def tier(values: str, rank: str, limit: int) -> pl.Expr:
         An aggregation expression yielding a deduplicated `List(String)`.
     """
     return (
-        pl
-        .col(values)
+        pl.col(values)
         .filter(pl.col(rank) <= limit)
         .list.explode(keep_nulls=False, empty_as_null=False)
         .unique(maintain_order=True)

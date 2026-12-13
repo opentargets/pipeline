@@ -25,7 +25,11 @@ def _flat_list(column: str) -> pl.Expr:
 
 def _explode_ids(frame: pl.LazyFrame, column: str, alias: str) -> pl.LazyFrame:
     """Explode a list column into one row per element, dropping null and empty lists."""
-    return frame.filter(pl.col(column).list.len() > 0).explode(column, empty_as_null=False).rename({column: alias})
+    return (
+        frame.filter(pl.col(column).list.len() > 0)
+        .explode(column, empty_as_null=False)
+        .rename({column: alias})
+    )
 
 
 def build_drug_index(
@@ -50,14 +54,12 @@ def build_drug_index(
         Search index LazyFrame, one row per drug.
     """
     targets_by_drug = (
-        t_lut
-        .join(_explode_ids(drug_assocs, 'targetIds', 'targetId'), on='targetId', how='inner')
+        t_lut.join(_explode_ids(drug_assocs, 'targetIds', 'targetId'), on='targetId', how='inner')
         .group_by('drugId')
         .agg(_flat_list('target_labels').alias('target_labels'))
     )
     diseases_by_drug = (
-        d_lut
-        .join(_explode_ids(drug_assocs, 'diseaseIds', 'diseaseId'), on='diseaseId', how='inner')
+        d_lut.join(_explode_ids(drug_assocs, 'diseaseIds', 'diseaseId'), on='diseaseId', how='inner')
         .group_by('drugId')
         .agg(
             _flat_list('disease_labels').alias('disease_labels'),
@@ -74,8 +76,7 @@ def build_drug_index(
     )
 
     frame = (
-        drugs
-        .join(nct_by_drug, on='drugId', how='left')
+        drugs.join(nct_by_drug, on='drugId', how='left')
         .with_columns(pl.col('nctIds').fill_null(EMPTY_LIST))
         .join(drug_assocs, on='drugId', how='left')
         .join(enriched, on='drugId', how='left')
@@ -85,8 +86,7 @@ def build_drug_index(
             pl.col('target_labels').fill_null(EMPTY_LIST),
             pl.col('disease_labels').fill_null(EMPTY_LIST),
             # sort_array(array_distinct(flatten(transform(crossReferences, x -> x.ids))))
-            pl
-            .col('crossReferences')
+            pl.col('crossReferences')
             .list.eval(pl.element().struct.field('ids').list.explode(keep_nulls=False, empty_as_null=False))
             .list.unique(maintain_order=True)
             .list.sort()
@@ -128,8 +128,7 @@ def build_drug_index(
             pl.col('therapeutic_labels'),
             pl.col('childChemblIds'),
         ),
-        multiplier_col=pl
-        .when(pl.col('drug_relevance').is_not_null())
+        multiplier_col=pl.when(pl.col('drug_relevance').is_not_null())
         .then(pl.col('drug_relevance').log1p() + 1.0)
         .otherwise(0.01),
     )

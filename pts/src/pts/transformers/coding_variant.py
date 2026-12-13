@@ -35,6 +35,7 @@ DATASOURCE_NICE_NAMES = {
 EVIDENCE_SOURCES = ['evidence_eva', 'evidence_eva_somatic', 'evidence_uniprot_variant']
 
 
+
 def _coord_schema() -> pl.Schema:
     dtype = to_polars_schema(CodingVariantByVariantView)['proteinCodingCoords']
     if not (isinstance(dtype, pl.List) and isinstance(dtype.inner, pl.Struct)):
@@ -290,9 +291,9 @@ def parse_amino_acid_change(aa: pl.Expr) -> tuple[pl.Expr, pl.Expr, pl.Expr]:
     """
     empty = aa.str.slice(0, 0)
     ref_aa = pl.coalesce(aa.str.extract(r'^([-\*A-Za-z]+)', 1), empty).alias('referenceAminoAcid')
-    alt_aa = pl.coalesce(aa.str.extract(r'([-\*A-Zaz+]+)(?:\r\n|[\n\r\x{85}\x{2028}\x{2029}])?$', 1), empty).alias(
-        'alternateAminoAcid'
-    )
+    alt_aa = pl.coalesce(
+        aa.str.extract(r'([-\*A-Zaz+]+)(?:\r\n|[\n\r\x{85}\x{2028}\x{2029}])?$', 1), empty
+    ).alias('alternateAminoAcid')
     position = aa.str.extract(r'([0-9]+)', 1).cast(pl.Int32, strict=False).alias('aminoAcidPosition')
     return (ref_aa, position, alt_aa)
 

@@ -115,14 +115,22 @@ def _extract_ontology_index(path: Path) -> pl.DataFrame:
         pl.coalesce('lbl', 'id').alias('biosampleName'),
         pl.col('definition').struct.field('val').alias('description'),
         pl.col('xrefs').list.eval(pl.element().struct.field('val')).fill_null(_EMPTY_STRING_LIST).alias('xrefs'),
-        pl.col('synonyms').list.eval(pl.element().struct.field('val')).fill_null(_EMPTY_STRING_LIST).alias('synonyms'),
+        pl
+        .col('synonyms')
+        .list.eval(pl.element().struct.field('val'))
+        .fill_null(_EMPTY_STRING_LIST)
+        .alias('synonyms'),
     )
 
-    parent_edges = edges.select(
-        _strip_url_prefixes(pl.col('sub')).alias('biosampleId'),
-        _strip_url_prefixes(pl.col('pred')).alias('predicate'),
-        _strip_url_prefixes(pl.col('obj')).alias('parent'),
-    ).filter(pl.col('predicate').is_in(_PARENT_PREDICATES))
+    parent_edges = (
+        edges
+        .select(
+            _strip_url_prefixes(pl.col('sub')).alias('biosampleId'),
+            _strip_url_prefixes(pl.col('pred')).alias('predicate'),
+            _strip_url_prefixes(pl.col('obj')).alias('parent'),
+        )
+        .filter(pl.col('predicate').is_in(_PARENT_PREDICATES))
+    )
 
     parents = parent_edges.group_by('biosampleId').agg(pl.col('parent').unique().alias('parents'))
     children = (
@@ -196,8 +204,7 @@ def _merge_indices(indices: list[pl.DataFrame]) -> pl.DataFrame:
         One row per distinct `biosampleId`.
     """
     return (
-        pl
-        .concat(indices, how='vertical')
+        pl.concat(indices, how='vertical')
         .group_by('biosampleId')
         .agg(
             *(pl.col(c).drop_nulls().first().alias(c) for c in _SCALAR_COLUMNS),

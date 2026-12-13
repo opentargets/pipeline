@@ -22,14 +22,7 @@ def _annotated() -> pl.LazyFrame:
         'credibleSetId': ['cs1', 'cs1', 'cs2', 'cs2', 'cs3', 'cs3', 'cs4', 'cs4'],
         'geneId': ['g1', 'g4', 'g2', 'g1', 'g3', 'g4', 'g1', 'g2'],
         'goldStandardSet': [
-            'positive',
-            'negative',
-            'positive',
-            'negative',
-            'positive',
-            'negative',
-            'positive',
-            'positive',
+            'positive', 'negative', 'positive', 'negative', 'positive', 'negative', 'positive', 'positive'
         ],
         'vepMaximum': [0.5, 0.25, 0.75, 0.125, 0.5, 0.5, 0.5, 0.5],
     })

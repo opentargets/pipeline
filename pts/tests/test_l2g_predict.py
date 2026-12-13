@@ -15,9 +15,8 @@ from tests.credible_set_fixtures import published_credible_set
 
 def test_build_output_pins_the_release_schema() -> None:
     keys = pl.DataFrame({'credibleSetId': ['sl1'], 'geneId': ['g1'], 'score': [0.5]})
-    out = build_output(
-        keys, np.array([[1.0, 2.0]], dtype=np.float32), np.array([[0.1, 0.2]], dtype=np.float32), 0.25, ['a', 'b']
-    )
+    out = build_output(keys, np.array([[1.0, 2.0]], dtype=np.float32),
+                       np.array([[0.1, 0.2]], dtype=np.float32), 0.25, ['a', 'b'])
     assert out.columns == ['credibleSetId', 'geneId', 'score', 'features', 'shapBaseValue']
     assert out.schema['credibleSetId'] == pl.String
     assert out.schema['geneId'] == pl.String
@@ -30,9 +29,8 @@ def test_build_output_pins_the_release_schema() -> None:
 
 def test_build_output_keeps_the_features_in_fitted_order() -> None:
     keys = pl.DataFrame({'credibleSetId': ['sl1'], 'geneId': ['g1'], 'score': [0.5]})
-    out = build_output(
-        keys, np.array([[1.0, 2.0]], dtype=np.float32), np.array([[0.1, 0.2]], dtype=np.float32), 0.25, ['b', 'a']
-    )
+    out = build_output(keys, np.array([[1.0, 2.0]], dtype=np.float32),
+                       np.array([[0.1, 0.2]], dtype=np.float32), 0.25, ['b', 'a'])
     assert [entry['name'] for entry in out['features'][0]] == ['b', 'a']
     assert [entry['value'] for entry in out['features'][0]] == [1.0, 2.0]
     assert [entry['shapValue'] for entry in out['features'][0]] == pytest.approx([0.1, 0.2])
@@ -40,7 +38,8 @@ def test_build_output_keeps_the_features_in_fitted_order() -> None:
 
 def test_build_output_gives_every_row_the_same_base_value() -> None:
     keys = pl.DataFrame({'credibleSetId': ['sl1', 'sl2'], 'geneId': ['g1', 'g2'], 'score': [0.5, 0.6]})
-    out = build_output(keys, np.zeros((2, 1), dtype=np.float32), np.zeros((2, 1), dtype=np.float32), 0.25, ['a'])
+    out = build_output(keys, np.zeros((2, 1), dtype=np.float32),
+                       np.zeros((2, 1), dtype=np.float32), 0.25, ['a'])
     assert out['shapBaseValue'].unique().to_list() == [pytest.approx(0.25)]
 
 
@@ -48,12 +47,14 @@ def test_build_output_gives_every_row_the_same_base_value() -> None:
 def workspace(tmp_path):
     rng = np.random.default_rng(0)
     n = 60
-    matrix = pl.DataFrame({
-        'credibleSetId': [f'sl{i}' for i in range(n)],
-        'geneId': [f'ENSG{i:011d}' for i in range(n)],
-        'isProteinCoding': [1] * (n - 5) + [0] * 5,
-        **{name: rng.random(n) for name in FEATURES},
-    })
+    matrix = pl.DataFrame(
+        {
+            'credibleSetId': [f'sl{i}' for i in range(n)],
+            'geneId': [f'ENSG{i:011d}' for i in range(n)],
+            'isProteinCoding': [1] * (n - 5) + [0] * 5,
+            **{name: rng.random(n) for name in FEATURES},
+        }
+    )
     (tmp_path / 'fm').mkdir()
     matrix.write_parquet(tmp_path / 'fm' / 'part-0.parquet')
 
@@ -84,12 +85,14 @@ def multi_gene_workspace(tmp_path):
     pairs = [(f'sl{i:02d}', f'ENSG{g:011d}') for i in reversed(range(12)) for g in reversed(range(4))]
     n = len(pairs)
 
-    matrix = pl.DataFrame({
-        'credibleSetId': [locus for locus, _ in pairs],
-        'geneId': [gene for _, gene in pairs],
-        'isProteinCoding': [1] * n,
-        **{name: rng.random(n) for name in FEATURES},
-    })
+    matrix = pl.DataFrame(
+        {
+            'credibleSetId': [locus for locus, _ in pairs],
+            'geneId': [gene for _, gene in pairs],
+            'isProteinCoding': [1] * n,
+            **{name: rng.random(n) for name in FEATURES},
+        }
+    )
     (tmp_path / 'fm').mkdir()
     matrix.write_parquet(tmp_path / 'fm' / 'part-0.parquet')
 

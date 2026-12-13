@@ -55,12 +55,18 @@ class Match(Dataset):
             MatchMapped: Dataset with mapped labels.
         """
         logger.info(f'map labels with the lookup table at {label_lut_path}')
-        distinct_labels = self.df.select(
-            f.col(label_col_name).alias('label'), f.col(type_col_name).alias('type')
-        ).distinct()
+        distinct_labels = (
+            self.df
+            .select(f.col(label_col_name).alias('label'), f.col(type_col_name).alias('type'))
+            .distinct()
+        )
         if label_mapping_partitions:
             distinct_labels = distinct_labels.repartition(label_mapping_partitions)
-        mapped_labels = distinct_labels.mapInArrow(map_label_batches(label_lut_path), MAPPED_LABELS_DDL).alias('mapped')
+        mapped_labels = (
+            distinct_labels
+            .mapInArrow(map_label_batches(label_lut_path), MAPPED_LABELS_DDL)
+            .alias('mapped')
+        )
         mapped_matches = (
             self.df
             .distinct()
@@ -79,9 +85,9 @@ class Match(Dataset):
         logger.info('explode results')
         return MatchMapped(
             _df=(
-                mapped_matches.withColumn(
-                    'mappedId', f.explode_outer(f.array_distinct('entityIds.entityId'))
-                ).withColumn('isMapped', f.col('mappedId').isNotNull())
+                mapped_matches
+                .withColumn('mappedId', f.explode_outer(f.array_distinct('entityIds.entityId')))
+                .withColumn('isMapped', f.col('mappedId').isNotNull())
             ),
-            _schema=MatchMapped.get_schema(),
+            _schema=MatchMapped.get_schema()
         )

@@ -100,7 +100,9 @@ def polars_schema_to_spark(schema: Mapping[str, Any]) -> StructType:
     Returns:
         StructType: the equivalent Spark schema.
     """
-    return StructType([StructField(name, polars_type_to_spark(dtype), nullable=True) for name, dtype in schema.items()])
+    return StructType([
+        StructField(name, polars_type_to_spark(dtype), nullable=True) for name, dtype in schema.items()
+    ])
 
 
 def maybe_coalesce(df: DataFrame, n: int | None) -> DataFrame:
@@ -141,3 +143,5 @@ def maybe_repartition(df: DataFrame, n: int | None) -> DataFrame:
     if n:
         return df.repartition(n)
     return df
+
+

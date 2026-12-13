@@ -60,24 +60,17 @@ def _variant(**overrides):
 def _inputs(**overrides):
     base = {
         'targets': pl.LazyFrame([_target()], schema=TARGET_SCHEMA),
-        'associations': pl.LazyFrame({
-            'associationId': ['D1-T1'],
-            'targetId': ['T1'],
-            'diseaseId': ['D1'],
-            'score': [0.8],
-        }),
+        'associations': pl.LazyFrame(
+            {'associationId': ['D1-T1'], 'targetId': ['T1'], 'diseaseId': ['D1'], 'score': [0.8]}
+        ),
         'd_lut': pl.LazyFrame(
             {'diseaseId': ['D1'], 'disease_labels': [['asthma']]},
             schema={'diseaseId': pl.String, 'disease_labels': LIST_STR},
         ),
         'variants': pl.LazyFrame([_variant()], schema=VARIANT_SCHEMA),
-        'scored_drugs': pl.LazyFrame({
-            'associationId': ['D1-T1'],
-            'drugId': ['CH1'],
-            'targetId': ['T1'],
-            'diseaseId': ['D1'],
-            'score': [0.8],
-        }),
+        'scored_drugs': pl.LazyFrame(
+            {'associationId': ['D1-T1'], 'drugId': ['CH1'], 'targetId': ['T1'], 'diseaseId': ['D1'], 'score': [0.8]}
+        ),
         'dr_lut': pl.LazyFrame(
             {'drugId': ['CH1'], 'drug_labels': [['aspirin']]},
             schema={'drugId': pl.String, 'drug_labels': LIST_STR},
@@ -245,12 +238,9 @@ def test_target_index_emits_exactly_one_document_per_target() -> None:
         [_variant(variantId='v1'), _variant(variantId='v2')],
         schema=VARIANT_SCHEMA,
     )
-    associations = pl.LazyFrame({
-        'associationId': ['D1-T1', 'D2-T1'],
-        'targetId': ['T1', 'T1'],
-        'diseaseId': ['D1', 'D2'],
-        'score': [0.8, 0.2],
-    })
+    associations = pl.LazyFrame(
+        {'associationId': ['D1-T1', 'D2-T1'], 'targetId': ['T1', 'T1'], 'diseaseId': ['D1', 'D2'], 'score': [0.8, 0.2]}
+    )
     d_lut = pl.LazyFrame(
         {'diseaseId': ['D1', 'D2'], 'disease_labels': [['asthma'], ['eczema']]},
         schema={'diseaseId': pl.String, 'disease_labels': LIST_STR},

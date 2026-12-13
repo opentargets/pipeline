@@ -76,7 +76,9 @@ def scored(tmp_path_factory) -> pl.DataFrame:
         },
         None,
     )
-    return pl.read_parquet(f'{destination}/*.parquet', columns=['credibleSetId', 'geneId', 'score'])
+    return pl.read_parquet(
+        f'{destination}/*.parquet', columns=['credibleSetId', 'geneId', 'score']
+    )
 
 
 @pytest.fixture(scope='module')
@@ -98,3 +100,4 @@ def test_the_row_set_at_threshold_matches(scored: pl.DataFrame, baseline: pl.Dat
     theirs = baseline.select('credibleSetId', 'geneId')
     assert mine.height == theirs.height
     assert mine.join(theirs, on=['credibleSetId', 'geneId'], how='anti').height == 0
+

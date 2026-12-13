@@ -275,7 +275,9 @@ def _sheet_as_pandas_text(data: bytes, sheet_name: str, *, has_header: bool) -> 
     return pl.DataFrame(text[1:], schema=dict.fromkeys(columns, pl.String), orient='row')
 
 
-def read_spreadsheet(path: str, sheet_name: str, *, infer_types: bool = True, has_header: bool = True) -> pl.DataFrame:
+def read_spreadsheet(
+    path: str, sheet_name: str, *, infer_types: bool = True, has_header: bool = True
+) -> pl.DataFrame:
     """Read one sheet of an Excel workbook with every cell as a string.
 
     Blanks and `pandas.read_excel`'s default missing-value strings are null, and whitespace is kept.
@@ -425,7 +427,8 @@ def check_destinations_absent(paths: Iterable[str]) -> None:
         existing.append(path)
     if existing:
         msg = (
-            f'{", ".join(map(repr, existing))} already exists; refusing to overwrite existing output. Remove it first.'
+            f'{", ".join(map(repr, existing))} already exists; refusing to overwrite existing output. '
+            'Remove it first.'
         )
         raise ValueError(msg)
 

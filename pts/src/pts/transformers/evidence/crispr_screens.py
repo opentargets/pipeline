@@ -38,13 +38,7 @@ STUDY_COLUMNS: dict[str, pl.DataType] = {
 
 #: Screen fields read from the screens payload.
 SCREEN_FIELDS = [
-    'Screen Name',
-    'Libraries Screened',
-    'Cell Type',
-    'Genotype',
-    'Phenotype',
-    'Description',
-    'Reference Link',
+    'Screen Name', 'Libraries Screened', 'Cell Type', 'Genotype', 'Phenotype', 'Description', 'Reference Link'
 ]
 
 CRISPR_SCREEN = EvidenceDatasource(

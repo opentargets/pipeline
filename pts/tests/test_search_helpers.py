@@ -150,18 +150,8 @@ def test_search_index_produces_the_release_schema_in_order() -> None:
     ).collect()
 
     assert result.columns == [
-        'id',
-        'name',
-        'description',
-        'entity',
-        'category',
-        'keywords',
-        'prefixes',
-        'ngrams',
-        'terms',
-        'terms25',
-        'terms5',
-        'multiplier',
+        'id', 'name', 'description', 'entity', 'category',
+        'keywords', 'prefixes', 'ngrams', 'terms', 'terms25', 'terms5', 'multiplier',
     ]
     assert result.schema['multiplier'] == pl.Float64
     assert result.schema['description'] == pl.String

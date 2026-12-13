@@ -20,18 +20,8 @@ from pts.transformers.evidence.crispr_screens import (
 from tests.evidence.fixtures import write_disease, write_literature, write_target
 
 GENES_HEADER = [
-    'Gene',
-    'TSS',
-    'Phenotype',
-    'P Value',
-    'Gene Score',
-    'Hit Class',
-    'P Value (-Log10)',
-    'P Value (Signed -Log10)',
-    'Gene Rank',
-    'Gene Score (Size)',
-    'Phenotype (Size)',
-    'P Value (-Log10) (Size)',
+    'Gene', 'TSS', 'Phenotype', 'P Value', 'Gene Score', 'Hit Class', 'P Value (-Log10)', 'P Value (Signed -Log10)',
+    'Gene Rank', 'Gene Score (Size)', 'Phenotype (Size)', 'P Value (-Log10) (Size)',
 ]
 RNA_SEQ_HEADER = ['Gene', 'Log2CPM', 'Log2FC', 'P Value', 'FDR', 'name', 'P Value (Signed -Log10)']
 MAPPING_HEADER = ['studyId', 'diseaseFromSource', 'diseaseFromSourceMappedId', 'contrast']

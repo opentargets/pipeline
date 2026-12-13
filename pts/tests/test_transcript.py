@@ -331,7 +331,6 @@ def test_multi_chunk_input_matches_single_chunk() -> None:
 
 # end to end, on a core dump
 
-
 def row(table: str, **values: object) -> list[str]:
     """One dump row of `table`, in DDL order; unset columns are null."""
     assert set(values) <= set(RELEASE_116_COLUMNS[table]), set(values) - set(RELEASE_116_COLUMNS[table])

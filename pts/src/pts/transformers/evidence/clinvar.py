@@ -74,8 +74,7 @@ def _score() -> pl.Expr:
     either way.
     """
     per_significance = (
-        pl
-        .col('clinicalSignificances')
+        pl.col('clinicalSignificances')
         .list.eval(pl.element().replace_strict(SIGNIFICANCE_SCORES, default=None, return_dtype=pl.Float64))
         .list.max()
         .fill_null(0.0)
@@ -103,8 +102,7 @@ def _direction_on_trait() -> pl.Expr:
     has_pathogenic = joined.str.contains('(?i)pathogenic')
     has_protect = joined.str.contains('(?i)protect')
     return (
-        pl
-        .when(has_pathogenic & has_protect)
+        pl.when(has_pathogenic & has_protect)
         .then(None)
         .when(has_pathogenic)
         .then(pl.lit('risk'))
@@ -116,7 +114,11 @@ def _direction_on_trait() -> pl.Expr:
 
 def _direction_on_target() -> pl.Expr:
     """ClinVar direction_on_target: LoF-tagged `variantFunctionalConsequenceId`."""
-    return pl.when(pl.col('variantFunctionalConsequenceId').is_in(LOF_CONSEQUENCES)).then(pl.lit('LoF')).otherwise(None)
+    return (
+        pl.when(pl.col('variantFunctionalConsequenceId').is_in(LOF_CONSEQUENCES))
+        .then(pl.lit('LoF'))
+        .otherwise(None)
+    )
 
 
 SCORE = _score()

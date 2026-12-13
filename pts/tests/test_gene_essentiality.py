@@ -144,7 +144,9 @@ def write_inputs(tmp_path: Path, files: dict[str, str] | None = None, target: li
 def run(tmp_path: Path, files=None, target=None, settings=None, out: str = 'out') -> pl.DataFrame:
     source = write_inputs(tmp_path, files, target)
     destination = tmp_path / out
-    gene_essentiality(source, str(destination), {'keep_only_essentials': False} if settings is None else settings, None)
+    gene_essentiality(
+        source, str(destination), {'keep_only_essentials': False} if settings is None else settings, None
+    )
     return pl.read_parquet(sorted(destination.glob('*.parquet')))
 
 
@@ -162,11 +164,13 @@ def lookup(target: list[dict]) -> pl.LazyFrame:
 
 
 def test_ensg_lookup_fans_out_and_tolerates_null_proteins():
-    target = pl.LazyFrame({
-        'id': ['ENSG1', 'ENSG2', 'ENSG3'],
-        'approvedSymbol': ['A', 'B', None],
-        'proteinIds': [[{'id': 'P1'}, {'id': 'P1'}], None, [{'id': 'A'}]],
-    })
+    target = pl.LazyFrame(
+        {
+            'id': ['ENSG1', 'ENSG2', 'ENSG3'],
+            'approvedSymbol': ['A', 'B', None],
+            'proteinIds': [[{'id': 'P1'}, {'id': 'P1'}], None, [{'id': 'A'}]],
+        }
+    )
     got = ensg_lookup(target).collect().sort('ensgId', 'name').rows()
     assert got == [('ENSG1', 'A'), ('ENSG1', 'P1'), ('ENSG2', 'B'), ('ENSG3', 'A')]
 

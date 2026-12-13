@@ -57,10 +57,9 @@ def test_hierarchical_split_keeps_credible_sets_whole_and_apart() -> None:
     assert train_loci and validation_loci
     assert not train_loci & validation_loci
     # every row of a chosen credible set comes along
-    assert (
-        train.height + validation.height
-        == frame.filter(pl.col('credibleSetId').is_in(list(train_loci | validation_loci))).height
-    )
+    assert train.height + validation.height == frame.filter(
+        pl.col('credibleSetId').is_in(list(train_loci | validation_loci))
+    ).height
     # validation positives are genes no training positive has
     train_genes = set(train.filter(pl.col(LABEL_COLUMN) == 1)['geneId'])
     validation_genes = set(validation.filter(pl.col(LABEL_COLUMN) == 1)['geneId'])
@@ -169,8 +168,7 @@ def unit_splits(tmp_path: Path) -> dict[str, str]:
     """As `splits`, but the first 40 credible sets of each split share one unit, so k=5 down-weights them."""
     for name, offset, seed, n_loci in (('train', 0, 0, 100), ('test', 100, 1, 60)):
         frame = _split(n_loci, offset, seed).with_columns(
-            pl
-            .when(pl.col('credibleSetId') < f'cs{offset + 40:03d}')
+            pl.when(pl.col('credibleSetId') < f'cs{offset + 40:03d}')
             .then(pl.lit('big'))
             .otherwise(pl.col(UNIT_COLUMN))
             .alias(UNIT_COLUMN)

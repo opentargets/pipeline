@@ -179,7 +179,10 @@ def aggregate(screens: pl.LazyFrame) -> pl.LazyFrame:
         .agg(pl.struct(SCREEN_FIELDS).sort_by(SCREEN_FIELDS).alias('screens'))
         .group_by('targetSymbol', 'isEssential')
         .agg(
-            pl.struct('tissueId', 'tissueName', 'screens').sort_by('tissueId', 'tissueName').alias('depMapEssentiality')
+            pl
+            .struct('tissueId', 'tissueName', 'screens')
+            .sort_by('tissueId', 'tissueName')
+            .alias('depMapEssentiality')
         )
     )
 

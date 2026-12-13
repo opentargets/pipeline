@@ -20,8 +20,7 @@ def spark_upper(expr: pl.Expr) -> pl.Expr:
     """Spark's `upper`: Java 17's full Unicode uppercasing, which polars' differs from only on `_JAVA_17_UNCASED`."""
     chars = expr.str.extract_all('(?s).')
     kept = chars.list.eval(
-        pl
-        .when(pl.element().str.contains(_JAVA_17_UNCASED))
+        pl.when(pl.element().str.contains(_JAVA_17_UNCASED))
         .then(pl.element())
         .otherwise(pl.element().str.to_uppercase())
     ).list.join('')
@@ -120,8 +119,7 @@ def java_double_to_string(expr: pl.Expr) -> pl.Expr:
         exponent.cast(pl.String),
     )
     return (
-        pl
-        .when(expr.is_nan())
+        pl.when(expr.is_nan())
         .then(pl.lit('NaN'))
         .when(expr.is_infinite())
         .then(pl.when(expr > 0).then(pl.lit('Infinity')).otherwise(pl.lit('-Infinity')))

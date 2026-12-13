@@ -5,12 +5,14 @@ import polars as pl
 from pts.transformers.search.disease import build_disease_index
 from pts.transformers.search.helpers import LIST_STR
 
-SYNONYM_STRUCT = pl.Struct({
-    'hasExactSynonym': LIST_STR,
-    'hasRelatedSynonym': LIST_STR,
-    'hasNarrowSynonym': LIST_STR,
-    'hasBroadSynonym': LIST_STR,
-})
+SYNONYM_STRUCT = pl.Struct(
+    {
+        'hasExactSynonym': LIST_STR,
+        'hasRelatedSynonym': LIST_STR,
+        'hasNarrowSynonym': LIST_STR,
+        'hasBroadSynonym': LIST_STR,
+    }
+)
 
 
 def _inputs(**overrides):
@@ -42,19 +44,12 @@ def _inputs(**overrides):
             {'diseaseId': ['D1'], 'phenotype_labels': [['wheeze']]},
             schema={'diseaseId': pl.String, 'phenotype_labels': LIST_STR},
         ),
-        'associations': pl.LazyFrame({
-            'associationId': ['D1-T1'],
-            'targetId': ['T1'],
-            'diseaseId': ['D1'],
-            'score': [0.8],
-        }),
-        'scored_drugs': pl.LazyFrame({
-            'associationId': ['D1-T1'],
-            'drugId': ['CH1'],
-            'targetId': ['T1'],
-            'diseaseId': ['D1'],
-            'score': [0.8],
-        }),
+        'associations': pl.LazyFrame(
+            {'associationId': ['D1-T1'], 'targetId': ['T1'], 'diseaseId': ['D1'], 'score': [0.8]}
+        ),
+        'scored_drugs': pl.LazyFrame(
+            {'associationId': ['D1-T1'], 'drugId': ['CH1'], 'targetId': ['T1'], 'diseaseId': ['D1'], 'score': [0.8]}
+        ),
         't_lut': pl.LazyFrame(
             {'targetId': ['T1'], 'target_labels': [['EGFR']]},
             schema={'targetId': pl.String, 'target_labels': LIST_STR},
@@ -156,12 +151,14 @@ def test_disease_index_emits_exactly_one_document_per_disease() -> None:
     """The one-document-per-entity invariant, at unit scale: two associations for one disease
     must not fan the disease out into two rows."""
     inputs = _inputs(
-        associations=pl.LazyFrame({
-            'associationId': ['D1-T1', 'D1-T2'],
-            'targetId': ['T1', 'T2'],
-            'diseaseId': ['D1', 'D1'],
-            'score': [0.8, 0.2],
-        }),
+        associations=pl.LazyFrame(
+            {
+                'associationId': ['D1-T1', 'D1-T2'],
+                'targetId': ['T1', 'T2'],
+                'diseaseId': ['D1', 'D1'],
+                'score': [0.8, 0.2],
+            }
+        ),
         t_lut=pl.LazyFrame(
             {'targetId': ['T1', 'T2'], 'target_labels': [['EGFR'], ['BRAF']]},
             schema={'targetId': pl.String, 'target_labels': LIST_STR},
@@ -184,12 +181,14 @@ def test_disease_tiers_respect_the_rank_cutoffs() -> None:
     scores = [float(count - i) for i in range(count)]
 
     inputs = _inputs(
-        associations=pl.LazyFrame({
-            'associationId': [f'D1-{target_id}' for target_id in target_ids],
-            'targetId': target_ids,
-            'diseaseId': ['D1'] * count,
-            'score': scores,
-        }),
+        associations=pl.LazyFrame(
+            {
+                'associationId': [f'D1-{target_id}' for target_id in target_ids],
+                'targetId': target_ids,
+                'diseaseId': ['D1'] * count,
+                'score': scores,
+            }
+        ),
         scored_drugs=pl.LazyFrame(
             {'associationId': [], 'drugId': [], 'targetId': [], 'diseaseId': [], 'score': []},
             schema={

@@ -89,9 +89,7 @@ def test_release_copy_paths_use_the_pinned_tags() -> None:
 def test_release_copies_the_extraction_of_the_pinned_tag() -> None:
     """The extraction the release copies is the one directory named by the pinned extraction tag."""
     scratchpad = _scratchpad()
-    directory = (
-        f'gs://clinical_staging/aact/{scratchpad["staging_version"]}/extraction_v2/{scratchpad["extraction_tag"]}'
-    )
+    directory = f'gs://clinical_staging/aact/{scratchpad["staging_version"]}/extraction_v2/{scratchpad["extraction_tag"]}'
     sources = _copy_sources()['input/clinical_report/aact_trial_extraction_v2']
     assert sorted(sources) == [f'{directory}/data.parquet', f'{directory}/metadata.json']
 
@@ -116,6 +114,9 @@ def test_release_copies_the_literature_moa_of_the_pinned_tag() -> None:
     staging = pts['steps']['moa_literature'][0]
     assert scratchpad['moa_literature_input_release'] == staging['settings']['input_release']
     root = staging['destination']['moa'].replace('${clinical_staging}', pts['scratchpad']['clinical_staging'])
-    directory = f'{root}/{scratchpad["moa_literature_input_release"]}/moa_literature/{scratchpad["moa_literature_tag"]}'
+    directory = (
+        f'{root}/{scratchpad["moa_literature_input_release"]}'
+        f'/moa_literature/{scratchpad["moa_literature_tag"]}'
+    )
     sources = _copy_sources()['input/drug_mechanism_of_action/literature_moa']
     assert sorted(sources) == [f'{directory}/data.parquet', f'{directory}/metadata.json']

@@ -78,11 +78,13 @@ def strings(column: str, values: list) -> pl.DataFrame:
 
 
 def test_ensg_lookup_fans_out_and_tolerates_null_proteins():
-    target = pl.LazyFrame({
-        'id': ['ENSG1', 'ENSG2', 'ENSG3'],
-        'approvedSymbol': ['A', 'B', None],
-        'proteinIds': [[{'id': 'P1'}, {'id': 'P1'}], None, [{'id': 'A'}]],
-    })
+    target = pl.LazyFrame(
+        {
+            'id': ['ENSG1', 'ENSG2', 'ENSG3'],
+            'approvedSymbol': ['A', 'B', None],
+            'proteinIds': [[{'id': 'P1'}, {'id': 'P1'}], None, [{'id': 'A'}]],
+        }
+    )
     got = ensg_lookup(target).collect().sort('ensgId', 'name').rows()
     assert got == [('ENSG1', 'A'), ('ENSG1', 'P1'), ('ENSG2', 'B'), ('ENSG3', 'A')]
 
@@ -175,34 +177,11 @@ def test_scores_bad_text_is_null():
     """Spark's try_cast to double: surrounding control chars trimmed, Java suffixes and literals accepted."""
     values = [' 1.5 ', '\t2', '2\n', '\x7f2', '\xa02', 'abc', '-', '', ' ', '1,5', '1_000', '0x10', None]
     assert strings('s', values).select(process_scores('s'))['s'].to_list() == [
-        1.5,
-        2.0,
-        2.0,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
+        1.5, 2.0, 2.0, None, None, None, None, None, None, None, None, None, None,
     ]
     special = ['1e3', '1.5d', '1.5F', '1.5e3d', '1.5dd', '.5', '5.', '+3', 'inf', ' inf ', '-Infinity', 'Infinityd']
     assert strings('s', special).select(process_scores('s'))['s'].to_list() == [
-        1000.0,
-        1.5,
-        1.5,
-        1500.0,
-        None,
-        0.5,
-        5.0,
-        3.0,
-        float('inf'),
-        float('inf'),
-        float('-inf'),
-        None,
+        1000.0, 1.5, 1.5, 1500.0, None, 0.5, 5.0, 3.0, float('inf'), float('inf'), float('-inf'), None,
     ]
     signed = ['NaN', 'NAN', '\tnan', '+NaN', '-NaN', '+nan', '-nan', '-NAN', '+Nan']
     nans = strings('s', signed).select(process_scores('s'))['s'].to_list()
@@ -229,7 +208,6 @@ def _write_xlsx(path: Path, sheets: dict[str, dict[str, list]]) -> str:
 
 def _records(rows: list[dict]) -> dict[str, list]:
     return {c: [r[c] for r in rows] for c in rows[0]}
-
 
 # ---------------------------------------------------------------------------
 # collapse_cols_data_in_array / PROBES_SETS
@@ -377,12 +355,7 @@ def test_probes_targets_survives_a_mixed_type_column(tmp_path):
     rows = {r['pdid']: r for r in df.to_dicts()}
 
     assert df.columns == [
-        'pdid',
-        'targetFromSource',
-        'mechanismOfAction',
-        'probesDrugsScore',
-        'scoreInCells',
-        'scoreInOrganisms',
+        'pdid', 'targetFromSource', 'mechanismOfAction', 'probesDrugsScore', 'scoreInCells', 'scoreInOrganisms',
     ]
     assert sorted(rows) == ['PD-1', 'PD-2'], 'only the row without a gene_name should be dropped'
     assert rows['PD-1']['scoreInCells'] == 1.5

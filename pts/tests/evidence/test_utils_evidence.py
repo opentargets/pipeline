@@ -61,7 +61,9 @@ def _write_ndjson(directory: Path, *parts: list[dict]) -> str:
 
 
 def _disease(directory: Path, rows: dict) -> str:
-    return _write_parquet(directory, pl.DataFrame(rows, schema={'id': pl.String, 'obsoleteTerms': pl.List(pl.String)}))
+    return _write_parquet(
+        directory, pl.DataFrame(rows, schema={'id': pl.String, 'obsoleteTerms': pl.List(pl.String)})
+    )
 
 
 def _target(directory: Path, rows: dict) -> str:
@@ -525,6 +527,7 @@ class TestValidateDiseases:
         out = Evidence(lf).validate_diseases(lut).lf.collect()
         assert out[QC_COLUMN].to_list() == [[], [EvidenceFlags.INVALID_DISEASE]]
 
+
     def test_fan_out_follows_lookup_order(self) -> None:
         lf = pl.LazyFrame({'diseaseFromSourceMappedId': ['OLD'] * 50 + ['EFO_9'] * 50, 'n': list(range(100))})
         for ids in (['EFO_1', 'EFO_2', 'EFO_3'], ['EFO_3', 'EFO_1', 'EFO_2']):
@@ -537,7 +540,9 @@ class TestValidateDiseases:
 class TestValidateTarget:
     def test_invalid_target_is_flagged(self) -> None:
         lf = pl.LazyFrame({'targetFromSourceId': ['ENSG1', 'NOPE']})
-        lut = pl.DataFrame({'targetId': ['T1'], 'biotype': ['protein_coding'], 'targetFromSourceId': ['ENSG1']})
+        lut = pl.DataFrame(
+            {'targetId': ['T1'], 'biotype': ['protein_coding'], 'targetFromSourceId': ['ENSG1']}
+        )
         out = Evidence(lf).validate_target(lut).lf.collect()
         assert out[QC_COLUMN].to_list() == [[], [EvidenceFlags.INVALID_TARGET]]
         assert 'biotype' not in out.columns
@@ -552,11 +557,13 @@ class TestValidateTarget:
 
     def test_invalid_biotype_is_flagged(self) -> None:
         lf = pl.LazyFrame({'targetFromSourceId': ['ENSG1', 'ENSG2']})
-        lut = pl.DataFrame({
-            'targetId': ['T1', 'T2'],
-            'biotype': ['pseudogene', 'protein_coding'],
-            'targetFromSourceId': ['ENSG1', 'ENSG2'],
-        })
+        lut = pl.DataFrame(
+            {
+                'targetId': ['T1', 'T2'],
+                'biotype': ['pseudogene', 'protein_coding'],
+                'targetFromSourceId': ['ENSG1', 'ENSG2'],
+            }
+        )
         out = Evidence(lf).validate_target(lut, invalid_biotypes=['pseudogene']).lf.collect()
         assert out[QC_COLUMN].to_list() == [[EvidenceFlags.INVALID_BIOTYPE], []]
 
@@ -658,7 +665,9 @@ class TestHarmonisation:
         assert out['urls'][0][0] == {'niceName': None, 'url': 'http://x'}
 
     def test_qualitycontrols_ends_as_list_string_even_when_source_prebuilds_it(self) -> None:
-        lf = pl.LazyFrame({'targetId': ['T1']}).with_columns(pl.lit(['x']).cast(pl.List(pl.String)).alias(QC_COLUMN))
+        lf = pl.LazyFrame({'targetId': ['T1']}).with_columns(
+            pl.lit(['x']).cast(pl.List(pl.String)).alias(QC_COLUMN)
+        )
         out = Evidence(lf).lf.collect()
         assert out.schema[QC_COLUMN] == pl.List(pl.String)
 
@@ -749,9 +758,9 @@ class TestSparkParityForCastToString:
         # be inlined inside the List branch could not handle this shape at all.
         dtype = pl.Struct({'x': pl.String, 'y': pl.String})
         values = [{'x': 'a', 'y': 'b'}, {'x': None, 'y': 'b'}, None]
-        rows = spark.createDataFrame([(v,) for v in values], 'v STRUCT<x: STRING, y: STRING>').selectExpr(
-            'CAST(v AS STRING) as s'
-        )
+        rows = spark.createDataFrame(
+            [(v,) for v in values], 'v STRUCT<x: STRING, y: STRING>'
+        ).selectExpr('CAST(v AS STRING) as s')
         expected = [r['s'] for r in rows.collect()]
         df = pl.DataFrame({'v': values}, schema={'v': dtype})
         got = df.select(render_for_hash('v', dtype).alias('v'))['v'].to_list()
@@ -763,10 +772,12 @@ class TestSparkParityForCastToString:
         # specifically because this two-level nesting exists in real evidence.json data. Includes
         # a null nested List(Struct) field, which spark renders as the bare token 'null', not
         # '[]' or an absent field.
-        dtype = pl.Struct({
-            'geneExpression': pl.List(pl.Struct({'id': pl.String})),
-            'geneticVariation': pl.List(pl.Struct({'id': pl.String})),
-        })
+        dtype = pl.Struct(
+            {
+                'geneExpression': pl.List(pl.Struct({'id': pl.String})),
+                'geneticVariation': pl.List(pl.Struct({'id': pl.String})),
+            }
+        )
         values = [{'geneExpression': [{'id': 'g1'}], 'geneticVariation': None}]
         spark_schema = (
             'v STRUCT<geneExpression: ARRAY<STRUCT<id: STRING>>, geneticVariation: ARRAY<STRUCT<id: STRING>>>'

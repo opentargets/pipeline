@@ -151,7 +151,9 @@ def harmonize_safety_evidence(safety_dfs: list[pl.DataFrame]) -> pl.DataFrame:
             _sorted_set('biosample').alias('biosamples'),
             merged_study.drop_nulls().unique().sort().alias('studies'),
         )
-        .with_columns(pl.when(pl.col(c).list.len() != 0).then(pl.col(c)).alias(c) for c in ['biosamples', 'studies'])
+        .with_columns(
+            pl.when(pl.col(c).list.len() != 0).then(pl.col(c)).alias(c) for c in ['biosamples', 'studies']
+        )
     )
 
 
@@ -197,7 +199,8 @@ def process_adverse_events(adverse_events_df: pl.DataFrame) -> pl.DataFrame:
         _as_int_text(pl.col('pmid')).alias('literature'),
         'url',
         _biosample(tissueLabel=pl.col('biologicalSystem'), tissueId=pl.col('uberonCode')).alias('biosample'),
-        pl.struct(
+        pl
+        .struct(
             pl
             .when(effect.list.first().str.contains('activation', literal=True))
             .then(pl.lit(ACTIVATION))
@@ -205,7 +208,8 @@ def process_adverse_events(adverse_events_df: pl.DataFrame) -> pl.DataFrame:
             .then(pl.lit(INHIBITION))
             .alias('direction'),
             effect.list.get(1, null_on_oob=True).alias('dosing'),
-        ).alias('effects'),
+        )
+        .alias('effects'),
         _study(
             pl.col('symptom'),
             pl.col('efoId'),
@@ -228,12 +232,14 @@ def process_brennan(brennan_df: pl.DataFrame) -> pl.DataFrame:
         pl.when(event_id != '').then(event_id).alias('eventId'),
         'datasource',
         'literature',
-        pl.concat_list(
+        pl
+        .concat_list(
             pl.struct(
                 _direction(direction, direction).alias('direction'),
                 pl.col('effects').struct.field('dosing'),
             )
-        ).alias('effects'),
+        )
+        .alias('effects'),
         pl.col('biosamples').cast(biosample, strict=False).alias('biosample'),
         _study(
             pl.col('studies').struct.field('description'),
@@ -358,9 +364,11 @@ def build_target_safety_events(
         One row per target safety event record.
     """
     lookup = ensg_lookup(target_df.lazy()).collect()
-    obsolete = diseases_df.select(
-        pl.col('id').alias('diseaseId'), pl.col('obsoleteTerms').alias('obsoleteTerm')
-    ).explode('obsoleteTerm', keep_nulls=False)
+    obsolete = (
+        diseases_df
+        .select(pl.col('id').alias('diseaseId'), pl.col('obsoleteTerms').alias('obsoleteTerm'))
+        .explode('obsoleteTerm', keep_nulls=False)
+    )
     return (
         safety_df
         .join(lookup, left_on='targetFromSourceId', right_on='name', how='left')

@@ -60,7 +60,9 @@ def build_output(
     shaps = (
         pl.DataFrame(shap_values, schema=shap_schema)
         if shap_values is not None
-        else pl.DataFrame({name: [None] * values.height for name, _ in shap_schema}, schema=shap_schema)
+        else pl.DataFrame(
+            {name: [None] * values.height for name, _ in shap_schema}, schema=shap_schema
+        )
     )
     wide = pl.concat([keys, values, shaps], how='horizontal')
 
@@ -122,11 +124,8 @@ def l2g_predict(
     scores = model.predict_proba(matrix)[:, 1] if matrix.shape[0] else np.empty(0, dtype=np.float32)
 
     keep = scores >= threshold
-    keys = (
-        prepared
-        .select('credibleSetId', 'geneId')
-        .filter(pl.Series(keep))
-        .with_columns(pl.Series('score', scores[keep]))
+    keys = prepared.select('credibleSetId', 'geneId').filter(pl.Series(keep)).with_columns(
+        pl.Series('score', scores[keep])
     )
     matrix = matrix[keep]
     logger.info(f'{keys.height} rows at or above the {threshold} threshold')
@@ -147,6 +146,8 @@ def l2g_predict(
         # null, not NaN: no explanation was computed
         base_value, shap_values = None, None
 
-    output = build_output(keys, matrix, shap_values, base_value, features).sort('credibleSetId', 'geneId')
+    output = build_output(keys, matrix, shap_values, base_value, features).sort(
+        'credibleSetId', 'geneId'
+    )
     write_dataset(output, destination)
     logger.info('prediction complete')

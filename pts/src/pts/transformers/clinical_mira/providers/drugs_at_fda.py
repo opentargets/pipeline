@@ -108,8 +108,8 @@ def _map_names(names: pl.DataFrame, lut: pl.LazyFrame) -> pl.DataFrame:
 def query_names(ingredient: pl.Expr) -> pl.Expr:
     """The names to match for an ingredient: combinations split, the biologic suffix dropped."""
     return (
-        ingredient.str
-        .replace_all(_SEPARATOR, '\x00')
+        ingredient
+        .str.replace_all(_SEPARATOR, '\x00')
         .str.split('\x00')
         .list.eval(
             pl.element().str.replace(_BIOLOGIC_SUFFIX, '').str.strip_chars().filter(pl.element().str.len_chars() > 0)

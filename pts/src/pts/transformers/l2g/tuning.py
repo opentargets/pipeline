@@ -53,8 +53,15 @@ def hierarchical_split(
         `(train, validation)`, each in the row order of `frame`.
     """
     positives = frame.filter(pl.col(LABEL_COLUMN) == 1)
-    genes = positives.group_by('geneId').len().sort(['len', 'geneId'], descending=[True, False])['geneId'].to_list()
-    train_genes, validation_genes = train_test_split(genes, test_size=validation_size, shuffle=True, random_state=seed)
+    genes = (
+        positives.group_by('geneId')
+        .len()
+        .sort(['len', 'geneId'], descending=[True, False])['geneId']
+        .to_list()
+    )
+    train_genes, validation_genes = train_test_split(
+        genes, test_size=validation_size, shuffle=True, random_state=seed
+    )
     train_loci = positives.filter(pl.col('geneId').is_in(train_genes))['credibleSetId'].unique()
     validation_loci = positives.filter(
         pl.col('geneId').is_in(validation_genes) & ~pl.col('credibleSetId').is_in(train_loci.implode())
@@ -96,8 +103,7 @@ def locus_stats(credible_set_ids: Sequence[str], scores: np.ndarray) -> dict[str
         `nLoci`, `nLociOneGeneAbove` and `nLociNoGeneAbove`.
     """
     above = (
-        pl
-        .DataFrame({'cs': list(credible_set_ids), 'above': scores >= SCORE_THRESHOLD})
+        pl.DataFrame({'cs': list(credible_set_ids), 'above': scores >= SCORE_THRESHOLD})
         .group_by('cs')
         .agg(pl.col('above').sum())['above']
     )
@@ -218,7 +224,11 @@ def tune(
         One summary per config: `configId`, `hyperparameters` (the grid values), `folds`, `mean`,
         `std` and `holdout`.
     """
-    splits = [] if holdout_only else [hierarchical_split(train, seed=seed + fold) for fold in range(n_splits)]
+    splits = (
+        []
+        if holdout_only
+        else [hierarchical_split(train, seed=seed + fold) for fold in range(n_splits)]
+    )
     for fold, (fold_train, fold_validation) in enumerate(splits, start=1):
         logger.info(
             f'fold {fold}: {fold_train["credibleSetId"].n_unique()} train and '

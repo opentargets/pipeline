@@ -34,8 +34,7 @@ def resolve_ta_labels(diseases: pl.LazyFrame) -> pl.LazyFrame:
         pl.col('name').alias('therapeuticAreaLabel'),
     )
     labels = (
-        diseases
-        .select('diseaseId', 'therapeuticAreas')
+        diseases.select('diseaseId', 'therapeuticAreas')
         .filter(pl.col('therapeuticAreas').list.len() > 0)
         .explode('therapeuticAreas', empty_as_null=False)
         .rename({'therapeuticAreas': 'therapeuticAreaId'})
@@ -63,8 +62,7 @@ def phenotype_names(disease_phenotype: pl.LazyFrame, hpo: pl.LazyFrame) -> pl.La
         LazyFrame with `diseaseId` and `phenotype_labels`.
     """
     return (
-        disease_phenotype
-        .select('disease', 'phenotype')
+        disease_phenotype.select('disease', 'phenotype')
         .join(hpo.select(pl.col('id').alias('phenotype'), 'name'), on='phenotype', how='inner')
         .group_by('disease')
         .agg(pl.col('name').unique().alias('phenotype_labels'))
@@ -170,8 +168,7 @@ def drug_associations_from_evidence(evidence: pl.LazyFrame) -> pl.LazyFrame:
         LazyFrame with `associationId`, `drugIds`, `targetId`, `diseaseId`.
     """
     return (
-        evidence
-        .filter(pl.col('drugId').is_not_null())
+        evidence.filter(pl.col('drugId').is_not_null())
         .select('drugId', 'targetId', 'diseaseId')
         .with_columns(
             pl.concat_str([pl.col('diseaseId'), pl.col('targetId')], separator='-', ignore_nulls=True).alias(
@@ -200,8 +197,7 @@ def scored_drug_associations(from_evidence: pl.LazyFrame, scores: pl.LazyFrame) 
         LazyFrame with `associationId`, `drugId`, `drugIds`, `targetId`, `diseaseId`, `score`.
     """
     return (
-        from_evidence
-        .join(scores.select('associationId', 'score'), on='associationId', how='inner')
+        from_evidence.join(scores.select('associationId', 'score'), on='associationId', how='inner')
         # `drugIds` survives the explode in the spark original, so duplicate it first rather
         # than reconstructing it afterwards with a window.
         .with_columns(pl.col('drugIds').alias('drugId'))
@@ -227,12 +223,10 @@ def drug_labels_by_association(scored_drugs: pl.LazyFrame, dr_lut: pl.LazyFrame)
         LazyFrame with `associationId` and `drug_labels`.
     """
     return (
-        scored_drugs
-        .join(dr_lut, on='drugId', how='inner')
+        scored_drugs.join(dr_lut, on='drugId', how='inner')
         .group_by('associationId')
         .agg(
-            pl
-            .col('drug_labels')
+            pl.col('drug_labels')
             .drop_nulls()
             .list.explode(keep_nulls=False, empty_as_null=False)
             .unique(maintain_order=True)
@@ -276,7 +270,9 @@ def nct_map(indication: pl.LazyFrame) -> pl.LazyFrame:
         LazyFrame with `nctIds`, `drugId`, `diseaseId`.
     """
     return indication.select(
-        pl.col('clinicalReportIds').list.eval(pl.element().filter(pl.element().str.starts_with('nct'))).alias('nctIds'),
+        pl.col('clinicalReportIds')
+        .list.eval(pl.element().filter(pl.element().str.starts_with('nct')))
+        .alias('nctIds'),
         'drugId',
         'diseaseId',
     ).filter(pl.col('nctIds').list.len() > 0)
@@ -296,8 +292,7 @@ def nct_by(indication: pl.LazyFrame, key: str) -> pl.LazyFrame:
         nct_map(indication)
         .group_by(key)
         .agg(
-            pl
-            .col('nctIds')
+            pl.col('nctIds')
             .list.explode(keep_nulls=False, empty_as_null=False)
             .unique(maintain_order=True)
             .alias('nctIds')

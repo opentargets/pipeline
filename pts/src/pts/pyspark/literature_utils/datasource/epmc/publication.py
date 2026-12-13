@@ -30,9 +30,12 @@ class EPMCPublication:
             DataFrame: DataFrame of fulltext publications with pmid information added.
         """
         return (
-            fulltext
-            .alias('fulltext')
-            .join(lut.alias('lut'), on=[f.col('fulltext.pmcid') == f.col('lut.pmcid_lut')], how='inner')
+            fulltext.alias('fulltext')
+            .join(
+                lut.alias('lut'),
+                on = [f.col('fulltext.pmcid') == f.col('lut.pmcid_lut')],
+                how='inner'
+            )
             .withColumn('pmid', f.coalesce(f.col('pmid'), f.col('pmid_lut')))
             .filter(f.col('pmid') == f.col('pmid_lut'))
             .drop('pmid_lut', 'pmcid_lut')
@@ -63,10 +66,23 @@ class EPMCPublication:
                 abstracts and fulltexts.
         """
         # exclude abstracts with fulltexts
-        abstracts_without_fulltexts = abstract.join(fulltext, on='pmid', how='left_anti')
+        abstracts_without_fulltexts = (
+            abstract
+            .join(
+                fulltext,
+                on='pmid',
+                how='left_anti'
+            )
+        )
 
         # combine abstracts with fulltexts
-        return abstracts_without_fulltexts.unionByName(fulltext, allowMissingColumns=True)
+        return (
+            abstracts_without_fulltexts
+            .unionByName(
+                fulltext,
+                allowMissingColumns=True
+            )
+        )
 
     @staticmethod
     def _get_most_recent_publications(df: DataFrame) -> DataFrame:
@@ -79,25 +95,34 @@ class EPMCPublication:
             DataFrame: DataFrame with deduplicated set of publications.
         """
         # add timestamp column
-        timestamped = df.withColumn('int_timestamp', f.unix_timestamp(f.col('timestamp')))
+        timestamped = (
+            df
+            .withColumn('int_timestamp', f.unix_timestamp(f.col('timestamp')))
+        )
 
         # get most recent version of each publication
-        most_recent_publications = timestamped.groupBy(f.col('pmid'), f.col('pmcid')).agg(
-            f.max(f.col('int_timestamp')).alias('max_timestamp')
+        most_recent_publications = (
+            timestamped
+            .groupBy(f.col('pmid'), f.col('pmcid'))
+            .agg(f.max(f.col('int_timestamp')).alias('max_timestamp'))
         )
 
         # get other relevant fields for each most recent publication
         return (
             most_recent_publications
-            .select(f.col('pmid').alias('mrp_pmid'), f.col('pmcid').alias('mrp_pmcid'), f.col('max_timestamp'))
+            .select(
+                f.col('pmid').alias('mrp_pmid'),
+                f.col('pmcid').alias('mrp_pmcid'),
+                f.col('max_timestamp')
+            )
             .join(
                 timestamped,
                 on=[
-                    f.col('mrp_pmid').eqNullSafe(timestamped.pmid)
-                    & f.col('mrp_pmcid').eqNullSafe(timestamped.pmcid)
-                    & f.col('max_timestamp').eqNullSafe(timestamped.int_timestamp)
+                    f.col('mrp_pmid').eqNullSafe(timestamped.pmid) &
+                    f.col('mrp_pmcid').eqNullSafe(timestamped.pmcid) &
+                    f.col('max_timestamp').eqNullSafe(timestamped.int_timestamp)
                 ],
-                how='left',
+                how='left'
             )
             .drop('mrp_pmcid', 'mrp_pmid', 'max_timestamp', 'int_timestamp', 'timestamp', 'kind')
         )

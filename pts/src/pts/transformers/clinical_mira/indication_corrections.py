@@ -20,7 +20,6 @@ REMOVED = 'unmapped'
 
 CORRECTION_COLUMNS = ['reportId', 'drugFromSource', 'diseaseFromSource', 'diseaseId', 'correctedDiseaseId', 'reason']
 
-
 def read_indication_corrections(path: str) -> pl.DataFrame:
     """Read and validate a file of indication disease corrections.
 

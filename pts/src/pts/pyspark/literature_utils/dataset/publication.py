@@ -59,5 +59,5 @@ class Publication(Dataset):
                 .filter(f.col('section').isNotNull())
                 .withColumn('section', f.lower('section'))
             ),
-            _schema=Match.get_schema(),
+            _schema=Match.get_schema()
         )

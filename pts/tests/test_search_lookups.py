@@ -16,12 +16,14 @@ from pts.transformers.search.lookups import (
     target_lut,
 )
 
-SYNONYM_STRUCT = pl.Struct({
-    'hasExactSynonym': LIST_STR,
-    'hasRelatedSynonym': LIST_STR,
-    'hasNarrowSynonym': LIST_STR,
-    'hasBroadSynonym': LIST_STR,
-})
+SYNONYM_STRUCT = pl.Struct(
+    {
+        'hasExactSynonym': LIST_STR,
+        'hasRelatedSynonym': LIST_STR,
+        'hasNarrowSynonym': LIST_STR,
+        'hasBroadSynonym': LIST_STR,
+    }
+)
 LABELLED = pl.List(pl.Struct({'label': pl.String, 'source': pl.String}))
 
 
@@ -38,10 +40,12 @@ def _diseases(rows):
 
 
 def test_resolve_ta_labels_maps_area_ids_to_their_names() -> None:
-    frame = _diseases([
-        {'diseaseId': 'D1', 'name': 'child', 'synonyms': None, 'therapeuticAreas': ['D2']},
-        {'diseaseId': 'D2', 'name': 'area', 'synonyms': None, 'therapeuticAreas': []},
-    ])
+    frame = _diseases(
+        [
+            {'diseaseId': 'D1', 'name': 'child', 'synonyms': None, 'therapeuticAreas': ['D2']},
+            {'diseaseId': 'D2', 'name': 'area', 'synonyms': None, 'therapeuticAreas': []},
+        ]
+    )
 
     result = resolve_ta_labels(frame).collect().sort('diseaseId')
 
@@ -76,19 +80,21 @@ def test_phenotype_names_collects_hpo_labels_per_disease() -> None:
 
 
 def test_disease_lut_merges_the_name_and_every_synonym_flavour() -> None:
-    frame = _diseases([
-        {
-            'diseaseId': 'D1',
-            'name': 'asthma',
-            'synonyms': {
-                'hasExactSynonym': ['exact'],
-                'hasRelatedSynonym': None,
-                'hasNarrowSynonym': ['narrow'],
-                'hasBroadSynonym': ['broad'],
-            },
-            'therapeuticAreas': [],
-        }
-    ])
+    frame = _diseases(
+        [
+            {
+                'diseaseId': 'D1',
+                'name': 'asthma',
+                'synonyms': {
+                    'hasExactSynonym': ['exact'],
+                    'hasRelatedSynonym': None,
+                    'hasNarrowSynonym': ['narrow'],
+                    'hasBroadSynonym': ['broad'],
+                },
+                'therapeuticAreas': [],
+            }
+        ]
+    )
 
     result = disease_lut(resolve_ta_labels(frame)).collect()
 
@@ -148,13 +154,15 @@ def test_scored_drug_associations_keeps_only_evidence_carrying_a_drug() -> None:
 
 
 def test_drug_associations_divides_the_association_count_by_the_global_total() -> None:
-    scored = pl.LazyFrame({
-        'associationId': ['D1-T1', 'D2-T1'],
-        'drugId': ['CH1', 'CH1'],
-        'targetId': ['T1', 'T1'],
-        'diseaseId': ['D1', 'D2'],
-        'score': [0.4, 0.6],
-    })
+    scored = pl.LazyFrame(
+        {
+            'associationId': ['D1-T1', 'D2-T1'],
+            'drugId': ['CH1', 'CH1'],
+            'targetId': ['T1', 'T1'],
+            'diseaseId': ['D1', 'D2'],
+            'score': [0.4, 0.6],
+        }
+    )
 
     result = drug_associations(scored, total=4).collect()
 

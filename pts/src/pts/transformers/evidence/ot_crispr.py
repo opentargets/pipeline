@@ -308,9 +308,9 @@ def process_study(study: dict[str, Any], data_path: str) -> pl.DataFrame:
         .group_by('targetFromSourceId', maintain_order=True)
         .agg(
             pl.col('replicate').n_unique().alias('found'),
-            pl.col('log2FoldChangeValue', 'resourceScore', 'statisticalTestTail').get(
-                pl.col('resourceScore').arg_min()
-            ),
+            pl
+            .col('log2FoldChangeValue', 'resourceScore', 'statisticalTestTail')
+            .get(pl.col('resourceScore').arg_min()),
         )
         .filter(pl.col('found') == len(replicates))
         .select(

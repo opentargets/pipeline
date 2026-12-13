@@ -200,8 +200,7 @@ class Evidence:
         # `pl.concat_str([])` raises; spark's `concat_ws` over no columns yields `''`.
         id_input = pl.concat_str(parts, separator='\x01') if parts else pl.lit('')
         return Evidence(
-            self.lf
-            .with_columns(id_input.alias('_id_input'))
+            self.lf.with_columns(id_input.alias('_id_input'))
             .with_columns(plh.col('_id_input').nchash.sha1().alias('id'))
             .drop('_id_input')
         )
@@ -241,8 +240,7 @@ class Evidence:
         # spark's concat_ws separator is U+0001
         content = pl.concat_str(parts, separator='\x01') if parts else pl.lit('')
         return Evidence(
-            self.lf
-            .with_columns(content.alias('_content'))
+            self.lf.with_columns(content.alias('_content'))
             .with_columns(plh.col('_content').chash.sha2_256().alias('_content_hash'))
             .with_columns(pl.int_range(pl.len()).over('id', order_by='_content_hash').alias('_rank'))
             .pipe(flag_rows, pl.col('_rank') != 0, EvidenceFlags.DUPLICATED)
@@ -270,8 +268,7 @@ class Evidence:
         if 'literature' not in schema_names:
             return self
         dated = (
-            self.lf
-            .select('id', pl.col('literature').alias('_lit'))
+            self.lf.select('id', pl.col('literature').alias('_lit'))
             .explode('_lit')
             # Spark's `trim` strips the ASCII space only; polars' no-argument `str.strip_chars()`
             # also strips tab/newline/non-breaking-space, which could map two distinct

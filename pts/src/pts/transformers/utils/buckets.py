@@ -56,12 +56,9 @@ def write_buckets(
 
     def split(index: int) -> int:
         frame = prepare(pl.read_parquet(parts[index]))
-        for (bucket,), rows in (
-            frame
-            .with_columns(bucket_of(key, bucket_count))
-            .partition_by('bucket', as_dict=True, include_key=False)
-            .items()
-        ):
+        for (bucket,), rows in frame.with_columns(bucket_of(key, bucket_count)).partition_by(
+            'bucket', as_dict=True, include_key=False
+        ).items():
             folder = directory / f'{bucket:05d}'
             folder.mkdir(exist_ok=True)
             rows.write_parquet(folder / f'{index:05d}.parquet', compression='lz4')

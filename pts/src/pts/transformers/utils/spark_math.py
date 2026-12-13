@@ -202,7 +202,9 @@ def _fdlibm_pow(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     high = j >= 0x40900000
     overflow = high & ((((j - 0x40900000) | i) != 0) | (p_l + _OVT > z - p_h))
     underflow = (
-        ~high & ((j & 0x7FFFFFFF) >= 0x4090CC00) & (((((j & 0xFFFFFFFF) - 0xC090CC00) | i) != 0) | (p_l <= z - p_h))
+        ~high
+        & ((j & 0x7FFFFFFF) >= 0x4090CC00)
+        & (((((j & 0xFFFFFFFF) - 0xC090CC00) | i) != 0) | (p_l <= z - p_h))
     )
     i = j & 0x7FFFFFFF
     k = (i >> 20) - 0x3FF
@@ -293,7 +295,9 @@ def _fdlibm_exp(x: np.ndarray) -> np.ndarray:
     unscaled = 1.0 - ((reduced * c) / (c - 2.0) - reduced)
     y = 1.0 - ((lo - (reduced * c) / (2.0 - c)) - hi)
     hy, ly = _words(y)
-    scaled = np.where(k >= -1021, _join_words(hy + (k << 20), ly), _join_words(hy + ((k + 1000) << 20), ly) * _TWOM1000)
+    scaled = np.where(
+        k >= -1021, _join_words(hy + (k << 20), ly), _join_words(hy + ((k + 1000) << 20), ly) * _TWOM1000
+    )
     result = np.where(k == 0, np.where(hx < 0x3E300000, 1.0 + x, unscaled), scaled)
     result = np.where(x > _EXP_O_THRESHOLD, np.inf, np.where(x < _EXP_U_THRESHOLD, 0.0, result))
     return np.where(np.isnan(x), np.nan, result)

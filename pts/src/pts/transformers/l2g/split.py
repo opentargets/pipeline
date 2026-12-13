@@ -30,8 +30,7 @@ def encode_labels(frame: pl.LazyFrame, column: str = LABEL_COLUMN) -> pl.LazyFra
     """
     as_string = pl.col(column).cast(pl.String)
     return frame.with_columns(
-        pl
-        .when(as_string == NEGATIVE)
+        pl.when(as_string == NEGATIVE)
         .then(0)
         .when(as_string == POSITIVE)
         .then(1)
@@ -73,8 +72,7 @@ def derive_splits(
     is_positive = pl.col(LABEL_COLUMN) == 1
     is_test_gene = pl.col('_is_test_gene')
     loci = (
-        encoded
-        .join(test_genes, on='geneId', how='left')
+        encoded.join(test_genes, on='geneId', how='left')
         .with_columns(is_test_gene.fill_null(False))
         .group_by('credibleSetId')
         .agg(
@@ -115,8 +113,7 @@ def annotate_association_units(partition: pl.DataFrame, lead_variants: pl.LazyFr
         `partition` in its row order, with `associationUnitId`.
     """
     loci = (
-        partition
-        .lazy()
+        partition.lazy()
         .group_by('credibleSetId')
         .agg(pl.col('geneId').filter(pl.col(LABEL_COLUMN) == 1).unique().sort().alias('positiveGeneIds'))
         .join(lead_variants.select('credibleSetId', 'variantId'), on='credibleSetId', how='left')

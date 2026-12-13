@@ -29,7 +29,7 @@ class PublicationIdLUT:
         Returns:
             DataFrame: DataFrame with the parsed publication id lookup table.
         """
-        return (
+        return(
             df
             .select(f.col('PMID').alias('pmid_lut'), f.col('PMCID').alias('pmcid_lut'))
             .filter(
