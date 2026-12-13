@@ -168,9 +168,11 @@ def process_molecules(
     cross_references = _process_molecule_cross_references(mols)
     hierarchy = _process_molecule_hierarchy(mols)
 
+    # one row per molecule: a ChEMBL id DrugBank maps to several ids is several rows of `mols`
     mol_combined = (
         mols
-        .drop('syns')
+        .drop('syns', 'drugbank_id')
+        .unique('id', keep='first', maintain_order=True)
         .join(synonyms, on='id', how='left')
         .join(cross_references, on='id', how='left')
         .join(hierarchy, on='id', how='left')
