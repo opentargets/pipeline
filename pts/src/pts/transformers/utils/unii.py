@@ -4,10 +4,11 @@ The FDA UNII lists (``UNII_Data.zip``, ``UNIIs.zip``) name every substance in th
 Substance Registration System. :mod:`pts.transformers.chembl_molecule` uses the substances
 that carry an INN in two ways:
 
-- :func:`annotate_molecules` matches them to molecules by standard InChIKey and adds the
-  INN as the name of an unnamed molecule, the official names and codes as synonyms, the
-  brand names as trade names, and the UNII and NCIt ids as cross-references. A label
-  another molecule family already carries is not added.
+- :func:`annotate_molecules` matches them to molecules by standard InChIKey, or by name
+  through :func:`name_links` for a substance whose structure matches no molecule, and
+  adds the INN as the name of an unnamed molecule, the official names and codes as
+  synonyms, the brand names as trade names, and the UNII and NCIt ids as
+  cross-references. A label another molecule family already carries is not added.
 - :func:`drop_foreign_inn_synonyms` removes a trial (AACT) synonym that is the INN of a
   substance another molecule family already carries.
 """
@@ -22,6 +23,7 @@ from pts.schemas.unii import unii_annotation_schema, unii_inn_schema
 from pts.transformers.utils.aact_synonyms import AACT_SOURCE, _normalize_name
 
 UNII_SOURCE = 'UNII'
+CHEMBL_SOURCE = 'ChEMBL'
 NCIT_SOURCE = 'NCIt'
 
 RECORDS_MEMBER = 'UNII_Records_'
@@ -29,6 +31,9 @@ NAMES_MEMBER = 'UNII_Names_'
 
 MIN_LABEL_LENGTH = 4
 """Shorter official names and codes are left out: too ambiguous to map trial text."""
+
+MIN_EVIDENCE_LENGTH = 5
+"""Shorter UNII official names and codes do not link a molecule to a substance by name."""
 
 OFFICIAL, CODE, BRAND = 'of', 'cd', 'bn'
 
@@ -68,6 +73,11 @@ def _norm(label: pl.Expr) -> pl.Expr:
     return _normalize_name(label)
 
 
+def _key(label: pl.Expr) -> pl.Expr:
+    """Name match form: no origin tags, lowercase, hyphens and runs of spaces as one space."""
+    return _strip_tags(label).str.to_lowercase().str.replace_all(r'[\s\-]+', ' ').str.strip_chars()
+
+
 def inn_substances(records: pl.DataFrame, names: pl.DataFrame) -> pl.DataFrame:
     """The UNII substances with an INN number, one row per INN name.
 
@@ -95,10 +105,9 @@ def inn_substances(records: pl.DataFrame, names: pl.DataFrame) -> pl.DataFrame:
 
 
 def unii_annotations(records: pl.DataFrame, names: pl.DataFrame) -> pl.DataFrame:
-    """One row per InChIKey of an INN substance: its INN, names, codes, brands and ids.
+    """One row per INN substance: its INN, InChIKey, names, codes, brands and ids.
 
-    An InChIKey shared by two INN substances is left out: it cannot say which one a
-    molecule is. A substance with two INN names takes the first in alphabetical order.
+    A substance with two INN names takes the first in alphabetical order.
 
     Args:
         records: The UNII records list.
@@ -108,14 +117,7 @@ def unii_annotations(records: pl.DataFrame, names: pl.DataFrame) -> pl.DataFrame
         DataFrame of :data:`pts.schemas.unii.unii_annotation_schema`; `synonyms` lists
         the INN first, then official names and codes, deduplicated case-insensitively.
     """
-    inns = inn_substances(records, names).drop_nulls('inchiKey')
-    unique_keys = inns.group_by('inchiKey').agg(pl.col('unii').n_unique().alias('n')).filter(pl.col('n') == 1)
-    inns = (
-        inns
-        .join(unique_keys.select('inchiKey'), on='inchiKey', how='semi')
-        .sort('unii', 'inn')
-        .unique('unii', keep='first', maintain_order=True)
-    )
+    inns = inn_substances(records, names).sort('unii', 'inn').unique('unii', keep='first', maintain_order=True)
 
     labels = (
         names
@@ -153,8 +155,8 @@ def unii_annotations(records: pl.DataFrame, names: pl.DataFrame) -> pl.DataFrame
         .join(brands, on='unii', how='left')
         .join(ncit, on='unii', how='left')
         .select(
-            'inchiKey',
             'unii',
+            'inchiKey',
             'inn',
             pl.col('synonyms').fill_null([]),
             pl.col('tradeNames').fill_null([]),
@@ -192,7 +194,7 @@ def _blocked(molecules: pl.DataFrame, candidates: pl.DataFrame) -> pl.DataFrame:
     A candidate is blocked when a molecule of another family already has the label (name,
     synonym or trade name) or when another candidate gives it to another family.
     """
-    families = molecules.select('id', family=pl.coalesce('parentId', 'id')).unique('id')
+    families = _families(molecules)
     carried = pl.concat([
         molecules.select('id', key=_norm(pl.col('name'))).drop_nulls('key'),
         _labels(molecules, 'synonyms').select('id', 'key'),
@@ -203,8 +205,106 @@ def _blocked(molecules: pl.DataFrame, candidates: pl.DataFrame) -> pl.DataFrame:
     return candidates.join(shared, on='key', how='semi').select('id', 'key').unique()
 
 
-def annotate_molecules(molecules: pl.DataFrame, annotations: pl.DataFrame) -> pl.DataFrame:
-    """Add the UNII annotations of a molecule's InChIKey to it.
+def _structure_matches(molecules: pl.DataFrame, annotations: pl.DataFrame) -> pl.DataFrame:
+    """The (`id`, `unii`) of molecules whose InChIKey is one INN substance's and no other's."""
+    keyed = annotations.drop_nulls('inchiKey').filter(pl.len().over('inchiKey') == 1)
+    return molecules.select('id', 'inchiKey').unique('id').join(keyed, on='inchiKey').select('id', 'unii')
+
+
+def _families(molecules: pl.DataFrame) -> pl.DataFrame:
+    """`id` and its `family`: the parent's id, or its own for a parent."""
+    return molecules.select('id', family=pl.coalesce('parentId', 'id')).unique('id')
+
+
+def name_links(
+    molecules: pl.DataFrame, records: pl.DataFrame, names: pl.DataFrame, annotations: pl.DataFrame
+) -> pl.DataFrame:
+    """Link by name the INN substances whose structure matches no molecule.
+
+    Evidence is a molecule's ChEMBL name or ChEMBL synonym equal to a UNII official name
+    or code (at least five characters, compared in :func:`_key` form) of one UNII
+    substance only. UNII labels a molecule already took are not evidence. A substance
+    links to the parent of a molecule family when:
+
+    - its structure, if any, matches no molecule;
+    - its evidence is in that family alone;
+    - each evidence molecule points to that substance and no other;
+    - no molecule of the family matches an INN substance by structure, and the family
+      links to no other substance;
+    - neither the parent nor an evidence molecule is named (ChEMBL name, any UNII name
+      type) as another UNII substance, and the parent's structure is not another's.
+
+    Args:
+        molecules: Molecules with id, name (ChEMBL's, null when it has none), parentId,
+            inchiKey and synonyms (label, source) columns.
+        records: The UNII records list.
+        names: The UNII names list.
+        annotations: As returned by :func:`unii_annotations`.
+
+    Returns:
+        DataFrame of `id` (a family parent) and `unii`, one row per id.
+    """
+    families = _families(molecules)
+    labels = names.select(unii='UNII', key=_key(pl.col('NAME')), type='TYPE').unique()
+    evidence_keys = (
+        labels
+        .filter(pl.col('type').is_in([OFFICIAL, CODE]) & (pl.col('key').str.len_chars() >= MIN_EVIDENCE_LENGTH))
+        .select('unii', 'key')
+        .unique()
+        .filter(pl.col('unii').n_unique().over('key') == 1)
+    )
+    chembl_keys = pl.concat([
+        molecules.select('id', key=_key(pl.col('name'))),
+        _labels(molecules, 'synonyms')
+        .filter(pl.col('s').struct.field('source') == CHEMBL_SOURCE)
+        .select('id', key=_key(pl.col('s').struct.field('label'))),
+    ]).drop_nulls('key')
+    evidence = chembl_keys.join(evidence_keys, on='key').select('id', 'unii').unique().filter(pl.len().over('id') == 1)
+
+    keys = molecules.get_column('inchiKey').drop_nulls().unique().implode()
+    unmatched = annotations.filter(pl.col('inchiKey').is_null() | ~pl.col('inchiKey').is_in(keys)).select('unii')
+    structured = _structure_matches(molecules, annotations).join(families, on='id').select('family')
+    evidence = (
+        evidence
+        .join(unmatched, on='unii', how='semi')
+        .join(families, on='id')
+        .filter(pl.col('family').n_unique().over('unii') == 1)
+        .join(structured, on='family', how='anti')
+        .filter(pl.col('unii').n_unique().over('family') == 1)
+    )
+
+    # the parent and the evidence molecules must not be another substance by name or structure
+    checked = pl.concat([
+        evidence.select('family', 'unii', 'id'),
+        evidence.select('family', 'unii', id='family'),
+    ]).unique()
+    own_names = molecules.select('id', key=_key(pl.col('name'))).drop_nulls('key')
+    by_name = checked.join(own_names, on='id').join(labels.select(other='unii', key='key'), on='key')
+    parent_keys = molecules.select(family='id', inchiKey='inchiKey').drop_nulls('inchiKey')
+    unii_keys = records.select(other='UNII', inchiKey='INCHIKEY').drop_nulls('inchiKey')
+    by_structure = (
+        evidence.select('family', 'unii').unique().join(parent_keys, on='family').join(unii_keys, on='inchiKey')
+    )
+    conflicts = pl.concat([
+        by_name.select('family', 'unii', 'other'),
+        by_structure.select('family', 'unii', 'other'),
+    ]).filter(pl.col('other') != pl.col('unii'))
+    return (
+        evidence
+        .select(id='family', unii='unii')
+        .unique()
+        .join(conflicts.select(id='family'), on='id', how='anti')
+        .sort('id')
+    )
+
+
+def annotate_molecules(
+    molecules: pl.DataFrame, annotations: pl.DataFrame, links: pl.DataFrame | None = None
+) -> pl.DataFrame:
+    """Add the UNII annotations of a molecule's substance to it.
+
+    A molecule's substance is the INN substance whose InChIKey it has, when no other INN
+    substance has that InChIKey, or the one `links` gives it.
 
     A molecule without a ChEMBL name takes the INN, uppercased as ChEMBL names are.
     A UNII synonym or trade name the molecule already has in the same list (any source,
@@ -214,7 +314,7 @@ def annotate_molecules(molecules: pl.DataFrame, annotations: pl.DataFrame) -> pl
     molecule, its parent and the parent's other children): another family already
     carries it, or two families match the substance; the merge of such duplicates is left
     to a later step.
-    The UNII and NCIt cross-references come from the structure match alone. A matched
+    The UNII and NCIt cross-references come from the match alone. A matched
     molecule's null `synonyms` or `tradeNames` comes back empty; the other molecules
     come back unchanged, after the matched ones.
 
@@ -222,13 +322,16 @@ def annotate_molecules(molecules: pl.DataFrame, annotations: pl.DataFrame) -> pl
         molecules: Molecules with id, inchiKey, name, parentId, synonyms, tradeNames and
             crossReferences columns; `name` is null when ChEMBL has none.
         annotations: As returned by :func:`unii_annotations`.
+        links: (optional) `id` and `unii` of the molecules matched by name, as returned by
+            :func:`name_links`; a molecule matched by structure keeps that match.
 
     Returns:
         `molecules` with the same columns.
     """
-    matched = (
-        molecules.select('id', 'inchiKey').unique('id').join(annotations, on='inchiKey', how='inner', validate='m:1')
-    )
+    matched = _structure_matches(molecules, annotations)
+    if links is not None:
+        matched = pl.concat([matched, links.select('id', 'unii')]).unique('id', keep='first', maintain_order=True)
+    matched = matched.join(annotations.drop('inchiKey'), on='unii', how='inner', validate='m:1')
     candidates = (
         pl
         .concat([

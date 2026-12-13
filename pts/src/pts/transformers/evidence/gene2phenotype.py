@@ -109,15 +109,15 @@ def parse_gene2phenotype(paths: list[str]) -> pl.LazyFrame:
     """
     panels = pl.concat([_read_panel(path) for path in paths])
     return panels.lazy().select(
-        literature=pl
-        .when(pl.col('publications').is_not_null())
-        .then(pl.col('publications').str.split(';').list.eval(spark_trim(pl.element()))),
+        literature=pl.when(pl.col('publications').is_not_null()).then(
+            pl.col('publications').str.split(';').list.eval(spark_trim(pl.element()))
+        ),
         targetFromSourceId=pl.col('gene symbol'),
         studyId=pl.col('panel'),
         confidence=pl.col('confidence'),
-        allelicRequirements=pl
-        .when(pl.col('allelic requirement').is_not_null())
-        .then(pl.concat_list('allelic requirement')),
+        allelicRequirements=pl.when(pl.col('allelic requirement').is_not_null()).then(
+            pl.concat_list('allelic requirement')
+        ),
         diseaseFromSourceId=pl
         .when(pl.col('disease MONDO').is_not_null())
         .then(pl.col('disease MONDO'))

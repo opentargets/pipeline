@@ -44,9 +44,7 @@ def _luts() -> ValidationLuts:
     """
     return ValidationLuts(
         disease=pl.DataFrame({'diseaseFromSourceMappedId': ['EFO_1'], 'diseaseId': ['EFO_1']}),
-        target=pl.DataFrame(
-            {'targetFromSourceId': ['ENSG1'], 'targetId': ['ENSG1'], 'biotype': ['protein_coding']}
-        ),
+        target=pl.DataFrame({'targetFromSourceId': ['ENSG1'], 'targetId': ['ENSG1'], 'biotype': ['protein_coding']}),
         publication=pl.DataFrame({'publicationId': ['1'], 'publicationDate': ['2020-01-01']}),
     )
 

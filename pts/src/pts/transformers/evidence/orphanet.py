@@ -163,9 +163,9 @@ def process_orphanet(raw: pl.LazyFrame) -> pl.LazyFrame:
             literature=pl.col('literature').list.unique(maintain_order=True),
             targetFromSource=pl.col('targetFromSource'),
             targetFromSourceId=pl.col('targetFromSourceId'),
-            variantFunctionalConsequenceId=pl
-            .col('associationType')
-            .replace_strict(CONSEQUENCE_MAP, default=None, return_dtype=pl.String),
+            variantFunctionalConsequenceId=pl.col('associationType').replace_strict(
+                CONSEQUENCE_MAP, default=None, return_dtype=pl.String
+            ),
         )
     )
 

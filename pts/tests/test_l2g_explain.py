@@ -33,9 +33,7 @@ def test_build_background_is_reproducible_for_a_fixed_seed() -> None:
 
 def test_build_background_differs_for_a_different_seed() -> None:
     frame = pl.DataFrame({'a': list(range(100)), 'b': list(range(100))}).cast(pl.Float32)
-    assert not np.array_equal(
-        build_background(frame, ['a', 'b'], 10, 1), build_background(frame, ['a', 'b'], 10, 2)
-    )
+    assert not np.array_equal(build_background(frame, ['a', 'b'], 10, 1), build_background(frame, ['a', 'b'], 10, 2))
 
 
 def test_build_background_uses_every_row_when_the_frame_is_smaller_than_the_size() -> None:

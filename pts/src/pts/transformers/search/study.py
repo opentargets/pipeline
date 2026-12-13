@@ -17,9 +17,7 @@ def credible_set_counts(credible_sets: pl.LazyFrame) -> pl.LazyFrame:
     Returns:
         LazyFrame with `studyId` and a `Float64` `credibleSetCount`.
     """
-    return (
-        credible_sets.select('studyId').group_by('studyId').agg(pl.len().cast(pl.Float64).alias('credibleSetCount'))
-    )
+    return credible_sets.select('studyId').group_by('studyId').agg(pl.len().cast(pl.Float64).alias('credibleSetCount'))
 
 
 def build_study_index(
@@ -44,7 +42,8 @@ def build_study_index(
         Search index LazyFrame, one row per study.
     """
     ranked = composite_global_rank(
-        studies.rename({'geneId': 'targetId'})
+        studies
+        .rename({'geneId': 'targetId'})
         .join(targets.select('targetId', 'approvedSymbol'), on='targetId', how='left')
         .join(credible_set_counts(credible_sets), on='studyId', how='left'),
         ['credibleSetCount', 'nSamples'],

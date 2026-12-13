@@ -184,9 +184,7 @@ def cvdi_row(**cells: Any) -> dict[Any, Any]:
     return row | cells
 
 
-def _st6(
-    rows: Sequence[dict[Any, Any]], masks: Sequence[str], footer: list[Any], *, cauchy: bool
-) -> list[list[Any]]:
+def _st6(rows: Sequence[dict[Any, Any]], masks: Sequence[str], footer: list[Any], *, cauchy: bool) -> list[list[Any]]:
     """ST6 as the sheet lays it out: a title, three header rows (ancestry, mask, field), the rows, a footnote.
 
     The `EUR ancestry` group repeats the first mask with values that would pass every cutoff.

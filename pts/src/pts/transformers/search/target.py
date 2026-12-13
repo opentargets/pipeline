@@ -30,7 +30,8 @@ def _hgnc_identifiers() -> pl.Expr:
     list instead is zero-diff today, and makes the fan-out structurally impossible.
     """
     return pl.col('dbXrefs').list.eval(
-        pl.element()
+        pl
+        .element()
         .filter(pl.element().struct.field('source') == 'HGNC')
         .struct.field('id')
         .pipe(lambda ids: pl.concat_str([pl.lit('HGNC:'), ids]))
@@ -56,7 +57,8 @@ def variant_labels_by_target(variants: pl.LazyFrame) -> pl.LazyFrame:
     """
     consequence = pl.col('transcriptConsequences')
     ranked = (
-        variants.select('variantId', 'transcriptConsequences')
+        variants
+        .select('variantId', 'transcriptConsequences')
         # spark's `explode` drops null AND empty arrays; polars' would emit a null row
         .filter(consequence.list.len() > 0)
         .explode('transcriptConsequences', empty_as_null=False)
@@ -75,7 +77,8 @@ def variant_labels_by_target(variants: pl.LazyFrame) -> pl.LazyFrame:
     )
 
     return (
-        ranked.join(variant_labels(variants), on='variantId', how='inner')
+        ranked
+        .join(variant_labels(variants), on='variantId', how='inner')
         .group_by('targetId')
         .agg(
             tier('variant_labels', 'variantTargetRank', _TOP50).alias('variant_labels'),
@@ -111,7 +114,8 @@ def build_target_index(
     drug_by_association = drug_labels_by_association(scored_drugs, dr_lut)
 
     ranked = (
-        associations.join(drug_by_association, on='associationId', how='left')
+        associations
+        .join(drug_by_association, on='associationId', how='left')
         .with_columns(partitioned_rank(pl.col('score'), by='targetId', descending=True).alias('rank'))
         .filter(pl.col('rank') <= _TOP50)
         .join(d_lut, on='diseaseId', how='inner')
@@ -136,7 +140,8 @@ def build_target_index(
     ranked_with_variants = ranked.join(variant_labels_by_target(variants), on='targetId', how='left')
 
     frame = (
-        targets.with_columns(_hgnc_identifiers().alias('hgncIds'))
+        targets
+        .with_columns(_hgnc_identifiers().alias('hgncIds'))
         .join(ranked_with_variants, on='targetId', how='left')
         # Belt-and-braces: every one of these columns feeds only into a `flatten_cat` call in
         # `search_index` below, and `flatten_cat` already null-fills each of its inputs (see
@@ -189,7 +194,8 @@ def build_target_index(
         terms_col=flatten_cat(pl.col('disease_labels'), pl.col('drug_labels'), pl.col('variant_labels')),
         terms25_col=flatten_cat(pl.col('disease_labels_25'), pl.col('drug_labels_25'), pl.col('variant_labels_25')),
         terms5_col=flatten_cat(pl.col('disease_labels_5'), pl.col('drug_labels_5'), pl.col('variant_labels_5')),
-        multiplier_col=pl.when(pl.col('target_relevance').is_not_null())
+        multiplier_col=pl
+        .when(pl.col('target_relevance').is_not_null())
         .then(pl.col('target_relevance').log1p() + 1.0)
         .otherwise(0.01),
     )

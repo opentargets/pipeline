@@ -54,9 +54,11 @@ def test_associations_score_alias_keeps_float64() -> None:
 def test_unknown_ids_dropped_duplicates_kept() -> None:
     d = pl.LazyFrame({'diseaseId': ['D1'], 'name': ['dis']})
     t = pl.LazyFrame({'targetId': ['T1'], 'approvedSymbol': ['SYM']})
-    a = pl.LazyFrame(
-        {'targetId': ['T1', 'T9', 'T1'], 'diseaseId': ['D1', 'D1', 'D1'], 'associationScore': [0.5, 0.1, 0.5]}
-    )
+    a = pl.LazyFrame({
+        'targetId': ['T1', 'T9', 'T1'],
+        'diseaseId': ['D1', 'D1', 'D1'],
+        'associationScore': [0.5, 0.1, 0.5],
+    })
     assert generate_associations(d, t, a).collect().height == 2
 
 

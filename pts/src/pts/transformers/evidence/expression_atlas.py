@@ -52,9 +52,7 @@ def _score() -> pl.Expr:
     """
     base = log10_rescaled_score(pl.col('resourceScore'), 0.0, 1.0, 1e-10)
     magnitude = (
-        base
-        * divide(pl.col('log2FoldChangeValue').abs(), 10)
-        * divide(pl.col('log2FoldChangePercentileRank'), 100)
+        base * divide(pl.col('log2FoldChangeValue').abs(), 10) * divide(pl.col('log2FoldChangePercentileRank'), 100)
     )
     return pl.min_horizontal(pl.lit(1.0), magnitude)
 

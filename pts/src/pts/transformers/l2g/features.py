@@ -88,9 +88,7 @@ def impute_and_cast(
     cast = frame.with_columns(pl.col(name).cast(pl.Float32).alias(name) for name in features)
 
     imputed = cast.with_columns(
-        pl.col(name)
-        .fill_null(pl.col(name).cast(pl.Float64).mean().over('credibleSetId').cast(pl.Float32))
-        .alias(name)
+        pl.col(name).fill_null(pl.col(name).cast(pl.Float64).mean().over('credibleSetId').cast(pl.Float32)).alias(name)
         for name in LOCUS_MEAN_IMPUTED
         if name in features
     )

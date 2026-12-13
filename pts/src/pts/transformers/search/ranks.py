@@ -35,12 +35,7 @@ def partitioned_rank(score: pl.Expr, *, by: str | list[str], descending: bool) -
     Returns:
         An expression yielding a non-null `min`-method rank.
     """
-    return (
-        score.cast(pl.Float64)
-        .fill_null(_NULL_SORTS_SMALLEST)
-        .rank('min', descending=descending)
-        .over(by)
-    )
+    return score.cast(pl.Float64).fill_null(_NULL_SORTS_SMALLEST).rank('min', descending=descending).over(by)
 
 
 def composite_global_rank(lf: pl.LazyFrame, keys: list[str], *, alias: str = 'rank') -> pl.LazyFrame:
@@ -60,7 +55,8 @@ def composite_global_rank(lf: pl.LazyFrame, keys: list[str], *, alias: str = 'ra
         `lf` sorted by `keys` with a non-null `Int64` rank column added.
     """
     return (
-        lf.sort(keys, descending=True, nulls_last=True)
+        lf
+        .sort(keys, descending=True, nulls_last=True)
         .with_row_index('_rank_row')
         .with_columns((pl.col('_rank_row').min().over(keys) + 1).cast(pl.Int64).alias(alias))
         .drop('_rank_row')

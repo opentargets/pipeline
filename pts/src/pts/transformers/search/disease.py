@@ -51,7 +51,8 @@ def build_disease_index(
     drug_by_association = drug_labels_by_association(scored_drugs, dr_lut)
 
     studies_by_disease = (
-        studies.select('studyId', 'diseaseIds')
+        studies
+        .select('studyId', 'diseaseIds')
         .filter(pl.col('diseaseIds').list.len() > 0)
         .explode('diseaseIds', empty_as_null=False)
         .rename({'diseaseIds': 'diseaseId'})
@@ -60,7 +61,8 @@ def build_disease_index(
     )
 
     ranked = (
-        associations.join(drug_by_association, on='associationId', how='full', coalesce=True)
+        associations
+        .join(drug_by_association, on='associationId', how='full', coalesce=True)
         .with_columns(partitioned_rank(pl.col('score'), by='diseaseId', descending=True).alias('rank'))
         .filter(pl.col('rank') <= _TOP50)
         .join(t_lut, on='targetId', how='inner')
@@ -77,7 +79,8 @@ def build_disease_index(
     )
 
     frame = (
-        diseases.join(phenotypes, on='diseaseId', how='left')
+        diseases
+        .join(phenotypes, on='diseaseId', how='left')
         .join(ranked, on='diseaseId', how='left')
         .join(studies_by_disease, on='diseaseId', how='left')
         .join(nct_by_disease, on='diseaseId', how='left')
@@ -112,7 +115,8 @@ def build_disease_index(
         terms_col=flatten_cat(pl.col('target_labels'), pl.col('drug_labels'), pl.col('studyIds')),
         terms25_col=flatten_cat(pl.col('target_labels_25'), pl.col('drug_labels_25'), pl.col('studyIds')),
         terms5_col=flatten_cat(pl.col('target_labels_5'), pl.col('drug_labels_5'), pl.col('studyIds')),
-        multiplier_col=pl.when(pl.col('disease_relevance').is_not_null())
+        multiplier_col=pl
+        .when(pl.col('disease_relevance').is_not_null())
         .then(pl.col('disease_relevance').log1p() + 1.0)
         .otherwise(0.01),
     )

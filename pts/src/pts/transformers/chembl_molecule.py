@@ -21,11 +21,13 @@ from pts.transformers.clinical_mira.trial_links import drug_synonym_entries
 from pts.transformers.utils.aact_synonyms import merge_aact_synonyms, mine_aact_synonyms, parse_aact_entries
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.unii import (
+    CHEMBL_SOURCE,
     NAMES_MEMBER,
     RECORDS_MEMBER,
     annotate_molecules,
     drop_foreign_inn_synonyms,
     inn_substances,
+    name_links,
     read_unii,
     unii_annotations,
 )
@@ -43,7 +45,6 @@ TABLES = {
 }
 """No ``order_by``: every published list sorts at its aggregation site instead."""
 
-CHEMBL_SOURCE = 'ChEMBL'
 
 PAINS_ALERT_SET = 'PAINS'
 """ChEMBL's name for the pan-assay interference set (Baell and Holloway, J Med Chem 2010)."""
@@ -136,7 +137,8 @@ def process_molecules(
             existing ChEMBL labels) before the final name-coalesce so that AACT labels
             never become the molecule name.
         unii: (optional) the UNII records and names lists. When provided, molecules are
-            annotated before AACT mining, so UNII names anchor trial drug names, and
+            annotated, by structure or by name, before AACT mining, so UNII names anchor
+            trial drug names, and
             AACT synonyms that are another molecule family's INN are dropped after it.
 
     Returns:
@@ -174,7 +176,10 @@ def process_molecules(
     if unii is not None:
         records, names = unii
         inns = inn_substances(records, names)
-        mol_combined = annotate_molecules(mol_combined, unii_annotations(records, names))
+        annotations = unii_annotations(records, names)
+        links = name_links(mol_combined, records, names, annotations)
+        logger.info(f'UNII: {links.height} INN substances linked to a molecule by name')
+        mol_combined = annotate_molecules(mol_combined, annotations, links)
 
     # Optionally mine and merge AACT synonyms BEFORE the name-coalesce so that
     # AACT labels are never selected as the molecule name.

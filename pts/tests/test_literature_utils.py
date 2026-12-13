@@ -15,6 +15,7 @@ from pts.pyspark.literature_utils.datasource.epmc.publication_id_lut import Publ
 def _entry(entity_id: str, source: str, is_acronym: bool | None = False, allowlisted: bool = False) -> Row:
     return Row(entityId=entity_id, entitySource=source, isAcronym=is_acronym, isAllowlistedAcronym=allowlisted)
 
+
 def _mapped_df(spark, rows):
     """Build a DataFrame with the full MatchMapped schema; missing fields are null."""
     return spark.createDataFrame(rows, schema=MatchMapped.get_schema())
@@ -209,9 +210,7 @@ class TestMatchMapped:
                 {
                     'pmid': '1',
                     'label': 'HIV',
-                    'entityIds': [
-                        _entry('MONDO_HIV', 'exact_synonym', allowlisted=True)
-                    ],
+                    'entityIds': [_entry('MONDO_HIV', 'exact_synonym', allowlisted=True)],
                     'mappedId': 'MONDO_HIV',
                 },
             ],
@@ -293,8 +292,16 @@ class TestMatchMapped:
 
     def test_generate_target_disease_cooccurrences(self, spark):
         def mention(type_, label, mapped_id, text='s1', section='abstract'):
-            return {'pmid': '1', 'text': text, 'section': section, 'type': type_, 'label': label,
-                    'mappedId': mapped_id, 'startInSentence': 0, 'endInSentence': 1}
+            return {
+                'pmid': '1',
+                'text': text,
+                'section': section,
+                'type': type_,
+                'label': label,
+                'mappedId': mapped_id,
+                'startInSentence': 0,
+                'endInSentence': 1,
+            }
 
         df = _mapped_df(
             spark,

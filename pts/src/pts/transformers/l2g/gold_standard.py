@@ -84,7 +84,8 @@ def annotate(
 
     matched = (
         # drop the gold standard's own credibleSetId before the join, as gentropy does
-        keyed.join(gold_standard.drop('credibleSetId'), on=['studyId', 'variantId', 'geneId'], how='inner')
+        keyed
+        .join(gold_standard.drop('credibleSetId'), on=['studyId', 'variantId', 'geneId'], how='inner')
         .filter(pl.col('isProteinCoding') == 1)
         .drop('studyId', 'variantId', 'isProteinCoding')
         .unique(maintain_order=True)

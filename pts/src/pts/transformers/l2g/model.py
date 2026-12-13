@@ -276,7 +276,4 @@ def missingness(frame: pl.DataFrame, features: Sequence[str]) -> dict[str, float
     total = frame.height
     if total == 0:
         return dict.fromkeys(features, 0.0)
-    return {
-        name: frame.filter(pl.col(name).is_null() | (pl.col(name) == 0)).height / total
-        for name in features
-    }
+    return {name: frame.filter(pl.col(name).is_null() | (pl.col(name) == 0)).height / total for name in features}

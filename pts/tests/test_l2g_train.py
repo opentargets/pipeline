@@ -21,14 +21,12 @@ def workspace(tmp_path):
     loci = [f'sl{i}' for i in range(40)]
     genes = [f'ENSG{i % 8:011d}' for i in range(40)]
 
-    matrix = pl.DataFrame(
-        {
-            'credibleSetId': loci,
-            'geneId': genes,
-            'isProteinCoding': [1] * 40,
-            **{name: rng.random(40) for name in FEATURES},
-        }
-    )
+    matrix = pl.DataFrame({
+        'credibleSetId': loci,
+        'geneId': genes,
+        'isProteinCoding': [1] * 40,
+        **{name: rng.random(40) for name in FEATURES},
+    })
     (tmp_path / 'fm').mkdir()
     matrix.write_parquet(tmp_path / 'fm' / 'part-0.parquet')
 
@@ -205,9 +203,7 @@ def duplicate_key_workspace(workspace):
     split rather than being filtered away before the check can see it.
     """
     gold = pl.read_parquet(workspace / 'gs' / 'part-0.parquet')
-    flipped = gold.filter(pl.col('credibleSetId') == 'sl10').with_columns(
-        pl.lit('positive').alias('goldStandardSet')
-    )
+    flipped = gold.filter(pl.col('credibleSetId') == 'sl10').with_columns(pl.lit('positive').alias('goldStandardSet'))
     assert flipped.height == 1, 'fixture no longer has exactly one sl10 row to flip'
     assert gold.filter(pl.col('credibleSetId') == 'sl10')['goldStandardSet'][0] == 'negative'
     pl.concat([gold, flipped]).write_parquet(workspace / 'gs' / 'part-0.parquet')
@@ -263,14 +259,12 @@ def leak_sensitive_workspace(tmp_path):
     labels = train_labels + test_labels
     n = len(loci)
 
-    matrix = pl.DataFrame(
-        {
-            'credibleSetId': loci,
-            'geneId': genes,
-            'isProteinCoding': [1] * n,
-            **{name: rng.random(n) for name in FEATURES},
-        }
-    )
+    matrix = pl.DataFrame({
+        'credibleSetId': loci,
+        'geneId': genes,
+        'isProteinCoding': [1] * n,
+        **{name: rng.random(n) for name in FEATURES},
+    })
     (tmp_path / 'fm').mkdir()
     matrix.write_parquet(tmp_path / 'fm' / 'part-0.parquet')
 

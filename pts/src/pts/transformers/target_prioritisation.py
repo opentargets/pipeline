@@ -221,13 +221,11 @@ def find_parent_child_cousins(uniprot_df: pl.DataFrame) -> pl.DataFrame:
             'Is_a',
             pl.col('SubcellID_child').alias('Child_SLterms'),
             pl.col('SubcellID_are_part').alias('Contains_SLterms'),
-            pl
-            .concat_str(
+            pl.concat_str(
                 [pl.col('SubcellID'), join_list('SubcellID_child'), join_list('SubcellID_are_part')],
                 separator=',',
                 ignore_nulls=True,
-            )
-            .alias('concat'),
+            ).alias('concat'),
         )
         .with_columns(pl.col('concat').str.split(',').alias('toSearch'))
     )
@@ -473,9 +471,7 @@ def orthologs_mouse_query(queryset: pl.DataFrame, homology: pl.DataFrame) -> pl.
     """Compute mouse ortholog maximum identity percentage."""
     orthologs = (
         homology
-        .select(
-            pl.col('targetId').alias('targetid'), 'homologyType', 'speciesName', 'queryPercentageIdentity'
-        )
+        .select(pl.col('targetId').alias('targetid'), 'homologyType', 'speciesName', 'queryPercentageIdentity')
         .with_columns(homology_type().alias('homoType'))
         .filter(pl.col('homoType').str.contains('ortholog', literal=True) & (pl.col('speciesName') == 'Mouse'))
         .group_by('targetid')
@@ -495,9 +491,7 @@ def orthologs_mouse_query(queryset: pl.DataFrame, homology: pl.DataFrame) -> pl.
 def driver_gene_query(queryset: pl.DataFrame, targets: pl.DataFrame) -> pl.DataFrame:
     """Identify cancer driver genes."""
     attributes = explode_outer(
-        targets.select(
-            pl.col('id').alias('targetid'), pl.col('hallmarks').struct.field('attributes').alias('col')
-        ),
+        targets.select(pl.col('id').alias('targetid'), pl.col('hallmarks').struct.field('attributes').alias('col')),
         'col',
     ).select('targetid', pl.col('col').struct.field('description'))
     onco_targets = (

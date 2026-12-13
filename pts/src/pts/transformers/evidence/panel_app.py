@@ -235,9 +235,9 @@ def parse_panel_app(evidence: str, panels: str) -> pl.LazyFrame:
             diseaseFromSource=pl.col('diseaseFromSource'),
             diseaseFromSourceId=pl.col('diseaseFromSourceId'),
             literature=pl.col('literature'),
-            allelicRequirements=pl
-            .when(pl.col('Mode of inheritance').is_not_null())
-            .then(pl.concat_list('Mode of inheritance')),
+            allelicRequirements=pl.when(pl.col('Mode of inheritance').is_not_null()).then(
+                pl.concat_list('Mode of inheritance')
+            ),
             datasourceId=pl.lit('genomics_england'),
             datatypeId=pl.lit('genetic_literature'),
             **{_LONGER_NUMBER: pl.col(_LONGER_NUMBER)},

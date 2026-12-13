@@ -46,9 +46,7 @@ def _make_node(
         'lbl': short_id if lbl is _UNSET else lbl,
         'type': node_type,
         'meta': {
-            'basicPropertyValues': [
-                {'pred': _IAO_REPLACED_BY, 'val': _url(target)} for target in (replaced_by or [])
-            ],
+            'basicPropertyValues': [{'pred': _IAO_REPLACED_BY, 'val': _url(target)} for target in (replaced_by or [])],
             'comments': [],
             'definition': {'val': None, 'xrefs': []},
             'deprecated': deprecated,

@@ -10,9 +10,7 @@ from pyspark.sql.types import ArrayType, StructType
 class SchemaValidationError(Exception):
     """This exception is raised when a schema validation fails."""
 
-    def __init__(
-        self: SchemaValidationError, message: str, errors: defaultdict[str, list[str]]
-    ) -> None:
+    def __init__(self: SchemaValidationError, message: str, errors: defaultdict[str, list[str]]) -> None:
         """Initialize the SchemaValidationError.
 
         Args:
@@ -29,9 +27,7 @@ class SchemaValidationError(Exception):
         Returns:
             str: The string representation of the exception.
         """
-        stringified_errors = '\n  '.join(
-            [f'{k}: {",".join(v)}' for k, v in self.errors.items()]
-        )
+        stringified_errors = '\n  '.join([f'{k}: {",".join(v)}' for k, v in self.errors.items()])
         return f'{self.message}\nErrors:\n  {stringified_errors}'
 
 
@@ -73,13 +69,9 @@ def compare_struct_schemas(
         parent_field_name = ''
 
     # Flagging duplicated columns if present:
-    if duplicated_columns := list(
-        {
-            f'{parent_field_name}{field.name}'
-            for field in observed_schema
-            if list(observed_schema).count(field) > 1
-        }
-    ):
+    if duplicated_columns := list({
+        f'{parent_field_name}{field.name}' for field in observed_schema if list(observed_schema).count(field) > 1
+    }):
         schema_issues['duplicated_columns'] += duplicated_columns
 
     # Testing mandatory fields:
@@ -99,9 +91,7 @@ def compare_struct_schemas(
     for field_name, field in observed_schema_dict.items():
         # Testing observed field name, if name is not matched, no further tests are needed:
         if field_name not in expected_schema_dict:
-            schema_issues['unexpected_columns'].append(
-                f'{parent_field_name}{field_name}'
-            )
+            schema_issues['unexpected_columns'].append(f'{parent_field_name}{field_name}')
             continue
 
         # When we made sure the field is in both schemas, extracting field type information:

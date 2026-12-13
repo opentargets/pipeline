@@ -98,6 +98,4 @@ class Dataset(ABC):
 
         # Unexpected fields in dataset
         if discrepancies := compare_struct_schemas(observed_schema, expected_schema):
-            raise SchemaValidationError(
-                f'Schema validation failed for {type(self).__name__}', discrepancies
-            )
+            raise SchemaValidationError(f'Schema validation failed for {type(self).__name__}', discrepancies)

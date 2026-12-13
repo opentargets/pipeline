@@ -164,9 +164,7 @@ def test_strict_pow_raises_for_a_huge_exponent_on_a_base_near_one(base: float) -
 
 def _exp_arguments() -> list[float | None]:
     rng = random.Random(20261020)
-    values: list[float | None] = [
-        float(f'{rng.uniform(-20, 20):.{rng.randint(1, 9)}f}') for _ in range(20000)
-    ]
+    values: list[float | None] = [float(f'{rng.uniform(-20, 20):.{rng.randint(1, 9)}f}') for _ in range(20000)]
     values += [rng.uniform(-750, 712) for _ in range(5000)]
     values += [rng.uniform(-1.1, 1.1) for _ in range(2000)]
     values += [0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 0.3465735902799726, 0.34657359027997264, 1.0397207708399179]

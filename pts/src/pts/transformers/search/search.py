@@ -76,7 +76,8 @@ def _evidence_with_drug_associations(pattern: str) -> pl.LazyFrame:
 def _drugs_with_mechanisms(drug_raw: pl.LazyFrame, mechanism: pl.LazyFrame, indication: pl.LazyFrame) -> pl.LazyFrame:
     """Attach mechanism-of-action rows and indication ids to the drug frame."""
     mechanisms = (
-        mechanism.filter(pl.col('chemblIds').list.len() > 0)
+        mechanism
+        .filter(pl.col('chemblIds').list.len() > 0)
         .explode('chemblIds', empty_as_null=False)
         .rename({'chemblIds': 'drugId'})
         .group_by('drugId')
@@ -84,7 +85,8 @@ def _drugs_with_mechanisms(drug_raw: pl.LazyFrame, mechanism: pl.LazyFrame, indi
     )
     indications = indication.group_by(pl.col('drugId')).agg(pl.col('diseaseId').alias('indications'))
     return (
-        drug_raw.rename({'id': 'drugId'})
+        drug_raw
+        .rename({'id': 'drugId'})
         .join(mechanisms, on='drugId', how='left')
         .join(indications, on='drugId', how='left')
     )

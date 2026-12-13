@@ -179,9 +179,10 @@ def test_many_chunks_build_the_coloc_view():
     view = colocalisation_view_frame(rows)
 
     assert view.height == 50
-    assert view['colocalisation'].list.len().sum() == colocalisation_view_frame(_coloc_rows(600))[
-        'colocalisation'
-    ].list.len().sum()
+    assert (
+        view['colocalisation'].list.len().sum()
+        == colocalisation_view_frame(_coloc_rows(600))['colocalisation'].list.len().sum()
+    )
 
 
 def test_string_typed_input_is_served_in_vocabulary_order(tmp_path: Path):

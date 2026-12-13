@@ -332,4 +332,3 @@ def write_inputs(path: Path) -> dict[str, str]:
 def _write(path: Path, text: str) -> Path:
     path.write_text(text)
     return path
-

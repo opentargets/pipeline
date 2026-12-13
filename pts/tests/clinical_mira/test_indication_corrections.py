@@ -97,8 +97,13 @@ def test_unknown_replacement_id_is_refused(tmp_path: Path) -> None:
     [
         ([f'{LABEL}\tx\tanemia\tMONDO_0002280\t\tr'], 'need reportId'),
         ([f'{LABEL}\tx\tanemia\t\tunmapped\tr'], 'remove without a diseaseId'),
-        ([f'{LABEL}\tx\tanemia\tMONDO_0002280\tunmapped\tr', f'{LABEL.upper()}\ty\tAnemia\tMONDO_0002280\tunmapped\ts'],
-         'duplicate keys'),
+        (
+            [
+                f'{LABEL}\tx\tanemia\tMONDO_0002280\tunmapped\tr',
+                f'{LABEL.upper()}\ty\tAnemia\tMONDO_0002280\tunmapped\ts',
+            ],
+            'duplicate keys',
+        ),
     ],
 )
 def test_invalid_files_are_refused(tmp_path: Path, rows: list[str], message: str) -> None:

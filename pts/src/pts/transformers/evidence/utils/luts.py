@@ -50,7 +50,8 @@ def _cancer_gene_assessment() -> pl.Expr:
         either way, which is the case for 78,341 of the 78,691 real targets.
     """
     descriptions = (
-        pl.col('hallmarks')
+        pl
+        .col('hallmarks')
         .struct.field('attributes')
         .list.eval(pl.element().struct.field('description').str.to_lowercase())
     )
@@ -58,7 +59,8 @@ def _cancer_gene_assessment() -> pl.Expr:
     has_oncogene = descriptions.list.eval(pl.element().str.contains('oncogene', literal=True)).list.any()
     has_tsg = descriptions.list.eval(pl.element().str.contains('tsg', literal=True)).list.any()
     return (
-        pl.when(has_oncogene & has_tsg)
+        pl
+        .when(has_oncogene & has_tsg)
         .then(pl.lit('bivalent'))
         .when(has_oncogene)
         .then(pl.lit('oncogene'))
@@ -108,7 +110,8 @@ def build_target_lut(path: str) -> pl.DataFrame:
             pl.col('id').alias('targetId'),
             'biotype',
             _cancer_gene_assessment().alias('TSorOncogene'),
-            pl.concat_list(
+            pl
+            .concat_list(
                 pl.col('id'),
                 pl.col('proteinIds').list.eval(pl.element().struct.field('id')).fill_null([]),
                 pl.col('approvedSymbol'),

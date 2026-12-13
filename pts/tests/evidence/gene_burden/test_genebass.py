@@ -123,8 +123,13 @@ def test_zero_pvalue_takes_a_categorical_minimum(tmp_path: Path) -> None:
     )
     # 2.5e-30: CAST(log10 AS INT) - 1 = -29 - 1, mantissa 2.5e-30 / 1e-30
     assert rows.sort('targetFromSourceId').select(
-        'targetFromSourceId', 'resourceScore', 'pValueMantissa', 'pValueExponent', 'beta',
-        'betaConfidenceIntervalLower', 'betaConfidenceIntervalUpper',
+        'targetFromSourceId',
+        'resourceScore',
+        'pValueMantissa',
+        'pValueExponent',
+        'beta',
+        'betaConfidenceIntervalLower',
+        'betaConfidenceIntervalUpper',
     ).rows() == [('ENSG1', 2.5e-30, 2.5, -30, -0.5, -0.75, -0.25), ('ENSG3', 3e-30, 3.0, -30, 0.25, 0.125, 0.375)]
 
 

@@ -1,6 +1,5 @@
 """Tests for pts.pyspark.common.utils helpers."""
 
-
 from pts.pyspark.common.utils import maybe_coalesce, maybe_repartition
 
 # ---------------------------------------------------------------------------

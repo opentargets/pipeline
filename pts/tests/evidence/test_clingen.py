@@ -69,6 +69,7 @@ ROWS = [
     ),
 ]
 
+
 def _write_csv(path: Path) -> str:
     body = ''.join(_csv_row(list(row)) for row in ROWS)
     path.write_text(HEADER + body)
