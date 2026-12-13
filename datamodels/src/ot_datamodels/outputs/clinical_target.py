@@ -10,7 +10,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, Reference
 from ot_datamodels.outputs.common import MappedDisease
-from ot_datamodels.outputs.patterns import CHEMBL_ID, ENSEMBL_GENE_ID
+from ot_datamodels.outputs.patterns import DRUG_ID, ENSEMBL_GENE_ID
 from ot_datamodels.vocabularies import ClinicalStage
 
 
@@ -38,7 +38,7 @@ class ClinicalTarget(DatasetModel):
         min_length=1, description='Unique identifier for the clinical target-drug association'
     )
     drugId: Annotated[str, Reference('drug_molecule', 'id')] = Field(
-        pattern=CHEMBL_ID, description='Open Targets molecule identifier'
+        pattern=DRUG_ID, description='Open Targets molecule identifier'
     )
     targetId: Annotated[str, Reference('target', 'id')] = Field(
         pattern=ENSEMBL_GENE_ID, description='Open Targets target identifier'

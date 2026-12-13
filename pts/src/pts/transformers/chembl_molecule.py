@@ -3,8 +3,11 @@
 Builds the Open Targets molecule format from the raw ChEMBL tables. Synonyms and trade
 names come from ``molecule_synonyms``, cross-references from DrugBank, INN names, codes,
 brands and UNII/NCIt ids from the FDA UNII lists (:mod:`pts.transformers.utils.unii`), and
-clinical-trial synonyms from :mod:`pts.transformers.utils.aact_synonyms`. PAINS structural
-alerts are added for every molecule with a structure; ``drug_molecule`` does not read them.
+clinical-trial synonyms from :mod:`pts.transformers.utils.aact_synonyms`. Duplicate ChEMBL
+records of one INN substance are merged (:mod:`pts.transformers.utils.unii_merge`), and INN
+substances ChEMBL does not have become molecules with their UNII as id
+(:mod:`pts.transformers.utils.unii_records`). PAINS structural alerts are added for every
+molecule with a structure; ``drug_molecule`` does not read them.
 """
 
 from pathlib import Path
@@ -32,6 +35,7 @@ from pts.transformers.utils.unii import (
     unii_annotations,
 )
 from pts.transformers.utils.unii_merge import apply_merges, merge_plan
+from pts.transformers.utils.unii_records import new_records
 
 SCHEMA_NAME = 'public'
 
@@ -188,7 +192,15 @@ def process_molecules(
         annotations = unii_annotations(records, names)
         links = name_links(mol_combined, records, names, annotations)
         logger.info(f'UNII: {links.height} INN substances linked to a molecule by name')
-        mol_combined = annotate_molecules(mol_combined, annotations, links)
+        created = new_records(mol_combined, records, names, annotations, links)
+        logger.info(f'UNII: {created.height} INN substances without a ChEMBL molecule become molecules')
+        mol_combined = pl.concat(
+            [
+                annotate_molecules(mol_combined, annotations, links),
+                created.with_columns(obsoleteIds=pl.lit([], dtype=pl.List(pl.String))),
+            ],
+            how='diagonal_relaxed',
+        )
 
     # Optionally mine and merge AACT synonyms BEFORE the name-coalesce so that
     # AACT labels are never selected as the molecule name.

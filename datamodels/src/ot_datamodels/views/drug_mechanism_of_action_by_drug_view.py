@@ -14,7 +14,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, Reference, row_of
 from ot_datamodels.outputs.drug_mechanism_of_action import DrugMechanismOfAction
-from ot_datamodels.outputs.patterns import CHEMBL_ID
+from ot_datamodels.outputs.patterns import DRUG_ID
 from ot_datamodels.serving import Serving
 from ot_datamodels.vocabularies import ChemblActionType, ChemblTargetType
 
@@ -41,7 +41,7 @@ class DrugMechanismOfActionByDrugView(DatasetModel):
     }
 
     chemblId: Annotated[str, Reference('drug_molecule', 'id'), PrimaryKey()] = Field(
-        pattern=CHEMBL_ID, description='Open Targets molecule identifier'
+        pattern=DRUG_ID, description='Open Targets molecule identifier'
     )
     rows: list[MechanismItem] = Field(
         min_length=1,

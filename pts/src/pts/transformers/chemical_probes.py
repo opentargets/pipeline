@@ -14,7 +14,7 @@ from ot_datamodels.outputs.chemical_probe import ChemicalProbe
 from otter.config.model import Config
 
 from pts.task_outputs import writes
-from pts.transformers.utils import obsolete_id_map, resolve_obsolete_ids
+from pts.transformers.utils import OBSOLETE_ID_COLUMNS, obsolete_id_map, resolve_obsolete_ids
 from pts.transformers.utils.dataset import read_spreadsheet, scan_dataset, write_dataset
 from pts.transformers.utils.target import ensg_lookup
 
@@ -93,7 +93,7 @@ def chemical_probes(
         settings: unused.
         config: unused.
     """
-    chembl_molecule = scan_dataset(source['chembl_molecule']).select('id', 'obsoleteIds').collect()
+    chembl_molecule = scan_dataset(source['chembl_molecule']).select(OBSOLETE_ID_COLUMNS).collect()
     lookup = ensg_lookup(scan_dataset(source['target']).select('id', 'approvedSymbol', 'proteinIds')).collect()
 
     evidence = generate_chemical_probes_evidence(
