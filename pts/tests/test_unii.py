@@ -265,13 +265,29 @@ class TestNameLinks:
     def test_a_chembl_name_links_a_substance_without_a_structure(self) -> None:
         assert self._links([{'id': 'CHEMBL1', 'name': 'ADALIMUMAB'}]) == {'CHEMBL1': 'U_ADA'}
 
-    def test_a_chembl_synonym_links_the_familys_parent(self) -> None:
+    def test_the_parent_links_when_it_carries_the_name(self) -> None:
         # codes match without case, hyphen or space differences
+        out = self._links([
+            {'id': 'CHEMBL1', 'name': 'ADALIMUMAB'},
+            {'id': 'CHEMBL2', 'parentId': 'CHEMBL1', 'synonyms': _labels(('lu 200134', 'ChEMBL'))},
+        ])
+        assert out == {'CHEMBL1': 'U_ADA'}
+
+    def test_the_one_child_carrying_the_name_links_not_its_parent(self) -> None:
+        # e.g. the Lu-177 form of a peptide, under its unlabelled parent
         out = self._links([
             {'id': 'CHEMBL1', 'name': 'X'},
             {'id': 'CHEMBL2', 'parentId': 'CHEMBL1', 'synonyms': _labels(('lu 200134', 'ChEMBL'))},
         ])
-        assert out == {'CHEMBL1': 'U_ADA'}
+        assert out == {'CHEMBL2': 'U_ADA'}
+
+    def test_two_children_carrying_the_name_link_neither(self) -> None:
+        out = self._links([
+            {'id': 'CHEMBL1', 'name': 'X'},
+            {'id': 'CHEMBL2', 'parentId': 'CHEMBL1', 'name': 'ADALIMUMAB'},
+            {'id': 'CHEMBL3', 'parentId': 'CHEMBL1', 'name': 'LU-200134'},
+        ])
+        assert out == {}
 
     def test_unii_and_trial_synonyms_and_short_codes_are_not_evidence(self) -> None:
         out = self._links([

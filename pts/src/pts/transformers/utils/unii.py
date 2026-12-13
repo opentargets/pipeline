@@ -224,15 +224,16 @@ def name_links(
     Evidence is a molecule's ChEMBL name or ChEMBL synonym equal to a UNII official name
     or code (at least five characters, compared in :func:`_key` form) of one UNII
     substance only. UNII labels a molecule already took are not evidence. A substance
-    links to the parent of a molecule family when:
+    links to one molecule of a family, the parent when it carries evidence, else the one
+    child that does (a radiolabelled or salt form named as the substance), when:
 
     - its structure, if any, matches no molecule;
     - its evidence is in that family alone;
     - each evidence molecule points to that substance and no other;
     - no molecule of the family matches an INN substance by structure, and the family
       links to no other substance;
-    - neither the parent nor an evidence molecule is named (ChEMBL name, any UNII name
-      type) as another UNII substance, and the parent's structure is not another's.
+    - no evidence molecule is named (ChEMBL name, any UNII name type) as another UNII
+      substance, and the linked molecule's structure is not another's.
 
     Args:
         molecules: Molecules with id, name (ChEMBL's, null when it has none), parentId,
@@ -242,7 +243,7 @@ def name_links(
         annotations: As returned by :func:`unii_annotations`.
 
     Returns:
-        DataFrame of `id` (a family parent) and `unii`, one row per id.
+        DataFrame of `id` and `unii`, one row per id.
     """
     families = _families(molecules)
     labels = names.select(unii='UNII', key=_key(pl.col('NAME')), type='TYPE').unique()
@@ -273,29 +274,35 @@ def name_links(
         .filter(pl.col('unii').n_unique().over('family') == 1)
     )
 
-    # the parent and the evidence molecules must not be another substance by name or structure
-    checked = pl.concat([
-        evidence.select('family', 'unii', 'id'),
-        evidence.select('family', 'unii', id='family'),
-    ]).unique()
+    targets = (
+        evidence
+        .group_by('family', 'unii')
+        .agg(ids=pl.col('id').unique())
+        .select(
+            'family',
+            'unii',
+            id=pl
+            .when(pl.col('ids').list.contains(pl.col('family')))
+            .then('family')
+            .when(pl.col('ids').list.len() == 1)
+            .then(pl.col('ids').list.first()),
+        )
+        .drop_nulls('id')
+    )
+
+    # the evidence and linked molecules must not be another substance by name, nor the linked one by structure
+    checked = pl.concat([evidence.select('family', 'unii', 'id'), targets]).unique()
     own_names = molecules.select('id', key=_key(pl.col('name'))).drop_nulls('key')
     by_name = checked.join(own_names, on='id').join(labels.select(other='unii', key='key'), on='key')
-    parent_keys = molecules.select(family='id', inchiKey='inchiKey').drop_nulls('inchiKey')
     unii_keys = records.select(other='UNII', inchiKey='INCHIKEY').drop_nulls('inchiKey')
-    by_structure = (
-        evidence.select('family', 'unii').unique().join(parent_keys, on='family').join(unii_keys, on='inchiKey')
+    by_structure = targets.join(molecules.select('id', 'inchiKey').drop_nulls('inchiKey'), on='id').join(
+        unii_keys, on='inchiKey'
     )
     conflicts = pl.concat([
         by_name.select('family', 'unii', 'other'),
         by_structure.select('family', 'unii', 'other'),
     ]).filter(pl.col('other') != pl.col('unii'))
-    return (
-        evidence
-        .select(id='family', unii='unii')
-        .unique()
-        .join(conflicts.select(id='family'), on='id', how='anti')
-        .sort('id')
-    )
+    return targets.join(conflicts, on='family', how='anti').select('id', 'unii').sort('id')
 
 
 def annotate_molecules(
