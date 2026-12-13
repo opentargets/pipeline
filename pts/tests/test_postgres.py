@@ -278,7 +278,7 @@ WORK_PATH = Path('/mnt/disks/work')
 
 CALL_SITES = {
     'target': ('pts.transformers.target', {'chembl': 'chembl.tar.gz'}, 'out'),
-    'drug_warning': ('pts.transformers.drug_warning', Path('chembl.tar.gz'), Path('out.parquet')),
+    'drug_warning': ('pts.transformers.drug_warning', {'chembl': Path('chembl.tar.gz')}, Path('out.parquet')),
     'drug_mechanism_of_action': (
         'pts.transformers.drug_mechanism_of_action',
         {'chembl': Path('chembl.tar.gz'), 'target': Path('genes.parquet')},

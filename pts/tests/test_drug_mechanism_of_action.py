@@ -1065,12 +1065,19 @@ class TestEntryPoint:
         )
         write_dataset(
             pl.DataFrame(
-                {'id': ['CHEMBL90'], 'parentId': [None], 'childChemblIds': [[]], 'drugType': ['Small molecule']},
+                {
+                    'id': ['CHEMBL90'],
+                    'parentId': [None],
+                    'childChemblIds': [[]],
+                    'drugType': ['Small molecule'],
+                    'obsoleteIds': [[]],
+                },
                 schema={
                     'id': pl.String,
                     'parentId': pl.String,
                     'childChemblIds': pl.List(pl.String),
                     'drugType': pl.String,
+                    'obsoleteIds': pl.List(pl.String),
                 },
             ),
             str(tmp_path / 'chembl_molecule'),

@@ -95,6 +95,7 @@ class DrugMolecule(DatasetModel):
         'tradeNames': [{'label': 'Clavulanate potassium component of augmentin', 'source': 'ChEMBL'}],
         'crossReferences': [{'source': 'drugbank', 'ids': ['DB21154']}],
         'childChemblIds': ['CHEMBL1201113'],
+        'obsoleteIds': ['CHEMBL4297944'],
         'maximumClinicalStage': 'PREAPPROVAL',
         'description': (
             'Small molecule drug with a maximum clinical stage of Preapproval '
@@ -128,6 +129,9 @@ class DrugMolecule(DatasetModel):
     crossReferences: list[CrossReferences] | None = Field(description='List of identifiers in other databases')
     childChemblIds: list[Annotated[str, Field(pattern=CHEMBL_ID)]] | None = Field(
         description='List of Open Targets molecule identifiers of derivative compounds'
+    )
+    obsoleteIds: list[Annotated[str, Field(pattern=CHEMBL_ID)]] = Field(
+        description='List of molecule identifiers merged into this molecule, as duplicates of the same substance'
     )
     maximumClinicalStage: Annotated[ClinicalStage, PolarsDtype(pl.Enum)] = Field(
         description="Display name of the highest clinical stage reached by the drug (e.g. 'approved', 'phase III')"

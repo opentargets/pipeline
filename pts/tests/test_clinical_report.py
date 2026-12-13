@@ -46,6 +46,7 @@ from pts.transformers.clinical_report import (
     map_report_entities,
     order_output_columns,
     require_staged,
+    resolve_drug_ids,
     trial_broader_terms,
     trial_drug_intents,
     validate_disease,
@@ -1110,3 +1111,29 @@ def test_fda_reports_keep_their_drug_without_reaching_ner() -> None:
     (row,) = flagged.df.iter_rows(named=True)
     assert row['drugs'] == [{'drugFromSource': 'no dictionary name', 'drugId': 'CHEMBL25'}]
     assert 'NO_DISEASE' in row['qualityControls']
+
+
+def test_resolve_drug_ids_replaces_retired_ids_and_keeps_each_drug_once():
+    drug = pl.Struct({'drugFromSource': pl.String, 'drugId': pl.String})
+    reports = pl.DataFrame(
+        {
+            'id': ['r1', 'r2'],
+            'drugs': [
+                [
+                    {'drugFromSource': 'cc-90009', 'drugId': 'CHEMBL2'},
+                    {'drugFromSource': 'eragidomide', 'drugId': 'CHEMBL1'},
+                ],
+                [{'drugFromSource': 'x', 'drugId': None}],
+            ],
+        },
+        schema={'id': pl.String, 'drugs': pl.List(drug)},
+    )
+    obsolete = pl.DataFrame({'obsoleteId': ['CHEMBL2'], 'id': ['CHEMBL1']})
+    out = resolve_drug_ids(reports, obsolete)
+    assert out['drugs'].to_list() == [
+        [
+            {'drugFromSource': 'cc-90009', 'drugId': 'CHEMBL1'},
+            {'drugFromSource': 'eragidomide', 'drugId': 'CHEMBL1'},
+        ],
+        [{'drugFromSource': 'x', 'drugId': None}],
+    ]

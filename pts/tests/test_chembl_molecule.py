@@ -383,7 +383,9 @@ class TestMergeAndTwoSource:
             orient='row',
         )
         records = pl.DataFrame(
-            [('U_DARA', 'C188048', '12345', 'KEY-DARA')], schema=['UNII', 'NCIT', 'INN_ID', 'INCHIKEY'], orient='row'
+            [('U_DARA', 'C188048', '12345', 'KEY-DARA', 'chemical')],
+            schema=['UNII', 'NCIT', 'INN_ID', 'INCHIKEY', 'SUBSTANCE_TYPE'],
+            orient='row',
         )
         names = pl.DataFrame(
             [('daraxonrasib [INN]', 'cn', 'U_DARA'), ('RMC-6236', 'cd', 'U_DARA')],

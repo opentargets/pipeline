@@ -1259,7 +1259,9 @@ steps:
   drug_warning:
     - name: transform drug_warning
       transformer: drug_warning
-      source: input/chembl/chembl.tar.gz
+      source:
+        chembl: input/chembl/chembl.tar.gz
+        chembl_molecule: intermediate/chembl_molecule
       destination: output/drug_warning
   ##################################################################################################
 

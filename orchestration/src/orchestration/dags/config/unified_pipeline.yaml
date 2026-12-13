@@ -326,6 +326,7 @@ steps:
   pts_drug_warning:
     depends_on:
       - pis_chembl
+      - pts_chembl_molecule
   pts_chembl_molecule:
     depends_on:
       - pis_chembl

@@ -149,7 +149,9 @@ def chembl_bioactivity(
     logger.info(f'Reading target data from {source["target"]}')
     gene_df = scan_dataset(str(source['target'])).select('id', 'proteinIds').collect()
     logger.info(f'Reading drugs from {source["drug_molecule"]} and {source["mechanism_of_action"]}')
-    drug_df = scan_dataset(str(source['drug_molecule'])).select('id', 'parentId', 'childChemblIds').collect()
+    drug_df = (
+        scan_dataset(str(source['drug_molecule'])).select('id', 'parentId', 'childChemblIds', 'obsoleteIds').collect()
+    )
     moa_df = without_enums(
         scan_dataset(str(source['mechanism_of_action'])).select('actionType', 'chemblIds', 'targets')
     ).collect()
@@ -171,7 +173,7 @@ def process_bioactivity(
     Args:
         tables: The raw ChEMBL tables named in `TABLES`.
         gene_df: The target dataset's `id` and `proteinIds`.
-        drug_df: The drug molecule dataset's `id`, `parentId` and `childChemblIds`.
+        drug_df: The drug molecule dataset's `id`, `parentId`, `childChemblIds` and `obsoleteIds`.
         moa_df: The mechanism of action dataset's `actionType`, `chemblIds` and `targets`.
 
     Returns:
@@ -316,7 +318,7 @@ def _credited_targets(components: pl.DataFrame) -> pl.DataFrame:
 
 
 def _drug_ids(drug_df: pl.DataFrame) -> pl.DataFrame:
-    """Map each ChEMBL molecule id in the drug molecule dataset, or listed as a child of one, to its parent drug.
+    """Map each ChEMBL molecule id in the drug molecule dataset, or a child or retired id of one, to its parent drug.
 
     The parent is used only where it is itself in the drug molecule dataset, so every `drugId`
     resolves there; otherwise the molecule maps to its own drug.
@@ -338,6 +340,10 @@ def _drug_ids(drug_df: pl.DataFrame) -> pl.DataFrame:
         drug_df.select(pl.col('id').alias('drugFromSourceId'), drug_id),
         drug_df
         .select(pl.col('childChemblIds').alias('drugFromSourceId'), drug_id)
+        .explode('drugFromSourceId')
+        .drop_nulls('drugFromSourceId'),
+        drug_df
+        .select(pl.col('obsoleteIds').alias('drugFromSourceId'), drug_id)
         .explode('drugFromSourceId')
         .drop_nulls('drugFromSourceId'),
     ]).unique()

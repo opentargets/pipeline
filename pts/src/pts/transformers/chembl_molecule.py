@@ -31,6 +31,7 @@ from pts.transformers.utils.unii import (
     read_unii,
     unii_annotations,
 )
+from pts.transformers.utils.unii_merge import apply_merges, merge_plan
 
 SCHEMA_NAME = 'public'
 
@@ -173,8 +174,16 @@ def process_molecules(
     )
 
     inns = None
-    if unii is not None:
+    if unii is None:
+        mol_combined = mol_combined.with_columns(obsoleteIds=pl.lit([], dtype=pl.List(pl.String)))
+    else:
         records, names = unii
+        merges, forms = merge_plan(mol_combined, records, names)
+        logger.info(
+            f'UNII: {merges["unii"].n_unique()} merge groups retire '
+            f'{merges.filter(pl.col("id") != pl.col("survivor")).height} molecules; {forms.height} forms linked'
+        )
+        mol_combined = apply_merges(mol_combined, merges, forms)
         inns = inn_substances(records, names)
         annotations = unii_annotations(records, names)
         links = name_links(mol_combined, records, names, annotations)
@@ -242,6 +251,7 @@ def process_molecules(
             'tradeNames',
             'crossReferences',
             'structuralAlerts',
+            'obsoleteIds',
         )
     )
 
