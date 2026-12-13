@@ -18,6 +18,7 @@ molecule_schema = pl.Schema({
     'tradeNames': label_source_schema,
     'crossReferences': cross_reference_schema,
     'childChemblIds': pl.List(pl.String()),
+    'obsoleteIds': pl.List(pl.String()),
 })
 """The chembl_molecule columns the drug_molecule step consumes."""
 
