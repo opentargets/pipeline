@@ -21,7 +21,8 @@ Before changing a package, read its own `AGENTS.md` (`pis/`, `pts/`, `orchestrat
 `make help` lists the root targets; `dev`, `lint`, `test` and `clean` also take a
 package suffix (`make test-pts`). Run `make dev` first: it installs every package's dev
 dependencies and the `prek` pre-commit hook. `make lint` runs `ruff check` and
-`ty check`, after checking ruff, ty and uv are pinned to one version everywhere.
+`ty check`, after checking ruff, ty and uv are pinned to one version everywhere and
+pts, pos and datamodels lock one polars.
 
 Run a package from inside its own directory; there is no root `pyproject.toml`:
 

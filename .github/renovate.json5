@@ -51,7 +51,7 @@
     {
       customType: 'regex',
       description: 'polars fence in uv constraint-dependencies',
-      managerFilePatterns: ['/^pts/pyproject\\.toml$/'],
+      managerFilePatterns: ['/^(pts|pos|datamodels)/pyproject\\.toml$/'],
       matchStrings: ['"(?<depName>polars)(?<currentValue><[^"]+)"'],
       datasourceTemplate: 'pypi',
       versioningTemplate: 'pep440',
@@ -149,7 +149,8 @@
       minimumReleaseAge: null,
     },
     {
-      matchFileNames: ['pts/**'],
+      // one PR for every package that locks polars, so they stay on one version (scripts/check_tool_versions.py)
+      matchFileNames: ['pts/**', 'pos/**', 'datamodels/**'],
       matchPackageNames: ['polars'],
       groupName: 'polars',
     },
