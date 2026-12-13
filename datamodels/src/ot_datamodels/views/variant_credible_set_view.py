@@ -64,16 +64,16 @@ class VariantCredibleSetView(DatasetModel):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('studyType', 'variantId', 'topL2GScore', 'credibleSetId'),
-        column_types={
-            'studyTargetApprovedSymbol': 'LowCardinality(String)',
-            'biosampleName': 'LowCardinality(String)',
-            'traitFromSource': 'LowCardinality(String)',
-            'diseases[]/id': 'LowCardinality(String)',
-            'diseases[]/name': 'LowCardinality(String)',
-            'diseaseTherapeuticAreas[]/id': 'LowCardinality(String)',
-            'diseaseTherapeuticAreas[]/name': 'LowCardinality(String)',
-            'topL2GApprovedSymbol': 'LowCardinality(String)',
-        },
+        low_cardinality=frozenset({
+            'studyTargetApprovedSymbol',
+            'biosampleName',
+            'traitFromSource',
+            'diseases[]/id',
+            'diseases[]/name',
+            'diseaseTherapeuticAreas[]/id',
+            'diseaseTherapeuticAreas[]/name',
+            'topL2GApprovedSymbol',
+        }),
     )
     example: ClassVar[dict] = {
         'studyType': _SET['studyType'],

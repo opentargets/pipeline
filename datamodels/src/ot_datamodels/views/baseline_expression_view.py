@@ -18,5 +18,5 @@ class BaselineExpressionView(BaselineExpression):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('targetId', 'tissueBiosampleId', 'celltypeBiosampleId'),
-        column_types={'targetId': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'targetId'}),
     )

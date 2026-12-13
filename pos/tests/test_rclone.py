@@ -76,15 +76,44 @@ def test_copy_deletes_nothing(run):
 
 
 def test_sync(run):
-    rclone.sync('gs://a/r', 's3://b/platform/26.12', include_from='config/aws_sync.txt')
+    rclone.sync('gs://a/r', 's3://b/platform/26.12', transfers=8, include_from='config/aws_sync.txt')
     assert _argv(run) == [
-        *BASE, 'sync', 'gcs:a/r', 'aws:b/platform/26.12', *STATS, '--include-from', 'config/aws_sync.txt',
+        *BASE, 'sync', 'gcs:a/r', 'aws:b/platform/26.12', '--transfers', '8', '--checkers', '8',
+        '--include-from', 'config/aws_sync.txt', *STATS,
     ]  # fmt: skip
+
+
+def test_sync_excludes_partials_and_caps_deletes(run):
+    rclone.sync('gs://a/r/', 'gs://b/26.12/', transfers=8, exclude=['view/'], max_delete=5000)
+    assert _argv(run) == [
+        *BASE, 'sync', 'gcs:a/r/', 'gcs:b/26.12/', '--transfers', '8', '--checkers', '8', '--max-delete', '5000',
+        '--exclude', '/view/**', '--exclude', '*.partial', *STATS,
+    ]  # fmt: skip
+
+
+def test_sync_refuses_an_include_list_with_excludes(run):
+    with pytest.raises(ValueError, match='not both'):
+        rclone.sync('gs://a/r/', 'gs://b/26.12/', transfers=8, include_from='config/aws_sync.txt', exclude=['view/'])
+    run.assert_not_called()
 
 
 def test_copyto(run):
     rclone.copyto('gs://a/b/manifest.json', 's3://c/d/manifest.json')
     assert _argv(run) == [*BASE, 'copyto', 'gcs:a/b/manifest.json', 'aws:c/d/manifest.json', *STATS]
+
+
+def test_moveto(run):
+    rclone.moveto('gs://b/r/disk_images/x.tgz.partial', 'gs://b/r/disk_images/x.tgz')
+    assert _argv(run) == [*BASE, 'moveto', 'gcs:b/r/disk_images/x.tgz.partial', 'gcs:b/r/disk_images/x.tgz', *STATS]
+
+
+def test_deletefile(run):
+    rclone.deletefile('gs://b/r/disk_images/x.tgz.partial')
+    assert _argv(run) == [*BASE, 'deletefile', 'gcs:b/r/disk_images/x.tgz.partial']
+
+
+def test_partial():
+    assert rclone.partial('gs://b/r/disk_images/x.tgz') == 'gs://b/r/disk_images/x.tgz.partial'
 
 
 def test_rcat_command():
@@ -115,8 +144,14 @@ def test_raises_with_exit_code_and_stderr_tail(mocker):
     stderr = '\n'.join(f'ERROR : line {i}' for i in range(80))
     mocker.patch('subprocess.run', return_value=subprocess.CompletedProcess([], 3, '', stderr))
     with pytest.raises(RcloneError, match=r'rclone sync .* exited 3') as e:
-        rclone.sync('gs://a/r', 's3://b/26.12', include_from='config/aws_sync.txt')
+        rclone.sync('gs://a/r', 's3://b/26.12', transfers=8, include_from='config/aws_sync.txt')
     message = str(e.value)
     assert 'ERROR : line 79' in message
     assert 'ERROR : line 30' in message
     assert 'ERROR : line 29' not in message
+
+
+def test_killed_by_a_signal_raises(mocker):
+    mocker.patch('subprocess.run', return_value=subprocess.CompletedProcess([], -9, '', ''))
+    with pytest.raises(RcloneError, match='exited -9'):
+        rclone.copyto('gs://a/b/manifest.json', 'gs://c/d/manifest.json')

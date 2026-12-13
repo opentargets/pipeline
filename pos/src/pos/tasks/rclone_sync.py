@@ -1,4 +1,4 @@
-# Sync from GCS to AWS using rclone
+# Sync a directory to a bucket with rclone: the destination ends up holding what the source holds
 
 from otter.task.model import Spec, Task, TaskContext
 from otter.task.task_reporter import report
@@ -11,12 +11,16 @@ class RcloneSyncSpec(Spec):
 
     source: the `gs://` or `s3://` URI of the directory to sync from
     destination: the `gs://` or `s3://` URI to sync to
-    include: the rclone include list, relative to the package root
+    include: an rclone include list, relative to the package root: only the files it lists are synced
+    exclude: directories, relative to `source`, to leave out when there is no `include`
+    max_delete: fail after deleting this many files at the destination
     """
 
     source: str
     destination: str
-    include: str = 'config/aws_sync.txt'
+    include: str | None = None
+    exclude: list[str] = []
+    max_delete: int | None = None
 
 
 class RcloneSync(Task):
@@ -27,5 +31,12 @@ class RcloneSync(Task):
 
     @report
     def run(self) -> Task:
-        rclone.sync(self.spec.source, self.spec.destination, include_from=self.spec.include)
+        rclone.sync(
+            self.spec.source,
+            self.spec.destination,
+            transfers=self.context.config.pool_size,
+            include_from=self.spec.include,
+            exclude=self.spec.exclude,
+            max_delete=self.spec.max_delete,
+        )
         return self

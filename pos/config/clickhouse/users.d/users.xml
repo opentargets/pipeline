@@ -16,7 +16,7 @@
             <max_bytes_before_external_group_by>20000000000</max_bytes_before_external_group_by>
             <use_uncompressed_cache>1</use_uncompressed_cache>
             <load_balancing>random</load_balancing>
-            <readonly>128</readonly>
+            <readonly>2</readonly>
             <max_query_size>1048576</max_query_size>
         </readonly>
     </profiles>
@@ -36,7 +36,7 @@
                 <ip>::/0</ip>
                 <ip>0.0.0.0</ip>
             </networks>
-            <profile>default</profile>
+            <profile>readonly</profile>
             <quota>default</quota>
         </readonly>
     </users>

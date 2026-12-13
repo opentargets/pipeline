@@ -70,7 +70,6 @@ from pos.clickhouse_ddl import (
     input_dir,
     landing_ddl,
     load_sql,
-    parse_type,
     render,
     served_views,
 )
@@ -95,13 +94,14 @@ class Toy(DatasetModel):
     clickhouse = Serving(
         engine='mergetree',
         order_by=('marked',),
-        column_types={'low_cardinality': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'low_cardinality'}),
     )
 
     marked: int = Field(ge=0, le=2**32 - 1)
     marked_nullable: int | None = Field(ge=0, le=2**32 - 1)
     literal: Literal['a', 'b']
     enum: Annotated[Literal['x', 'y'], PolarsDtype(pl.Enum)]
+    integer_enum: Annotated[Literal[-1, 0, 1], PolarsDtype(pl.Int32)]
     flag: bool
     day: dt.date
     score: float | None
@@ -130,6 +130,7 @@ def _rendered(name: str) -> str:
         ('marked_nullable', 'Nullable(UInt32)'),
         ('literal', 'String'),
         ('enum', "Enum8('x' = 1, 'y' = 2)"),
+        ('integer_enum', "Enum8('-1' = -1, '0' = 0, '1' = 1)"),
         ('flag', 'Bool'),
         ('day', 'Date'),
         ('score', 'Nullable(Float64)'),
@@ -177,10 +178,8 @@ class Quoted(DatasetModel):
     label: Annotated[Literal["it's", 'back\\slash'], PolarsDtype(pl.Enum)]
 
 
-def test_enum_labels_round_trip():
-    t = columns(Quoted)[0][1]
-    assert render(t) == r"Enum8('it\'s' = 1, 'back\\slash' = 2)"
-    assert parse_type(render(t)) == t
+def test_enum_labels_are_escaped():
+    assert render(columns(Quoted)[0][1]) == r"Enum8('it\'s' = 1, 'back\\slash' = 2)"
 
 
 BigLiteral = Literal[tuple(f'v{i}' for i in range(128))]  # ty: ignore[invalid-type-form]
@@ -202,6 +201,20 @@ class BigEnumDataset(DatasetModel):
 def test_enum_too_large_names_the_path():
     with pytest.raises(ValueError, match=r'^s/a: 128 Enum categories'):
         columns(BigEnumDataset)
+
+
+class WideIntegerEnum(DatasetModel):
+    dataset_name = 'wide_integer_enum'
+    dataset_title = 'W'
+    dataset_description = 'W.'
+    example = {}
+
+    s: Annotated[Literal[0, 128], PolarsDtype(pl.Int32)]
+
+
+def test_an_integer_literal_beyond_enum8_names_the_path():
+    with pytest.raises(ValueError, match=r'^s: Literal values \(0, 128\) do not fit Enum8'):
+        columns(WideIntegerEnum)
 
 
 def test_pos_ddl_prints_one_dataset(monkeypatch, capsys):
@@ -257,7 +270,7 @@ class Typed(DatasetModel):
     clickhouse = Serving(
         engine='mergetree',
         order_by=('count',),
-        column_types={'names[]': 'LowCardinality(String)', 'bars[]/a': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'names[]', 'bars[]/a'}),
     )
 
     count: int = Field(ge=0, le=2**32 - 1)
@@ -266,7 +279,7 @@ class Typed(DatasetModel):
     bars: list[Bar | None]
 
 
-def test_column_types_set_the_view_s_primitive_types():
+def test_low_cardinality_sets_the_view_s_strings():
     assert [(name, render(t)) for name, t in columns(Typed)] == [
         ('count', 'UInt32'),
         ('names', 'Array(LowCardinality(String))'),
@@ -275,17 +288,11 @@ def test_column_types_set_the_view_s_primitive_types():
     ]
 
 
-@pytest.mark.parametrize('path', ['missing', 'names', 'nested', 'bars[]', 'nested/c'])
-def test_a_column_types_path_that_is_no_primitive_fails(monkeypatch, path):
-    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', column_types={path: 'String'}))
-    with pytest.raises(ValueError, match=rf"typed_view: column_types paths \['{re.escape(path)}'\] are not primitive"):
-        columns(Typed)
-
-
-@pytest.mark.parametrize('number', ['UInt16', 'Float64'])
-def test_a_numeric_column_type_fails(monkeypatch, number):
-    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', column_types={'count': number}))
-    with pytest.raises(ValueError, match=r"typed_view: column_types \['count'\] are numbers"):
+@pytest.mark.parametrize('path', ['missing', 'names', 'nested', 'bars[]', 'nested/c', 'count', 'nested/b'])
+def test_a_low_cardinality_path_that_is_no_string_primitive_fails(monkeypatch, path):
+    monkeypatch.setattr(Typed, 'clickhouse', Serving(engine='rocksdb', low_cardinality=frozenset({path})))
+    match = rf"typed_view: low_cardinality paths \['{re.escape(path)}'\] are not string primitives"
+    with pytest.raises(ValueError, match=match):
         columns(Typed)
 
 
@@ -586,10 +593,10 @@ def test_target_view_lands_target_then_the_id_lists():
 def test_genetics_b_views_land_the_output_then_the_id_lists(view, output, lists):
     """`studies` and `variants`: the output's landing columns, then the lists studies.sql and variants.sql joined
     on; `studies` without `credible_sets_by_study.studyId` (David, 2026-11-25). The output's columns take the
-    view's `column_types`."""
+    view's `low_cardinality`."""
     landed = [(n, _bare(t)) for n, t in columns(view)]
-    types = view.clickhouse.column_types
-    base = [(f.name, _bare(clickhouse_ddl._type(f.node, False, f.name, types))) for f in dataset_spec(output).fields]
+    low = view.clickhouse.low_cardinality
+    base = [(f.name, _bare(clickhouse_ddl._type(f.node, False, f.name, low))) for f in dataset_spec(output).fields]
     assert landed == [*base, *lists]
 
 
@@ -801,7 +808,7 @@ class Renamed(DatasetModel):
                 source_columns={'id': 'sample_id', 'name': 'sample_name'},
             ),
         ),
-        column_types={'sample_name': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'sample_name'}),
     )
 
     sample_id: Annotated[str, PrimaryKey()]

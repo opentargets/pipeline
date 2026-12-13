@@ -18,5 +18,5 @@ class InteractionEvidenceView(InteractionEvidence):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('interactionId',),
-        column_types={'interactionResources/databaseVersion': 'LowCardinality(String)'},
+        low_cardinality=frozenset({'interactionResources/databaseVersion'}),
     )

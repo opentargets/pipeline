@@ -23,12 +23,12 @@ class StudyView(Study):
     dataset_description: ClassVar[str] = 'Studies with the identifiers of their credible sets nested in'
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb',
-        column_types={
-            'publicationJournal': 'LowCardinality(String)',
-            'discoverySamples[]/ancestry': 'LowCardinality(String)',
-            'replicationSamples[]/ancestry': 'LowCardinality(String)',
-            'condition': 'LowCardinality(String)',
-        },
+        low_cardinality=frozenset({
+            'publicationJournal',
+            'discoverySamples[]/ancestry',
+            'replicationSamples[]/ancestry',
+            'condition',
+        }),
     )
     example: ClassVar[dict] = Study.example | {'credibleSetIds': ['0002c80bb07a1c4ab11e5b6d2c9e0d6c']}
 

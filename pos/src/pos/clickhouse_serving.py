@@ -16,8 +16,9 @@ from otter.util.errors import OtterError
 
 from pos.clickhouse_ddl import LoadSql, load_sql
 
-# synchronous, so an insert returns once its data is written
-INSERT_SETTINGS = {'async_insert': 0}
+# synchronous, so an insert returns once its data is written; a landing column missing from the parquet fails the
+# insert instead of loading as its type's default
+INSERT_SETTINGS = {'async_insert': 0, 'input_format_parquet_allow_missing_columns': 0}
 
 
 class ClickhouseLoadError(OtterError):

@@ -53,11 +53,11 @@ class DiseaseView(DatasetModel):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb',
         dictionaries=(ClickHouseDictionary('disease_names', key='id', attributes=('name',)),),
-        column_types={
-            'therapeuticAreas[]': 'LowCardinality(String)',
-            'parents[]': 'LowCardinality(String)',
-            'ancestors[]': 'LowCardinality(String)',
-        },
+        low_cardinality=frozenset({
+            'therapeuticAreas[]',
+            'parents[]',
+            'ancestors[]',
+        }),
     )
     example: ClassVar[dict] = {
         **{

@@ -1,4 +1,4 @@
-"""The served views' ClickHouse SQL, generated from their `ot_datamodels` models, and a parser for ClickHouse types.
+"""The served views' ClickHouse SQL, generated from their `ot_datamodels` models.
 
 A view model with `clickhouse = Serving(...)` is one table named after its `dataset_name`, built from the whole view:
 it lands in `<dataset_name>_log` from `view/<dataset_name>`, its table and dictionaries are built from the landing
@@ -7,9 +7,8 @@ table, which is then dropped. `load_sql` is that whole sequence; `pos.clickhouse
 
 import argparse
 import math
-import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, replace
 
 import polars as pl
@@ -18,17 +17,14 @@ from ot_datamodels.discovery import discover_datasets, discover_models
 from ot_datamodels.serving import ClickHouseDictionary, Serving
 from ot_datamodels.spec import Node, dataset_spec, walk
 
-ENUMS = frozenset({'Enum', 'Enum8', 'Enum16'})
 _POLARS_NAMES = {'Boolean': 'Bool'}
-_ENUM8_MAX = 127
+_ENUM8_MIN, _ENUM8_MAX = -128, 127
 _WIDTHS = (8, 16, 32, 64)
-_NUMBERS = frozenset({*(f'{sign}Int{width}' for sign in ('', 'U') for width in _WIDTHS), 'Float32', 'Float64'})
-_TOKEN = re.compile(r"\s*(?:`([^`]*)`|('(?:[^'\\]|\\.)*')|(-?\d+(?:\.\d+)?)|([A-Za-z_]\w*)|(\S))")
 
 
 @dataclass(frozen=True)
 class CHType:
-    """A ClickHouse type: a primitive (`args` hold Enum entries or a length), an Array or a Tuple."""
+    """A ClickHouse type: a primitive (`args` hold Enum entries), an Array or a Tuple."""
 
     name: str
     nullable: bool = False
@@ -36,101 +32,6 @@ class CHType:
     args: tuple[str, ...] = ()
     element: 'CHType | None' = None
     fields: tuple[tuple[str, 'CHType'], ...] = ()
-
-
-# parsing
-
-
-def _tokens(text: str) -> list[tuple[str, str]]:
-    """(kind, value) pairs; kind is `name` (identifier or backticked), `str`, `num` or `sym`."""
-    out = []
-    for m in _TOKEN.finditer(text):
-        quoted, string, number, ident, sym = m.groups()
-        if quoted is not None:
-            out.append(('name', quoted))
-        elif string is not None:
-            out.append(('str', string))
-        elif number is not None:
-            out.append(('num', number))
-        elif ident is not None:
-            out.append(('name', ident))
-        elif sym is not None:
-            out.append(('sym', sym))
-    return out
-
-
-class _Parser:
-    def __init__(self, text: str) -> None:
-        self.tokens = _tokens(text)
-        self.i = 0
-
-    def peek(self, ahead: int = 0) -> tuple[str, str]:
-        j = self.i + ahead
-        return self.tokens[j] if j < len(self.tokens) else ('end', '')
-
-    def take(self, kind: str | None = None, value: str | None = None) -> str:
-        k, v = self.peek()
-        if (kind and k != kind) or (value and v != value):
-            raise ValueError(f'expected {value or kind} at token {self.i}, got {v!r}')
-        self.i += 1
-        return v
-
-    def at(self, value: str) -> bool:
-        return self.peek()[1] == value
-
-    def items(self, item):
-        """`(item, item, ...)`, with an optional trailing comma."""
-        self.take('sym', '(')
-        out = []
-        while not self.at(')'):
-            out.append(item())
-            if not self.at(')'):
-                self.take('sym', ',')
-        self.take('sym', ')')
-        return out
-
-    def type(self) -> CHType:
-        name = self.take('name')
-        if name in {'Nullable', 'LowCardinality'}:
-            self.take('sym', '(')
-            inner = self.type()
-            self.take('sym', ')')
-            flag = 'nullable' if name == 'Nullable' else 'low_cardinality'
-            return replace(inner, **{flag: True})
-        if name == 'Array':
-            self.take('sym', '(')
-            element = self.type()
-            self.take('sym', ')')
-            return CHType('Array', element=element)
-        if name == 'Tuple':
-            return CHType('Tuple', fields=tuple(self.items(self.tuple_field)))
-        if name in ENUMS:
-            return CHType(name, args=tuple(self.items(self.enum_entry)))
-        name = _POLARS_NAMES.get(name, name)
-        if self.at('('):
-            return CHType(name, args=tuple(self.items(lambda: self.take())))
-        return CHType(name)
-
-    def tuple_field(self) -> tuple[str, CHType]:
-        if self.peek()[0] == 'name' and self.peek(1)[0] == 'name':
-            return self.take('name'), self.type()
-        raise ValueError(f'unnamed Tuple element at token {self.i}')
-
-    def enum_entry(self) -> str:
-        label = self.take('str')
-        if self.at('='):
-            self.take('sym', '=')
-            return f'{label} = {self.take("num")}'
-        return label
-
-
-def parse_type(text: str) -> CHType:
-    """Parse one ClickHouse type expression."""
-    parser = _Parser(text)
-    parsed = parser.type()
-    if parser.peek()[0] != 'end':
-        raise ValueError(f'trailing text after type in {text!r}')
-    return parsed
 
 
 def render(t: CHType) -> str:
@@ -161,11 +62,9 @@ def _quote(label: str) -> str:
     return "'" + label.replace('\\', '\\\\').replace("'", "\\'") + "'"
 
 
-def _primitive(node: Node, path: str, types: Mapping[str, str]) -> CHType:
-    """The non-null type of a primitive: its entry in `types` (a view's `column_types`), else its dtype's."""
-    if path in types:
-        return replace(parse_type(types[path]), nullable=False)
-    return _dtype_type(node, path)
+def _primitive(node: Node, path: str, low_cardinality: Set[str]) -> CHType:
+    """The non-null type of a primitive: its dtype's, LowCardinality where `low_cardinality` (a view's) names it."""
+    return replace(_dtype_type(node, path), low_cardinality=path in low_cardinality)
 
 
 def _dtype_type(node: Node, path: str) -> CHType:
@@ -177,9 +76,18 @@ def _dtype_type(node: Node, path: str) -> CHType:
             raise ValueError(f'{path or "value"}: {len(categories)} Enum categories do not fit Enum8')
         return CHType('Enum8', args=tuple(f'{_quote(c)} = {i}' for i, c in enumerate(categories, 1)))
     name = type(dtype).__name__
+    if dtype.is_integer() and node.constraints.allowed is not None:
+        return _integer_enum(node.constraints.allowed, path)
     if dtype.is_integer():
         return CHType(_integer_type(node, name, path))
     return CHType(_POLARS_NAMES.get(name, name))
+
+
+def _integer_enum(values: tuple[str | int, ...], path: str) -> CHType:
+    """An integer `Literal`'s `Enum8`, each value labelled by itself."""
+    if not all(isinstance(v, int) and _ENUM8_MIN <= v <= _ENUM8_MAX for v in values):
+        raise ValueError(f'{path or "value"}: Literal values {values} do not fit Enum8')
+    return CHType('Enum8', args=tuple(f"'{v}' = {v}" for v in values))
 
 
 def _integer_type(node: Node, dtype: str, path: str) -> str:
@@ -208,32 +116,31 @@ def _integer_type(node: Node, dtype: str, path: str) -> str:
     raise ValueError(f'{path or "value"}: bounds [{lower}, {upper}] fit no 64-bit integer')
 
 
-def _type(node: Node, force: bool, path: str, types: Mapping[str, str]) -> CHType:
+def _type(node: Node, force: bool, path: str, low_cardinality: Set[str]) -> CHType:
     if node.kind == 'list':
         assert node.element is not None
-        return CHType('Array', element=_type(node.element, False, f'{path}[]', types))
+        return CHType('Array', element=_type(node.element, False, f'{path}[]', low_cardinality))
     if node.kind == 'struct':
         inner = force or node.nullable
         return CHType(
-            'Tuple', fields=tuple((f.name, _type(f.node, inner, f'{path}/{f.name}', types)) for f in node.fields)
+            'Tuple',
+            fields=tuple((f.name, _type(f.node, inner, f'{path}/{f.name}', low_cardinality)) for f in node.fields),
         )
-    return replace(_primitive(node, path, types), nullable=node.nullable or force)
+    return replace(_primitive(node, path, low_cardinality), nullable=node.nullable or force)
 
 
 def columns(model: type[DatasetModel]) -> list[tuple[str, CHType]]:
-    """The model's top-level columns and their landing types, in model order; a served view's take its `column_types`.
+    """The model's top-level columns and their landing types, in model order; a served view's `low_cardinality` taken.
 
     Raises:
-        ValueError: if a `column_types` path is not a primitive value of the view, or its type is a number.
+        ValueError: if a `low_cardinality` path is not a string primitive of the view.
     """
     spec = dataset_spec(model)
-    types = model.clickhouse.column_types if model.clickhouse is not None else {}
-    primitives = {path for path, node in walk(spec) if node.kind == 'primitive'}
-    if unknown := sorted(set(types) - primitives):
-        raise ValueError(f'{model.dataset_name}: column_types paths {unknown} are not primitive values')
-    if numbers := sorted(path for path, t in types.items() if parse_type(t).name in _NUMBERS):
-        raise ValueError(f'{model.dataset_name}: column_types {numbers} are numbers, whose types come from the model')
-    return [(f.name, _type(f.node, False, f.name, types)) for f in spec.fields]
+    low_cardinality = model.clickhouse.low_cardinality if model.clickhouse is not None else frozenset()
+    strings = {path for path, node in walk(spec) if node.kind == 'primitive' and node.dtype == pl.String}
+    if unknown := sorted(low_cardinality - strings):
+        raise ValueError(f'{model.dataset_name}: low_cardinality paths {unknown} are not string primitives')
+    return [(f.name, _type(f.node, False, f.name, low_cardinality)) for f in spec.fields]
 
 
 def _create_table(table: str, cols: Sequence[tuple[str, CHType]], engine: str = 'Log', *, replace: bool = False) -> str:

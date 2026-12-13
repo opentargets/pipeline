@@ -128,14 +128,14 @@ def test_a_whole_copy_is_its_output(source):
     model.model_validate(model.example)
 
 
-ID_TYPES = {'diseaseId': 'LowCardinality(String)', 'targetId': 'LowCardinality(String)'}
+LOW_CARDINALITY_IDS = {'diseaseId', 'targetId'}
 
 
 @pytest.mark.parametrize('source', SOURCES)
 def test_a_whole_copy_serves_low_cardinality_ids(source):
     model = BY_NAME[f'evidence_{source}_view']
     assert model.clickhouse is not None
-    assert dict(model.clickhouse.column_types) == ID_TYPES
+    assert model.clickhouse.low_cardinality == LOW_CARDINALITY_IDS
 
 
 INDEX_VIEWS = sorted(n for n in BY_NAME if n.endswith(('_by_disease_and_target_view', '_by_variant_view')))
@@ -159,7 +159,7 @@ def test_an_index_view_is_its_columns_with_non_null_keys(name):
     assert (serving.engine, serving.order_by) == ('mergetree', INDEX_ORDER[suffix])
     whole = BY_NAME[f'{output_name}_view'].clickhouse
     assert whole is not None
-    assert dict(serving.column_types) == {p: t for p, t in whole.column_types.items() if p in INDEX_COLUMNS[suffix]}
+    assert serving.low_cardinality == whole.low_cardinality & set(INDEX_COLUMNS[suffix])
     model.model_validate(model.example)
 
 
@@ -177,7 +177,5 @@ def test_a_clinical_split_is_its_columns_with_a_non_null_key(name):
     serving = model.clickhouse
     assert serving is not None
     assert (serving.engine, serving.order_by) == ('mergetree', order_by)
-    assert dict(serving.column_types) == {
-        c: 'LowCardinality(String)' for c in ('drugId', 'diseaseId', 'targetId') if c in nodes
-    }
+    assert serving.low_cardinality == {c for c in ('drugId', 'diseaseId', 'targetId') if c in nodes}
     model.model_validate(model.example)

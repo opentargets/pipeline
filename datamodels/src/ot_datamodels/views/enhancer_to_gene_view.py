@@ -18,9 +18,9 @@ class EnhancerToGeneView(EnhancerToGene):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('chromosome', 'start', 'end'),
-        column_types={
-            'resourceScore[]/name': 'LowCardinality(String)',
-            'biosampleName': 'LowCardinality(String)',
-            'biosampleId': 'LowCardinality(String)',
-        },
+        low_cardinality=frozenset({
+            'resourceScore[]/name',
+            'biosampleName',
+            'biosampleId',
+        }),
     )

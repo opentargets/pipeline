@@ -8,12 +8,15 @@
 # TOOL VERSION CHECK
 ####################
 #
-# Fails if ruff, ty or uv are not pinned to the same version everywhere:
+# Fails if ruff, ty or uv are not pinned to the same version everywhere, or if
+# the packages that share polars lock different versions of it:
 #
 #   ruff, ty: the dev group of each package's pyproject.toml, each uv.lock and
 #             the pre-commit hook revs.
 #   uv:       the setup-uv steps in the workflows, the uv image in the
 #             Dockerfiles and the installer in the dev VM startup script.
+#   polars:   the uv.lock of pts, pos and datamodels (pts and pos install
+#             datamodels from source, so all three run one polars).
 #
 # Run it from anywhere in the repo:
 #
@@ -31,6 +34,10 @@ PYTHON_TOOLS = ('ruff', 'ty')
 HOOK_REPOS = {
     'https://github.com/astral-sh/ruff-pre-commit': 'ruff',
     'https://github.com/astral-sh/ty-pre-commit': 'ty',
+}
+LOCKED_TOGETHER = {
+    'polars': ('pts', 'pos', 'datamodels'),
+    'polars-runtime-32': ('pts', 'pos', 'datamodels'),
 }
 MISSING = '<missing>'
 
@@ -59,6 +66,14 @@ def lock_versions(found: dict[str, list[tuple[str, str]]]) -> None:
         locked = {p['name']: p['version'] for p in tomllib.loads(path.read_text())['package']}
         for tool in PYTHON_TOOLS:
             found[tool].append((rel(path), locked.get(tool, MISSING)))
+
+
+def shared_locks(found: dict[str, list[tuple[str, str]]]) -> None:
+    for name, packages in LOCKED_TOGETHER.items():
+        for package in packages:
+            path = ROOT / package / 'uv.lock'
+            locked = {p['name']: p['version'] for p in tomllib.loads(path.read_text())['package']}
+            found[name].append((rel(path), locked.get(name, MISSING)))
 
 
 def hook_revs(found: dict[str, list[tuple[str, str]]]) -> None:
@@ -119,6 +134,7 @@ def main() -> int:
     docker_uv_images(found)
     installer_versions(found)
     init_action_versions(found)
+    shared_locks(found)
 
     failed = False
     width = max(len(source) for rows in found.values() for source, _ in rows)

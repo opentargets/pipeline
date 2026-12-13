@@ -1,6 +1,6 @@
 [project]
 name = "PTS"
-version = "27.3.0rc6"
+version = "27.3.0rc17"
 description = "Open Targets Pipeline Transformation Stage"
 authors = [{ name = "Open Targets Core Team", email = "devs@opentargets.net" }]
 readme = "README.md"
@@ -12,7 +12,7 @@ dependencies = [
   "loguru>=0.7.3",
   "opentargets-otter>=26.9.2",
   "pyarrow>=22.0.0",
-  "polars[connectorx]>=1.41.2",
+  "polars[connectorx]>=2.2.0",
   "pydantic>=2.13.4",
   "openpyxl>=3.1.5",
   "orjson>=3.10.18",
