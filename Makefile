@@ -26,7 +26,7 @@ lint-%: %/pyproject.toml
 lint: versions $(addprefix lint-,$(COMPONENTS))  ## Run linter for all components
 	@echo "lint completed for all components"
 
-versions:  ## Check ruff, ty and uv are pinned to one version everywhere
+versions:  ## Check ruff, ty and uv are pinned to one version everywhere, and polars across pts, pos and datamodels
 	@./scripts/check_tool_versions.py
 
 test-%: dev-%

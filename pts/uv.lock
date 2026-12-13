@@ -1698,7 +1698,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "polars", specifier = ">=1.41.2" },
+    { name = "polars", specifier = ">=2.2.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
 ]
 
@@ -2170,7 +2170,7 @@ requires-dist = [
     { name = "pandera", extras = ["polars"], specifier = ">=0.33.1" },
     { name = "pdfplumber", specifier = ">=0.11.9" },
     { name = "pixeltable-pgserver", specifier = ">=0.7,<0.8" },
-    { name = "polars", extras = ["connectorx"], specifier = ">=1.41.2" },
+    { name = "polars", extras = ["connectorx"], specifier = ">=2.2.0" },
     { name = "polars-hash", specifier = ">=0.5.6" },
     { name = "pyarrow", specifier = ">=22.0.0" },
     { name = "pybigwig", specifier = ">=0.3.24" },
