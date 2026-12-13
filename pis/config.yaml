@@ -207,7 +207,7 @@ steps:
   #: CHEMBL STEP :##################################################################################
   chembl:
     - name: copy chembl dump
-      source: https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_${chembl_version}/chembl_${chembl_version}_postgresql.tar.gz
+      source: http://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_${chembl_version}/chembl_${chembl_version}_postgresql.tar.gz
       destination: input/chembl/chembl.tar.gz
   ##################################################################################################
 
@@ -450,7 +450,7 @@ steps:
       destination: input/target/chemicalprobes/probes.xlsx
 
     - name: copy drugbank annotation
-      source: https://ftp.ebi.ac.uk/pub/databases/chembl/UniChem/data/wholeSourceMapping/src_id1/src1src2.txt.gz
+      source: http://ftp.ebi.ac.uk/pub/databases/chembl/UniChem/data/wholeSourceMapping/src_id1/src1src2.txt.gz
       destination: input/drug/drugbank.csv.gz
 
     - name: copy unii records
@@ -806,15 +806,15 @@ steps:
       destination: input/interaction/Homo_sapiens.GRCh38.chr.gtf.gz
 
     - name: copy human 9606 idmapping
-      source: https://ftp.ebi.ac.uk/pub/databases/uniprot/current_release/knowledgebase/idmapping/by_organism/HUMAN_9606_idmapping.dat.gz
+      source: http://ftp.ebi.ac.uk/pub/databases/uniprot/current_release/knowledgebase/idmapping/by_organism/HUMAN_9606_idmapping.dat.gz
       destination: input/interaction/HUMAN_9606_idmapping.dat.gz
 
     - name: copy intact interactors
-      source: https://ftp.ebi.ac.uk/pub/databases/intact/various/ot_graphdb/${intact_version}/data/interactor_pair_interactions.json
+      source: http://ftp.ebi.ac.uk/pub/databases/intact/various/ot_graphdb/${intact_version}/data/interactor_pair_interactions.json
       destination: input/interaction/intact-interactors.json
 
     - name: copy rna central
-      source: https://ftp.ebi.ac.uk/pub/databases/RNAcentral/current_release/id_mapping/database_mappings/ensembl.tsv
+      source: http://ftp.ebi.ac.uk/pub/databases/RNAcentral/current_release/id_mapping/database_mappings/ensembl.tsv
       destination: input/interaction/rna_central_ensembl.tsv
 
     - name: copy string detailed links
@@ -1074,7 +1074,7 @@ steps:
   #: LITERATURE STEP :##############################################################################
   literature:
     - name: copy literature
-      source: https://ftp.ebi.ac.uk/pub/databases/pmc/DOI/PMID_PMCID_DOI.csv.gz
+      source: http://ftp.ebi.ac.uk/pub/databases/pmc/DOI/PMID_PMCID_DOI.csv.gz
       destination: input/literature/PMID_PMCID_DOI.csv.gz
 
     - name: explode_glob literature dating lut
@@ -1226,11 +1226,11 @@ steps:
       destination: input/ontoma/ot_disease_curation.tsv
 
     - name: copy eva clinvar
-      source: https://ftp.ebi.ac.uk/pub/databases/eva/ClinVar/latest/eva_clinvar.txt
+      source: http://ftp.ebi.ac.uk/pub/databases/eva/ClinVar/latest/eva_clinvar.txt
       destination: input/ontoma/eva_clinvar.txt
 
     - name: copy clinvar xrefs
-      source: https://ftp.ebi.ac.uk/pub/databases/eva/ClinVar/latest/clinvar_xrefs.txt
+      source: http://ftp.ebi.ac.uk/pub/databases/eva/ClinVar/latest/clinvar_xrefs.txt
       destination: input/ontoma/clinvar_xrefs.txt
   ##################################################################################################
 
@@ -1476,19 +1476,19 @@ steps:
       destination: input/target/gnomad/gnomad_constraint_metrics.tsv.bgz
 
     - name: copy go annotation human eco gpa
-      source: https://ftp.ebi.ac.uk/pub/databases/GO/goa/HUMAN/goa_human.gpa.gz
+      source: http://ftp.ebi.ac.uk/pub/databases/GO/goa/HUMAN/goa_human.gpa.gz
       destination: input/target/go/goa_human_eco.gpa.gz
 
     - name: copy go annotation human gaf
-      source: https://ftp.ebi.ac.uk/pub/databases/GO/goa/HUMAN/goa_human.gaf.gz
+      source: http://ftp.ebi.ac.uk/pub/databases/GO/goa/HUMAN/goa_human.gaf.gz
       destination: input/target/go/goa_human.gaf.gz
 
     - name: copy go annotation human rna gaf
-      source: https://ftp.ebi.ac.uk/pub/databases/GO/goa/HUMAN/goa_human_rna.gaf.gz
+      source: http://ftp.ebi.ac.uk/pub/databases/GO/goa/HUMAN/goa_human_rna.gaf.gz
       destination: input/target/go/goa_human_rna.gaf.gz
 
     - name: copy go ensembl
-      source: https://ftp.ebi.ac.uk/pub/databases/RNAcentral/current_release/id_mapping/database_mappings/ensembl.tsv
+      source: http://ftp.ebi.ac.uk/pub/databases/RNAcentral/current_release/id_mapping/database_mappings/ensembl.tsv
       destination: input/target/go/ensembl.tsv
 
     - name: copy cosmic
