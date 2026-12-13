@@ -31,6 +31,16 @@ class TestCategoryAssignment:
         row = result.collect()[0]
         assert row['category'] == 'drug'
 
+    def test_unii_drug_category(self, spark):
+        from pts.pyspark.literature_vector import _compute_vectors
+
+        df = spark.createDataFrame(
+            [Row(word='FN3VWV28BC', vector=MLVectors.dense([0.0, 1.0, 0.0]))],
+        )
+        result = _compute_vectors(df)
+        row = result.collect()[0]
+        assert row['category'] == 'drug'
+
     def test_disease_category(self, spark):
         from pts.pyspark.literature_vector import _compute_vectors
 

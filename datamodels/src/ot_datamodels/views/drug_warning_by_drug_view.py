@@ -10,7 +10,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PrimaryKey, Reference, row_of
 from ot_datamodels.outputs.drug_warning import DrugWarning
-from ot_datamodels.outputs.patterns import CHEMBL_ID
+from ot_datamodels.outputs.patterns import DRUG_ID
 from ot_datamodels.serving import Serving
 
 DrugWarningItem = row_of(DrugWarning, list(DrugWarning.model_fields), name='DrugWarningItem')
@@ -27,6 +27,6 @@ class DrugWarningByDrugView(DatasetModel):
     example: ClassVar[dict] = {'chemblId': DrugWarning.example['chemblIds'][0], 'drugWarnings': [DrugWarning.example]}
 
     chemblId: Annotated[str, Reference('drug_molecule', 'id'), PrimaryKey()] = Field(
-        pattern=CHEMBL_ID, description='Open Targets molecule identifier'
+        pattern=DRUG_ID, description='Open Targets molecule identifier'
     )
     drugWarnings: list[DrugWarningItem] = Field(min_length=1, description='Warnings naming the molecule, by id')

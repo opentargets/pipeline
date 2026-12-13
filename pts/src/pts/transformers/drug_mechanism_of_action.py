@@ -25,7 +25,7 @@ from pts.transformers.drug_mechanism_of_action_candidates import (
     build_trial_candidates,
     stage_excluded,
 )
-from pts.transformers.utils import add_parent_chembl_ids, obsolete_id_map, resolve_obsolete_ids
+from pts.transformers.utils import OBSOLETE_ID_COLUMNS, add_parent_chembl_ids, obsolete_id_map, resolve_obsolete_ids
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.target import chembl_accession_lookup
 
@@ -113,7 +113,7 @@ def drug_mechanism_of_action(
 
     obsolete = None
     if source.get('chembl_molecule') is not None:
-        obsolete = obsolete_id_map(scan_dataset(str(source['chembl_molecule'])).select('id', 'obsoleteIds'))
+        obsolete = obsolete_id_map(scan_dataset(str(source['chembl_molecule'])).select(OBSOLETE_ID_COLUMNS))
 
     logger.info('Processing mechanisms of action')
     output_df = process_mechanism_of_action(
@@ -243,11 +243,11 @@ def build_inferred_candidates(source: dict[str, Path], settings: dict[str, Any])
     ).collect()
     chembl_molecule = (
         scan_dataset(str(source['chembl_molecule']))
-        .select('id', 'parentId', 'childChemblIds', 'drugType', 'obsoleteIds')
+        .select('id', 'parentId', 'childChemblIds', 'drugType', 'obsoleteIds', 'crossReferences')
         .collect()
     )
     obsolete = obsolete_id_map(chembl_molecule)
-    chembl_molecule = chembl_molecule.drop('obsoleteIds')
+    chembl_molecule = chembl_molecule.drop('obsoleteIds', 'crossReferences')
     target = scan_dataset(str(source['target'])).select(LABEL_COLUMNS).collect()
     filters = {
         'class_level_genes': settings['class_level_genes'],

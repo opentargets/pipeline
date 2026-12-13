@@ -37,7 +37,7 @@ from pts.transformers.clinical_mira.staged_outputs import DISEASE_ENTITIES, DRUG
 from pts.transformers.clinical_mira.trial_links import report_entities_frame
 from pts.transformers.clinical_mira.ttd_curation import apply_ttd_curation, known_disease_ids, read_ttd_curation
 from pts.transformers.ontoma_lut.build import DISEASE_COLUMNS, DRUG_COLUMNS
-from pts.transformers.utils import obsolete_id_map, resolve_obsolete_ids
+from pts.transformers.utils import OBSOLETE_ID_COLUMNS, obsolete_id_map, resolve_obsolete_ids
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.quality_flags import flag_rows
 
@@ -178,7 +178,7 @@ def clinical_report(
     aact_lead_sponsors = aact_tables['sponsors'].filter(pl.col('lead_or_collaborator') == 'lead')
 
     molecule_index = scan_dataset(source['chembl_molecule']).select(DRUG_COLUMNS).collect()
-    obsolete = obsolete_id_map(scan_dataset(source['chembl_molecule']).select('id', 'obsoleteIds'))
+    obsolete = obsolete_id_map(scan_dataset(source['chembl_molecule']).select(OBSOLETE_ID_COLUMNS))
     disease_index = scan_dataset(source['disease']).select(DISEASE_COLUMNS).collect()
 
     logger.info('extract clinical report')

@@ -9,7 +9,7 @@ import polars as pl
 from pydantic import Field
 
 from ot_datamodels import DatasetModel, PolarsDtype, Reference, StructModel
-from ot_datamodels.outputs.patterns import CHEMBL_ID, ENSEMBL_GENE_ID
+from ot_datamodels.outputs.patterns import DRUG_ID, ENSEMBL_GENE_ID
 from ot_datamodels.vocabularies import ChemblActionType, ChemblTargetType, MechanismCuration
 
 
@@ -54,7 +54,7 @@ class DrugMechanismOfAction(DatasetModel):
     actionType: Annotated[ChemblActionType, PolarsDtype(pl.Enum)] = Field(
         description='Classification of how the drug interacts with its target (e.g., ACTIVATOR)'
     )
-    chemblIds: list[Annotated[Annotated[str, Reference('drug_molecule', 'id')], Field(pattern=CHEMBL_ID)]] = Field(
+    chemblIds: list[Annotated[Annotated[str, Reference('drug_molecule', 'id')], Field(pattern=DRUG_ID)]] = Field(
         description='List of Open Targets molecule identifiers'
     )
     references: list[References] = Field(description='List of sources documenting the mechanism information')

@@ -8,7 +8,7 @@ from typing import Annotated, ClassVar
 from pydantic import Field
 
 from ot_datamodels import Bioregistry, DatasetModel, PrimaryKey, Reference, StructModel
-from ot_datamodels.outputs.patterns import CHEMBL_ID, ENSEMBL_GENE_ID
+from ot_datamodels.outputs.patterns import DRUG_ID, ENSEMBL_GENE_ID
 
 
 class Urls(StructModel):
@@ -55,7 +55,7 @@ class ChemicalProbe(DatasetModel):
         min_length=1, description=('Probe identifier from the source, used to cross-reference drug information')
     )
     drugId: Annotated[str, Reference('drug_molecule', 'id')] | None = Field(
-        pattern=CHEMBL_ID,
+        pattern=DRUG_ID,
         description=('Open Targets molecule identifier of the drug associated with the chemical probe'),
     )
     mechanismOfAction: list[Annotated[str, Field(min_length=1)]] | None = Field(

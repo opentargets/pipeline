@@ -15,7 +15,7 @@ from otter.config.model import Config
 from pts.postgres import read_dump_tables
 from pts.schemas.dataset.conform import conform
 from pts.task_outputs import writes
-from pts.transformers.utils import add_parent_chembl_ids, obsolete_id_map
+from pts.transformers.utils import OBSOLETE_ID_COLUMNS, add_parent_chembl_ids, obsolete_id_map
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
 SCHEMA_NAME = 'public'
@@ -75,7 +75,7 @@ def drug_warning(
 
     obsolete = None
     if source.get('chembl_molecule') is not None:
-        obsolete = obsolete_id_map(scan_dataset(str(source['chembl_molecule'])).select('id', 'obsoleteIds'))
+        obsolete = obsolete_id_map(scan_dataset(str(source['chembl_molecule'])).select(OBSOLETE_ID_COLUMNS))
 
     logger.info('Preparing drug warnings')
     output_df = process_drug_warnings(

@@ -7,6 +7,7 @@ import openpyxl
 import polars as pl
 import pytest
 
+from pts.schemas.drug_molecule import cross_reference_schema
 from pts.transformers.chemical_probes import (
     PROBES_SETS,
     chemical_probes,
@@ -384,8 +385,8 @@ def test_probes_targets_drops_blank_gene_name_and_other_organisms(tmp_path):
 def _molecules(*ids: str, obsolete: dict[str, list[str]] | None = None) -> pl.DataFrame:
     obsolete = obsolete or {}
     return pl.DataFrame(
-        {'id': list(ids), 'obsoleteIds': [obsolete.get(i, []) for i in ids]},
-        schema={'id': pl.String, 'obsoleteIds': pl.List(pl.String)},
+        {'id': list(ids), 'obsoleteIds': [obsolete.get(i, []) for i in ids], 'crossReferences': [[] for _ in ids]},
+        schema={'id': pl.String, 'obsoleteIds': pl.List(pl.String), 'crossReferences': cross_reference_schema},
     )
 
 

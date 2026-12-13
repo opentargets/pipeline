@@ -38,6 +38,8 @@ def _compute_vectors(vectors: DataFrame) -> DataFrame:
             f
             .when(f.col('word').startswith('ENSG'), f.lit('target'))
             .when(f.col('word').startswith('CHEMBL'), f.lit('drug'))
+            # a drug ChEMBL does not have is named by its FDA UNII; disease ids all have a `_`
+            .when(f.col('word').rlike(r'^[0-9A-Z]{10}$'), f.lit('drug'))
             .otherwise(f.lit('disease')),
         )
         .withColumn('vector', vector_to_array(f.col('vector')))
