@@ -45,7 +45,7 @@ scratchpad:
   disease_entities_tag: 0a4ed7dd4fd3e6db7229e5b801b70eefcb253759-p04693f61
   extraction_tag: 6e643deca5bd-p3b89ab7e
   moa_tag: claude-opus-5-5-p4e6708cf
-  moa_literature_tag: claude-opus-5-5-p15139b69
+  moa_literature_tag: claude-opus-5-5-pdce4f29a
   moa_literature_input_release: '26.09'
   gpn_star_revision: 204d08a92bdf07117f5d869db667c45f9029ed48
   literature_lut_version: '2026-11-26'
