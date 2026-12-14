@@ -635,3 +635,34 @@ for 7-9 batches of 10-20 minutes each; extraction took most of its 3 hours. At 5
 `moa_literature`, and the requests one batch may hold) the full run needs one or two. A crash loses at
 most one shard's records, and that shard's submitted batch is still collected from the state file, not
 paid for again. Not in the tag, so no gene is sent again; takes effect from the next run.
+
+Full run with triage and judge, 2026-12-14: the `surfaceome_staging` DAG, code `9ab6f8fe` (pts image
+`26.12.0.dev1.surfaceome-staging.9ab6f8f`), Haiku 5.5 triage and extraction, Opus 5.5 judge, 1,000 genes
+per shard. Snapshot `gs://surfaceome_staging/26.12/surfaceome_literature/claude-haiku-5-5-pa3ca4ded/`
+(8,368 genes; `triage.parquet`, `judge.parquet` beside it). 14:56-18:12: pis 2 minutes, triage 16, the
+sentence pass 36, seven extraction shards of about 21 minutes each, then the judge. Both VMs deleted.
+Every task succeeded. Not pinned: `pis/config.yaml` still copies the 2026-12-10 snapshot.
+
+- Triage: 13,888 genes, no failure. 1,833 pass (81 `yes`, 1,752 `contextual`; 1,010 of them with reason
+  `other`). Against their catalogue (Sonnet) on the same genes: both pass 539, only ours 761, only theirs
+  566 (they pass 1,105). The two triages pass different genes as much as they share them.
+- Triage genes in the literature step: 839 of 1,833 have no sentences (`insufficient_evidence`); of the
+  993 read, 68 `yes`, 144 `contextual`, 445 `no`, the rest `insufficient_evidence`. Agreement with their
+  release on these, both answered: 65.7% (428 of 651).
+- Extraction: 6,737 genes answered, 18 refused (the 14 of 2026-12-10 less CLEC4M, PDPN, CLEC4G, plus GYPC,
+  NPC1, SV2B, TPCN2, ADCY1, RPSA, GP2: mostly pathogen entry receptors). Claims 30,591 valid, 164 dropped
+  (256 on 2026-12-10, before the cited-id fix). `reasonFitsVerdict` true for every answer.
+- Rules: R1 (`no_supporting_claim`) 286, R2 (`dual_localization_unsupported`) 187.
+- Judge: 486 genes (73 from triage). 340 `shown`, 61 `unclear`, 70 `not_shown` (demoted), 15 refused
+  (TMEM106B, SV2C, CTSL...; they keep their answer). Of the 70 demoted, their release says `no` 36,
+  `yes` 17, `contextual` 17.
+- Verdicts, all 8,368: `insufficient_evidence` 2,960, `no` 2,474, `yes` 2,233, `contextual` 701.
+- Candidates against the 2026-12-10 snapshot: 5,663 of 6,533 keep their verdict. Most changes are to
+  `insufficient_evidence` (343 from `contextual`, 154 from `no`, 36 from `yes`); 78 go from
+  `insufficient_evidence` to `yes`.
+- Agreement with their release, both answered: candidates 84.3% (3,956 of 4,690; 79.4% on 2026-12-10);
+  with the triage genes 82.1% (4,384 of 5,341).
+- SurfaceBench: 120 of 129 answered right (112 of 122 on 2026-12-10). 17 genes have no row: 16 not
+  candidates and rejected by triage (15 truly `no`; KLK2, truly `contextual`, triaged `secreted_only`)
+  and EFNA4, refused. Counting a triage `no` as `no`, 135 of 147.
+- Not measured: the cost (estimated $20-25 before the run).

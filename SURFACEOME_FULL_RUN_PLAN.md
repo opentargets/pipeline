@@ -45,7 +45,7 @@ Each step that spends money or creates cloud resources still needs your go-ahead
 
 Known limits to state in the PR and docs, not to fix now: the inside-face misreading (weak point 1), per-claim faults (weak point 3), the genes with no sentences, and the one-release ID lag (D13).
 
-## 5. Next round (decided 2026-12-11; nothing run yet)
+## 5. Next round (decided 2026-12-11; run 2026-12-14, see AMENDMENTS)
 
 1. **Output: add `sentences`.** The count of sentences read per gene, so the page tells "no literature found"
    from "literature inconclusive". Already in the snapshot; release step and datamodel only
@@ -55,6 +55,8 @@ Known limits to state in the PR and docs, not to fix now: the inside-face misrea
    the candidates for the literature step. The triage verdict never enters the dataset. First run on Haiku
    (about $35–50 in all), the second on Sonnet 5.5 (about $130–230) to compare.
    Coded 2026-12-14 (`triage.py`, settings `triage`, `triage_model`, `max_triage`): 13,888 genes on 26.12.
+   Run 2026-12-14 on Haiku: 1,833 pass (theirs 1,105; 539 shared); 993 have sentences; 65.7% agreement with
+   their release on these. Sonnet triage not run yet.
 3. **Two free post-check rules, next to the quote check** (tested 2026-12-11 on run 5 and the full
    snapshot, no model call):
    - **R1:** a `yes` or `contextual` answer with no claim that supports surface becomes
@@ -83,3 +85,5 @@ Known limits to state in the PR and docs, not to fix now: the inside-face misrea
    point 1). The judge moves from the evaluation harness into the staging step for these genes only.
    Coded 2026-12-14 as a narrow judge (`outward_judge.py`): one question, whether a sentence shows part
    of the protein reachable from outside the cell; `not_shown` demotes, `unclear` keeps the answer.
+   Run 2026-12-14: 486 judged, 70 demoted, 15 refused. Candidates now agree with their release 84.3%
+   (79.4% before); SurfaceBench 120 of 129 answered.
