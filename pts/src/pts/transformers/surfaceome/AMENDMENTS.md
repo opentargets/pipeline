@@ -560,3 +560,5 @@ valid claims:
   `insufficient_evidence` instead. SurfaceBench (run 5): 133 of 145 answered (was 133 of 146); ITPR3, a
   true `no` called `contextual`, becomes `insufficient_evidence` under R1.
 - 407 `contextual` `dual_localization` answers remain for the judge (not 465).
+- Decided 2026-12-14: R2 gives `insufficient_evidence`, not `no`. On R2's 128 their release says `no` for
+  only 69, and a false `no` is the costliest error. Agreement with their release: 83.6%.

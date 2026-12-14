@@ -133,12 +133,16 @@ def test_a_positive_answer_without_a_supporting_claim_is_insufficient() -> None:
     assert (row['modelVerdict'], row['modelReason']) == ('contextual', 'cell_state_induced')
 
 
-def test_dual_localization_without_an_outward_sign_is_no() -> None:
+def test_dual_localization_without_an_outward_sign_is_insufficient() -> None:
     membrane = _with(_claim('pmid1', 'AAA was on cells.'), evidenceType='immunofluorescence')
 
     row = _row(_extraction([membrane], verdict='contextual', reason='dual_localization'))
 
-    assert (row['verdict'], row['reason'], row['postCheck']) == ('no', 'other', 'dual_localization_unsupported')
+    assert (row['verdict'], row['reason'], row['postCheck']) == (
+        'insufficient_evidence',
+        'other',
+        'dual_localization_unsupported',
+    )
 
 
 def test_dual_localization_stands_with_an_intact_cell_assay_or_an_outward_topology() -> None:

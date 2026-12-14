@@ -9,8 +9,8 @@ year. The answer published is the model's, unless one of these rules, checked in
    ``insufficient_evidence`` with reason ``other``.
 2. ``no_supporting_claim`` (R1): a ``yes`` or ``contextual`` with no valid claim that supports surface
    becomes ``insufficient_evidence`` with reason ``other``.
-3. ``dual_localization_unsupported`` (R2): a ``contextual`` with reason ``dual_localization`` becomes ``no``
-   with reason ``other``, unless a valid supporting claim is a surface assay on intact cells
+3. ``dual_localization_unsupported`` (R2): a ``contextual`` with reason ``dual_localization`` becomes
+   ``insufficient_evidence`` with reason ``other``, unless a valid supporting claim is a surface assay on intact cells
    (``INTACT_CELL_ASSAYS``) or the topology has an outward part (``OUTWARD_TOPOLOGIES``). A plasma membrane
    location alone can be the inner face.
 4. ``reason_not_allowed``: a reason the verdict does not allow becomes ``other``, keeping the verdict. The
@@ -118,7 +118,7 @@ def post_check(extraction: SurfaceExtraction, valid: list[dict]) -> tuple[str, s
         and extraction.topology not in OUTWARD_TOPOLOGIES
         and not any(c['evidenceType'] in INTACT_CELL_ASSAYS for c in supporting)
     ):
-        return 'no', DEMOTED_REASON, 'dual_localization_unsupported'
+        return DEMOTED_VERDICT, DEMOTED_REASON, 'dual_localization_unsupported'
     if not reason_fits_verdict(extraction):
         return verdict, DEMOTED_REASON, 'reason_not_allowed'
     return verdict, reason, None

@@ -58,7 +58,8 @@ Known limits to state in the PR and docs, not to fix now: the inside-face misrea
    snapshot, no model call):
    - **R1:** a `yes` or `contextual` answer with no claim that supports surface becomes
      `insufficient_evidence`. 224 genes on 26.12 (their release: 180 `no`).
-   - **R2:** a `contextual` answer with reason `dual_localization` becomes `no` unless a supporting claim
+   - **R2:** a `contextual` answer with reason `dual_localization` becomes `insufficient_evidence` (changed
+     from `no` on 2026-12-14: after R1, their release says `no` for only 69 of R2's 128) unless a supporting claim
      is an intact-cell surface assay (`flow_cytometry`, `surface_biotinylation`, `mass_spec_surfaceome`)
      or the topology crosses or faces out of the membrane (single or multi pass, GPCR, GPI-anchored,
      tetraspanin, peripheral outer). 299 genes on 26.12 (their release: 214 `no`).
@@ -76,6 +77,6 @@ Known limits to state in the PR and docs, not to fix now: the inside-face misrea
    - **Safety net in staging:** a reason the verdict does not allow becomes `other`, keeping the verdict;
      the model's reason stays in the snapshot (`modelReason`). Next to the quote check, R1 and R2.
 5. **Judge the remaining dual_localization answers.** After R2, Opus 5.5 judges every `contextual` answer
-   with reason `dual_localization` (about 465 on 26.12, about $12); one it finds unsupported becomes
+   with reason `dual_localization` (407 on 26.12, about $11); one it finds unsupported becomes
    `insufficient_evidence`, as a failed quote check does. This targets the inside-face misreading (weak
    point 1). The judge moves from the evaluation harness into the staging step for these genes only.
