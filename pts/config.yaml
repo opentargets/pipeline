@@ -1481,6 +1481,9 @@ steps:
         # full run (2026-12-10): every candidate; 5,761 have sentences. With triage, the genes it passes are
         # added (13,888 triaged on 26.12; the pass rate is not known until the first run)
         max_compute: 9000
+        # genes per shard (2026-12-14): shards run one after another, one Claude batch each; 1,000 made the
+        # full run 7-9 waits of 10-20 minutes. 5,000 matches moa_literature and the batch request limit
+        shard_size: 5000
         # triage gate (2026-12-14): every protein-coding gene no database places at the surface, from its
         # target record alone; Haiku first, then Sonnet to compare
         triage: true

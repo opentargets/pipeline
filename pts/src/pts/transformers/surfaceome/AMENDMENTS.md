@@ -628,3 +628,10 @@ copy took 2 minutes and the pts step 21 minutes; both VMs were deleted. Cost und
   R2 already leaves only answers with such an assay or an outward topology, so the judge has little left
   to reject; on these 10 it demotes nothing.
 - `pts/config.yaml` is back to the full-run settings after the test.
+
+Shard size, 2026-12-14: `shard_size` in `pts/config.yaml` goes from the default 1,000 to 5,000 genes.
+Shards are computed one after another and each is one Claude batch, so the full run with triage waited
+for 7-9 batches of 10-20 minutes each; extraction took most of its 3 hours. At 5,000 (as
+`moa_literature`, and the requests one batch may hold) the full run needs one or two. A crash loses at
+most one shard's records, and that shard's submitted batch is still collected from the state file, not
+paid for again. Not in the tag, so no gene is sent again; takes effect from the next run.
