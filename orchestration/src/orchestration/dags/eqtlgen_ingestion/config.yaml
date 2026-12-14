@@ -9,10 +9,11 @@ environments:
       eqtlgen: gs://eqtlgen_data/raw_data
       # the platform run whose target index maps the co-eQTL gene symbols
       platform_release: gs://open-targets-pipeline-runs/do/platform-2610-2
-    output: gs://eqtlgen_data/prod/20261103T135048
+    output: gs://eqtlgen_data/prod/20261214T115319
     scratchpad:
-      # a gentropy git ref: the commit of opentargets/gentropy#1342 until it is released
-      gentropy_ref: 9f32c7fc76b06165c20f71e6a2cca046bb6713be
+      # a gentropy git ref: the merge commit of opentargets/gentropy#1373 (European ancestry,
+      # gnomAD nfe allele frequencies) until it is released
+      gentropy_ref: 529e30f508ef2325f4756e942bdacb7b5f173c90
 
 setup:
   - from: https://raw.githubusercontent.com/opentargets/gentropy/{{gentropy_ref}}/utils/install_dependencies_on_cluster.sh
