@@ -159,7 +159,8 @@ class TargetSurfaceAccessibility(DatasetModel):
         'Whether the literature places each candidate target protein at the cell surface, where a binder can '
         'reach it from outside the cell, read by a language model from Europe PMC sentences that name the '
         'target and from its UniProt annotation. Candidates are targets UniProt, HPA or GO already locate at '
-        'the cell surface'
+        'the cell surface, and protein-coding targets a language model, reading only their gene and UniProt '
+        'summary, judges could be there'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Target',)
     example: ClassVar[dict] = {

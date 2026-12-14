@@ -641,7 +641,7 @@ Full run with triage and judge, 2026-12-14: the `surfaceome_staging` DAG, code `
 per shard. Snapshot `gs://surfaceome_staging/26.12/surfaceome_literature/claude-haiku-5-5-pa3ca4ded/`
 (8,368 genes; `triage.parquet`, `judge.parquet` beside it). 14:56-18:12: pis 2 minutes, triage 16, the
 sentence pass 36, seven extraction shards of about 21 minutes each, then the judge. Both VMs deleted.
-Every task succeeded. Not pinned: `pis/config.yaml` still copies the 2026-12-10 snapshot.
+Every task succeeded. Pinned the same day (below).
 
 - Triage: 13,888 genes, no failure. 1,833 pass (81 `yes`, 1,752 `contextual`; 1,010 of them with reason
   `other`). Against their catalogue (Sonnet) on the same genes: both pass 539, only ours 761, only theirs
@@ -666,3 +666,17 @@ Every task succeeded. Not pinned: `pis/config.yaml` still copies the 2026-12-10 
   candidates and rejected by triage (15 truly `no`; KLK2, truly `contextual`, triaged `secreted_only`)
   and EFNA4, refused. Counting a triage `no` as `no`, 135 of 147.
 - Not measured: the cost (estimated $20-25 before the run).
+
+Pinned and built, 2026-12-14: `pis/config.yaml` pins `surfaceome_release: '26.12'` and
+`surfaceome_tag: 'claude-haiku-5-5-pa3ca4ded'` (the full run with triage and judge; it held placeholders
+since the 2026-12-10 snapshot failed `reason_fits_verdict`). `target_surface_accessibility` built from it on
+the 26.12 target dataset, run locally:
+
+- 8,368 rows, every one in the target dataset, nothing dropped; the tag pts computes for its settings
+  (Haiku 5.5, medium) matches the pinned one. The validation report is empty: every field, enum and both
+  row checks (`reason_fits_verdict`, `no_sentences_no_answer`) pass, the primary key is unique.
+- 1,631 rows have no sentence read and 1,770 no claim, all `insufficient_evidence`. `sentences` is in the
+  dataset.
+- The dataset description now names the triage genes among the candidates (`ot_datamodels`).
+- Tests: datamodels 2,080; pis 22; pos 447 passed, 41 skipped; pts surfaceome and config 682 passed;
+  orchestration surfaceome and DAG 221 passed.

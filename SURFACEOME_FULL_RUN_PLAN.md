@@ -86,4 +86,4 @@ Known limits to state in the PR and docs, not to fix now: the inside-face misrea
    Coded 2026-12-14 as a narrow judge (`outward_judge.py`): one question, whether a sentence shows part
    of the protein reachable from outside the cell; `not_shown` demotes, `unclear` keeps the answer.
    Run 2026-12-14: 486 judged, 70 demoted, 15 refused. Candidates now agree with their release 84.3%
-   (79.4% before); SurfaceBench 120 of 129 answered.
+   (79.4% before); SurfaceBench 120 of 129 answered. Pinned and built the same day: 8,368 rows, valid.
