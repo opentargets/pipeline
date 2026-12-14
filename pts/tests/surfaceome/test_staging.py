@@ -125,7 +125,7 @@ def _record(content_key: str, sentences: list[dict], claims_doc: str, run_id: st
 
 @pytest.mark.parametrize(
     ('new_score', 'cited', 'carried'),
-    [(1.0, 'pmid1', True), (3.0, 'pmid1', False), (1.0, 'pmid7', False)],
+    [(1.0, 'pmid1', True), (1.0, 'pmid1 (2020)', True), (3.0, 'pmid1', False), (1.0, 'pmid7', False)],
 )
 def test_carry_forward_needs_no_new_strong_sentence_and_the_cited_docs(
     new_score: float, cited: str, carried: bool

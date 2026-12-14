@@ -78,6 +78,10 @@ Changes:
   `year` are null and its `section` is `uniprot_location` or `uniprot_function`.
 - A failing claim is dropped and counted. A `yes`, `contextual` or `no` verdict with no valid claim left is
   published as `insufficient_evidence` (reason `other`); the model's verdict and reason are kept beside it.
+- The cited document id is matched loosely (`grounding.same_doc`, 2026-12-14): a `Doc:` label or a
+  `(2017)` / `(UniProt annotation)` suffix copied from the request header is ignored, and a bare PubMed
+  number or UniProt accession names its document. The claim then takes the shown id. The quote must still
+  be in that document's sentences. Carry-forward matches cited documents the same way.
 
 ### 1.6 Prompts (done, `prompts/extract.txt`, `prompts/judge.txt`, `request.py`)
 
@@ -585,3 +589,17 @@ Triage gate and staging judge coded, 2026-12-14 (plan section 5, items 2 and 5; 
   write-once snapshot refuses the second (`SnapshotConflictError`).
 - `pts/config.yaml`: triage and judge on, `max_compute` 6,000 to 9,000, `max_triage` 14,500, `max_judge`
   1,000.
+
+Cited-id fix, 2026-12-14 (`grounding.py`, `staging.py`; no model call). The prompt says to give the id
+"exactly as written after Doc:", and the header writes `Doc: pmid123 (2017)`, so the model often copied the
+year or `(UniProt annotation)`. The quote check took these as documents not shown.
+
+- Full run of 2026-12-10, its claims rechecked against the scan's requests (`1ef1b24d`, the same content):
+  249 of the 256 `doc_not_shown` claims now pass; the 7 left cite PubMed ids not shown or no id at all. No
+  claim that passed before fails. All 11 verdicts the quote check demoted keep valid claims, among them
+  SLC2A2 and ORAI1 (`yes`).
+- Run 5: SCAP, the one SurfaceBench gene left unanswered, had all 5 claims dropped this way. It now keeps
+  the model's `no`, the SurfaceBench answer.
+- Carry-forward compared the raw cited ids with the selection, so an answer citing `pmid123 (2017)` was
+  never carried; it now uses the same match.
+- Takes effect in the next snapshot; the pinned one is unchanged.

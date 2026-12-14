@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from pts.transformers.surfaceome import grounding as g
 from pts.transformers.surfaceome.schemas import SurfaceExtraction
 
@@ -51,6 +53,47 @@ def test_failing_claims_say_why() -> None:
 
     assert [r['dropReason'] for r in rows] == ['doc_not_shown', 'quote_not_in_sentence', 'empty_quote']
     assert [r['pmid'] for r in rows] == [None, None, None]
+
+
+@pytest.mark.parametrize(
+    'cited',
+    [
+        'pmid1',
+        'pmid1 (2020)',
+        'Doc: pmid1 (2020)',
+        '1',
+        'PMID1',
+        'uniprot:P1 (UniProt annotation)',
+        'P1',
+        'UniProt:P1',
+        'db_annotation:P1',
+    ],
+)
+def test_a_cited_id_may_carry_the_header_text_or_lack_its_prefix(cited: str) -> None:
+    sentences = [
+        *SENTENCES,
+        {
+            'doc': 'uniprot:P1',
+            'pmid': None,
+            'pmcid': None,
+            'section': 'uniprot_location',
+            'year': None,
+            'text': 'AAA was on cells.',
+        },
+    ]
+
+    rows = g.check_claims('ENSG01', _extraction([_claim(cited, 'AAA was on cells.')]), sentences)
+
+    assert rows[0]['valid']
+    assert rows[0]['doc'] == ('uniprot:P1' if 'P1' in cited else 'pmid1')
+
+
+@pytest.mark.parametrize('cited', ['pmid12', '11', 'pmc1', 'pmid1 2020', 'a single-cell report'])
+def test_another_id_is_still_not_shown(cited: str) -> None:
+    rows = g.check_claims('ENSG01', _extraction([_claim(cited, 'AAA was on cells.')]), SENTENCES)
+
+    assert rows[0]['dropReason'] == 'doc_not_shown'
+    assert rows[0]['doc'] == cited
 
 
 def test_a_verdict_without_a_valid_claim_is_published_as_insufficient() -> None:

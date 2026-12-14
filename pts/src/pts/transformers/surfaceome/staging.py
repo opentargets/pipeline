@@ -23,6 +23,7 @@ from pts.transformers.clinical_mira.record_store import record_schema, text_sha2
 from pts.transformers.clinical_mira.staged_outputs import MoaOutput, schema_digest
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome import sentences as st
+from pts.transformers.surfaceome.grounding import same_doc
 from pts.transformers.surfaceome.request import extract_request, uniprot_lines
 from pts.transformers.surfaceome.schemas import SurfaceExtraction, load_prompt, ruleset_sha256
 
@@ -190,7 +191,8 @@ def carry_forward(requests: pl.DataFrame, records: pl.DataFrame, output: MoaOutp
         known = {(s['doc'], s['sha256']) for s in previous['sentences']}
         if any(s['strong'] for s in sentences if (s['doc'], s['sha256']) not in known):
             continue
-        if _cited(previous['extraction']) - {s['doc'] for s in sentences}:
+        selected = {s['doc'] for s in sentences}
+        if any(not any(same_doc(cited, doc) for doc in selected) for cited in _cited(previous['extraction'])):
             continue
         rows.append({
             'text_sha256': text_sha256(gene['content_key']),
