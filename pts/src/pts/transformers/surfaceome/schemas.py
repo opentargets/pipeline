@@ -12,9 +12,17 @@ from __future__ import annotations
 import hashlib
 import json
 from importlib import resources
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    PlainSerializer,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 PROMPTS_PACKAGE = 'pts.transformers.surfaceome.prompts'
@@ -51,7 +59,8 @@ REASONS_BY_VERDICT: dict[str, tuple[str, ...]] = {
     'no': (*NO_REASONS, 'other'),
     'insufficient_evidence': ('other',),
 }
-"""The reasons that fit each verdict; checked by the QC, not by the schema, so a mismatch costs no retry."""
+"""The reasons that fit each verdict. The extraction schema enforces them (``VerdictAndReason``), so constrained
+decoding cannot produce a reason its verdict does not allow; grounding still checks answers stored before that."""
 
 TriageReason = Literal[
     'classical_surface_receptor',
@@ -166,16 +175,92 @@ class Restriction(_Strict):
     trigger: CellStateTrigger | None
 
 
-class SurfaceExtraction(_Strict):
-    """Whether the sentences place one gene's protein at the cell surface, and how."""
+class YesAnswer(_Strict):
+    """A ``yes`` verdict and a reason it allows."""
+
+    verdict: Literal['yes']
+    reason: Literal[REASONS_BY_VERDICT['yes']]  # ty: ignore[invalid-type-form]
+
+
+class ContextualAnswer(_Strict):
+    """A ``contextual`` verdict and a reason it allows."""
+
+    verdict: Literal['contextual']
+    reason: Literal[REASONS_BY_VERDICT['contextual']]  # ty: ignore[invalid-type-form]
+
+
+class NoAnswer(_Strict):
+    """A ``no`` verdict and a reason it allows."""
+
+    verdict: Literal['no']
+    reason: Literal[REASONS_BY_VERDICT['no']]  # ty: ignore[invalid-type-form]
+
+
+class InsufficientAnswer(_Strict):
+    """An ``insufficient_evidence`` verdict, whose only reason is ``other``."""
+
+    verdict: Literal['insufficient_evidence']
+    reason: Literal['other']
+
+
+class UncheckedAnswer(_Strict):
+    """A verdict and a reason that need not fit: an answer stored before the pair was enforced."""
 
     verdict: Verdict
     reason: TriageReason
+
+
+def _keep_unfit(value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
+    """Validate against the branches; a pair no branch allows is kept as an ``UncheckedAnswer``."""
+    try:
+        return handler(value)
+    except ValidationError:
+        return UncheckedAnswer.model_validate(value)
+
+
+VerdictAndReason = Annotated[
+    YesAnswer | ContextualAnswer | NoAnswer | InsufficientAnswer,
+    WrapValidator(_keep_unfit),
+    PlainSerializer(lambda answer: {'verdict': answer.verdict, 'reason': answer.reason}),
+]
+"""One branch per verdict, each with only the reasons that verdict allows. Pydantic writes the union as
+``anyOf``, which structured outputs accept (``oneOf`` they do not), so the model cannot produce a reason its
+verdict does not allow. Validation is lenient: an unfit pair, stored before this schema, loads unchecked and
+grounding reports it, as before."""
+
+
+class SurfaceExtraction(_Strict):
+    """Whether the sentences place one gene's protein at the cell surface, and how.
+
+    ``verdict`` and ``reason`` are read from ``verdict_and_reason``. An answer stored before the pair was
+    enforced has top-level ``verdict`` and ``reason``; it is read into ``verdict_and_reason``.
+    """
+
+    verdict_and_reason: VerdictAndReason
     topology: Topology
     restrictions: list[Restriction]
     risks: list[HeadlineRisk]
     confidence: Confidence
     claims: list[Claim]
+
+    @model_validator(mode='before')
+    @classmethod
+    def _flat_pair(cls, data: Any) -> Any:
+        """Read a stored answer with top-level ``verdict`` and ``reason`` into ``verdict_and_reason``."""
+        if isinstance(data, dict) and 'verdict' in data:
+            data = dict(data)
+            data['verdictAndReason'] = {'verdict': data.pop('verdict'), 'reason': data.pop('reason')}
+        return data
+
+    @property
+    def verdict(self) -> str:
+        """The verdict."""
+        return self.verdict_and_reason.verdict
+
+    @property
+    def reason(self) -> str:
+        """The reason given for the verdict."""
+        return self.verdict_and_reason.reason
 
 
 class JudgeVerdict(_Strict):

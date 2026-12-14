@@ -535,3 +535,13 @@ sentences; 96 `insufficient_evidence` rows with no claims have sentences (the mo
   Decided 2026-12-14: the extraction schema enforces the pair (one shape per verdict, each with its own
   reasons), and staging turns any reason the verdict does not allow into `other`, keeping the verdict.
   Both ship with the next Haiku run (`SURFACEOME_FULL_RUN_PLAN.md` section 5, item 4).
+
+Verdict-reason pair enforced, 2026-12-14 (plan section 5, item 4; no model call): the extraction's
+`verdict` and `reason` become one field, `verdictAndReason`, an `anyOf` of four objects, one per verdict,
+each with the verdict as a `const` and only the reasons it allows. Structured outputs accept `anyOf` and
+`$ref` (not `oneOf`); the root stays an object, as no example shows a root `anyOf`. Constrained decoding
+can then not produce a mismatched pair. `extraction.verdict` and `extraction.reason` still read the pair,
+and an answer stored flat (every record and cache so far) loads into it; a stored mismatch loads as
+`UncheckedAnswer`, so grounding still reports it. The schema is part of the tag, which moves from
+`claude-haiku-5-5-pe3954a6d` to `claude-haiku-5-5-pa3ca4ded`: the next run resends every gene, and
+`pis/config.yaml` is unpinned until it exists. Not yet checked against the API; the 50-gene run will.
