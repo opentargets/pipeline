@@ -244,8 +244,9 @@ Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per catego
 - Inputs are copied by pis from the latest published release (`surfaceome_literature` step):
   literature match, target, and `uniprot_locations.tsv.gz` from that release's pipeline run. Set to
   release 26.12 and run `do/platform-2612-3`, the inputs of the evaluation runs (2026-12-09).
-- The DAG runs pts dev image `26.12.0.dev1.surfaceome-staging.fef063d`, built by the tag workflow from
-  `pts@v26.12.0.dev1.surfaceome-staging.fef063d` (2026-12-10). A code change to the step needs a new tag.
+- The DAG runs pts dev image `26.12.0.dev1.surfaceome-staging.9ab6f8f`, built by the tag workflow from
+  `pts@v26.12.0.dev1.surfaceome-staging.9ab6f8f` (2026-12-14; before it `fef063d`, 2026-12-10). A code
+  change to the step needs a new tag.
 - Release (written and pinned; not yet in the `unified_pipeline` DAG): pis copies the pinned snapshot
   (`surfaceome_release`, `surfaceome_tag`), and `surfaceome.target_surface_accessibility` checks its tag
   and writes `output/target_surface_accessibility`. One row per target, with valid claims nested (PubMed or
@@ -603,3 +604,27 @@ year or `(UniProt annotation)`. The quote check took these as documents not show
 - Carry-forward compared the raw cited ids with the selection, so an answer citing `pmid123 (2017)` was
   never carried; it now uses the same match.
 - Takes effect in the next snapshot; the pinned one is unchanged.
+
+Test run, 2026-12-14: the `surfaceome_staging` DAG, code `9ab6f8fe` (pts image
+`26.12.0.dev1.surfaceome-staging.9ab6f8f`), Haiku 5.5 extraction and triage, Opus 5.5 judge, on 50 chosen
+genes (`target_ids`): 10 left for the judge after the rules on the 26.12 full run, 20 other candidates, 8
+non-candidates their catalogue calls `yes` or `contextual`, 12 other non-candidates. Snapshot
+`gs://surfaceome_staging/26.12/surfaceome_literature/claude-haiku-5-5-pa3ca4ded-n33-7f086bad/`. The pis
+copy took 2 minutes and the pts step 21 minutes; both VMs were deleted. Cost under $1.
+
+- Every task succeeded. The API accepted all three schemas (the extraction's verdict-reason `anyOf`, the
+  triage answer, the judge answer): no request failed, no refusal.
+- Triage: 20 genes, 3 passed (LRIT3 `yes`; SPACA5, ZPBP2 `contextual`). The 12 other non-candidates are
+  all `no`, as in their catalogue. Of the 8 their catalogue calls surface, Haiku passed 3; the other 5 it
+  calls `secreted_only` (WFDC3, LYG1, PROK2, BPIFB6) or `nuclear_envelope` (ALOX5AP, FLAP). Haiku's
+  triage is stricter than theirs (Sonnet).
+- Extraction: 33 genes sent (30 candidates, 3 from triage), all answered; claims 167 of 168 valid.
+  Rules: CGAS by R1, CD2AP by R2. 16 of the 20 other candidates keep their full-run verdict; VSIG10 and
+  MAS1L go from `insufficient_evidence` to `yes`, CGAS and CD2AP are the two rule changes. Of the
+  triage genes, LRIT3 is `contextual` (`dual_localization`), SPACA5 and ZPBP2 `no` (`secreted_only`).
+- Judge: 10 genes (9 of the 10 chosen, now that OXER1 answered `yes`, plus LRIT3): 9 `shown`, 1
+  `unclear` (EXTL3), none `not_shown`, so nothing demoted. Its rationales cite intact-cell assays (flow
+  cytometry, surface biotinylation, non-permeabilised staining) for GAPDH, HSPD1, HSPB1 and ANXA2.
+  R2 already leaves only answers with such an assay or an outward topology, so the judge has little left
+  to reject; on these 10 it demotes nothing.
+- `pts/config.yaml` is back to the full-run settings after the test.
