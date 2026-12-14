@@ -110,3 +110,60 @@ def test_a_uniprot_line_can_be_quoted() -> None:
 
     assert rows[0]['valid']
     assert (rows[0]['pmid'], rows[0]['pmcid'], rows[0]['section']) == (None, None, 'uniprot_location')
+
+
+def _row(extraction: SurfaceExtraction) -> dict:
+    return g.gene_row(GENE, extraction, g.check_claims('ENSG01', extraction, SENTENCES), 2, False)
+
+
+def _with(claim: dict, **fields: str) -> dict:
+    return {**claim, **fields}
+
+
+def test_a_positive_answer_without_a_supporting_claim_is_insufficient() -> None:
+    refuting = _with(_claim('pmc7', 'AAA is cytosolic.'), direction='refutes', evidenceType='immunofluorescence')
+
+    row = _row(_extraction([refuting], verdict='contextual', reason='cell_state_induced'))
+
+    assert (row['verdict'], row['reason'], row['postCheck']) == (
+        'insufficient_evidence',
+        'other',
+        'no_supporting_claim',
+    )
+    assert (row['modelVerdict'], row['modelReason']) == ('contextual', 'cell_state_induced')
+
+
+def test_dual_localization_without_an_outward_sign_is_no() -> None:
+    membrane = _with(_claim('pmid1', 'AAA was on cells.'), evidenceType='immunofluorescence')
+
+    row = _row(_extraction([membrane], verdict='contextual', reason='dual_localization'))
+
+    assert (row['verdict'], row['reason'], row['postCheck']) == ('no', 'other', 'dual_localization_unsupported')
+
+
+def test_dual_localization_stands_with_an_intact_cell_assay_or_an_outward_topology() -> None:
+    assayed = _row(
+        _extraction([_claim('pmid1', 'AAA was on cells.')], verdict='contextual', reason='dual_localization')
+    )
+    membrane = _with(_claim('pmid1', 'AAA was on cells.'), evidenceType='immunofluorescence')
+    multipass = _extraction([membrane], verdict='contextual', reason='dual_localization').model_copy(
+        update={'topology': 'multi_pass'}
+    )
+
+    assert (assayed['verdict'], assayed['postCheck']) == ('contextual', None)
+    assert (_row(multipass)['verdict'], _row(multipass)['postCheck']) == ('contextual', None)
+
+
+def test_a_stored_reason_the_verdict_does_not_allow_becomes_other() -> None:
+    refuting = _with(_claim('pmc7', 'AAA is cytosolic.'), direction='refutes')
+
+    row = _row(_extraction([refuting], verdict='no', reason='lysosomal_exocytosis'))
+
+    assert (row['verdict'], row['reason'], row['postCheck']) == ('no', 'other', 'reason_not_allowed')
+    assert row['reasonFitsVerdict'] is False
+
+
+def test_a_supported_answer_passes_every_rule() -> None:
+    row = _row(_extraction([_claim('pmid1', 'AAA was on cells.')]))
+
+    assert (row['verdict'], row['reason'], row['postCheck']) == ('yes', 'classical_surface_receptor', None)

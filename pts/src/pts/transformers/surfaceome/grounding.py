@@ -2,8 +2,19 @@
 
 A quote counts only if it cites a document the gene was shown and occurs, up to whitespace, in one of
 that document's sentences. The sentence it occurs in gives the claim its PubMed id, PMC id, section and
-year. A verdict other than ``insufficient_evidence`` with no valid claim left is published as
-``insufficient_evidence`` with reason ``other``; the model's verdict and reason are kept beside it.
+year. The answer published is the model's, unless one of these rules, checked in this order, changes it
+(``postCheck`` names the one that did; the model's verdict and reason are kept beside it):
+
+1. ``no_valid_claim``: a verdict other than ``insufficient_evidence`` with no valid claim left becomes
+   ``insufficient_evidence`` with reason ``other``.
+2. ``no_supporting_claim`` (R1): a ``yes`` or ``contextual`` with no valid claim that supports surface
+   becomes ``insufficient_evidence`` with reason ``other``.
+3. ``dual_localization_unsupported`` (R2): a ``contextual`` with reason ``dual_localization`` becomes ``no``
+   with reason ``other``, unless a valid supporting claim is a surface assay on intact cells
+   (``INTACT_CELL_ASSAYS``) or the topology has an outward part (``OUTWARD_TOPOLOGIES``). A plasma membrane
+   location alone can be the inner face.
+4. ``reason_not_allowed``: a reason the verdict does not allow becomes ``other``, keeping the verdict. The
+   extraction schema prevents this for new answers; it catches answers stored before.
 """
 
 from __future__ import annotations
@@ -22,6 +33,20 @@ RELEASE_CLAIM_FIELDS = [field.name for field in RELEASE_CLAIM.fields]
 
 DEMOTED_VERDICT = 'insufficient_evidence'
 DEMOTED_REASON = 'other'
+
+INTACT_CELL_ASSAYS = frozenset({'flow_cytometry', 'surface_biotinylation', 'mass_spec_surfaceome'})
+"""Evidence types that show a protein on the outside of intact cells."""
+
+OUTWARD_TOPOLOGIES = frozenset({
+    'single_pass_T1',
+    'single_pass_T2',
+    'multi_pass',
+    'GPCR',
+    'GPI_anchored',
+    'tetraspanin',
+    'peripheral_outer',
+})
+"""Topologies with a part on the outer face of the membrane."""
 
 
 def _ws(text: str) -> str:
@@ -74,20 +99,46 @@ def check_claims(target_id: str, extraction: SurfaceExtraction, sentences: list[
     return rows
 
 
+def post_check(extraction: SurfaceExtraction, valid: list[dict]) -> tuple[str, str, str | None]:
+    """The published verdict and reason, and the rule that changed the model's, if one did (module docstring).
+
+    Args:
+        extraction: The gene's extraction.
+        valid: Its claims that passed the quote check, from :py:func:`check_claims`.
+    """
+    verdict, reason = extraction.verdict, extraction.reason
+    supporting = [c for c in valid if c['direction'] == 'supports']
+    if verdict != DEMOTED_VERDICT and not valid:
+        return DEMOTED_VERDICT, DEMOTED_REASON, 'no_valid_claim'
+    if verdict in {'yes', 'contextual'} and not supporting:
+        return DEMOTED_VERDICT, DEMOTED_REASON, 'no_supporting_claim'
+    if (
+        verdict == 'contextual'
+        and reason == 'dual_localization'
+        and extraction.topology not in OUTWARD_TOPOLOGIES
+        and not any(c['evidenceType'] in INTACT_CELL_ASSAYS for c in supporting)
+    ):
+        return 'no', DEMOTED_REASON, 'dual_localization_unsupported'
+    if not reason_fits_verdict(extraction):
+        return verdict, DEMOTED_REASON, 'reason_not_allowed'
+    return verdict, reason, None
+
+
 def gene_row(
     gene: Mapping[str, Any], extraction: SurfaceExtraction, claims: list[dict], n_sentences: int, carried: bool
 ) -> dict:
     """The published answer of one gene, with ``GENE_SCHEMA`` fields; ``claims`` from :py:func:`check_claims`."""
     valid = [c for c in claims if c['valid']]
-    demote = extraction.verdict != DEMOTED_VERDICT and not valid
+    verdict, reason, rule = post_check(extraction, valid)
     return {
         'targetId': gene['targetId'],
         'approvedSymbol': gene['approvedSymbol'],
-        'verdict': DEMOTED_VERDICT if demote else extraction.verdict,
-        'reason': DEMOTED_REASON if demote else extraction.reason,
+        'verdict': verdict,
+        'reason': reason,
         'modelVerdict': extraction.verdict,
         'modelReason': extraction.reason,
         'reasonFitsVerdict': reason_fits_verdict(extraction),
+        'postCheck': rule,
         'topology': extraction.topology,
         'restrictions': [r.model_dump(mode='json') for r in extraction.restrictions],
         'risks': list(extraction.risks),
@@ -114,6 +165,7 @@ def no_sentence_row(gene: Mapping[str, Any]) -> dict:
         'modelVerdict': None,
         'modelReason': None,
         'reasonFitsVerdict': None,
+        'postCheck': None,
         'topology': 'unknown',
         'restrictions': [],
         'risks': [],

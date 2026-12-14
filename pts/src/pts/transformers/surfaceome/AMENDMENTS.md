@@ -545,3 +545,18 @@ and an answer stored flat (every record and cache so far) loads into it; a store
 `UncheckedAnswer`, so grounding still reports it. The schema is part of the tag, which moves from
 `claude-haiku-5-5-pe3954a6d` to `claude-haiku-5-5-pa3ca4ded`: the next run resends every gene, and
 `pis/config.yaml` is unpinned until it exists. Not yet checked against the API; the 50-gene run will.
+
+Post-check rules coded, 2026-12-14 (plan section 5, items 3 and 4; no model call): `grounding.post_check`
+applies, in order, the quote check (`no_valid_claim`), R1 (`no_supporting_claim`), R2
+(`dual_localization_unsupported`) and the reason safety net (`reason_not_allowed`); the new snapshot column
+`postCheck` names the rule that changed an answer. The same code over the 26.12 snapshot's answers and
+valid claims:
+
+- 11 `no_valid_claim`, 224 R1, 128 R2, 12 `reason_not_allowed`. R2 changes 128, not 299 as tested
+  alone, because R1 now takes the 171 with no supporting claim at all first.
+- Their release on R2's 128: 69 `no`, 47 `contextual`, 11 `yes` (among them ABCG4, SLC27A1, SLC36A2:
+  transporters the model left at topology `unknown`). 127 of the 128 have confidence `low`.
+- Agreement with their release: 79.4% to 82.8% (R2 to `no`, as decided); 83.6% if R2 gave
+  `insufficient_evidence` instead. SurfaceBench (run 5): 133 of 145 answered (was 133 of 146); ITPR3, a
+  true `no` called `contextual`, becomes `insufficient_evidence` under R1.
+- 407 `contextual` `dual_localization` answers remain for the judge (not 465).

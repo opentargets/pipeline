@@ -45,6 +45,7 @@ GENE_SCHEMA = pl.Schema({
     'modelVerdict': pl.String,
     'modelReason': pl.String,
     'reasonFitsVerdict': pl.Boolean,
+    'postCheck': pl.String,
     'topology': pl.String,
     'restrictions': pl.List(RESTRICTION),
     'risks': pl.List(pl.String),
@@ -56,10 +57,10 @@ GENE_SCHEMA = pl.Schema({
     'sentences': pl.UInt32,
     'carried': pl.Boolean,
 })
-"""One gene's published answer. ``verdict`` and ``reason`` are the model's unless no claim survived the quote
-check, when they are ``insufficient_evidence`` and ``other``; ``modelVerdict`` and ``modelReason`` are the model's.
+"""One gene's published answer. ``verdict`` and ``reason`` are the model's unless a post-check rule changed
+them (``postCheck`` names it; see ``grounding``); ``modelVerdict`` and ``modelReason`` are the model's.
 A gene with no selected sentence is never sent: ``insufficient_evidence`` and ``other``, no claims, and null
-``modelVerdict``, ``modelReason`` and ``reasonFitsVerdict``."""
+``modelVerdict``, ``modelReason``, ``reasonFitsVerdict`` and ``postCheck``."""
 
 STATUS_SCHEMA = pl.Schema({
     'targetId': pl.String,
