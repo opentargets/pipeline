@@ -6,12 +6,15 @@ import json
 from pathlib import Path
 from typing import get_args
 
+import pandera.polars as pa
 import polars as pl
 import pytest
 import yaml
 from ot_datamodels import vocabularies as v
 from ot_datamodels.outputs import target_surface_accessibility as m
 
+from pts.schemas.dataset.conform import conform
+from pts.schemas.dataset.converter import to_pandera
 from pts.transformers.surfaceome import grounding, staging
 from pts.transformers.surfaceome import schemas as s
 from pts.transformers.surfaceome.target_surface_accessibility import (
@@ -79,6 +82,27 @@ def test_release_rows_keep_the_release_targets_and_columns() -> None:
 
     assert out.columns == RELEASE_COLUMNS
     assert out['targetId'].to_list() == ['ENSG00000000002']
+    assert out.schema['sentences'] == pl.Int32
+    assert out['sentences'].to_list() == [1]
+
+
+def test_a_target_without_sentences_is_published_with_zero() -> None:
+    gene = {'targetId': 'ENSG00000000003', 'approvedSymbol': 'Y'}
+    snapshot = pl.concat([_snapshot(), grounding.gene_frame([grounding.no_sentence_row(gene)])])
+
+    out = release_rows(snapshot, pl.DataFrame({'id': ['ENSG00000000003']}))
+
+    assert out.select('verdict', 'sentences').to_dicts() == [{'verdict': 'insufficient_evidence', 'sentences': 0}]
+    assert out['claims'].to_list() == [[]]
+    to_pandera(m.TargetSurfaceAccessibility).validate(conform(out, m.TargetSurfaceAccessibility))
+
+
+def test_an_answer_without_sentences_fails_the_row_check() -> None:
+    out = release_rows(_snapshot(), pl.DataFrame({'id': ['ENSG00000000001']}))
+    broken = conform(out.with_columns(sentences=pl.lit(0, pl.Int32)), m.TargetSurfaceAccessibility)
+
+    with pytest.raises(pa.errors.SchemaError, match='no_sentences_no_answer'):
+        to_pandera(m.TargetSurfaceAccessibility).validate(broken)
 
 
 def _write(root: Path, tag: str) -> tuple[Path, Path]:
@@ -108,6 +132,7 @@ def test_the_transformer_writes_the_dataset(tmp_path: Path) -> None:
     written = scan_dataset(str(out)).collect()
     assert written['targetId'].to_list() == ['ENSG00000000001', 'ENSG00000000002']
     assert written['claims'][0].to_list()[0]['pmid'] == '1'
+    assert written['sentences'].to_list() == [1, 1]
 
 
 def test_a_snapshot_of_another_tag_is_refused(tmp_path: Path) -> None:

@@ -181,6 +181,7 @@ class TargetSurfaceAccessibility(DatasetModel):
                 'evidenceType': 'flow_cytometry',
             }
         ],
+        'sentences': 12,
     }
     row_checks: ClassVar[tuple[RowCheck, ...]] = (
         RowCheck(
@@ -194,6 +195,12 @@ class TargetSurfaceAccessibility(DatasetModel):
             .when(pl.col('verdict') == 'no')
             .then(pl.col('reason').is_in(REASONS_BY_VERDICT['no']))
             .otherwise(pl.col('reason') == 'other'),
+        ),
+        RowCheck(
+            'no_sentences_no_answer',
+            'A target with no sentence read has the verdict insufficient_evidence and no claims.',
+            (pl.col('sentences') > 0)
+            | ((pl.col('verdict') == 'insufficient_evidence') & (pl.col('claims').list.len() == 0)),
         ),
     )
 
@@ -221,3 +228,11 @@ class TargetSurfaceAccessibility(DatasetModel):
         description='How directly the sentences support the verdict'
     )
     claims: list[Claim] = Field(description='The sentences behind the verdict, each checked to be quoted verbatim')
+    sentences: Annotated[int, PolarsDtype(pl.Int32)] = Field(
+        ge=0,
+        description=(
+            'Number of publication sentences the language model read for the target; 0 when none about its '
+            'location was found and the target was not sent (no literature found). A target with sentences, '
+            'verdict insufficient_evidence and no claims had literature that did not settle the question'
+        ),
+    )

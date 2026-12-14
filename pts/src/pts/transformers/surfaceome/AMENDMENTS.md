@@ -519,3 +519,17 @@ Decisions, 2026-12-11 (nothing built or run; details in `SURFACEOME_FULL_RUN_PLA
   224 and 299 genes change on 26.12; agreement with their release 79.4% to about 82% each.
 - An Opus 5.5 judge on the `contextual` `dual_localization` answers left after R2 (about 465, about $12);
   an unsupported one becomes `insufficient_evidence`.
+
+`sentences` in the release, 2026-12-14: `target_surface_accessibility` publishes `sentences` (Int32, the
+publication sentences read; the snapshot already held it as `UInt32`), with the row check
+`no_sentences_no_answer` (0 sentences means `insufficient_evidence` and no claims). No snapshot change, no
+model run. Rebuilt locally from the full snapshot on the 26.12 target dataset: 6,539 rows; 792 with 0
+sentences; 96 `insufficient_evidence` rows with no claims have sentences (the model's own abstentions).
+
+- Found while validating that rebuild against the full model (not done on 2026-12-10, when only the
+  enums were checked): 12 rows break the existing row check `reason_fits_verdict`. They are the 12 with
+  `reasonFitsVerdict` false in the snapshot: the model gave a reason its verdict does not allow (7 `no`
+  with `lysosomal_exocytosis`, MPDZ and KCNK15 `contextual` with `stable_complex_partner`, CFB
+  `contextual` with `secreted_only`, KCNT1 `no` with `multipass_with_exposed_loops`, CTNND1 `yes` with
+  `stable_surface_attachment`). The pinned 26.12 snapshot therefore fails validation in a release.
+  The fix is not decided.

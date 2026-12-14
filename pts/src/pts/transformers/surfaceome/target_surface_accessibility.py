@@ -21,7 +21,17 @@ from pts.task_outputs import writes
 from pts.transformers.surfaceome import staging
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
-RELEASE_COLUMNS = ['targetId', 'verdict', 'reason', 'topology', 'restrictions', 'risks', 'confidence', 'claims']
+RELEASE_COLUMNS = [
+    'targetId',
+    'verdict',
+    'reason',
+    'topology',
+    'restrictions',
+    'risks',
+    'confidence',
+    'claims',
+    'sentences',
+]
 """The snapshot columns the release publishes, in order."""
 
 
@@ -37,6 +47,8 @@ class TargetSurfaceAccessibilitySettings(BaseModel):
 def release_rows(snapshot: pl.DataFrame, target_ids: pl.DataFrame) -> pl.DataFrame:
     """The published rows: the snapshot's targets that are in ``target_ids``, with ``RELEASE_COLUMNS``.
 
+    ``sentences`` is cast from the snapshot's unsigned count to the dataset's ``Int32``.
+
     Args:
         snapshot: The snapshot's ``data.parquet``.
         target_ids: Frame with the ``id`` column of the release's target dataset.
@@ -45,7 +57,7 @@ def release_rows(snapshot: pl.DataFrame, target_ids: pl.DataFrame) -> pl.DataFra
     dropped = snapshot.height - kept.height
     if dropped:
         logger.warning(f'{dropped} targets of the snapshot are not in the target dataset and are dropped')
-    return kept.select(RELEASE_COLUMNS).sort('targetId')
+    return kept.select(RELEASE_COLUMNS).with_columns(pl.col('sentences').cast(pl.Int32)).sort('targetId')
 
 
 @writes(TargetSurfaceAccessibility)
