@@ -8,10 +8,10 @@ environments:
       # the frozen deCODE release of 2026-09-16: harmonised summary statistics, pQTL
       # study index and target index. Nothing in it is rewritten.
       decode: gs://decode_data/prod/20260916T175627/output
-      gnomad: gs://gnomad_data_2
+      linkage_disequilibrium: gs://linkage_disequilibrium
     output: gs://decode_data/prod/20261103T122701
     scratchpad:
-      gentropy_version: 4.0.0-dev.13
+      gentropy_version: 4.0.0-dev.dc.0
 
 setup:
   - from: https://raw.githubusercontent.com/opentargets/gentropy/v{{gentropy_version}}/utils/install_dependencies_on_cluster.sh
@@ -101,7 +101,7 @@ steps:
       main: '{{output}}/bin/cli.py'
       args: |
         step=ld_based_clumping \
-          step.ld_index_path={{input.gnomad}}/v2.1.1/ld_index \
+          step.ld_index_path={{input.linkage_disequilibrium}}/ld_index/20261126 \
           step.study_locus_input_path={{output}}/output/study_locus \
           step.study_index_path={{input.decode}}/smp/pqtl_study_qc_annotated \
           step.clumped_study_locus_output_path={{output}}/output/ld_annotated_study_locus \
