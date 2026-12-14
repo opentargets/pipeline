@@ -562,3 +562,26 @@ valid claims:
 - 407 `contextual` `dual_localization` answers remain for the judge (not 465).
 - Decided 2026-12-14: R2 gives `insufficient_evidence`, not `no`. On R2's 128 their release says `no` for
   only 69, and a false `no` is the costliest error. Agreement with their release: 83.6%.
+
+Triage gate and staging judge coded, 2026-12-14 (plan section 5, items 2 and 5; no model call):
+
+- Triage (`triage.py`, prompt `triage.txt` adapted from their surface triage prompt, schema `TriageAnswer`).
+  With `triage: true`, every protein-coding target no database places at the surface is sent its target
+  record alone: symbol, name, other symbols and names, UniProt accession and UniProt function text.
+  13,888 genes on 26.12 (2,898 with no function text). The answer is `verdictAndReason` (yes, contextual,
+  no, each with its own reasons, as in the extraction) and `confidence`, with no free-text reasoning.
+  `yes` and `contextual` genes join the candidates; the answers are written to `triage.parquet` beside the
+  snapshot, never into the release. Its run is cached in the work directory only: a new run triages
+  again (about $2-3 on Haiku). `max_triage` stops a run that would triage more.
+- Judge (`outward_judge.py`, prompt `outward.txt`, schema `OutwardJudgement`). With `judge: true`, every
+  answer still `contextual` with reason `dual_localization` after the post-check rules goes to Opus with
+  the extractor's input and answer, and one question: do the sentences show part of the protein reachable
+  from outside an intact cell (`shown`, `not_shown`, `unclear`)? `not_shown` makes the answer
+  `insufficient_evidence` with `postCheck` `judge_not_shown`; `shown`, `unclear` and an unjudged gene keep
+  it. The answers are written to `judge.parquet`. Not stored in the record store, so every run judges
+  again (407 genes on 26.12, about $11). `max_judge` stops a run that would judge more.
+- The snapshot metadata records the triage and judge model, effort and prompt digest. Neither is part of
+  the tag, so a run with them on and one with them off write different data to the same path: the
+  write-once snapshot refuses the second (`SnapshotConflictError`).
+- `pts/config.yaml`: triage and judge on, `max_compute` 6,000 to 9,000, `max_triage` 14,500, `max_judge`
+  1,000.

@@ -54,6 +54,7 @@ Known limits to state in the PR and docs, not to fix now: the inside-face misrea
    candidate (about 13,500), from its gene summary only, no papers. Its `yes` and `contextual` genes join
    the candidates for the literature step. The triage verdict never enters the dataset. First run on Haiku
    (about $35–50 in all), the second on Sonnet 5.5 (about $130–230) to compare.
+   Coded 2026-12-14 (`triage.py`, settings `triage`, `triage_model`, `max_triage`): 13,888 genes on 26.12.
 3. **Two free post-check rules, next to the quote check** (tested 2026-12-11 on run 5 and the full
    snapshot, no model call):
    - **R1:** a `yes` or `contextual` answer with no claim that supports surface becomes
@@ -80,3 +81,5 @@ Known limits to state in the PR and docs, not to fix now: the inside-face misrea
    with reason `dual_localization` (407 on 26.12, about $11); one it finds unsupported becomes
    `insufficient_evidence`, as a failed quote check does. This targets the inside-face misreading (weak
    point 1). The judge moves from the evaluation harness into the staging step for these genes only.
+   Coded 2026-12-14 as a narrow judge (`outward_judge.py`): one question, whether a sentence shows part
+   of the protein reachable from outside the cell; `not_shown` demotes, `unclear` keeps the answer.

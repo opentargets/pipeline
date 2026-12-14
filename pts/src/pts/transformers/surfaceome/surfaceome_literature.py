@@ -8,12 +8,21 @@ sentence carries the previous answer forward. Every answer, computed or carried,
 against the gene's current sentences before it is published as a write-once snapshot beneath the release
 it was read from. A candidate with no selected sentence is not sent and is published as
 ``insufficient_evidence`` with no claims.
+
+With ``triage`` on, every protein-coding gene no database places at the surface is first triaged from its
+target record alone (``triage``); those answered ``yes`` or ``contextual`` join the candidates. The triage
+answers are written beside the snapshot as ``triage.parquet`` and never published in a release.
+
+With ``judge`` on, every answer still ``contextual`` with reason ``dual_localization`` after the quote check
+and the post-check rules goes to a second model (``outward_judge``); one it finds with no outward pool shown
+becomes ``insufficient_evidence``. Its answers are written beside the snapshot as ``judge.parquet``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 from typing import TYPE_CHECKING, Any, Literal
 
 import polars as pl
@@ -22,17 +31,28 @@ from pydantic import BaseModel, ConfigDict
 
 from pts.schemas.surfaceome import STATUS_SCHEMA
 from pts.transformers.clinical_mira.moa.literature import read_parquet_dir
-from pts.transformers.clinical_mira.record_store import map_texts, new_run_id, publish_snapshot, read_records, write_run
+from pts.transformers.clinical_mira.record_store import (
+    ComputeAborted,
+    map_texts,
+    new_run_id,
+    publish_snapshot,
+    read_records,
+    write_run,
+)
 from pts.transformers.clinical_mira.staging_errors import ComputeTooLarge
 from pts.transformers.surfaceome import candidates as cand
 from pts.transformers.surfaceome import grounding, staging, storage
 from pts.transformers.surfaceome import keywords as kw
+from pts.transformers.surfaceome import outward_judge as oj
 from pts.transformers.surfaceome import sentences as st
+from pts.transformers.surfaceome import triage as tr
 from pts.transformers.surfaceome.request import literature_count
-from pts.transformers.surfaceome.schemas import SurfaceExtraction
+from pts.transformers.surfaceome.schemas import SurfaceExtraction, ruleset_sha256
 from pts.transformers.utils.dataset import scan_dataset
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from otter.config.model import Config
 
 
@@ -63,19 +83,94 @@ class SurfaceomeLiteratureSettings(BaseModel):
     """Attempts per gene, within a run and across runs, before it is left out."""
     max_compute: int | None = None
     """The most genes the run may send to Claude, or None for no limit. More aborts the run before any batch."""
+    triage: bool = False
+    """Triage the protein-coding genes no database places at the surface, and read those that pass."""
+    triage_model: Literal['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'] = 'claude-haiku-5-5'
+    """The triage model."""
+    triage_effort: Literal['low', 'medium', 'high'] = 'medium'
+    """The triage effort level."""
+    max_triage: int | None = None
+    """The most genes the run may triage, or None for no limit. More aborts the run before any batch."""
+    judge: bool = False
+    """Judge the ``contextual`` answers with reason ``dual_localization`` left after the post-check rules."""
+    judge_model: Literal['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'] = 'claude-opus-5-5'
+    """The judge model."""
+    judge_effort: Literal['low', 'medium', 'high'] = 'medium'
+    """The judge effort level."""
+    max_judge: int | None = None
+    """The most genes the run may judge, or None for no limit. More aborts the run before any batch."""
     workspace_id_env: str = 'ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID'
     """Name of the environment variable holding the Claude workspace id."""
 
 
-def _metadata(output: Any, input_release: str, genes: int) -> dict[str, Any]:
+def _metadata(output: Any, settings: SurfaceomeLiteratureSettings, genes: int) -> dict[str, Any]:
+    triage = (
+        {'model': settings.triage_model, 'effort': settings.triage_effort, 'ruleset': _triage_ruleset()}
+        if settings.triage
+        else None
+    )
+    judge = (
+        {'model': settings.judge_model, 'effort': settings.judge_effort, 'ruleset': ruleset_sha256('outward')[:8]}
+        if settings.judge
+        else None
+    )
     return {
         'kind': output.name,
         'model': output.model,
         'tag': output.tag(),
         'model_revisions': {output.model: output.tag()},
-        'input_release': input_release,
+        'input_release': settings.input_release,
         'genes': genes,
+        'triage': triage,
+        'judge': judge,
     }
+
+
+def _triage_ruleset() -> str:
+    """The first 8 hex of the triage prompt and schema digest."""
+    return ruleset_sha256('triage')[:8]
+
+
+def _universe(targets: pl.DataFrame, slterms: pl.DataFrame, settings: SurfaceomeLiteratureSettings) -> pl.DataFrame:
+    """The database candidates, and with ``triage`` also every protein-coding target (``sources`` null)."""
+    if not settings.triage:
+        return cand.candidates(targets, slterms)
+    coding = targets.filter(pl.col('biotype') == 'protein_coding')['id'].to_list()
+    every = cand.candidates(targets, slterms, all_targets=True)
+    return every.filter(pl.col('sources').is_not_null() | pl.col('targetId').is_in(coding))
+
+
+def _triage(
+    scoped: pl.DataFrame,
+    targets: pl.DataFrame,
+    settings: SurfaceomeLiteratureSettings,
+    store_uri: str,
+    scratch: Path,
+    client: Any,
+) -> pl.DataFrame | None:
+    """Triage the scoped genes no database places at the surface; None when ``triage`` is off.
+
+    Raises:
+        ComputeTooLarge: If more genes than ``max_triage`` are to be triaged.
+        ComputeAborted: If genes are to be triaged, no client is given and the workspace id variable is unset.
+    """
+    if not settings.triage:
+        return None
+    genes = tr.pool(scoped, targets)
+    if settings.max_triage is not None and genes.height > settings.max_triage:
+        raise ComputeTooLarge(f'{genes.height} genes to triage, more than max_triage {settings.max_triage}')
+    if genes.height and client is None and not os.environ.get(settings.workspace_id_env):
+        msg = f'{settings.workspace_id_env} is not set, so {genes.height} genes cannot be triaged'
+        raise ComputeAborted(msg)
+    state = f'{store_uri}/batches/{settings.input_release}-triage-{settings.triage_model}-{_triage_ruleset()}.json'
+    return tr.run_triage(
+        genes,
+        model=settings.triage_model,
+        effort=settings.triage_effort,
+        scratch=scratch,
+        state_uri=state,
+        client=client,
+    )
 
 
 def _scratch_digest(target_ids: list[str]) -> str:
@@ -102,6 +197,39 @@ def _scope_suffix(settings: SurfaceomeLiteratureSettings, ids: list[str]) -> str
     return f'-n{len(ids)}-{hashlib.sha256(json.dumps(ids).encode("utf-8")).hexdigest()[:8]}'
 
 
+def _judge(
+    rows: list[dict[str, Any]],
+    inputs: dict[str, tuple[str, SurfaceExtraction]],
+    settings: SurfaceomeLiteratureSettings,
+    store_uri: str,
+    scratch: Path,
+    client: Any,
+) -> pl.DataFrame | None:
+    """Judge the rows :py:func:`outward_judge.judged` picks; None when ``judge`` is off.
+
+    Raises:
+        ComputeTooLarge: If more genes than ``max_judge`` are to be judged.
+        ComputeAborted: If genes are to be judged, no client is given and the workspace id variable is unset.
+    """
+    if not settings.judge:
+        return None
+    asked = [(row, *inputs[row['targetId']]) for row in rows if oj.judged(row)]
+    if settings.max_judge is not None and len(asked) > settings.max_judge:
+        raise ComputeTooLarge(f'{len(asked)} genes to judge, more than max_judge {settings.max_judge}')
+    if asked and client is None and not os.environ.get(settings.workspace_id_env):
+        msg = f'{settings.workspace_id_env} is not set, so {len(asked)} genes cannot be judged'
+        raise ComputeAborted(msg)
+    ruleset = ruleset_sha256('outward')[:8]
+    return oj.run_judge(
+        asked,
+        model=settings.judge_model,
+        effort=settings.judge_effort,
+        scratch=scratch,
+        state_uri=f'{store_uri}/batches/{settings.input_release}-judge-{settings.judge_model}-{ruleset}.json',
+        client=client,
+    )
+
+
 def stage_surfaceome_literature(
     match: str,
     target: str,
@@ -120,7 +248,8 @@ def stage_surfaceome_literature(
         destination: The directory holding one directory per input release, which receives the snapshot
             ``{input_release}/surfaceome_literature/{tag}``, suffixed for a scoped run (see
             :py:func:`_scope_suffix`): ``data.parquet`` (one row per gene),
-            ``claims.parquet`` (every claim, valid or not) and ``genes.parquet`` (every gene sent).
+            ``claims.parquet`` (every claim, valid or not), ``genes.parquet`` (every gene sent) and, with
+            ``triage`` on, ``triage.parquet`` (every triage answer) and, with ``judge`` on, ``judge.parquet``.
         settings: The validated settings.
         config: The otter config.
         client: The Anthropic client, ``AnthropicGoogleCloud()`` when ``None``.
@@ -131,18 +260,26 @@ def stage_surfaceome_literature(
         was published.
 
     Raises:
-        ComputeTooLarge: If more genes than ``max_compute`` have no ``ok`` record after carry-forward.
+        ComputeTooLarge: If more genes than ``max_compute`` have no ``ok`` record after carry-forward, or more
+            than ``max_triage`` are to be triaged, or more than ``max_judge`` judged.
         ComputeAborted: If there are genes to compute, no client is given and the workspace id variable is unset.
     """
     output = staging.surfaceome_output(settings.model, settings.effort)
     tag = output.tag()
 
-    targets = read_parquet_dir(target, cand.TARGET_COLUMNS)
+    columns = list(dict.fromkeys([*cand.TARGET_COLUMNS, *(tr.TRIAGE_COLUMNS if settings.triage else [])]))
+    targets = read_parquet_dir(target, columns)
     slterms = scan_dataset(uniprot_slterms, format='tsv', infer_schema=False).collect()
-    candidates = cand.candidates(targets, slterms)
-    in_scope = staging.scope(candidates, settings.target_ids, settings.sample_size)
+    universe = _universe(targets, slterms, settings)
+    scoped = staging.scope(universe, settings.target_ids, settings.sample_size)
+    store_uri = f'{settings.store_uri.rstrip("/")}/{staging.NAME}'
+    triage_scratch = config.work_path / staging.NAME / settings.input_release / 'triage'
+    triaged = _triage(scoped, targets, settings, store_uri, triage_scratch, client)
+    added = tr.passing(triaged) if triaged is not None else []
+    in_scope = scoped.filter(pl.col('sources').is_not_null() | pl.col('targetId').is_in(added))
     ids = in_scope['targetId'].to_list()
-    logger.info(f'{candidates.height} candidate genes, {len(ids)} in scope')
+    candidates = universe.filter(pl.col('sources').is_not_null())
+    logger.info(f'{candidates.height} candidate genes, {len(added)} added by triage, {len(ids)} in scope')
 
     keywords = kw.load_keywords()
     scratch = config.work_path / staging.NAME / settings.input_release / _scratch_digest(ids)
@@ -153,7 +290,6 @@ def stage_surfaceome_literature(
     requests = staging.requests(picked, in_scope, strong)
     logger.info(f'{kept.height} sentences kept, {picked.height} picked, {requests.height} genes with sentences')
 
-    store_uri = f'{settings.store_uri.rstrip("/")}/{staging.NAME}'
     run_id = new_run_id(settings.input_release)
     records = read_records(store_uri, config, pl.String())
 
@@ -188,6 +324,7 @@ def stage_surfaceome_literature(
 
     genes = {row['targetId']: row for row in in_scope.to_dicts()}
     gene_rows, claim_rows, status_rows = [], [], []
+    judge_inputs: dict[str, tuple[str, SurfaceExtraction]] = {}
     for row in requests.to_dicts():
         sentences = json.loads(row['sentences'])
         found = outputs.get(row['content_key'])
@@ -202,6 +339,7 @@ def stage_surfaceome_literature(
         if not found:
             continue
         extraction = SurfaceExtraction.model_validate(found['extraction'])
+        judge_inputs[row['targetId']] = (row['request'], extraction)
         claims = grounding.check_claims(row['targetId'], extraction, sentences)
         claim_rows += claims
         gene_rows.append(
@@ -220,16 +358,27 @@ def stage_surfaceome_literature(
         })
         gene_rows.append(grounding.no_sentence_row(gene))
 
+    judgements = _judge(gene_rows, judge_inputs, settings, store_uri, scratch, client)
+    if judgements is not None:
+        gene_rows = oj.apply(gene_rows, judgements)
+
     data = grounding.gene_frame(gene_rows)
     claims_df = grounding.claim_frame(claim_rows)
     uri = f'{destination.rstrip("/")}/{settings.input_release}/{staging.NAME}/{tag}{_scope_suffix(settings, ids)}'
-    published = publish_snapshot(data, uri, _metadata(output, settings.input_release, data.height), config)
+    published = publish_snapshot(data, uri, _metadata(output, settings, data.height), config)
     if published or not storage.exists(f'{uri}/genes.parquet', config):
         storage.write_parquet(claims_df, f'{uri}/claims.parquet', config)
         storage.write_parquet(pl.DataFrame(status_rows, schema=STATUS_SCHEMA), f'{uri}/genes.parquet', config)
+        if triaged is not None:
+            storage.write_parquet(triaged, f'{uri}/triage.parquet', config)
+        if judgements is not None:
+            storage.write_parquet(judgements, f'{uri}/judge.parquet', config)
 
     return {
         'candidates': candidates.height,
+        'triaged': triaged.height if triaged is not None else 0,
+        'triage_failed': triaged.filter(pl.col('error').is_not_null()).height if triaged is not None else 0,
+        'added_by_triage': len(added),
         'in_scope': len(ids),
         'sentences': kept.height,
         'requests': requests.height,
@@ -241,6 +390,9 @@ def stage_surfaceome_literature(
         'claims_kept': claims_df.filter(pl.col('valid')).height,
         'claims_dropped': claims_df.filter(~pl.col('valid')).height,
         'demoted': data.filter(pl.col('verdict') != pl.col('modelVerdict')).height,
+        'judged': judgements.height if judgements is not None else 0,
+        'judge_failed': judgements.filter(pl.col('error').is_not_null()).height if judgements is not None else 0,
+        'post_checks': dict(data.drop_nulls('postCheck')['postCheck'].value_counts().iter_rows()),
         'published': published,
     }
 

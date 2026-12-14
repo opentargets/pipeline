@@ -1478,8 +1478,19 @@ steps:
         input_release: ${surfaceome_input_release}
         model: claude-haiku-5-5
         effort: medium
-        # full run (2026-12-10): every candidate; 5,761 have sentences
-        max_compute: 6000
+        # full run (2026-12-10): every candidate; 5,761 have sentences. With triage, the genes it passes are
+        # added (13,888 triaged on 26.12; the pass rate is not known until the first run)
+        max_compute: 9000
+        # triage gate (2026-12-14): every protein-coding gene no database places at the surface, from its
+        # target record alone; Haiku first, then Sonnet to compare
+        triage: true
+        triage_model: claude-haiku-5-5
+        max_triage: 14500
+        # judge (2026-12-14): Opus on the contextual dual_localization answers left after the rules
+        # (407 on 26.12)
+        judge: true
+        judge_model: claude-opus-5-5
+        max_judge: 1000
   ##################################################################################################
 
   #: CLINICAL_MINING_MODELS STEP :#################################################################
