@@ -532,4 +532,6 @@ sentences; 96 `insufficient_evidence` rows with no claims have sentences (the mo
   with `lysosomal_exocytosis`, MPDZ and KCNK15 `contextual` with `stable_complex_partner`, CFB
   `contextual` with `secreted_only`, KCNT1 `no` with `multipass_with_exposed_loops`, CTNND1 `yes` with
   `stable_surface_attachment`). The pinned 26.12 snapshot therefore fails validation in a release.
-  The fix is not decided.
+  Decided 2026-12-14: the extraction schema enforces the pair (one shape per verdict, each with its own
+  reasons), and staging turns any reason the verdict does not allow into `other`, keeping the verdict.
+  Both ship with the next Haiku run (`SURFACEOME_FULL_RUN_PLAN.md` section 5, item 4).

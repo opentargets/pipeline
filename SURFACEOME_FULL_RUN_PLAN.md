@@ -66,7 +66,16 @@ Known limits to state in the PR and docs, not to fix now: the inside-face misrea
      79.4% to about 82% for each. They change the published answer, so they need a new snapshot tag;
      the tag is also the record store's key, so the new tag resends every gene (about $4 on Haiku). They
      ship with the widened Haiku run (item 2), adding about $4 to it.
-4. **Judge the remaining dual_localization answers.** After R2, Opus 5.5 judges every `contextual` answer
+4. **Make the verdict and reason agree** (decided 2026-12-14). In the full run 12 of 5,747 answers have a
+   reason their verdict does not allow (7 `no` with `lysosomal_exocytosis`), so the pinned 26.12 snapshot
+   fails the dataset's `reason_fits_verdict` check. The model writes the verdict, then a reason, and the
+   output schema checks each against its own list but not the pair.
+   - **Enforce the pair in the extraction schema:** one shape per verdict, each with its own reason list,
+     so a mismatched pair cannot be produced. First confirm that Claude structured outputs accept this
+     schema. A schema change gives a new tag; it ships with the next Haiku run (item 2).
+   - **Safety net in staging:** a reason the verdict does not allow becomes `other`, keeping the verdict;
+     the model's reason stays in the snapshot (`modelReason`). Next to the quote check, R1 and R2.
+5. **Judge the remaining dual_localization answers.** After R2, Opus 5.5 judges every `contextual` answer
    with reason `dual_localization` (about 465 on 26.12, about $12); one it finds unsupported becomes
    `insufficient_evidence`, as a failed quote check does. This targets the inside-face misreading (weak
    point 1). The judge moves from the evaluation harness into the staging step for these genes only.
