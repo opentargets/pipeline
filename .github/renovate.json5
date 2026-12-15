@@ -116,8 +116,22 @@
     // the toolchain, the MSRV and the rust image move together
     {
       matchFileNames: ['api/**'],
-      matchPackageNames: ['rust'],
+      matchDepNames: ['rust'],
       groupName: 'rust toolchain',
+    },
+    // one PR for api's compatible crate updates, as for the Python packages; a 0.x minor is breaking in cargo
+    {
+      matchManagers: ['cargo'],
+      matchUpdateTypes: ['patch'],
+      groupName: 'api crates',
+      groupSlug: 'crates',
+    },
+    {
+      matchManagers: ['cargo'],
+      matchUpdateTypes: ['minor'],
+      matchCurrentVersion: '>=1.0.0',
+      groupName: 'api crates',
+      groupSlug: 'crates',
     },
     // pts and pos lock ot-datamodels' requirements: relock them on these PRs
     {
