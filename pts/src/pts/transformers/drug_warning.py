@@ -162,10 +162,10 @@ def resolve_warning_diseases(warnings: pl.DataFrame, id_lut: pl.LazyFrame, label
         resolved, id_lut, label_lut, 'efoIdForWarningClass', 'efoIdForWarningClass', 'toxicityClass'
     )
     result = resolved.select(*columns[:after], 'efoId', *columns[after:]).collect()
+    # source ids with no resolved id; rows keep their order, and a null source id can resolve by its label
     unresolved = {
-        'efoId': result['efoId'].null_count() - warnings['efoIdFromSource'].null_count(),
-        'efoIdForWarningClass': result['efoIdForWarningClass'].null_count()
-        - warnings['efoIdForWarningClass'].null_count(),
+        column: (warnings[source].is_not_null() & result[column].is_null()).sum()
+        for column, source in (('efoId', 'efoIdFromSource'), ('efoIdForWarningClass', 'efoIdForWarningClass'))
     }
     for column, count in unresolved.items():
         logger.info(f'{column}: {count} source ids did not resolve to one disease')
