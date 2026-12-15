@@ -1,5 +1,6 @@
 ### HOUSEKEEPING TARGETS ###
 COMPONENTS := pis pts orchestration pos datamodels
+RUST_COMPONENTS := api
 
 .PHONY: help clean test dev versions
 
@@ -12,7 +13,11 @@ clean-%:
 	@rm -rf $*/.venv $*/coverage.xml $*/.coverage $*/.pytest_cache $*/.ruff_cache
 	@echo "cleaned $*"
 
-clean: $(addprefix clean-,$(COMPONENTS))  ## Remove build/test artifacts from all components
+clean-api:
+	@cd api && cargo clean
+	@echo "cleaned api"
+
+clean: $(addprefix clean-,$(COMPONENTS) $(RUST_COMPONENTS))  ## Remove build/test artifacts from all components
 	@rm -rf .git/hooks/pre-commit
 	@echo "cleaned all components"
 ####################################################################################################
@@ -23,7 +28,12 @@ lint-%: %/pyproject.toml
 	@cd $* && uv run --frozen ruff check . && uv run --frozen ty check
 	@echo "lint completed for $*"
 
-lint: versions $(addprefix lint-,$(COMPONENTS))  ## Run linter for all components
+lint-api:  # the nightly matches RUST_NIGHTLY in check.yaml (rustfmt.toml needs nightly options)
+	@cd api && cargo +nightly-2026-09-21 fmt --all --check && cargo clippy --locked --all-targets --features product-platform -- -D warnings \
+		&& cargo clippy --locked --all-targets --features product-ppp -- -D warnings
+	@echo "lint completed for api"
+
+lint: versions $(addprefix lint-,$(COMPONENTS) $(RUST_COMPONENTS))  ## Run linter for all components
 	@echo "lint completed for all components"
 
 versions:  ## Check ruff, ty and uv are pinned to one version everywhere, and polars across pts, pos and datamodels
@@ -33,7 +43,11 @@ test-%: dev-%
 	@cd $* && uv run --frozen pytest -rxs
 	@echo "tests completed for $*"
 
-test: $(addprefix test-,$(COMPONENTS))  ## Run tests for all components
+test-api: dev-api
+	@cd api && cargo test --locked --features product-platform && cargo test --locked --features product-ppp
+	@echo "tests completed for api"
+
+test: $(addprefix test-,$(COMPONENTS) $(RUST_COMPONENTS))  ## Run tests for all components
 	@echo "tests completed for all components"
 ####################################################################################################
 
@@ -48,6 +62,10 @@ dev-%: %/pyproject.toml .git/hooks/pre-commit
 	@cd $* && uv sync --frozen --all-groups --all-extras
 	@echo "dev dependencies installed for $*"
 
-dev: $(addprefix dev-,$(COMPONENTS))  ## Install dev dependencies for all components
+dev-api: .git/hooks/pre-commit
+	@cd api && cargo fetch --locked
+	@echo "dev dependencies installed for api"
+
+dev: $(addprefix dev-,$(COMPONENTS) $(RUST_COMPONENTS))  ## Install dev dependencies for all components
 	@echo "dev dependencies installed for all components"
 ####################################################################################################

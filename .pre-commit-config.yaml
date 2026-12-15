@@ -47,3 +47,12 @@ repos:
       - id: pretty-format-json
         args: [--no-sort-keys]
         files: ^pos/src/pos/croissant/assets/
+
+  - repo: local
+    hooks:
+      - id: graphql-schema
+        name: api schema.graphql
+        language: system
+        entry: bash api/scripts/generate-graphql-schema.sh
+        files: ^api/
+        pass_filenames: false
