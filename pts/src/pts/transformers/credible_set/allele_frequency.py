@@ -13,6 +13,10 @@ from pts.transformers.credible_set.flags import CredibleSetVariantFlag
 from pts.transformers.credible_set.source import study_of_set
 from pts.transformers.utils.quality_flags import flag_rows
 
+GNOMAD_POPULATION = {'csa': 'sas'}
+"""The gnomAD population of each LD population named differently in gnomAD: the Pan-UKBB `csa`
+(Central/South Asian) panel is gnomAD's `sas`. Every other LD population has the gnomAD name."""
+
 
 def effect_allele_frequency(
     credible_set_variant: pl.LazyFrame, credible_set: pl.LazyFrame, study: pl.LazyFrame, variant_index: pl.LazyFrame
@@ -73,9 +77,10 @@ def _gnomad_frequencies(
 
     The frequency over the study populations p of `ldPopulationStructure` is
     `sum(w_p * AF_p) / sum(w_p)`, where `w_p` is `relativeSampleSize` and `AF_p` the `{p}_adj`
-    entry of the variant `alleleFrequencies`. A single population gives its own frequency,
-    whatever its weight. The frequency is null when the study has no population, or when a
-    population has no gnomAD frequency or, among several, no weight.
+    entry of the variant `alleleFrequencies`, with p named as in gnomAD (`GNOMAD_POPULATION`).
+    A single population gives its own frequency, whatever its weight. The frequency is null when
+    the study has no population, or when a population has no gnomAD frequency or, among several,
+    no weight.
 
     Examples:
         >>> credible_set_variant = pl.LazyFrame({'credibleSetId': ['cs', 'cs'], 'variantId': ['v', 'w']})
@@ -114,7 +119,9 @@ def _gnomad_frequencies(
         .explode('_population', empty_as_null=True)
         .select(
             'studyId',
-            (pl.col('_population').struct.field('ldPopulation').cast(pl.String) + '_adj').alias('populationName'),
+            (
+                pl.col('_population').struct.field('ldPopulation').cast(pl.String).replace(GNOMAD_POPULATION) + '_adj'
+            ).alias('populationName'),
             pl.col('_population').struct.field('relativeSampleSize').alias('_weight'),
         )
     )

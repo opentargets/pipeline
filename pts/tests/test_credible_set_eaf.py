@@ -165,3 +165,18 @@ def test_the_population_enums_of_the_published_study_and_variant_index_are_match
     result = effect_allele_frequency(_variants(('v', None)), SETS, studies, index).collect()
 
     assert result['effectAlleleFrequency'].to_list() == [pytest.approx(0.25)]
+
+
+@pytest.mark.parametrize(
+    ('ld_population', 'expected'),
+    [('csa', 0.15), ('mid', 0.25)],
+    ids=['csa-is-gnomad-sas', 'mid-is-gnomad-mid'],
+)
+def test_the_pan_ukbb_populations_take_their_gnomad_frequency(ld_population: str, expected: float) -> None:
+    """`csa` is gnomAD's `sas`; `mid` has the same name in both. A study of either is no longer `eas`."""
+    index = _index(v={'eas_adj': 0.05, 'sas_adj': 0.15, 'mid_adj': 0.25})
+    studies = conform(_studies([{'ldPopulation': ld_population, 'relativeSampleSize': 1.0}]).collect(), Study).lazy()
+
+    result = effect_allele_frequency(_variants(('v', None)), SETS, studies, index).collect()
+
+    assert result['effectAlleleFrequency'].to_list() == [pytest.approx(expected)]
