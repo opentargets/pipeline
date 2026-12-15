@@ -204,18 +204,19 @@ jobs:
         run: |
           rustup toolchain install "$RUST_NIGHTLY" --profile minimal --component rustfmt
           cargo "+$RUST_NIGHTLY" fmt --all --check
-      - name: cargo-deny (bans, licenses, sources)
-        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
-          manifest-path: api/Cargo.toml
-          command: check bans licenses sources
+          tool: cargo-deny@0.22.3
+      - name: cargo-deny (bans, licenses, sources)
+        working-directory: api
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo deny --locked check bans licenses sources
       # new advisories appear without a code change, so they warn here and fail in api.yaml
       - name: cargo-deny (advisories)
         continue-on-error: true
-        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          manifest-path: api/Cargo.toml
-          command: check advisories
+        working-directory: api
+        run: cargo deny --locked check advisories
 
   test-api-gate:
     name: Test api

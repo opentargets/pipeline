@@ -51,6 +51,13 @@
     },
     {
       customType: 'regex',
+      description: 'cargo-deny installed in the api workflows',
+      managerFilePatterns: ['/^\\.github/workflows/(check|api)\\.yaml$/'],
+      matchStrings: ['tool: (?<depName>cargo-deny)@(?<currentValue>\\d+\\.\\d+\\.\\d+)'],
+      datasourceTemplate: 'crate',
+    },
+    {
+      customType: 'regex',
       description: 'uv constraint in this file',
       managerFilePatterns: ['/^\\.github/renovate\\.json5$/'],
       matchStrings: ["constraints: \\{\\s+uv: '(?<currentValue>[^']+)'"],
