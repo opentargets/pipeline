@@ -13,12 +13,24 @@
 # For each package changed since its last release tag on main:
 # bump to the next rc version, commit, tag, and push.
 
+import re
 import sys
+import tomllib
+from pathlib import Path
 
 from packaging.version import Version
-from tag import PACKAGES, bail, get_package_version, get_release_tags, subprocess_run
+from tag import (
+    CARGO_PACKAGES,
+    PACKAGES,
+    bail,
+    format_version,
+    get_package_version,
+    get_release_tags,
+    manifest_path,
+    subprocess_run,
+)
 
-DEPENDANTS: dict[str, tuple[str, ...]] = {'datamodels': ('pts', 'pos')}
+DEPENDANTS: dict[str, tuple[str, ...]] = {'datamodels': ('pts', 'pos', 'api')}
 
 
 def has_changed(package: str, versions: list[Version]) -> bool:
@@ -28,7 +40,7 @@ def has_changed(package: str, versions: list[Version]) -> bool:
         'git',
         'diff',
         '--name-only',
-        f'{package}@v{versions[-1]}',
+        f'{package}@v{format_version(package, versions[-1])}',
         'HEAD',
         '--',
         f'{package}/',
@@ -55,6 +67,24 @@ def get_next_version(package: str, current: Version, versions: list[Version]) ->
             f'set the version to {current.base_version}rc{latest_rc} in pyproject.toml'
         )
     return next_version
+
+
+def set_cargo_version(package: str, version: str) -> list[str]:
+    """Write `version` to the package's Cargo.toml and its own Cargo.lock entry; return the files."""
+    toml = manifest_path(package)
+    lock = toml.with_name('Cargo.lock')
+    own_version = r'(?m)^(\[package\]\n(?:(?!\[)[^\n]*\n)*?version = ")[^"]+"'  # the first version in [package]
+    text, n = re.subn(own_version, rf'\g<1>{version}"', toml.read_text())
+    if n != 1:
+        bail(f'no [package] version in {toml}')
+    name = tomllib.loads(text)['package']['name']
+    entry = rf'(?m)^(\[\[package\]\]\nname = "{re.escape(name)}"\nversion = ")[^"]+"'
+    locked, m = re.subn(entry, rf'\g<1>{version}"', lock.read_text())
+    if m != 1:
+        bail(f'no {name} entry in {lock}')
+    toml.write_text(text)
+    lock.write_text(locked)
+    return [str(Path(package) / toml.name), str(Path(package) / lock.name)]
 
 
 def packages_to_bump() -> list[str]:
@@ -91,24 +121,28 @@ def main():
         return
 
     for package, version in bumps:
-        subprocess_run(['uv', '--directory', package, 'version', str(version)])
+        if package in CARGO_PACKAGES:
+            subprocess_run(['git', 'add', *set_cargo_version(package, format_version(package, version))])
+        else:
+            subprocess_run(['uv', '--directory', package, 'version', str(version)])
 
     for package, _ in bumps:
-        subprocess_run(['uv', '--directory', package, 'lock', '--check'])
-        subprocess_run(['git', 'add', f'{package}/pyproject.toml', f'{package}/uv.lock'])
+        if package not in CARGO_PACKAGES:
+            subprocess_run(['uv', '--directory', package, 'lock', '--check'])
+            subprocess_run(['git', 'add', f'{package}/pyproject.toml', f'{package}/uv.lock'])
 
-    summary = ', '.join(f'{p} to {v}' for p, v in bumps)
+    summary = ', '.join(f'{p} to {format_version(p, v)}' for p, v in bumps)
     message = f'Bump {summary}'
     if len(message) > 50:
         message = f'Bump versions\n\n{summary}'
     subprocess_run(['git', 'commit', '-m', message])
 
     for package, version in bumps:
-        subprocess_run(['git', 'tag', f'{package}@v{version}'])
+        subprocess_run(['git', 'tag', f'{package}@v{format_version(package, version)}'])
 
     subprocess_run(['git', 'push', 'origin', 'HEAD:main'])
     for package, version in bumps:
-        subprocess_run(['git', 'push', 'origin', f'refs/tags/{package}@v{version}'])
+        subprocess_run(['git', 'push', 'origin', f'refs/tags/{package}@v{format_version(package, version)}'])
 
     print(f'bumped {len(bumps)} packages: {summary}', file=sys.stderr)
 

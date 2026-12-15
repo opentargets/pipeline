@@ -1,0 +1,114 @@
+---
+name: Publish api
+
+# api builds one image per product from the same tag: api (platform) and api-ppp.
+# amd64 only, as upstream: a Rust build under QEMU for arm64 takes hours.
+on:
+  workflow_call:
+    inputs:
+      final:
+        description: 'Whether this is a final release.'
+        required: true
+        type: boolean
+      version:
+        description: 'Version to publish, SemVer as in api/Cargo.toml.'
+        required: true
+        type: string
+
+jobs:
+  publish:
+    name: Build & push (${{ matrix.product }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [platform, ppp]
+    env:
+      IMAGE: api${{ matrix.product != 'platform' && format('-{0}', matrix.product) || '' }}
+      GAR: europe-west1-docker.pkg.dev/open-targets-eu-dev/${{ github.event.repository.name }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: tags
+        name: Work out image tags
+        env:
+          VERSION: ${{ inputs.version }}
+          FINAL: ${{ inputs.final }}
+          GHCR: ghcr.io/${{ github.repository }}
+        run: |
+          {
+            echo "tags<<EOF"
+            echo "${GAR}/${IMAGE}:${VERSION}"
+            if [[ "$FINAL" == true ]]; then
+              echo "${GAR}/${IMAGE}:latest"
+              echo "${GHCR}/${IMAGE}:${VERSION}"
+              echo "${GHCR}/${IMAGE}:latest"
+            elif [[ "$VERSION" == *-dev.* ]]; then
+              # 27.3.0-dev.1.my-branch.123abcd also goes out as 27.3.0.my-branch
+              echo "${GAR}/${IMAGE}:$(sed -E 's/-dev\.[0-9]+//; s/\.[^.]+$//' <<< "$VERSION")"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - id: auth-ghcr
+        if: ${{ inputs.final }}
+        name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: auth-google
+        name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          token_format: access_token
+          project_id: 'open-targets-eu-dev'
+          workload_identity_provider: projects/426265110888/locations/global/workloadIdentityPools/github-actions/providers/opentargets
+          service_account: github-actions@open-targets-eu-dev.iam.gserviceaccount.com
+          access_token_lifetime: 1800s
+
+      - id: auth-gar
+        name: Log in to Google Artifact Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: europe-west1-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth-google.outputs.access_token }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: push
+        name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./api
+          push: true
+          build-args: |
+            PRODUCT=${{ matrix.product }}
+            APP_VERSION=${{ inputs.version }}
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=registry,ref=${{ env.GAR }}/buildcache:api-${{ matrix.product }}
+          cache-to: type=registry,ref=${{ env.GAR }}/buildcache:api-${{ matrix.product }},mode=max,image-manifest=true,oci-mediatypes=true
+
+      # fail on fixable HIGH/CRITICAL CVEs before attesting (as upstream)
+      - name: Scan image for CVEs
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: oauth2accesstoken
+          TRIVY_PASSWORD: ${{ steps.auth-google.outputs.access_token }}
+        with:
+          image-ref: ${{ env.GAR }}/${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: ${{ inputs.final }}
+        with:
+          subject-name: ghcr.io/${{ github.repository }}/${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

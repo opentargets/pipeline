@@ -3,9 +3,9 @@ edition = "2024"
 name = "platform-api"
 publish = false
 readme = "README.md"
-repository = "https://github.com/opentargets/platform-api-nextgen"
+repository = "https://github.com/opentargets/pipeline"
 rust-version = "1.99.0"
-version = "26.12.1-dev"
+version = "27.3.0-dev.0"
 
 [features]
 default = []
