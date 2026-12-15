@@ -1,6 +1,7 @@
-use clickhouse::query::Query;
-
-use crate::query::sort::SortDirection;
+use crate::{
+    datasource::clickhouse::{ClickHouse, Query},
+    query::sort::SortDirection,
+};
 
 pub trait Column: Copy + Send + Sync + 'static {
     fn as_sql(&self) -> &'static str;
@@ -421,17 +422,21 @@ fn bind_value(q: Query, v: &Value) -> Query {
     }
 }
 
-pub fn build(ch: &clickhouse::Client, items: &[Rendered]) -> Query {
+#[must_use]
+pub fn build(ch: &ClickHouse, items: &[Rendered]) -> Query {
     let sql = items
         .iter()
         .map(|r| r.sql.as_str())
         .collect::<Vec<_>>()
         .join(" UNION ALL ");
 
-    items.iter().enumerate().fold(ch.query(&sql), |q, (i, r)| {
-        let q = q.bind(r.offset).bind(r.limit).bind(i as u64);
-        r.where_binds.iter().fold(q, bind_value)
-    })
+    items
+        .iter()
+        .enumerate()
+        .fold(ch.query_uncounted(&sql), |q, (i, r)| {
+            let q = q.bind(r.offset).bind(r.limit).bind(i as u64);
+            r.where_binds.iter().fold(q, bind_value)
+        })
 }
 
 #[cfg(test)]

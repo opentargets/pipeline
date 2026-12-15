@@ -140,9 +140,7 @@ impl Loader<QueryParams> for EvidenceImpcLoader {
             .map(|k| k.to_spec().map(|spec| spec.render()))
             .collect::<Result<Vec<_>>>()?;
 
-        let rows = build(self.ch.client(), &rendered)
-            .fetch_all::<BatchRow>()
-            .await?;
+        let rows = build(&self.ch, &rendered).fetch_all::<BatchRow>().await?;
 
         Ok(rows
             .into_iter()

@@ -1,6 +1,6 @@
 //! ClickHouse connector.
 
-use clickhouse::{Client, error::Result};
+use clickhouse::{Client, RowOwned, RowRead, error::Result, query::Query as ChQuery, sql::Bind};
 use serde::{
     Deserialize, Deserializer,
     de::{DeserializeOwned, IntoDeserializer},
@@ -42,16 +42,57 @@ impl ClickHouse {
 
     /// Start a query. `?fields` expands to the row's columns, `?` binds a value,
     /// `sql::Identifier` binds table names from config.
-    pub fn query(&self, sql: &str) -> clickhouse::query::Query {
+    #[must_use]
+    pub fn query(&self, sql: &str) -> Query {
         metric_utils::db_queries("clickhouse".to_string());
-        self.0.query(sql)
+        Query(self.0.query(sql))
     }
+
+    /// Start a query without counting it in the query metric.
+    #[must_use]
+    pub(crate) fn query_uncounted(&self, sql: &str) -> Query { Query(self.0.query(sql)) }
 
     /// Readiness probe.
     ///
     /// # Errors
     /// This function will return an error if the database is unreachable or unresponsive.
     pub async fn health(&self) -> Result<()> { self.0.query("SELECT 1").execute().await }
+}
+
+/// A ClickHouse query. With the `shape-check` feature, each fetch records its SQL and row type
+/// for [`crate::datasource::shape`].
+pub struct Query(ChQuery);
+
+impl Query {
+    /// Binds `value` to the next `?`.
+    #[must_use]
+    pub fn bind(self, value: impl Bind) -> Self { Self(self.0.bind(value)) }
+
+    /// Executes the query and collects its rows.
+    ///
+    /// # Errors
+    /// The query or the decoding of a row fails.
+    pub async fn fetch_all<T>(self) -> Result<Vec<T>>
+    where
+        T: RowOwned + RowRead,
+    {
+        #[cfg(feature = "shape-check")]
+        super::shape::record::<T>(&self.0);
+        self.0.fetch_all().await
+    }
+
+    /// Executes the query and returns its first row, if any.
+    ///
+    /// # Errors
+    /// The query or the decoding of the row fails.
+    pub async fn fetch_optional<T>(self) -> Result<Option<T>>
+    where
+        T: RowOwned + RowRead,
+    {
+        #[cfg(feature = "shape-check")]
+        super::shape::record::<T>(&self.0);
+        self.0.fetch_optional().await
+    }
 }
 
 /// Decode a ClickHouse `String` column into a serde enum by name.

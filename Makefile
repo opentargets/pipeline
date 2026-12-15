@@ -32,8 +32,8 @@ lint-%: %/pyproject.toml
 	@echo "lint completed for $*"
 
 lint-api:
-	@cd api && cargo +$(RUST_NIGHTLY) fmt --all --check && cargo clippy --locked --all-targets --features product-platform -- -D warnings \
-		&& cargo clippy --locked --all-targets --features product-ppp -- -D warnings
+	@cd api && cargo +$(RUST_NIGHTLY) fmt --all --check && cargo clippy --locked --all-targets --features product-platform,shape-check -- -D warnings \
+		&& cargo clippy --locked --all-targets --features product-ppp,shape-check -- -D warnings
 	@echo "lint completed for api"
 
 lint: versions $(addprefix lint-,$(COMPONENTS) $(RUST_COMPONENTS))  ## Run linter for all components
@@ -55,7 +55,7 @@ contract-api:  ## Run api's contract tests on pos's test bed: needs ClickHouse :
 		(cd pos && uv run --frozen pos-ddl --create --product $$p --rows $(CONTRACT_ROWS)) > $(CONTRACT_DIR)/$$p.sql \
 		&& (cd pos && uv run --frozen pos-ddl --indices --product $$p) > $(CONTRACT_DIR)/$$p.json \
 		&& (cd api && API_CONTRACT_REQUIRE=1 API_CONTRACT_SQL=$(CONTRACT_DIR)/$$p.sql \
-			API_CONTRACT_INDICES=$(CONTRACT_DIR)/$$p.json cargo test --locked --features product-$$p --test contract) \
+			API_CONTRACT_INDICES=$(CONTRACT_DIR)/$$p.json cargo test --locked --features product-$$p,shape-check --test contract) \
 		|| exit 1; \
 	done
 	@echo "contract tests completed for api"

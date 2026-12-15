@@ -40,8 +40,8 @@ jobs:
           shared-key: api-${{ matrix.product }}
       - name: Build what Test api builds
         run: |
-          cargo clippy --locked --all-targets --features product-${{ matrix.product }}
-          cargo test --locked --no-run --features product-${{ matrix.product }}
+          cargo clippy --locked --all-targets --features product-${{ matrix.product }},shape-check
+          cargo test --locked --no-run --features product-${{ matrix.product }},shape-check
           cargo build --locked --example export-schema --features product-${{ matrix.product }}
 
   scan:

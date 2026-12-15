@@ -124,7 +124,7 @@ impl Loader<(String, Page)> for BaselineExpressionLoader {
 
         let full_query = keys.iter().enumerate().fold(
             self.ch.query(&queries.join(" UNION ALL ")),
-            |acc: clickhouse::query::Query, (i, key)| {
+            |acc: crate::datasource::clickhouse::Query, (i, key)| {
                 acc.bind(&key.0)
                     .bind(key.1.index * key.1.size)
                     .bind(key.1.size)

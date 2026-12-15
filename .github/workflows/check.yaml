@@ -169,7 +169,7 @@ jobs:
           save-if: false
 
       - name: clippy
-        run: cargo clippy --locked --all-targets --features product-${{ matrix.product }} -- -D warnings
+        run: cargo clippy --locked --all-targets --features product-${{ matrix.product }},shape-check -- -D warnings
 
       - name: Start ClickHouse # as for pos
         run: |
@@ -210,7 +210,7 @@ jobs:
           API_CONTRACT_REQUIRE: '1'
           API_CONTRACT_SQL: ${{ runner.temp }}/contract.sql
           API_CONTRACT_INDICES: ${{ runner.temp }}/contract.json
-        run: cargo test --locked --features product-${{ matrix.product }}
+        run: cargo test --locked --features product-${{ matrix.product }},shape-check
 
       - name: Check the contract queries are up to date
         run: |

@@ -70,7 +70,6 @@ impl Loader<String> for TargetEssentialityLoader {
             .ch
             .query("SELECT ?fields FROM target_essentiality WHERE targetId IN ?")
             .bind(key)
-            .clone()
             .fetch_all()
             .await?;
 

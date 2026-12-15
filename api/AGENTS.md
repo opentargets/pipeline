@@ -47,6 +47,14 @@ with every id `id-0`, which the fixture rows give each view.
   new error fails, and so does a listed error that no longer happens. Fixing a group removes its
   lines; a root field's fix can uncover errors in fields below it, which then join the list.
   `API_CONTRACT_BLESS=1` rewrites the list from the current errors.
+- **Shape check.** With the `shape-check` feature (CI and `make contract-api` turn it on), every
+  fetch records its SQL and row type (`src/datasource/shape.rs`, through the `Query` wrapper in
+  `src/datasource/clickhouse.rs`). The test `DESCRIBE`s each one and compares it with the type traced
+  by serde-reflection: column and tuple-element order and names, widths, `Nullable` against
+  `Option`, and `Enum8`/`Enum16` against `i8`/`i16`. Rows decode positionally with validation off
+  (clickhouse-rs#351), so these misreads are otherwise silent, or show up only as "string is not
+  valid utf8". Its problems join the list as `shape: ` lines. It checks only the fetches the queries
+  reach: a root that fails hides the loaders below it.
 - `make contract-api` (root) runs both products against ClickHouse on `:8123` and OpenSearch on
   `:9200`, the versions CI uses. CI's `Test api (<product>)` starts both and requires the test.
 - The queries are generated from each product's schema by

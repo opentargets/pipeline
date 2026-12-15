@@ -13,6 +13,10 @@
 //! Every query in `tests/contract/queries/<product>` runs. Its GraphQL errors are compared with
 //! `tests/contract/known_errors/<product>.txt`: a new error fails the test, and so does a listed
 //! one that no longer happens. `API_CONTRACT_BLESS=1` rewrites the file.
+//!
+//! With the `shape-check` feature, each SQL the queries fetched is `DESCRIBE`d and compared with
+//! the Rust row type decoding it (`platform_api::datasource::shape`); its problems join the list
+//! as `shape: ` lines.
 
 use std::{
     collections::BTreeSet,
@@ -67,6 +71,55 @@ async fn clickhouse(http: &reqwest::Client, url: &str, database: Option<&str>, s
         let head: String = sql.chars().take(200).collect();
         panic!("ClickHouse {status} on `{head}`: {body}");
     }
+}
+
+/// The names and types of the columns `sql` returns.
+#[cfg(feature = "shape-check")]
+async fn describe(
+    http: &reqwest::Client,
+    url: &str,
+    database: &str,
+    sql: &str,
+) -> Result<Vec<(String, String)>, String> {
+    let response = http
+        .post(url)
+        .query(&[("database", database), ("print_pretty_type_names", "0")])
+        .body(format!("DESCRIBE ({sql}) FORMAT TabSeparated"))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let ok = response.status().is_success();
+    let body = response.text().await.map_err(|e| e.to_string())?;
+    if !ok {
+        return Err(normalise(&body));
+    }
+    Ok(body
+        .lines()
+        .filter_map(|line| {
+            let mut cols = line.split('\t');
+            Some((unescape(cols.next()?), unescape(cols.next()?)))
+        })
+        .collect())
+}
+
+/// Undoes `TabSeparated` escaping.
+#[cfg(feature = "shape-check")]
+fn unescape(s: &str) -> String { s.replace("\\'", "'").replace("\\\\", "\\") }
+
+/// The shape problems of every fetch the queries made, one line each.
+#[cfg(feature = "shape-check")]
+async fn shape_errors(http: &reqwest::Client, url: &str, database: &str) -> BTreeSet<String> {
+    let mut errors = BTreeSet::new();
+    for fetch in platform_api::datasource::shape::fetches() {
+        let rust = fetch.rust.trim_start_matches("platform_api::");
+        let problems = match describe(http, url, database, &fetch.sql).await {
+            Ok(columns) => platform_api::datasource::shape::compare(&columns, &fetch)
+                .unwrap_or_else(|e| vec![e]),
+            Err(e) => vec![format!("DESCRIBE failed: {e}")],
+        };
+        errors.extend(problems.into_iter().map(|p| format!("shape: {rust}: {p}")));
+    }
+    errors
 }
 
 /// Replaces the namespace's database with pos's served views.
@@ -215,7 +268,17 @@ async fn queries_against_pos_views() {
         }
     }
 
+    #[cfg(feature = "shape-check")]
+    errors.extend(shape_errors(&http, &clickhouse_url, &namespace).await);
+
     if env("API_CONTRACT_BLESS").as_deref() == Some("1") {
+        if cfg!(not(feature = "shape-check")) {
+            errors.extend(
+                known_errors()
+                    .into_iter()
+                    .filter(|e| e.starts_with("shape: ")),
+            );
+        }
         let path = known_errors_path();
         fs::create_dir_all(path.parent().expect("known_errors dir")).expect("known_errors dir");
         let header =
@@ -229,7 +292,10 @@ async fn queries_against_pos_views() {
         return;
     }
 
-    let known = known_errors();
+    let mut known = known_errors();
+    if cfg!(not(feature = "shape-check")) {
+        known.retain(|e| !e.starts_with("shape: "));
+    }
     let new: Vec<&String> = errors.difference(&known).collect();
     let fixed: Vec<&String> = known.difference(&errors).collect();
     let mut report = String::new();

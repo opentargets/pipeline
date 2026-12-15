@@ -242,9 +242,7 @@ async fn fetch_pages<K: Clone + Eq + std::hash::Hash>(
     specs: Vec<PageSpec<ClinicalIndication>>,
 ) -> async_graphql::Result<HashMap<K, Paged<ClinicalIndication>>> {
     let rendered: Vec<_> = specs.iter().map(PageSpec::render).collect();
-    let rows = build(ch.client(), &rendered)
-        .fetch_all::<BatchRow>()
-        .await?;
+    let rows = build(ch, &rendered).fetch_all::<BatchRow>().await?;
     Ok(rows
         .into_iter()
         .map(|row| (keys[row.key].clone(), row.indications))
