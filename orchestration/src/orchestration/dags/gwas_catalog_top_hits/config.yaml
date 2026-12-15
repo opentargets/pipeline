@@ -10,7 +10,7 @@ environments:
       linkage_disequilibrium: gs://linkage_disequilibrium
     output: gs://gwas_catalog_top_hits/prod/20261111T160107
     scratchpad:
-      gentropy_version: 4.0.0-dev.dc.0
+      gentropy_version: 4.1.0-dev.1
 
 setup:
   - from: https://raw.githubusercontent.com/opentargets/gentropy/v{{gentropy_version}}/utils/install_dependencies_on_cluster.sh
