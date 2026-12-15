@@ -563,7 +563,8 @@ def resolve_side_effects(reports: ClinicalReport, id_lut: pl.LazyFrame, label_lu
     resolved = resolve_disease_id(
         entries.lazy(), id_lut, label_lut, 'diseaseId', 'diseaseFromSourceId', 'diseaseFromSource'
     ).collect()
-    unresolved = resolved['diseaseId'].null_count() - entries['diseaseFromSourceId'].null_count()
+    # source ids with no resolved id: a null source id can resolve by its label
+    unresolved = resolved.filter(pl.col('diseaseFromSourceId').is_not_null() & pl.col('diseaseId').is_null()).height
     logger.info(f'side effects: {unresolved} source disease ids did not resolve to one disease')
     side_effects = resolved.group_by('__row').agg(
         pl.struct('diseaseFromSource', 'diseaseFromSourceId', 'diseaseId').unique(maintain_order=True).alias('__se')
