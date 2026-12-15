@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import polars as pl
 from ot_datamodels.outputs.evidence_uniprot_variants import EvidenceUniprotVariants
 from otter.config.model import Config
 
@@ -33,6 +34,10 @@ UNIPROT_VARIANTS = EvidenceDatasource(
 )
 
 
+def _variants(path: str) -> pl.LazyFrame:
+    return scan_dataset(path).select('variantId', 'chromosome', 'referenceAllele', 'alternateAllele', 'rsIds')
+
+
 @writes(evidence=EvidenceUniprotVariants)
 def uniprot_variants(
     source: dict[str, str],
@@ -43,7 +48,7 @@ def uniprot_variants(
     """Generate and post-process UniProt variants evidence.
 
     Args:
-        source: `evidence`, `disease`, `target` and `literature` locations.
+        source: `evidence`, `disease`, `target`, `literature` and `variant` locations.
         destination: `evidence` and `failed_evidence` output directories.
         settings: unused.
         config: unused.
@@ -51,7 +56,10 @@ def uniprot_variants(
     raw = scan_dataset(source['evidence'], format='ndjson', infer_schema_length=None)
     luts = build_luts(raw, disease=source['disease'], target=source['target'], literature=source['literature'])
     write_evidence(
-        UNIPROT_VARIANTS.postprocess(raw, luts).hash_long_variant_identifiers(),
+        UNIPROT_VARIANTS
+        .postprocess(raw, luts)
+        .hash_long_variant_identifiers()
+        .resolve_variant_ids(_variants(source['variant']), deletions_by_rsid=True),
         destination,
         model=EvidenceUniprotVariants,
     )

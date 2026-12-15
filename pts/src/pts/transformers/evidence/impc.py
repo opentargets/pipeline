@@ -149,6 +149,8 @@ def parse_impc(source: dict[str, str], score_cutoff: float) -> pl.LazyFrame:
         .join(disease_human, on='disease_id', how='inner', maintain_order='left')
         .join(model_human, on=[MODEL_ID, 'hp_id'], how='inner', maintain_order='left')
         .join(hp_terms, on='hp_id', how='inner', maintain_order='left')
+        # IMPC writes `HP:0000001`; `disease_hpo`, which these ids reference, writes `HP_0000001`.
+        .with_columns(pl.col('hp_id').str.replace(':', '_', literal=True))
         .group_by(MODEL_ID, 'disease_id')
         .agg(diseaseModelAssociatedHumanPhenotypes=_phenotype_set('hp_id', 'hp_term'))
     )

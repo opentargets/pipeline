@@ -52,18 +52,16 @@ def extract_clinical_report(
                     pl.coalesce('efo_term', 'warning_class').is_not_null(),
                 )
             ).then(
+                # the id as ChEMBL writes it; `resolve_side_effects` maps it to `diseaseId`
                 pl.struct(
-                    pl
-                    .coalesce(
-                        pl.col('efo_id'),
-                        pl.col('efo_id_for_warning_class'),
-                    )
-                    .str.replace(':', '_')
-                    .alias('diseaseId'),
                     pl.coalesce(
                         pl.col('efo_term'),
                         pl.col('warning_class'),
                     ).alias('diseaseFromSource'),
+                    pl.coalesce(
+                        pl.col('efo_id'),
+                        pl.col('efo_id_for_warning_class'),
+                    ).alias('diseaseFromSourceId'),
                 )
             ),
             drug=pl.struct(

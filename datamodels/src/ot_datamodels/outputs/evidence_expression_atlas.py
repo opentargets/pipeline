@@ -47,7 +47,7 @@ class EvidenceExpressionAtlas(DatasetModel):
         'score': 0.7005988421556026,
     }
 
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(
         pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the target as reported by Expression Atlas'
     )
@@ -68,7 +68,7 @@ class EvidenceExpressionAtlas(DatasetModel):
         ),
     )
     datasourceId: Annotated[Literal['expression_atlas'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['rna_expression'], enum_of(Datatype)] = Field(description='Type of the evidence')
     literature: list[Annotated[str, Field(pattern=DIGITS)]] | None = Field(

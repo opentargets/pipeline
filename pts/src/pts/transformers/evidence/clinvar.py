@@ -142,7 +142,7 @@ def run_eva(
     """Post-process EVA evidence for one of its datasources and write it.
 
     Args:
-        source: `evidence`, `disease`, `target` and `literature` locations.
+        source: `evidence`, `disease`, `target`, `literature` and `variant` locations.
         destination: `evidence` and `failed_evidence` output directories.
         datasource: the EVA datasource to keep.
         model: the model of its evidence.
@@ -155,6 +155,8 @@ def run_eva(
         .assign_direction_on_trait(DIRECTION_ON_TRAIT)
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
+        # `variantFromSourceId` keeps ClinVar's accession of a variant the index does not have
+        .resolve_variant_ids(scan_dataset(source['variant']).select('variantId'))
     )
     write_evidence(evidence, destination, model=model)
 

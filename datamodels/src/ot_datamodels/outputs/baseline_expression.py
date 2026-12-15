@@ -44,7 +44,7 @@ class BaselineExpression(DatasetModel):
         'qualityControls': [],
     }
 
-    celltypeBiosampleId: Annotated[str, Bioregistry('cell ontology'), Reference('biosample', 'biosampleId')] | None = (
+    celltypeBiosampleId: Annotated[str, Bioregistry('cl'), Reference('biosample', 'biosampleId')] | None = (
         Field(pattern=ONTOLOGY_ID, description='Cell type identifier that maps to the cell type reported by study')
     )
     tissueBiosampleId: Annotated[str, Bioregistry('uberon'), Reference('biosample', 'biosampleId')] | None = Field(
@@ -78,7 +78,7 @@ class BaselineExpression(DatasetModel):
         Field(pattern=ONTOLOGY_ID, description='Broad tissue identifier that maps to the tissue reported by study')
     )
     celltypeBiosampleParentId: (
-        Annotated[str, Bioregistry('cell ontology'), Reference('biosample', 'biosampleId')] | None
+        Annotated[str, Bioregistry('cl'), Reference('biosample', 'biosampleId')] | None
     ) = Field(
         pattern=ONTOLOGY_ID, description=('Broad cell type identifier that maps to the cell type reported by study')
     )

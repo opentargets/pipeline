@@ -51,7 +51,7 @@ class EvidenceCrispr(DatasetModel):
         'score': 0.8380000305175781,
     }
 
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(
         pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the target as reported by Project Score'
     )
@@ -63,7 +63,7 @@ class EvidenceCrispr(DatasetModel):
         description='PubMed identifier of the Project Score publication'
     )
     datasourceId: Annotated[Literal['crispr'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['affected_pathway'], enum_of(Datatype)] = Field(description='Type of the evidence')
     diseaseCellLines: list[DiseaseCellLines] = Field(

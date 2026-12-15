@@ -377,8 +377,8 @@ def _write_inputs(root: Path, records: list[dict], phenotypes: list[dict]) -> di
     clinpgx = root / 'clinpgx_annotation.json.gz'
     clinpgx.write_bytes(gzip.compress(''.join(json.dumps(r) + '\n' for r in records).encode()))
     (root / 'phenotypes.json').write_text(json.dumps(phenotypes))
-    (root / 'chembl_molecule').mkdir()
-    _molecules([('CHEMBL85', 'RISPERIDONE')]).write_parquet(root / 'chembl_molecule' / 'part-0.parquet')
+    (root / 'drug_molecule').mkdir()
+    _molecules([('CHEMBL85', 'RISPERIDONE')]).write_parquet(root / 'drug_molecule' / 'part-0.parquet')
     (root / 'moa').mkdir()
     _moa([(['CHEMBL85'], ['ENSG00000117152'])]).write_parquet(root / 'moa' / 'part-0.parquet')
     return {
@@ -387,7 +387,7 @@ def _write_inputs(root: Path, records: list[dict], phenotypes: list[dict]) -> di
         'ontoma_disease_label_lut': write_ontoma_lut(
             root / 'label_lut', 'label', normalise_term('increased response'), 'EFO_0000001'
         ),
-        'chembl_molecule': str(root / 'chembl_molecule'),
+        'drug_molecule': str(root / 'drug_molecule'),
         'drug_mechanism_of_action': str(root / 'moa'),
     }
 

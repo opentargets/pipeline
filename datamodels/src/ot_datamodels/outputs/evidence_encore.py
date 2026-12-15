@@ -90,7 +90,7 @@ class EvidenceEncore(DatasetModel):
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
     biomarkerList: list[Biomarker] = Field(description='List of biomarkers associated with the biological model')
     datasourceId: Annotated[Literal['encore'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['ot_partner'], enum_of(Datatype)] = Field(description='Type of the evidence')
     diseaseCellLines: list[DiseaseCellLines] = Field(description='Cancer cell lines used to generate evidence')
@@ -107,11 +107,11 @@ class EvidenceEncore(DatasetModel):
             'Type of genetic interaction between the target and the interacting target (antagonistic or cooperative)'
         ),
     )
-    interactingTargetFromSourceId: str = Field(min_length=1, description='Identifer of the interacting target')
+    interactingTargetFromSourceId: str = Field(min_length=1, description='Identifier of the interacting target')
     interactingTargetRole: str = Field(min_length=1, description='Role of a target in the genetic interaction test')
     phenotypicConsequenceLogFoldChange: float = Field(description='Log 2 fold change of the cell survival')
     phenotypicConsequencePValue: float = Field(ge=0.0, le=1.0, description='P-value of the the cell survival test')
-    projectId: str = Field(min_length=1, description='The identifer of the project that generated the data')
+    projectId: str = Field(min_length=1, description='The identifier of the project that generated the data')
     releaseDate: str = Field(pattern=ISO_DATE, description="Date of the release of the data in a 'YYYY-MM-DD' format")
     releaseVersion: str = Field(min_length=1, description='Open Targets data release version')
     statisticalMethod: str = Field(min_length=1, description='Statistical method used to calculate the association')
@@ -126,7 +126,7 @@ class EvidenceEncore(DatasetModel):
     targetId: Annotated[str, Reference('target', 'id')] = Field(
         pattern=ENSEMBL_GENE_ID, description='Open Targets target identifier'
     )
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     evidenceDate: str = Field(pattern=ISO_DATE, description='Earliest data for the evidence')
     score: float = Field(
         ge=0.0,

@@ -157,7 +157,7 @@ def test_evidence_columns_and_values(tmp_path: Path) -> None:
                 {'id': 'MP:0000001', 'label': 'mp one'},
                 {'id': 'MP:0000002', 'label': 'mp two'},
             ],
-            'diseaseModelAssociatedHumanPhenotypes': [{'id': 'HP:0000001', 'label': 'hp one'}],
+            'diseaseModelAssociatedHumanPhenotypes': [{'id': 'HP_0000001', 'label': 'hp one'}],
             'literature': ['111'],
             'biologicalModelId': 'MGI:1',
         }
@@ -198,9 +198,9 @@ def test_hp_terms_distinct(tmp_path: Path) -> None:
     )
     assert raw['diseaseModelAssociatedHumanPhenotypes'].to_list() == [
         [
-            {'id': 'HP:0000001', 'label': 'hp one'},
-            {'id': 'HP:0000001', 'label': 'hp one alias'},
-            {'id': 'HP:0000003', 'label': 'hp three'},
+            {'id': 'HP_0000001', 'label': 'hp one'},
+            {'id': 'HP_0000001', 'label': 'hp one alias'},
+            {'id': 'HP_0000003', 'label': 'hp three'},
         ]
     ]
     assert raw['diseaseModelAssociatedModelPhenotypes'].to_list() == [
@@ -491,8 +491,10 @@ def _normalise(value: object) -> object:
 
 MP1 = {'id': 'MP:0000001', 'label': 'mp one'}
 MP2 = {'id': 'MP:0000002', 'label': 'mp two'}
-HP1 = {'id': 'HP:0000001', 'label': 'hp one'}
-HP3 = {'id': 'HP:0000003', 'label': 'hp three'}
+#: The one deliberate divergence from the spark rows: human phenotype ids are written `HP_`, as in
+#: `disease_hpo`, where spark wrote IMPC's `HP:`.
+HP1 = {'id': 'HP_0000001', 'label': 'hp one'}
+HP3 = {'id': 'HP_0000003', 'label': 'hp three'}
 CF = ('involves: 129', 'Cftr<tm1>/Cftr<tm1>', 'Cystic fibrosis', 64.65, 'Cftr', 'ENSMUSG1')
 #: Parsed rows for the mixed inputs, captured from the removed pyspark implementation, lists sorted.
 MIXED_INPUTS_BASELINE = [

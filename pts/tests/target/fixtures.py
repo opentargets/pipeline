@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -185,6 +186,13 @@ def write_core_dump(path: Path) -> str:
     return write_dump(path, tables, release_116_ddl(CORE_ROWS))
 
 
+def _go_terms(path: Path, annotations: str) -> str:
+    """`output/go` with every GO id of the `annotations`."""
+    path.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame({'id': sorted(set(re.findall(r'GO:\d+', annotations)))}).write_parquet(path / 'go.parquet')
+    return str(path)
+
+
 def _gz(path: Path, text: str) -> str:
     path.write_bytes(gzip.compress(text.encode()))
     return str(path)
@@ -299,6 +307,7 @@ def write_inputs(path: Path) -> dict[str, str]:
             _write(path / 'ensembl.tsv', 'URS1\tENSEMBL\tENST1\t9606\tlncRNA\tENSG00000000002.1\n')
         ),
         'gene_ontology_eco_lookup': _gz(path / 'goa_human_eco.gpa.gz', f'!gpa-version: 1.1\n{gpa}\n'),
+        'go': _go_terms(path / 'go', f'{gaf}\n{rna_gaf}'),
         'hallmarks': _gz(
             path / 'cosmic-hallmarks.tsv.gz',
             'GENE_SYMBOL\tCELL_TYPE\tPUBMED_PMID\tHALLMARK\tIMPACT\tDESCRIPTION\tCELL_LINE\r\n'

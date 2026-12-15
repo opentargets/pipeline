@@ -3,7 +3,14 @@
 import polars as pl
 import pytest
 
-from pts.transformers.drug_warning import ORDER_BY, _deduplicate_warnings, process_drug_warnings
+from pts.transformers.drug_warning import (
+    ORDER_BY,
+    _deduplicate_warnings,
+    process_drug_warnings,
+    resolve_warning_diseases,
+)
+from pts.transformers.ontoma_lut.build import build_lut, disease_id_lut, disease_label_lut
+from tests.clinical_mira.mapping_fixtures import DISEASE
 
 REFERENCE_SCHEMA = pl.Struct({'id': pl.String, 'source': pl.String, 'url': pl.String})
 
@@ -73,7 +80,8 @@ class TestProcessDrugWarnings:
         assert w['description'] == 'bad things'
         assert w['year'] == 2009
         assert w['efoTerm'] == 'term'
-        assert w['efoId'] == 'EFO_1'
+        assert w['efoIdFromSource'] == 'EFO_1'
+        assert 'efoId' not in w
         assert w['efoIdForWarningClass'] == 'EFO_2'
 
     def test_year_is_int32(self, tables: dict) -> None:
@@ -223,3 +231,22 @@ class TestOrderIsDeterministic:
                 'hierarchy': tables['hierarchy'].sample(fraction=1.0, shuffle=True, seed=seed),
             }
             assert _deduplicate_warnings(process_drug_warnings(**shuffled)).equals(baseline)
+
+
+def test_resolve_warning_diseases_resolves_each_id_with_its_label() -> None:
+    warnings = pl.DataFrame(
+        {
+            'id': [1, 2, 3],
+            'efoTerm': ['CF', 'Cystic fibrosis', 'dead'],
+            'efoIdFromSource': ['OMIM:219700', 'EFO:9999999', 'PATO:0001422'],
+            'toxicityClass': ['hepatotoxicity', 'Cystic Fibrosis', None],
+            'efoIdForWarningClass': ['EFO:9999998', 'MONDO:0009061', None],
+        }
+    )
+    resolved = resolve_warning_diseases(
+        warnings, build_lut([disease_id_lut(DISEASE)]).lazy(), build_lut([disease_label_lut(DISEASE)]).lazy()
+    )
+    assert resolved.columns == ['id', 'efoTerm', 'efoIdFromSource', 'efoId', 'toxicityClass', 'efoIdForWarningClass']
+    assert resolved['efoIdFromSource'].equals(warnings['efoIdFromSource'])
+    assert resolved['efoId'].to_list() == ['MONDO_0009061', 'MONDO_0009061', None]
+    assert resolved['efoIdForWarningClass'].to_list() == [None, 'MONDO_0009061', None]

@@ -70,14 +70,14 @@ class EvidenceEuropepmc(DatasetModel):
         'score': 0.03,
     }
 
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(
         pattern=ENSEMBL_GENE_ID,
         description=('Ensembl gene identifier of the target recognised by Europe PMC text mining'),
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
     datasourceId: Annotated[Literal['europepmc'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['literature'], enum_of(Datatype)] = Field(description='Type of the evidence')
     resourceScore: float = Field(

@@ -48,4 +48,6 @@ def cosmic(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination, model=EvidenceCancerGeneCensus)
+    # COSMIC gives a disease id only to evidence it could not map to a disease, which all fails validation,
+    # so the column is null throughout the valid evidence; the failed evidence keeps it.
+    write_evidence(evidence, destination, model=EvidenceCancerGeneCensus, drop=['diseaseFromSourceId'])
