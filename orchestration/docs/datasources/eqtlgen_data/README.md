@@ -77,6 +77,10 @@ The credible sets follow the gentropy `StudyLocus` schema of the time (`finemapp
 
 ## Changelog
 
+### 2026-12-14
+
+* New run `gs://eqtlgen_data/prod/20261214T115319/` of the DAG `eqtlgen_ingestion`, at gentropy commit `529e30f5` ([opentargets/gentropy#1373](https://github.com/opentargets/gentropy/pull/1373)): the studies are European, with `ldPopulationStructure` `nfe`, so PTS can take gnomAD allele frequencies and rescale the `single_cell_eqtl` effects. The credible sets are those of `20261103T135048`. `pis` reads this run. See [its README](eqtlgen_ingestion/README.md).
+
 ### 2026-11-03
 
 * Copied the release from the top level of `gs://eqtlgen_data` into the run folder `gs://eqtlgen_data/prod/20260326T115635/`. `pis` reads the run folder. `raw_data/` stays at the top level, as the input of the next ingestion.
