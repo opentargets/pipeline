@@ -18,6 +18,10 @@
 			"path": "pos"
 		},
 		{
+			"name": "api",
+			"path": "api"
+		},
+		{
 			"name": "pipeline (root)",
 			"path": "."
 		}

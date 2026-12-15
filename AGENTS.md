@@ -11,10 +11,13 @@ It holds five independent Python packages, each with its own `pyproject.toml`,
   ClickHouse, OpenSearch and BigQuery, and publishes it (GCS, FTP, AWS, tarballs, Croissant
   descriptor). It runs from an image against running servers.
 - **`datamodels`** holds the dataset models (`ot_datamodels`). It is a library with no image; a change
-  there bumps and tests pts and pos too.
+  there bumps and tests pts, pos and api too.
+
+It also holds one Rust package, **`api`**: the Platform GraphQL API, with its own `Cargo.toml`,
+`Cargo.lock` and `Dockerfile`, built as two images (`api`, `api-ppp`).
 
 Before changing a package, read its own `AGENTS.md` (`pis/`, `pts/`, `orchestration/`,
-`pos/`, `datamodels/`).
+`pos/`, `datamodels/`, `api/`).
 
 ## Commands
 
@@ -22,7 +25,7 @@ Before changing a package, read its own `AGENTS.md` (`pis/`, `pts/`, `orchestrat
 package suffix (`make test-pts`). Run `make dev` first: it installs every package's dev
 dependencies and the `prek` pre-commit hook. `make lint` runs `ruff check` and
 `ty check`, after checking ruff, ty and uv are pinned to one version everywhere and
-pts, pos and datamodels lock one polars.
+pts, pos and datamodels lock one polars; for `api` it runs rustfmt and clippy (see `api/AGENTS.md`).
 
 Run a package from inside its own directory; there is no root `pyproject.toml`:
 
@@ -75,7 +78,8 @@ same folder):
 
 ## Releases
 
-Versions are per package, and tags name the package (`pts@v26.12.0rc48`).
+Versions are per package, and tags name the package (`pts@v26.12.0rc48`). `api` writes
+its version as SemVer in `Cargo.toml` and is tagged in that form (`api@v27.3.0-rc.1`).
 
 - **rc versions come from CI.** `.github/workflows/bump.yaml` runs `scripts/pr.py` on
   every push to `main`: it bumps each package changed since its last tag, commits,

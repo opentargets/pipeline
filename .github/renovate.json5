@@ -12,7 +12,7 @@
   dependencyDashboard: {
     enabled: false,
   },
-  enabledManagers: ['pep621', 'github-actions', 'dockerfile', 'pre-commit', 'custom.regex'],
+  enabledManagers: ['pep621', 'cargo', 'github-actions', 'dockerfile', 'pre-commit', 'custom.regex'],
   'pre-commit': {
     enabled: true,
   },
@@ -39,6 +39,15 @@
       matchStrings: ['UV_VERSION="(?<currentValue>[^"]+)"'],
       depNameTemplate: 'astral-sh/uv',
       datasourceTemplate: 'github-releases',
+    },
+    {
+      customType: 'regex',
+      description: 'Rust toolchain pinned by api',
+      managerFilePatterns: ['/^api/rust-toolchain\\.toml$/', '/^api/Cargo\\.toml$/'],
+      matchStrings: ['channel = "(?<currentValue>\\d+\\.\\d+\\.\\d+)"', 'rust-version = "(?<currentValue>\\d+\\.\\d+\\.\\d+)"'],
+      depNameTemplate: 'rust',
+      packageNameTemplate: 'rust-lang/rust',
+      datasourceTemplate: 'github-tags',
     },
     {
       customType: 'regex',
@@ -98,6 +107,17 @@
       matchFileNames: ['pos/**'],
       commitMessagePrefix: 'pos:',
       additionalBranchPrefix: 'pos-',
+    },
+    {
+      matchFileNames: ['api/**'],
+      commitMessagePrefix: 'api:',
+      additionalBranchPrefix: 'api-',
+    },
+    // the toolchain, the MSRV and the rust image move together
+    {
+      matchFileNames: ['api/**'],
+      matchPackageNames: ['rust'],
+      groupName: 'rust toolchain',
     },
     // pts and pos lock ot-datamodels' requirements: relock them on these PRs
     {
