@@ -59,12 +59,14 @@ def get_next_version(package: str, current: Version, versions: list[Version]) ->
         if v.pre and v.pre[0] == 'rc':
             latest_rc = max(latest_rc, v.pre[1])
     next_version = Version(f'{current.base_version}rc{latest_rc + 1}')
+    manifest = 'Cargo.toml and Cargo.lock' if package in CARGO_PACKAGES else 'pyproject.toml'
     if next_version < current:
-        bail(f'{next_version} < current {current}, check pyproject.toml')
+        bail(f'{format_version(package, next_version)} < current {format_version(package, current)}, check {manifest}')
     if next_version == current:
+        fix = format_version(package, Version(f'{current.base_version}rc{latest_rc}'))
         bail(
-            f'{package} is already at {current} but tag {package}@v{current} does not exist; '
-            f'set the version to {current.base_version}rc{latest_rc} in pyproject.toml'
+            f'{package} is already at {format_version(package, current)} but its tag does not exist; '
+            f'set the version to {fix} in {manifest}'
         )
     return next_version
 

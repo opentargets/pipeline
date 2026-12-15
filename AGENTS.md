@@ -85,7 +85,7 @@ its version as SemVer in `Cargo.toml` and is tagged in that form (`api@v27.3.0-r
   every push to `main`: it bumps each package changed since its last tag, commits,
   tags and pushes, and the tag builds the image. Merging a PR is how an rc is cut.
 - **A dev image comes from a dev version.** On a feature branch, set one with
-  `uv --directory <package> version <base>.dev<N>` (`scripts/tag.py` builds only dev
+  `uv --directory <package> version <base>.dev<N>` (for `api`, see `api/AGENTS.md`; `scripts/tag.py` builds only dev
   versions off `main`), then run `make build` inside the package directory. It pushes
   a `<package>@v<version>.<branch>.<sha>` tag, and `.github/workflows/tag.yaml` builds
   and publishes the image.
