@@ -171,8 +171,52 @@ jobs:
       - name: clippy
         run: cargo clippy --locked --all-targets --features product-${{ matrix.product }} -- -D warnings
 
+      - name: Start ClickHouse # as for pos
+        run: |
+          docker run -d --name clickhouse -p 8123:8123 -e CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:26.8.2.7
+          for _ in $(seq 60); do
+            curl -sf http://localhost:8123/ping && exit 0
+            sleep 1
+          done
+          docker logs clickhouse
+          exit 1
+
+      - name: Start OpenSearch # as for pos
+        run: |
+          docker run -d --name opensearch -p 9200:9200 \
+            -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true -e DISABLE_INSTALL_DEMO_CONFIG=true \
+            -e OPENSEARCH_JAVA_OPTS='-Xms512m -Xmx512m' \
+            opensearchproject/opensearch:3.5.0
+          for _ in $(seq 120); do
+            curl -sf 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s' && exit 0
+            sleep 1
+          done
+          docker logs opensearch
+          exit 1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
+
+      - name: pos test bed
+        working-directory: pos
+        run: |
+          uv run --locked pos-ddl --create --product ${{ matrix.product }} --rows 30 > "$RUNNER_TEMP/contract.sql"
+          uv run --locked pos-ddl --indices --product ${{ matrix.product }} > "$RUNNER_TEMP/contract.json"
+
       - name: Run tests
+        env:
+          API_CONTRACT_REQUIRE: '1'
+          API_CONTRACT_SQL: ${{ runner.temp }}/contract.sql
+          API_CONTRACT_INDICES: ${{ runner.temp }}/contract.json
         run: cargo test --locked --features product-${{ matrix.product }}
+
+      - name: Check the contract queries are up to date
+        run: |
+          scripts/generate-contract-queries.sh ${{ matrix.product }}
+          git diff --exit-code -- tests/contract/queries \
+            || { echo "::error::api/tests/contract/queries is out of date. Run bash api/scripts/generate-contract-queries.sh and commit the result."; exit 1; }
 
       - name: Check schema.graphql is up to date
         if: matrix.product == 'platform'

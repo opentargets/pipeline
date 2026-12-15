@@ -35,6 +35,24 @@ appear without a code change and would fail every PR; `.github/workflows/api.yam
 weekly (with a trivy scan of the runtime base image) and on every push to `api/` on the base branch.
 That push also saves the Rust caches, which PRs only restore.
 
+## Contract tests
+
+`tests/contract.rs` runs the API against pos's own test bed, so the API and pos share one DDL path:
+`pos-ddl --create --product P --rows 30` (every served view, generated rows, dictionaries) and
+`pos-ddl --indices --product P` (the OpenSearch indices, empty). It replaces the database
+`<product>9901` and its indices, then runs every query in `tests/contract/queries/<product>/`
+with every id `id-0`, which the fixture rows give each view.
+
+- The GraphQL errors are compared with `tests/contract/known_errors/<product>.txt`, a ratchet: a
+  new error fails, and so does a listed error that no longer happens. Fixing a group removes its
+  lines; a root field's fix can uncover errors in fields below it, which then join the list.
+  `API_CONTRACT_BLESS=1` rewrites the list from the current errors.
+- `make contract-api` (root) runs both products against ClickHouse on `:8123` and OpenSearch on
+  `:9200`, the versions CI uses. CI's `Test api (<product>)` starts both and requires the test.
+- The queries are generated from each product's schema by
+  `bash api/scripts/generate-contract-queries.sh` (`tests/contract/generate_queries.py`, ported
+  from upstream's `pos-phase5`); CI fails when they are stale.
+
 ## Versions and images
 
 The version lives in `Cargo.toml` as SemVer, on the pipeline's release base, in one of three forms:

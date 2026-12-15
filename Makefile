@@ -46,6 +46,20 @@ test-%: dev-%
 	@cd $* && uv run --frozen pytest -rxs
 	@echo "tests completed for $*"
 
+CONTRACT_DIR := $(CURDIR)/api/target/contract
+CONTRACT_ROWS ?= 30
+
+contract-api:  ## Run api's contract tests on pos's test bed: needs ClickHouse :8123 and OpenSearch :9200
+	@mkdir -p $(CONTRACT_DIR)
+	@for p in platform ppp; do \
+		(cd pos && uv run --frozen pos-ddl --create --product $$p --rows $(CONTRACT_ROWS)) > $(CONTRACT_DIR)/$$p.sql \
+		&& (cd pos && uv run --frozen pos-ddl --indices --product $$p) > $(CONTRACT_DIR)/$$p.json \
+		&& (cd api && API_CONTRACT_REQUIRE=1 API_CONTRACT_SQL=$(CONTRACT_DIR)/$$p.sql \
+			API_CONTRACT_INDICES=$(CONTRACT_DIR)/$$p.json cargo test --locked --features product-$$p --test contract) \
+		|| exit 1; \
+	done
+	@echo "contract tests completed for api"
+
 test-api: dev-api
 	@cd api && cargo test --locked --features product-platform && cargo test --locked --features product-ppp
 	@echo "tests completed for api"
