@@ -1,5 +1,6 @@
 """Credible set QC runs per source; validation, with the cross-set QC, and annotation run over every source."""
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -292,8 +293,12 @@ def test_every_task_reading_the_credible_sets_has_a_contract_test() -> None:
 
 @pytest.mark.parametrize('consumer', sorted(CONSUMER_TEST))
 def test_the_tests_of_a_credible_set_reader_build_its_input_as_the_producers_write_it(consumer: str) -> None:
-    test_module = Path(__file__).parent / CONSUMER_TEST[consumer]
-    assert 'tests.credible_set_fixtures import' in test_module.read_text(), consumer
+    tests = Path(__file__).parent
+    text = (tests / CONSUMER_TEST[consumer]).read_text()
+    # a shared fixtures module the test imports may build the input for it
+    helpers = re.findall(r'^from tests\.(\w+) import', text, flags=re.MULTILINE)
+    texts = [text, *((tests / f'{helper}.py').read_text() for helper in helpers)]
+    assert any('tests.credible_set_fixtures import' in t for t in texts), consumer
 
 
 def test_every_credible_set_task_runs_an_entry_point_the_package_exports() -> None:

@@ -89,6 +89,26 @@ gcloud secrets add-iam-policy-binding pos-aws-credentials --project open-targets
   --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
 ```
 
+### Hugging Face bot token (prod)
+
+The pos `huggingface` step publishes the Platform L2G model as the Hub user `OpenTargetsBot`, an
+administrator of the `opentargets` organisation. Its fine-grained token has write access to the
+organisation's repositories and lives in the secret `pos-huggingface`. The `release` DAG mounts it
+(`huggingface_secret` in `release.yaml`) at `huggingface_token_path` and sets `HF_TOKEN_PATH` to it; by
+hand, set `HF_TOKEN`. The release account reads the secret to mount it:
+
+```sh
+gcloud secrets create pos-huggingface --project open-targets-eu-dev \
+  --replication-policy automatic --labels=owner=pos,tool=pos,purpose=huggingface
+printf %s "<token>" | gcloud secrets versions add pos-huggingface --project open-targets-eu-dev \
+  --data-file=-
+gcloud secrets add-iam-policy-binding pos-huggingface --project open-targets-eu-dev \
+  --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
+```
+
+Rotate the token on the Hub, then add it as a new secret version. Accounts and tokens are created in
+the Hub web interface.
+
 ### Pipeline-runs writes (prod, apply when publishing is approved)
 
 A release writes `disk_images/` and overwrites `manifest.json` under `release_uri`, so
@@ -230,8 +250,11 @@ The unified pipeline triggers this DAG at the end when `release_candidate: true`
 
 DAG `release`, params `release_uri` and `scratch` (default false). It reads the
 hand-off, restores the disks from the snapshots and runs the hand-off's own pos image:
-`tarballs`, `gcs_sync`, `aws_sync`, `bigquery`, then the manifest last. `aws_sync` is
-skipped in scratch mode and for PPP; `bigquery` is skipped for PPP.
+`tarballs`, `gcs_sync`, `aws_sync`, `bigquery`, `huggingface` (after both syncs), then the
+manifest last. `aws_sync` is skipped in scratch mode and for PPP; `bigquery` and `huggingface` are
+skipped for PPP. In scratch mode `huggingface` publishes to the private
+`opentargets/locus_to_gene_scratch`. The candidate's pos must have the `huggingface` step: an older
+candidate fails at it and holds the manifest.
 
 `scratch=true` requires the candidate's `pos_version` >= `26.12.0rc6` and writes only to:
 

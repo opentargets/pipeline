@@ -35,6 +35,8 @@ class ReleaseConfig(BaseModel):
     aws_secret: str
     aws_credentials_path: str
     scratch_min_pos_version: str
+    huggingface_secret: str
+    huggingface_token_path: str
 
     def __init__(self, **data: Any) -> None:
         """Load ``release.yaml``; keyword arguments override its values."""

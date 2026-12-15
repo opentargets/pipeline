@@ -19,6 +19,8 @@ PRODUCTS: dict[str, dict[str, str]] = {
         'bigquery_dataset': 'platform',
         'bigquery_staging_dataset': 'platform_staging',
         'bigquery_location': 'eu',
+        'huggingface_repo': 'opentargets/locus_to_gene',
+        'huggingface_base_branch': 'main',
     },
     'ppp': {
         'release_gcs_bucket': 'gs://open-targets-ppp-data-releases',
@@ -35,6 +37,8 @@ SCRATCH_PRODUCTS: dict[str, dict[str, str]] = {
         'bigquery_dataset': 'platform_scratch',
         'bigquery_staging_dataset': 'platform_scratch_staging',
         'bigquery_location': 'eu',
+        'huggingface_repo': 'opentargets/locus_to_gene_scratch',
+        'huggingface_base_branch': 'main',
     },
     'ppp': {
         'release_gcs_bucket': f'{SCRATCH_BUCKET}/ppp',
