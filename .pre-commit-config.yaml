@@ -4,6 +4,7 @@ repos:
     rev: v0.17.6
     hooks:
       - id: ruff-check
+        exclude: ^api/ # upstream's benchmark script, outside the shared ruff rules
 
   - repo: https://github.com/astral-sh/ty-pre-commit
     rev: v0.0.115
