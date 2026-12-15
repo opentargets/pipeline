@@ -240,3 +240,48 @@ def map_entities(
         .drop(cs.starts_with(w.prefix))
         .unique(maintain_order=True)
     )
+
+
+def resolve_disease_id(
+    lf: pl.LazyFrame,
+    id_lut: pl.LazyFrame,
+    label_lut: pl.LazyFrame,
+    result_col_name: str,
+    id_col_name: str,
+    label_col_name: str,
+) -> pl.LazyFrame:
+    """Resolve a source's disease id, with its label, to the one disease it names.
+
+    The id is mapped with the id lookup table, which also knows obsolete ids and cross-references and
+    takes either `:` or `_` as separator. Only an id that finds nothing falls back to the label, mapped
+    with the label lookup table, acronym-only matches dropped. The result is kept when it names exactly
+    one disease, and is null otherwise. Unlike `map_entities`, rows are never collapsed.
+
+    Args:
+        lf: Frame holding the disease ids and labels.
+        id_lut: Disease id lookup table, as `read_entity_lut` returns it.
+        label_lut: Disease label lookup table, as `read_entity_lut` returns it.
+        result_col_name: Column for the resolved id; replaced in place when already present, e.g. the id column.
+        id_col_name: Column holding the source's disease id.
+        label_col_name: Column holding the source's disease label.
+
+    Returns:
+        `lf` with the resolved id.
+    """
+    w = temporary_prefix(lf.collect_schema().names())
+    names = ('id', 'label', 'by_id', 'by_label', 'result')
+    entity_id, entity_label, by_id, by_label, result = (f'{w}{name}' for name in names)
+    keyed = lf.with_columns(pl.col(id_col_name).alias(entity_id), pl.col(label_col_name).alias(entity_label))
+    pairs = keyed.select(entity_id, entity_label).unique()
+    pairs = map_entities(pairs, id_lut, by_id, entity_id, 'id', type_col=pl.lit('DS'))
+    pairs = map_entities(
+        pairs, label_lut, by_label, entity_label, 'label', type_col=pl.lit('DS'), include_entity_source=True
+    )
+    ids = pl.coalesce(pl.col(by_id), non_acronym_ids(pl.col(by_label)))
+    resolved = pairs.select(entity_id, entity_label, pl.when(ids.list.len() == 1).then(ids.list.first()).alias(result))
+    return (
+        keyed
+        .join(resolved, on=[entity_id, entity_label], how='left', nulls_equal=True, maintain_order='left')
+        .with_columns(pl.col(result).alias(result_col_name))
+        .drop(cs.starts_with(w))
+    )

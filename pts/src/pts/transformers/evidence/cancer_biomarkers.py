@@ -226,12 +226,13 @@ def _enrich(
         .join(drugs, on='drug', how='left', maintain_order='left')
         .with_columns(
             drug=initcap(drug),
-            variantId=pl.col('gDNA').map_elements(get_variant_id, return_dtype=pl.String, skip_nulls=True),
+            # not checked against the variant index: the biomarker's variant as the source describes it
+            variantFromSourceId=pl.col('gDNA').map_elements(get_variant_id, return_dtype=pl.String, skip_nulls=True),
             geneExpressionId=_gene_expression_id(),
         )
         .with_columns(
             geneticVariation=pl.when(pl.col('alteration_type') != 'EXPR').then(
-                pl.struct('functionalConsequenceId', id='variantId', name='alteration')
+                pl.struct('functionalConsequenceId', 'variantFromSourceId', name='alteration')
             ),
             geneExpression=pl.when(pl.col('alteration_type') == 'EXPR').then(
                 pl.struct(id='geneExpressionId', name='alteration')

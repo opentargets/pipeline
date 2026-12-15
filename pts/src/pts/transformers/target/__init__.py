@@ -19,7 +19,7 @@ from pts.task_outputs import writes
 from pts.transformers.target import chembl_class, constraint, go, hallmarks, hgnc, hpa, ncbi, reactome, uniprot
 from pts.transformers.target.assemble import assemble
 from pts.transformers.target.ensembl import build_ensembl
-from pts.transformers.utils.dataset import write_dataset
+from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.ensembl import CoreDump
 
 
@@ -61,6 +61,7 @@ def target(
         go.read_tsv(source['gene_ontology_rna_lookup']),
         go.read_tsv(source['gene_ontology_eco_lookup'], comment_prefix='!'),
         ensembl,
+        scan_dataset(source['go']).select('id').collect()['id'],
     )
 
     logger.info('building hallmarks, ncbi, hpa')

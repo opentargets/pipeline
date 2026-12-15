@@ -39,6 +39,7 @@ from pts.transformers.clinical_mira.ttd_curation import apply_ttd_curation, know
 from pts.transformers.ontoma_lut.build import DISEASE_COLUMNS, DRUG_COLUMNS
 from pts.transformers.utils import OBSOLETE_ID_COLUMNS, obsolete_id_map, resolve_obsolete_ids
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
+from pts.transformers.utils.disease_mapping import read_entity_lut, resolve_disease_id
 from pts.transformers.utils.quality_flags import flag_rows
 
 CHEMBL_SCHEMA_NAME = 'public'
@@ -266,6 +267,11 @@ def clinical_report(
             provider=ClinicalProvider.EMA.value,
         )
         .pipe(validate_disease, disease_index=disease_index.select('id', 'obsoleteTerms'))
+        .pipe(
+            resolve_side_effects,
+            id_lut=read_entity_lut(str(source['ontoma_disease_id_lut'])),
+            label_lut=read_entity_lut(str(source['ontoma_disease_label_lut'])),
+        )
         .pipe(create_title)
         .pipe(flag_null_diseases)
         .pipe(flag_null_drugs)
@@ -526,6 +532,50 @@ def order_output_columns(reports: pl.DataFrame) -> pl.DataFrame:
     if extra:
         raise ValueError(f'columns not in output/clinical_report: {extra}')
     return reports.select(OUTPUT_COLUMNS)
+
+
+def resolve_side_effects(reports: ClinicalReport, id_lut: pl.LazyFrame, label_lut: pl.LazyFrame) -> ClinicalReport:
+    """Add to each side effect its `diseaseId`, a disease of the disease index.
+
+    ChEMBL's drug warnings give the side effects obsolete and non-EFO ids. Each `diseaseFromSourceId` is
+    resolved with its `diseaseFromSource` by :func:`resolve_disease_id`; one that does not resolve to exactly
+    one disease is kept with a null `diseaseId`.
+
+    Args:
+        reports: the reports, their side effects with `diseaseFromSource` and `diseaseFromSourceId`.
+        id_lut: OnToma disease id lookup table.
+        label_lut: OnToma disease label lookup table.
+
+    Returns:
+        ClinicalReport with the side effects resolved.
+    """
+    if reports.df['sideEffects'].null_count() == reports.df.height:
+        return reports
+    df = reports.df.with_row_index('__row')
+    entries = (
+        df
+        .select('__row', 'sideEffects')
+        .explode('sideEffects')
+        .drop_nulls('sideEffects')
+        .unnest('sideEffects')
+        .select('__row', 'diseaseFromSource', 'diseaseFromSourceId')
+    )
+    resolved = resolve_disease_id(
+        entries.lazy(), id_lut, label_lut, 'diseaseId', 'diseaseFromSourceId', 'diseaseFromSource'
+    ).collect()
+    unresolved = resolved['diseaseId'].null_count() - entries['diseaseFromSourceId'].null_count()
+    logger.info(f'side effects: {unresolved} source disease ids did not resolve to one disease')
+    side_effects = resolved.group_by('__row').agg(
+        pl.struct('diseaseFromSource', 'diseaseFromSourceId', 'diseaseId').unique(maintain_order=True).alias('__se')
+    )
+    return ClinicalReport(
+        df=(
+            df
+            .join(side_effects, on='__row', how='left', maintain_order='left')
+            .with_columns(pl.col('__se').alias('sideEffects'))
+            .select(reports.df.columns)
+        )
+    )
 
 
 def validate_disease(reports: ClinicalReport, disease_index: pl.DataFrame) -> ClinicalReport:

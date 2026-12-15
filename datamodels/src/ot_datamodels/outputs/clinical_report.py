@@ -65,10 +65,17 @@ class TrialLiterature(StructModel):
 class SideEffects(StructModel):
     """`sideEffects[]`."""
 
-    diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
-        pattern=ONTOLOGY_ID, description='Open Targets disease identifier for the side effect'
-    )
     diseaseFromSource: str = Field(min_length=1, description='Side effect disease name as reported in the source')
+    diseaseFromSourceId: str | None = Field(
+        min_length=1, description='Side effect disease identifier as reported in the source'
+    )
+    diseaseId: Annotated[str, Reference('disease', 'id')] | None = Field(
+        pattern=ONTOLOGY_ID,
+        description=(
+            'Open Targets disease identifier for the side effect: diseaseFromSourceId, with diseaseFromSource, '
+            'mapped to the disease index; null when it does not map to exactly one disease'
+        ),
+    )
 
 
 class ClinicalReport(DatasetModel):
@@ -105,7 +112,9 @@ class ClinicalReport(DatasetModel):
         'trialSponsor': {'agencyClass': 'NIH', 'name': 'National Center for Research Resources (NCRR)'},
         'diseases': [{'diseaseFromSource': 'infection', 'diseaseId': 'EFO_0000544'}],
         'trialLiterature': [{'id': '37261916', 'type': 'DERIVED'}],
-        'sideEffects': [{'diseaseId': 'EFO_0009658', 'diseaseFromSource': 'adverse effect'}],
+        'sideEffects': [
+            {'diseaseFromSource': 'adverse effect', 'diseaseFromSourceId': 'EFO:0009658', 'diseaseId': 'EFO_0009658'}
+        ],
         'trialPhase': 'PHASE1/PHASE2',
         'trialWhyStopped': 'Replaced by another study.',
         'trialStudyType': 'INTERVENTIONAL',

@@ -8,7 +8,7 @@ import pytest
 from pts.schemas.ontoma_lut import ENTITY_LUT, RAW_ENTITY_LUT
 from pts.transformers.evidence.utils.ontology import add_efo_mapping
 from pts.transformers.ontoma_lut.build import build_lut
-from pts.transformers.utils.disease_mapping import map_entities
+from pts.transformers.utils.disease_mapping import map_entities, resolve_disease_id
 from pts.transformers.utils.disease_mapping.mapping import non_acronym_ids, read_entity_lut
 from pts.transformers.utils.disease_mapping.normalise import normalise_symbol, normalise_term
 from pts.transformers.utils.disease_mapping.query import spelling_variant
@@ -390,3 +390,45 @@ def test_spelling_variant_removes_brackets_after_text(label: str, expected: str)
 
 def test_spelling_variants_are_only_tried_when_the_label_finds_nothing() -> None:
     assert _map_variants(['anaemia', None, 'unknown disease'], spelling_variants=True) == [['EFO_BRITISH'], None, None]
+
+
+def _resolve(rows: list[tuple[str | None, str | None, int]]) -> pl.DataFrame:
+    df = pl.DataFrame(rows, schema={'id': pl.String, 'label': pl.String, 'n': pl.Int64}, orient='row')
+    return resolve_disease_id(df.lazy(), ID_LUT.lazy(), LABEL_LUT.lazy(), 'id', 'id', 'label').collect()
+
+
+def test_resolve_disease_id_takes_the_id_first_then_the_label() -> None:
+    assert _resolve([
+        ('MONDO_0009061', 'anything', 1),  # current id
+        ('ORPHANET:558', None, 2),  # cross-reference, either separator
+        ('ORPHANET_558', 'Cystic Fibrosis', 3),  # an id that maps wins over the label
+        ('EFO:9999999', 'Cystic Fibrosis', 4),  # an id that maps nothing falls back to the label
+        ('EFO:9999999', 'unknown disease', 5),
+        (None, None, 6),
+    ]).rows() == [
+        ('MONDO_0009061', 'anything', 1),
+        ('MONDO_0007947', None, 2),
+        ('MONDO_0007947', 'Cystic Fibrosis', 3),
+        ('MONDO_0009061', 'Cystic Fibrosis', 4),
+        (None, 'unknown disease', 5),
+        (None, None, 6),
+    ]
+
+
+def test_resolve_disease_id_nulls_a_label_naming_several_diseases() -> None:
+    assert _resolve([(None, 'ALS', 1)])['id'].to_list() == [None]
+
+
+def test_resolve_disease_id_drops_acronym_matches() -> None:
+    label_lut = _lut([('label', 'DS', normalise_symbol('ALS'), [('MONDO_0004976', 'exact_synonym')])]).with_columns(
+        pl.col('entityIds').list.eval(pl.element().struct.with_fields(pl.lit(True).alias('isAcronym')))
+    )
+    df = pl.DataFrame({'id': [None], 'label': ['ALS']}, schema={'id': pl.String, 'label': pl.String})
+    resolved = resolve_disease_id(df.lazy(), ID_LUT.lazy(), label_lut.lazy(), 'diseaseId', 'id', 'label').collect()
+    assert resolved.rows() == [(None, 'ALS', None)]
+
+
+def test_resolve_disease_id_keeps_every_row_and_column() -> None:
+    resolved = _resolve([('MONDO:0009061', 'x', 1), ('MONDO:0009061', 'x', 1), ('EFO:9999999', None, 2)])
+    assert resolved.columns == ['id', 'label', 'n']
+    assert resolved.rows() == [('MONDO_0009061', 'x', 1), ('MONDO_0009061', 'x', 1), (None, None, 2)]

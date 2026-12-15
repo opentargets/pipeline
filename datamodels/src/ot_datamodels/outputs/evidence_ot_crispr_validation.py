@@ -97,14 +97,14 @@ class EvidenceOtCrisprValidation(DatasetModel):
     assessments: list[str] = Field(description='Short name of the assay')
     biomarkerList: list[Biomarker] = Field(description='List of biomarkers associated with the biological model')
     datasourceId: Annotated[Literal['ot_crispr_validation'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['ot_validation_lab'], enum_of(Datatype)] = Field(description='Type of the evidence')
     diseaseCellLines: list[DiseaseCellLines] = Field(description='Cancer cell lines used to generate evidence')
     diseaseFromSource: str = Field(min_length=1, description='Disease label from the original source')
     primaryProjectHit: bool = Field(description='If a given target was found to be a hit in the primary project')
     primaryProjectId: str = Field(min_length=1, description='Open Targets project identifier of the primary project')
-    projectId: str = Field(min_length=1, description='The identifer of the project that generated the data')
+    projectId: str = Field(min_length=1, description='The identifier of the project that generated the data')
     releaseDate: str = Field(pattern=ISO_DATE, description="Date of the release of the data in a 'YYYY-MM-DD' format")
     releaseVersion: str = Field(min_length=1, description='Open Targets data release version')
     resourceScore: float = Field(
@@ -118,7 +118,7 @@ class EvidenceOtCrisprValidation(DatasetModel):
     targetId: Annotated[str, Reference('target', 'id')] = Field(
         pattern=ENSEMBL_GENE_ID, description='Open Targets target identifier'
     )
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     evidenceDate: str = Field(pattern=ISO_DATE, description='Earliest data for the evidence')
     score: float = Field(
         ge=0.0, le=1.0, description=('Score of the evidence reflecting the strength of the disease/target relationship')

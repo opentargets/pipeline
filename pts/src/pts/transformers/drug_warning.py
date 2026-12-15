@@ -17,6 +17,7 @@ from pts.schemas.dataset.conform import conform
 from pts.task_outputs import writes
 from pts.transformers.utils import OBSOLETE_ID_COLUMNS, add_parent_chembl_ids, obsolete_id_map
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
+from pts.transformers.utils.disease_mapping import read_entity_lut, resolve_disease_id
 
 SCHEMA_NAME = 'public'
 
@@ -59,6 +60,8 @@ def drug_warning(
             - chembl: Path to the ChEMBL ``pg_dump`` archive.
             - chembl_molecule: (optional) Path to the ChEMBL molecule intermediate, whose
               retired ids are resolved to the molecules they were merged into.
+            - ontoma_disease_id_lut, ontoma_disease_label_lut: OnToma disease lookup tables, to
+              resolve the warnings' disease ids, see :func:`resolve_warning_diseases`.
         destination: Path to write the output parquet file.
         _settings: Custom settings (not used).
         config: Config object, for ``work_path``.
@@ -84,6 +87,13 @@ def drug_warning(
         tables['molecule_dictionary'],
         tables['molecule_hierarchy'],
         obsolete,
+    )
+
+    logger.info('resolve warning disease ids with the ontoma lookup tables')
+    output_df = resolve_warning_diseases(
+        output_df,
+        read_entity_lut(str(source['ontoma_disease_id_lut'])),
+        read_entity_lut(str(source['ontoma_disease_label_lut'])),
     )
 
     logger.info('deduplicate warnings that resolve to the same drug')
@@ -131,10 +141,35 @@ def process_drug_warnings(
             pl.col('warning_type').alias('warningType'),
             pl.col('warning_year').alias('year'),
             pl.col('efo_term').alias('efoTerm'),
-            pl.col('efo_id').alias('efoId'),
+            pl.col('efo_id').alias('efoIdFromSource'),
             pl.col('efo_id_for_warning_class').alias('efoIdForWarningClass'),
         )
     )
+
+
+def resolve_warning_diseases(warnings: pl.DataFrame, id_lut: pl.LazyFrame, label_lut: pl.LazyFrame) -> pl.DataFrame:
+    """The warnings with their disease ids resolved to diseases of the disease index.
+
+    ChEMBL writes them with `:` and has obsolete and non-EFO terms among them. `efoId`, added after
+    `efoIdFromSource`, is that id resolved with `efoTerm`; `efoIdForWarningClass` is resolved in place with
+    `toxicityClass`. Both by :func:`resolve_disease_id`: an id that does not resolve to exactly one disease is
+    null, and the warning is kept.
+    """
+    columns = warnings.columns
+    after = columns.index('efoIdFromSource') + 1
+    resolved = resolve_disease_id(warnings.lazy(), id_lut, label_lut, 'efoId', 'efoIdFromSource', 'efoTerm')
+    resolved = resolve_disease_id(
+        resolved, id_lut, label_lut, 'efoIdForWarningClass', 'efoIdForWarningClass', 'toxicityClass'
+    )
+    result = resolved.select(*columns[:after], 'efoId', *columns[after:]).collect()
+    unresolved = {
+        'efoId': result['efoId'].null_count() - warnings['efoIdFromSource'].null_count(),
+        'efoIdForWarningClass': result['efoIdForWarningClass'].null_count()
+        - warnings['efoIdForWarningClass'].null_count(),
+    }
+    for column, count in unresolved.items():
+        logger.info(f'{column}: {count} source ids did not resolve to one disease')
+    return result
 
 
 def _aggregate_references(refs: pl.DataFrame) -> pl.DataFrame:

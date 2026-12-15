@@ -24,7 +24,7 @@ def clinvar_somatic(
     """Generate and post-process ClinVar somatic evidence.
 
     Args:
-        source: `evidence`, `disease`, `target` and `literature` locations.
+        source: `evidence`, `disease`, `target`, `literature` and `variant` locations.
         destination: `evidence` and `failed_evidence` output directories.
         settings: unused.
         config: unused.

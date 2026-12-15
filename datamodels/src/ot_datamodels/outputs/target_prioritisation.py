@@ -50,7 +50,12 @@ class TargetPrioritisation(DatasetModel):
         ge=0, le=255, description=('Indicates if the target protein is secreted or predicted to be secreted')
     )
     hasSafetyEvent: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(
-        ge=-128, le=127, description='Indicates if there are known safety events associated with the target'
+        ge=-1,
+        le=1,
+        description=(
+            'Known safety events associated with the target, scored as a penalty: -1 when there are any, '
+            'null otherwise'
+        ),
     )
     hasPocket: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(
         ge=0,
@@ -75,7 +80,12 @@ class TargetPrioritisation(DatasetModel):
         ge=0.0, le=1.0, description='Maximum percentage identity between the target and its mouse ortholog'
     )
     isCancerDriverGene: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(
-        ge=-128, le=127, description='Indicates if the target is identified as a cancer driver gene'
+        ge=-1,
+        le=1,
+        description=(
+            'Target identified as a cancer driver gene (oncogene or tumour suppressor), scored as a penalty: '
+            '-1 when it is, null otherwise'
+        ),
     )
     mouseKOScore: float | None = Field(
         description=('Represents the phenotypic score from mouse knockout models for the target')

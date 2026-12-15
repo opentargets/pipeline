@@ -102,7 +102,9 @@ def drug_molecule(
     disease = scan_dataset(source['disease']).collect()
 
     logger.info('Processing drug index')
-    output = process_drug_index(molecule, chemical_probes, mechanism_of_action, clinical_report, disease)
+    output = process_drug_index(
+        molecule, chemical_probes, mechanism_of_action, clinical_report, disease, excluded_reports=excluded
+    )
     logger.info(f'Drug index has {output.height} molecules')
 
     logger.info(f'Writing drug index to {destination["output"]}')
@@ -115,6 +117,7 @@ def process_drug_index(
     mechanism_of_action: pl.DataFrame,
     clinical_report: pl.DataFrame,
     disease: pl.DataFrame,
+    excluded_reports: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Process and combine all drug data into the final index.
 
@@ -124,6 +127,8 @@ def process_drug_index(
         mechanism_of_action: Mechanism of action data.
         clinical_report: Clinical report data with drugs, diseases, and clinicalStage.
         disease: Disease/EFO data for indication mapping.
+        excluded_reports: Clinical reports left out of the stages and indications by their QC flags. Their
+            drugs still qualify as drugs, as `clinical_report` publishes them.
 
     Returns:
         Final drug index DataFrame.
@@ -151,6 +156,18 @@ def process_drug_index(
         .agg(pl.col('drugFromSourceId').drop_nulls().unique(maintain_order=True).alias('_probeIds'))
     )
 
+    # Every drug of a clinical report, the ones excluded from the stages included, for the is_drug filter.
+    reports = clinical_report.select('drugs')
+    if excluded_reports is not None:
+        reports = pl.concat([reports, excluded_reports.select('drugs')])
+    reported_drug_ids = (
+        reports
+        .select(pl.col('drugs').explode(empty_as_null=True).struct.field('drugId').alias('id'))
+        .drop_nulls()
+        .unique()
+        .with_columns(_inClinicalReport=pl.lit(value=True))
+    )
+
     has_mechanism = (
         mechanism_of_action
         .select(pl.col('chemblIds').alias('id'))
@@ -170,6 +187,7 @@ def process_drug_index(
         .join(probe_drug_ids.lazy(), on='id', how='left', maintain_order='left')
         .join(probe_xrefs.lazy(), on='id', how='left', maintain_order='left')
         .join(has_mechanism.lazy(), on='id', how='left', maintain_order='left')
+        .join(reported_drug_ids.lazy(), on='id', how='left', maintain_order='left')
         .with_columns(crossReferences=_with_probe_xref())
         .filter(_is_drug())
         .collect()
@@ -210,13 +228,16 @@ def _with_probe_xref() -> pl.Expr:
 def _is_drug() -> pl.Expr:
     """Whether a molecule qualifies as a drug.
 
-    True when it has a drugbank cross-reference, appears in a clinical report, has a
-    mechanism of action, or is a chemical probe. A molecule that fails all four and has
-    no cross-references at all yields null rather than false, which `filter` also drops.
+    True when it has a drugbank cross-reference, a clinical stage (its own or a child's), appears
+    in a clinical report excluded from the stage, has a mechanism of action, or is a chemical probe.
+    A molecule that fails all of these and has no cross-references at all yields null rather than
+    false, which `filter` also drops.
     """
     return (
         pl.col('crossReferences').list.eval(pl.element().struct.field('source')).list.contains(DRUGBANK_SOURCE)
+        # a stage, rolled up from children too, or a report excluded from the stage
         | pl.col('maximumClinicalStage').is_not_null()
+        | pl.col('_inClinicalReport').is_not_null()
         | pl.col('_hasMechanismOfAction').is_not_null()
         | pl.col('_isChemicalProbe').is_not_null()
     )

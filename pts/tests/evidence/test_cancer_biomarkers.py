@@ -35,7 +35,9 @@ ASSOCIATIONS_HEADER = [
 
 URL = pl.Struct({'niceName': pl.String, 'url': pl.String})
 GENE_EXPRESSION = pl.Struct({'id': pl.String, 'name': pl.String})
-GENETIC_VARIATION = pl.Struct({'functionalConsequenceId': pl.String, 'id': pl.String, 'name': pl.String})
+GENETIC_VARIATION = pl.Struct(
+    {'functionalConsequenceId': pl.String, 'variantFromSourceId': pl.String, 'name': pl.String}
+)
 RAW_SCHEMA = {
     'datasourceId': pl.String,
     'datatypeId': pl.String,
@@ -225,7 +227,7 @@ def _evidence(**fields) -> dict:
 
 
 def _variant(consequence: str | None, variant_id: str | None, name: str) -> dict:
-    return {'functionalConsequenceId': consequence, 'id': variant_id, 'name': name}
+    return {'functionalConsequenceId': consequence, 'variantFromSourceId': variant_id, 'name': name}
 
 
 def _variants(*variants: dict) -> dict:
