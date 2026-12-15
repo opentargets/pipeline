@@ -38,10 +38,10 @@ ENV UV_LINK_MODE=copy
 FROM base AS lock
 COPY pts/pyproject.toml pts/uv.lock /src/
 COPY datamodels/pyproject.toml /datamodels/pyproject.toml
-RUN uv export --project /src --quiet --frozen --no-dev --no-emit-project --no-emit-package ot-datamodels --format pylock.toml \
-    --extra l2g -o /lock/pylock.lean.toml && \
-  uv export --project /src --quiet --frozen --no-dev --no-emit-project --no-emit-package ot-datamodels --format pylock.toml \
-    --extra l2g --extra nlp --extra llm -o /lock/pylock.nlp.toml
+RUN uv export --project /src --quiet --frozen --no-dev --no-emit-workspace --no-emit-package ot-datamodels --format pylock.toml \
+    --extra l2g --extra gentropy -o /lock/pylock.lean.toml && \
+  uv export --project /src --quiet --frozen --no-dev --no-emit-workspace --no-emit-package ot-datamodels --format pylock.toml \
+    --extra l2g --extra gentropy --extra nlp --extra llm -o /lock/pylock.nlp.toml
 
 # Clinical staging steps: NER, stop-reason and LLM extraction.
 FROM base AS nlp
@@ -52,7 +52,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY datamodels /datamodels
 COPY pts /app
 RUN --mount=type=cache,target=/root/.cache/uv \
-  uv sync --frozen --no-dev --extra l2g --extra nlp --extra llm
+  uv sync --frozen --no-dev --extra l2g --extra gentropy --extra nlp --extra llm
 ENTRYPOINT ["uv", "run", "--frozen", "--no-sync", "pts"]
 
 # Unified pipeline steps. Last stage, so it is the default build target.
@@ -64,5 +64,5 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY datamodels /datamodels
 COPY pts /app
 RUN --mount=type=cache,target=/root/.cache/uv \
-  uv sync --frozen --no-dev --extra l2g
+  uv sync --frozen --no-dev --extra l2g --extra gentropy
 ENTRYPOINT ["uv", "run", "--frozen", "--no-sync", "pts"]

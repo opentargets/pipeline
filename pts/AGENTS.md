@@ -19,6 +19,16 @@ cluster. Stay eager in small, self-contained steps; go lazy for big chains and
 anything shared across datasources. When porting a pyspark job to polars, use the
 `port-pyspark-to-polars` skill.
 
+## gentropy
+
+`src/gentropy` is the `gentropy` distribution: a workspace member that pts installs from
+source through its `gentropy` extra, published on its own (`uv build --package
+gentropy`). It holds the methods: functions over polars frames and arrays already in
+memory. pts does the reading, writing, vocabularies and schemas around them, so gentropy
+imports no pipeline, engine or storage package. Declare each third-party import of
+`src/gentropy` in its `pyproject.toml` too, then relock from `pts/`. `tests/gentropy`
+enforces these rules.
+
 ## Testing and type checking
 
 - Run tests through `uv run`: calling `.venv/bin/python` directly leaves Spark
