@@ -5,6 +5,8 @@ on:
   pull_request:
     branches:
       - main
+      # phases 1 and 2 of the api move; removed when it merges into main
+      - api-integration
   workflow_call:
     inputs:
       packages:
@@ -19,16 +21,20 @@ jobs:
     outputs:
       include: ${{ steps.compute.outputs.include }}
       has_pts: ${{ steps.compute.outputs.has_pts }}
+      has_api: ${{ steps.compute.outputs.has_api }}
     steps:
       - id: compute
         # pts has far more tests than the other packages, so it's sharded
         # separately across 4 runners with pytest-split to cut CI wall time.
+        # api is Rust and has its own jobs.
         run: |
-          packages='${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels"]' }}'
-          include=$(jq -c '[.[] | select(. != "pts") | {package: .}]' <<< "$packages")
+          packages='${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels","api"]' }}'
+          include=$(jq -c '[.[] | select(. != "pts" and . != "api") | {package: .}]' <<< "$packages")
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
+          has_api=$(jq -c 'any(. == "api")' <<< "$packages")
           echo "include=$include" >> "$GITHUB_OUTPUT"
           echo "has_pts=$has_pts" >> "$GITHUB_OUTPUT"
+          echo "has_api=$has_api" >> "$GITHUB_OUTPUT"
 
   test:
     needs: matrix
@@ -136,6 +142,73 @@ jobs:
             [[ "${{ needs.test-pts.result }}" == "success" ]] || exit 1
           fi
 
+  test-api:
+    needs: matrix
+    if: needs.matrix.outputs.has_api == 'true'
+    name: Test api (${{ matrix.product }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [platform, ppp]
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned toolchain # api/rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: api
+          key: ${{ matrix.product }}
+
+      - name: clippy
+        run: cargo clippy --locked --all-targets --features product-${{ matrix.product }} -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked --features product-${{ matrix.product }}
+
+      - name: Check schema.graphql is up to date
+        if: matrix.product == 'platform'
+        run: |
+          cargo run --quiet --locked --example export-schema --features product-platform > schema.graphql
+          git diff --exit-code -- schema.graphql \
+            || { echo "::error::api/schema.graphql is out of date. Run api/scripts/generate-graphql-schema.sh and commit the result."; exit 1; }
+
+  check-api:
+    needs: matrix
+    if: needs.matrix.outputs.has_api == 'true'
+    name: Check api (fmt, deny)
+    runs-on: ubuntu-latest
+    env:
+      # rustfmt.toml uses nightly-only options; bump deliberately
+      RUST_NIGHTLY: nightly-2026-09-21
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: rustfmt
+        working-directory: api
+        run: |
+          rustup toolchain install "$RUST_NIGHTLY" --profile minimal --component rustfmt
+          cargo "+$RUST_NIGHTLY" fmt --all --check
+      - name: cargo-deny
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: api/Cargo.toml
+          command: check
+
+  test-api-gate:
+    name: Test api
+    # one stable context for the api jobs, green when api is not part of this run
+    needs: [matrix, test-api, check-api]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [[ "${{ needs.matrix.outputs.has_api }}" == "true" ]]; then
+            [[ "${{ needs.test-api.result }}" == "success" && "${{ needs.check-api.result }}" == "success" ]] || exit 1
+          fi
+
   lint:
     name: Lint all packages
     runs-on: ubuntu-latest
@@ -149,4 +222,4 @@ jobs:
         run: ./scripts/check_tool_versions.py
       - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
-          extra-args: --all-files --skip ty # we run ty during test
+          extra-args: --all-files --skip ty --skip graphql-schema # ty and the api schema run during test
