@@ -1,6 +1,9 @@
 ---
 name: Check
 
+permissions:
+  contents: read
+
 on:
   pull_request:
     branches:
@@ -158,10 +161,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the pinned toolchain # api/rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
+      # restore only: api.yaml saves the cache on the base branch, where PRs can read it
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: api
-          key: ${{ matrix.product }}
+          shared-key: api-${{ matrix.product }}
+          save-if: false
 
       - name: clippy
         run: cargo clippy --locked --all-targets --features product-${{ matrix.product }} -- -D warnings
@@ -174,28 +179,43 @@ jobs:
         run: |
           cargo run --quiet --locked --example export-schema --features product-platform > schema.graphql
           git diff --exit-code -- schema.graphql \
-            || { echo "::error::api/schema.graphql is out of date. Run api/scripts/generate-graphql-schema.sh and commit the result."; exit 1; }
+            || { echo "::error::api/schema.graphql is out of date. Run bash api/scripts/generate-graphql-schema.sh and commit the result."; exit 1; }
 
   check-api:
     needs: matrix
     if: needs.matrix.outputs.has_api == 'true'
-    name: Check api (fmt, deny)
+    name: Check api (version, fmt, deny)
     runs-on: ubuntu-latest
     env:
-      # rustfmt.toml uses nightly-only options; bump deliberately
+      # rustfmt.toml uses nightly-only options; bump with RUST_NIGHTLY in the Makefile
       RUST_NIGHTLY: nightly-2026-09-21
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version is one scripts/tag.py can release
+        run: |
+          python3 - <<'PY'
+          import re, sys, tomllib
+          v = tomllib.load(open('api/Cargo.toml', 'rb'))['package']['version']
+          if not re.fullmatch(r'\d+\.\d+\.\d+(-(rc|dev)\.\d+)?', v):  # tag.py CARGO_VERSION
+              sys.exit(f'::error file=api/Cargo.toml::version {v!r} must be X.Y.Z, X.Y.Z-rc.N or X.Y.Z-dev.N')
+          PY
       - name: rustfmt
         working-directory: api
         run: |
           rustup toolchain install "$RUST_NIGHTLY" --profile minimal --component rustfmt
           cargo "+$RUST_NIGHTLY" fmt --all --check
-      - name: cargo-deny
+      - name: cargo-deny (bans, licenses, sources)
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           manifest-path: api/Cargo.toml
-          command: check
+          command: check bans licenses sources
+      # new advisories appear without a code change, so they warn here and fail in api.yaml
+      - name: cargo-deny (advisories)
+        continue-on-error: true
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: api/Cargo.toml
+          command: check advisories
 
   test-api-gate:
     name: Test api
