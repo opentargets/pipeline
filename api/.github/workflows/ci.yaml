@@ -1,0 +1,255 @@
+name: ci
+
+on:
+  pull_request:
+  # Every branch push gets fmt, clippy and tests. A PR branch also runs them on
+  # the pull_request event, which tests the merge with main rather than the branch head.
+  # Tags don't match a branches filter, so v* tags only trigger build-release.
+  push:
+    branches: ['**']
+  schedule:
+    # Weekly, so new RustSec advisories are caught even when the code doesn't change.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same branch/PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned so new releases can't break CI unexpectedly. Bump deliberately.
+  # Nightly is required: rustfmt.toml uses nightly-only options.
+  RUST_NIGHTLY: nightly-2026-09-21
+  # Matches the rust image in the Dockerfile.
+  RUST_STABLE: '1.99'
+
+jobs:
+  graphql-schema:
+    name: GraphQL schema and release notes
+    continue-on-error: true
+    if: >-
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/graphql-inspector/package-lock.json
+      - name: Install GraphQL Inspector
+        run: |
+          npm ci --prefix tools/graphql-inspector --prefer-offline --no-audit --no-fund
+          echo "$GITHUB_WORKSPACE/tools/graphql-inspector/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Select main baseline
+        id: baseline
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [[ "$EVENT_NAME" == push ]]; then
+            baseline="$BEFORE_SHA"
+          else
+            git fetch origin main
+            baseline=$(git rev-parse FETCH_HEAD)
+          fi
+          echo "sha=$baseline" >> "$GITHUB_OUTPUT"
+      - name: Compare schemas and generate schema release notes
+        env:
+          BASELINE: ${{ steps.baseline.outputs.sha }}
+        run: bash scripts/check-graphql-schema-ci.sh "$BASELINE" "$RUNNER_TEMP/graphql-schema-changes.md"
+      - name: Show schema release notes
+        if: ${{ !cancelled() }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/graphql-schema-changes.md" ]]; then
+            cat "$RUNNER_TEMP/graphql-schema-changes.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: graphql-schema-release-notes
+          path: ${{ runner.temp }}/graphql-schema-changes.md
+          if-no-files-found: ignore
+
+  graphql-schema-pr-description:
+    name: Update PR schema notes
+    continue-on-error: true
+    needs: graphql-schema
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: graphql-schema-release-notes
+          path: schema-notes
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('node:fs');
+            const notes = fs.readFileSync('schema-notes/graphql-schema-changes.md', 'utf8').trim();
+            const start = '<!-- graphql-schema-notes:start -->';
+            const end = '<!-- graphql-schema-notes:end -->';
+            const section = `${start}\n${notes}\n${end}`;
+            const params = { ...context.repo, pull_number: context.payload.pull_request.number };
+            const { data: pr } = await github.rest.pulls.get(params);
+            if (pr.state !== 'open' || pr.head.sha !== context.payload.pull_request.head.sha) {
+              core.info('Skipping notes from an outdated run or closed PR.');
+              return;
+            }
+            const original = pr.body || '';
+            const startIndex = original.indexOf(start);
+            const endIndex = original.indexOf(end);
+            let body;
+            if (startIndex === -1 && endIndex === -1) {
+              body = original + (original ? '\n\n' : '') + section;
+            } else if (startIndex >= 0 && endIndex > startIndex &&
+                       original.indexOf(start, startIndex + start.length) === -1 &&
+                       original.indexOf(end, endIndex + end.length) === -1) {
+              body = original.slice(0, startIndex) + section + original.slice(endIndex + end.length);
+            } else {
+              core.setFailed('PR description contains incomplete or duplicate GraphQL schema markers. Restore one complete marker pair before retrying.');
+              return;
+            }
+            if (body === original) return;
+            if (body.length > 65536) {
+              core.warning('Schema notes exceed the PR description size limit. Full notes remain available in the workflow artifact.');
+              return;
+            }
+            await github.rest.pulls.update({ ...params, body });
+
+  fmt:
+    name: rustfmt
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install nightly rustfmt
+        run: rustup toolchain install "$RUST_NIGHTLY" --profile minimal --component rustfmt
+      - name: Check formatting
+        run: cargo "+$RUST_NIGHTLY" fmt --all --check
+
+  clippy:
+    name: clippy (${{ matrix.product }})
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [platform, ppp]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install stable clippy
+        run: |
+          rustup toolchain install "$RUST_STABLE" --profile minimal --component clippy
+          rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.product }}
+      - name: Run clippy
+        run: cargo clippy --locked --all-targets --features product-${{ matrix.product }} -- -D warnings
+
+  test:
+    name: tests (${{ matrix.product }})
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [platform, ppp]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install stable Rust
+        run: rustup toolchain install "$RUST_STABLE" --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.product }}
+      - name: Run tests
+        run: cargo "+$RUST_STABLE" test --locked --features product-${{ matrix.product }}
+      # Catches commits made without the pre-commit hook that regenerates schema.graphql.
+      - name: Check schema.graphql is up to date
+        if: matrix.product == 'platform'
+        run: |
+          cargo "+$RUST_STABLE" run --quiet --locked --example export-schema --features product-platform > schema.graphql
+          git diff --exit-code -- schema.graphql \
+            || { echo "::error::schema.graphql is out of date. Run scripts/generate-graphql-schema.sh and commit the result."; exit 1; }
+
+  deny:
+    name: cargo-deny
+    # Dependency and base-image checks don't depend on the branch's code, so skip them on branch pushes.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+  # Scans the Docker image's OS packages for CVEs. cargo-deny covers the Rust
+  # dependencies. Runs on the weekly schedule too, since base-image CVEs appear
+  # without any code change.
+  trivy:
+    name: trivy (image)
+    # Dependency and base-image checks don't depend on the branch's code, so skip them on branch pushes.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write # upload results to the Security tab
+    steps:
+      - uses: actions/checkout@v7
+
+      # Scan the runtime base image (the last FROM in the Dockerfile) instead of
+      # building ours. Our image is that base plus the Rust binary, which adds no
+      # OS packages, so the result is the same without a slow cargo build.
+      # If the final stage ever installs packages, go back to building the image.
+      # build-images.yaml also scans the real image before each release.
+      - name: Find runtime base image
+        run: |
+          IMAGE=$(grep -E '^FROM ' Dockerfile | tail -1 | awk '{print $2}')
+          echo "Scanning ${IMAGE}"
+          echo "IMAGE=${IMAGE}" >> "$GITHUB_ENV"
+
+      # Report everything HIGH/CRITICAL, including CVEs with no fix yet.
+      - name: Scan image (report)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
+
+      # Fork PRs get a read-only token, so they can't upload.
+      - name: Upload results to Security tab
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@v4.39.5
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-image
+
+      # Fail only on CVEs that have a fix, since those are the ones we can act on
+      # (usually by rebuilding on a newer base image). Accepted findings go in .trivyignore.
+      - name: Scan image (gate)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true

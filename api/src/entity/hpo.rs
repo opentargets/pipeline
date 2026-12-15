@@ -1,0 +1,119 @@
+use std::{cmp::Ordering, collections::HashMap, sync::LazyLock};
+
+use async_graphql::{
+    Context, Enum, SimpleObject,
+    dataloader::{DataLoader, Loader},
+};
+use clickhouse::Row;
+use derive_more::From;
+use moka::future::Cache;
+use serde::Deserialize;
+
+use crate::{
+    datasource::clickhouse::ClickHouse,
+    query::{
+        Entity,
+        cache::{CachedLoader, entity_cache},
+        load_ordered,
+        sort::{Nulls, SortDirection, SortKey, Term},
+    },
+};
+
+// ---- models ----
+
+/// Human Phenotype Ontology subset of information included in the Platform.
+#[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
+#[serde(rename_all = "camelCase")]
+pub struct Hpo {
+    /// Unique identifier for the disease in the Human Phenotype Ontology (HPO).
+    id: String,
+    /// Name of the disease (in HPO).
+    name: String,
+    /// Description of the disease.
+    description: Option<String>,
+    // DEPRECATED - This is always empty in the data.
+    #[graphql(deprecation = "empty")]
+    namespace: Vec<String>,
+}
+
+// ---- query utilities ----
+
+impl Entity for Hpo {
+    fn id(&self) -> &str { &self.id }
+}
+
+/// Contains the fields available for sorting hpos.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Enum)]
+pub enum HpoSortField {
+    Id,
+    Name,
+}
+
+impl SortKey<Hpo> for HpoSortField {
+    fn compare(&self, a: &Hpo, b: &Hpo, direction: SortDirection) -> Ordering {
+        let primary = Term::new(direction, Nulls::Last);
+        match self {
+            Self::Id => primary.cmp(&a.id, &b.id),
+            Self::Name => primary.cmp(&a.name, &b.name),
+        }
+    }
+}
+
+// ---- loaders ----
+
+pub type HpoCache = Cache<String, Option<Hpo>>;
+static HPO_CACHE: LazyLock<HpoCache> = LazyLock::new(entity_cache);
+
+#[derive(From)]
+pub struct HpoLoader {
+    ch: ClickHouse,
+}
+
+impl CachedLoader for HpoLoader {
+    type Key = String;
+    type Value = Hpo;
+
+    fn cache(&self) -> &HpoCache { &HPO_CACHE }
+    fn key_of(v: &Self::Value) -> Self::Key { v.id.clone() }
+
+    #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
+    async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
+        self.ch
+            .query("SELECT ?fields FROM hpo WHERE id IN ?")
+            .bind(misses)
+            .fetch_all::<Hpo>()
+            .await
+            .map_err(Into::into)
+    }
+}
+
+impl Loader<String> for HpoLoader {
+    type Value = Hpo;
+    type Error = async_graphql::Error;
+
+    async fn load(&self, keys: &[String]) -> Result<HashMap<String, Hpo>, Self::Error> {
+        self.load_cached(keys).await
+    }
+}
+
+/// Loads HPOs by their IDs from the cache or database.
+///
+/// # Returns
+/// A `Vec` of `Hpo` objects corresponding to the given IDs.
+/// # Errors
+/// Returns an error if the HPOs could not be loaded.
+pub async fn load_hpos(ctx: &Context<'_>, ids: &[String]) -> async_graphql::Result<Vec<Hpo>> {
+    load_ordered(ctx.data_unchecked::<DataLoader<HpoLoader>>(), ids).await
+}
+
+/// Loads HPO by it's ID from the cache or database.
+///
+/// # Returns
+/// An `Hpo` object corresponding to the given ID.
+/// # Errors
+/// Returns an error if the HPO could not be loaded.
+pub async fn load_hpo(ctx: &Context<'_>, id: String) -> async_graphql::Result<Option<Hpo>> {
+    ctx.data_unchecked::<DataLoader<HpoLoader>>()
+        .load_one(id)
+        .await
+}
