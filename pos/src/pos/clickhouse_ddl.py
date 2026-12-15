@@ -6,6 +6,7 @@ table, which is then dropped. `load_sql` is that whole sequence; `pos.clickhouse
 """
 
 import argparse
+import json
 import math
 import sys
 from collections.abc import Sequence, Set
@@ -313,12 +314,84 @@ def _names(names: Sequence[str]) -> str:
     return ', '.join(_name(n) for n in names)
 
 
+# fixtures
+
+#: Fixture id values are `id-<n>`: a view's own key takes `id-0`, `id-1`, ..., every other id column (`id` or
+#: `<x>Id`, a string) cycles through the first `FIXTURE_ID_SPAN`, so a lookup of `id-0` finds rows in every view.
+FIXTURE_ID_SPAN = 3
+
+
+def _string(t: CHType) -> bool:
+    return t.name == 'String' and not t.args
+
+
+def _fixture_value(name: str, t: CHType, key: bool) -> str | None:
+    """The fixture expression replacing a generated column: a key's unique value, an id's cycling one, else None."""
+    if key:
+        number = 'rowNumberInAllBlocks()'
+        return f"concat('id-', toString({number}))" if _string(t) else number
+    if _string(t) and (name == 'id' or name.endswith('Id')):
+        return f"concat('id-', toString(rowNumberInAllBlocks() % {FIXTURE_ID_SPAN}))"
+    return None
+
+
+def fixture_sql(model: type[DatasetModel], rows: int, seed: int = 1) -> str:
+    """Inserts `rows` generated rows into the view's landing table, the same for the same `seed` on every server.
+
+    Values are `generateRandom`'s (a few percent of a Nullable column NULL), except the ids: see `FIXTURE_ID_SPAN`.
+    A RocksDB view's key is unique.
+    """
+    cols = columns(model)
+    keys = {_rocksdb_key(model)} if _serving(model).engine == 'rocksdb' else set()
+    structure = ', '.join(f'{_name(name)} {render(t)}' for name, t in cols)
+    literal = structure.replace('\\', '\\\\').replace("'", "\\'")
+    fixed = [(name, _fixture_value(name, t, name in keys)) for name, t in cols]
+    replaced = ', '.join(f'{value} AS {_name(name)}' for name, value in fixed if value is not None)
+    replace = f' REPLACE ({replaced})' if replaced else ''
+    return (
+        f'INSERT INTO {_name(_landing_table(model))} SELECT *{replace} '  # noqa: S608 generated names
+        f"FROM generateRandom('{literal}', {seed}, 12, 3) LIMIT {rows}"
+    )
+
+
+def create_sql(product: str, fixture_rows: int = 0) -> list[str]:
+    """The statements that create every served view of `product` and its dictionaries, through the load's own SQL.
+
+    The views are empty, or hold `fixture_rows` fixture rows each (`fixture_sql`).
+    """
+    statements: list[str] = []
+    for model in served_views(product).values():
+        sql = load_sql(model)
+        statements += [*sql.create, *([fixture_sql(model, fixture_rows)] if fixture_rows else []), *sql.build]
+    return statements
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description='Print the generated ClickHouse landing DDL of the served views.')
+    parser = argparse.ArgumentParser(
+        description='Print the generated ClickHouse landing DDL of the served views, or a test bed of a product.'
+    )
     parser.add_argument('dataset', nargs='?', help='a served view')
     parser.add_argument('--all', action='store_true', help='every served view of the product')
     parser.add_argument('--product', default='platform', choices=('platform', 'ppp'))
+    parser.add_argument(
+        '--create', action='store_true', help="the SQL that creates the product's served views and dictionaries"
+    )
+    parser.add_argument('--rows', type=int, default=0, help='with --create: fixture rows per view (fixture_sql)')
+    parser.add_argument(
+        '--indices', action='store_true', help="the product's OpenSearch indices, {name: mappings} as JSON"
+    )
     args = parser.parse_args()
+    if args.create or args.indices:
+        if args.dataset or args.all or (args.create and args.indices):
+            parser.error('--create and --indices take only --product (and --rows)')
+        if args.create:
+            sys.stdout.write(''.join(f'{statement};\n' for statement in create_sql(args.product, args.rows)))
+        else:
+            from pos.opensearch_indices import indices
+
+            body = {i.name: json.loads(i.mappings.read_text()) for i in indices(args.product).values()}
+            sys.stdout.write(json.dumps(body, indent=1) + '\n')
+        return
     if bool(args.dataset) == args.all:
         parser.error('give one dataset or --all')
     views = served_views()

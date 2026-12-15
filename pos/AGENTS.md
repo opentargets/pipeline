@@ -126,6 +126,12 @@ cd pos && uv run pos-ddl evidence_eva_view
 cd pos && uv run pos-ddl --all --product ppp
 ```
 
+The API's contract tests (`api/AGENTS.md`) load a product's test bed from the same code:
+`pos-ddl --create --product P --rows N` prints the SQL that creates every served view and its
+dictionaries through `load_sql`, with N generated rows each (`fixture_sql`: a RocksDB key takes
+`id-0`, `id-1`, ...; every other `id` or `<x>Id` string cycles through `id-0` to `id-2`), and
+`pos-ddl --indices --product P` prints the product's OpenSearch indices as `{name: mappings}`.
+
 ## Scratch mode
 
 `POS_SCRATCH=1` runs a step against scratch destinations (unset or empty is normal mode;

@@ -21,9 +21,8 @@ from clickhouse_connect.driver.exceptions import ClickHouseError
 from clickhouse_connect.driver.tools import insert_file
 from ot_datamodels.discovery import discover_models
 from ot_datamodels.polars import to_polars_schema
-from ot_datamodels.spec import dataset_spec
 
-from pos.clickhouse_ddl import columns, landing_ddl, load_sql, render, served_views
+from pos.clickhouse_ddl import fixture_sql, landing_ddl, load_sql, served_views
 from pos.clickhouse_serving import INSERT_SETTINGS, ClickhouseLoadError, load_view
 from pos.services.clickhouse import connect
 
@@ -215,35 +214,11 @@ def test_every_served_view_loads_in_the_served_views_task():
 FIXTURE_ROWS = 300
 
 
-def _keys(model) -> set[str]:
-    """The columns made unique in the fixture rows: a RocksDB view's key."""
-    serving = model.clickhouse
-    return set(dataset_spec(model).primary_key) if serving is not None and serving.engine == 'rocksdb' else set()
-
-
-def _unique(name: str, dtype, seed: int) -> str:
-    if render(dtype).startswith(('UInt', 'Int')):
-        return f'rowNumberInAllBlocks() AS `{name}`'
-    return f"concat('{seed}-', toString(rowNumberInAllBlocks())) AS `{name}`"
-
-
-def _fill(client, table: str, cols, seed: int, keys: set[str]) -> None:
-    """`FIXTURE_ROWS` rows into `table`, the same for the same `seed` on every database, `keys` unique."""
-    structure = ', '.join(f'`{name}` {render(t)}' for name, t in cols)
-    literal = structure.replace('\\', '\\\\').replace("'", "\\'")
-    unique = [_unique(n, t, seed) for n, t in cols if n in keys]
-    replace = f' REPLACE ({", ".join(unique)})' if unique else ''
-    client.command(
-        f"INSERT INTO `{table}` SELECT *{replace} FROM generateRandom('{literal}', {seed}, 12, 3) "  # noqa: S608 generated names
-        f'LIMIT {FIXTURE_ROWS}'
-    )
-
-
 def _land(client, dataset: str) -> None:
     """The view's landing table, filled with fixture rows."""
     model = VIEWS[dataset]
     client.command(landing_ddl(model))
-    _fill(client, load_sql(model).landing, columns(model), 1, _keys(model))
+    client.command(fixture_sql(model, FIXTURE_ROWS))
 
 
 def _parquet(client, dataset: str, folder: Path) -> Path:
