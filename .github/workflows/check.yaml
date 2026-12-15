@@ -225,6 +225,11 @@ jobs:
           git diff --exit-code -- schema.graphql \
             || { echo "::error::api/schema.graphql is out of date. Run bash api/scripts/generate-graphql-schema.sh and commit the result."; exit 1; }
 
+      - name: Check schema changes are registered
+        run: |
+          cargo run --quiet --locked --example export-schema --features product-${{ matrix.product }} > "$RUNNER_TEMP/schema.graphql"
+          uv run scripts/check-graphql-changes.py ${{ matrix.product }} "$RUNNER_TEMP/schema.graphql"
+
   check-api:
     needs: matrix
     if: needs.matrix.outputs.has_api == 'true'

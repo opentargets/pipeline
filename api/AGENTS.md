@@ -61,6 +61,15 @@ with every id `id-0`, which the fixture rows give each view.
   `bash api/scripts/generate-contract-queries.sh` (`tests/contract/generate_queries.py`, ported
   from upstream's `pos-phase5`); CI fails when they are stale.
 
+## GraphQL change register
+
+`docs/graphql_changes.csv` lists every breaking or dangerous change to a product's schema since
+the import from platform-api-nextgen (`docs/graphql/baseline/<product>.graphql`), one row each:
+`product,change,consumer_action,pr`, where `change` is graphql-core's sentence for it, verbatim.
+CI's `Test api (<product>)` runs `uv run scripts/check-graphql-changes.py <product> <schema>`, which fails on a
+change without a row (printing the row to fill in) and on a row that is no longer a change. The
+register is what the front end and other consumers read before a release with the API.
+
 ## Versions and images
 
 The version lives in `Cargo.toml` as SemVer, on the pipeline's release base, in one of three forms:
