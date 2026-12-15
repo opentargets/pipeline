@@ -1,6 +1,9 @@
 ### HOUSEKEEPING TARGETS ###
 COMPONENTS := pis pts orchestration pos datamodels
-RUST_COMPONENTS := api
+# api joins the aggregate targets only where cargo is installed; make <target>-api always runs it
+RUST_COMPONENTS := $(if $(shell command -v cargo 2>/dev/null),api)
+# rustfmt.toml needs nightly options; matches RUST_NIGHTLY in check.yaml
+RUST_NIGHTLY := nightly-2026-09-21
 
 .PHONY: help clean test dev versions
 
@@ -28,8 +31,8 @@ lint-%: %/pyproject.toml
 	@cd $* && uv run --frozen ruff check . && uv run --frozen ty check
 	@echo "lint completed for $*"
 
-lint-api:  # the nightly matches RUST_NIGHTLY in check.yaml (rustfmt.toml needs nightly options)
-	@cd api && cargo +nightly-2026-09-21 fmt --all --check && cargo clippy --locked --all-targets --features product-platform -- -D warnings \
+lint-api:
+	@cd api && cargo +$(RUST_NIGHTLY) fmt --all --check && cargo clippy --locked --all-targets --features product-platform -- -D warnings \
 		&& cargo clippy --locked --all-targets --features product-ppp -- -D warnings
 	@echo "lint completed for api"
 
@@ -63,6 +66,7 @@ dev-%: %/pyproject.toml .git/hooks/pre-commit
 	@echo "dev dependencies installed for $*"
 
 dev-api: .git/hooks/pre-commit
+	@rustup toolchain install $(RUST_NIGHTLY) --profile minimal --component rustfmt
 	@cd api && cargo fetch --locked
 	@echo "dev dependencies installed for api"
 

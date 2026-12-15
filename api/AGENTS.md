@@ -14,23 +14,32 @@ Rust 1.99.0 is pinned in `rust-toolchain.toml`; rustup picks it up for every `ca
 Exactly one product feature is enabled per build: `product-platform` or `product-ppp`.
 
 ```sh
-make dev-api    # from the root: fetch the crates, install the commit hook
+make dev-api    # from the root: the pinned nightly rustfmt, the crates, the commit hook
 make lint-api   # rustfmt (pinned nightly), clippy -D warnings for both products
 make test-api   # cargo test for both products
 cd api && cargo run --features product-platform
 ```
 
+The root `make dev`, `lint`, `test` and `clean` include api only when `cargo` is on PATH, so a
+Python-only checkout needs no Rust. The nightly is pinned twice: `RUST_NIGHTLY` in the root
+`Makefile` and in `check.yaml`.
+
 Pass `--locked` to every cargo command in CI and scripts: `Cargo.lock` is authoritative.
 The root commit hook regenerates and stages `schema.graphql` when a file under `api/` changes, so
 committing API changes needs the toolchain installed. CI fails when `schema.graphql` is stale.
 
-CI (`.github/workflows/check.yaml`): `Test api (platform)` and `Test api (ppp)` run clippy and the
-tests, `Check api` runs rustfmt and cargo-deny, and `Test api` reports both as one check.
+CI (`.github/workflows/check.yaml`, read-only token): `Test api (platform)` and `Test api (ppp)` run
+clippy and the tests. `Check api` checks the version's form, rustfmt, and cargo-deny bans, licenses
+and sources. `Test api` reports both as one check. RustSec advisories only warn there, since they
+appear without a code change and would fail every PR; `.github/workflows/api.yaml` fails on them
+weekly (with a trivy scan of the runtime base image) and on every push to `api/` on the base branch.
+That push also saves the Rust caches, which PRs only restore.
 
 ## Versions and images
 
-The version lives in `Cargo.toml` as SemVer, on the pipeline's release base: `27.3.0-dev.N` on
-branches, `27.3.0-rc.N` cut by `bump.yaml` on `main`, `27.3.0` final. `scripts/pr.py` and
+The version lives in `Cargo.toml` as SemVer, on the pipeline's release base, in one of three forms:
+`27.3.0-dev.N` on branches, `27.3.0-rc.N` cut by `bump.yaml` on `main`, `27.3.0` final. Other SemVer
+(`-beta.1`, `-dev.my-feature`, an rc plus a dev part) is refused by CI and by the scripts. `scripts/pr.py` and
 `scripts/tag.py` read and write it (`CARGO_PACKAGES`), and tags keep the SemVer form:
 `api@v27.3.0-rc.1`. A datamodels change also bumps `api`.
 
@@ -42,7 +51,8 @@ branches, `27.3.0-rc.N` cut by `bump.yaml` on `main`, `27.3.0` final. `scripts/p
   also as `27.3.0.<branch>`), scans them with trivy, and on finals pushes to GHCR and attests.
 - The API reports the tag's version through the `APP_VERSION` build argument.
 
-Not carried over from upstream: `.github/` (its checks moved into the root workflows),
+Not carried over from upstream: `.github/` (its checks moved into the root workflows; SARIF upload
+to the Security tab and the release tag's verify job were not),
 `release.toml` and the `justfile` (cargo-release and the dev-build recipes; the root mechanics
 replace them) and the per-repo `.pre-commit-config.yaml` (now a root hook). `scripts/check-graphql-schema-ci.sh`
 and `scripts/release-schema-notes.sh` still assume the old repo layout; they are re-targeted with the
