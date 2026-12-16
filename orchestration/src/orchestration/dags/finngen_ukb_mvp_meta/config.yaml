@@ -8,7 +8,7 @@ environments:
       finngen: gs://finngen-public-data-r12
       gnomad: gs://gnomad_data_2
       linkage_disequilibrium: gs://linkage_disequilibrium
-    output: gs://finngen_data/meta/three-way/prod/20261102T181409
+    output: gs://finngen_data/meta/three-way/prod/20261216T100424
     scratchpad:
       gentropy_version: 4.1.0-dev.1
 

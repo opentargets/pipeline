@@ -9,7 +9,7 @@ environments:
       # study index and target index. Nothing in it is rewritten.
       decode: gs://decode_data/prod/20260916T175627/output
       linkage_disequilibrium: gs://linkage_disequilibrium
-    output: gs://decode_data/prod/20261103T122701
+    output: gs://decode_data/prod/20261216T100422
     scratchpad:
       gentropy_version: 4.1.0-dev.1
 
