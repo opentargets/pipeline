@@ -459,7 +459,7 @@ _DETECTION = 'Array(Tuple(miIdentifier Nullable(String), shortName Nullable(Stri
 #: groupArray, the speciesA names and interactionResources.sourceDatabase are String, taxon ids UInt32
 INTERACTION_SERVED = (
     'targetA String, interactions Array(Tuple('
-    'targetA String, intA String, targetB Nullable(String), intB String, '
+    'targetA String, intA String, targetB String, intB String, '
     'intABiologicalRole String, intBBiologicalRole String, scoring Nullable(Float64), count UInt8, '
     f'sourceDatabase {_enum8(InteractionSource)}, '
     'speciesA Tuple(mnemonic String, scientificName String, taxonId UInt32), '
