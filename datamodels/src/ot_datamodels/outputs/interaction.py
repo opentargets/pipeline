@@ -50,17 +50,17 @@ class Interaction(DatasetModel):
     dataset_tags: ClassVar[tuple[str, ...]] = ('Target',)
     example: ClassVar[dict] = {
         'sourceDatabase': 'intact',
-        'targetA': 'ENSANAG00000000634.1',
-        'intA': 'URS0000561D92_9606',
-        'intABiologicalRole': 'regulator',
-        'targetB': 'ENSG00000009307',
-        'intB': 'NM_001317122.1',
-        'intBBiologicalRole': 'regulator target',
+        'targetA': 'ENSG00000001626',
+        'intA': 'P13569',
+        'intABiologicalRole': 'unspecified role',
+        'targetB': 'ENSG00000118482',
+        'intB': 'Q92576',
+        'intBBiologicalRole': 'unspecified role',
         'speciesA': {'mnemonic': 'human', 'scientificName': 'Homo sapiens', 'taxonId': 9606},
         'speciesB': {'mnemonic': 'human', 'scientificName': 'Homo sapiens', 'taxonId': 9606},
-        'count': 1,
-        'scoring': 0.28,
-        'interactionId': 1561581066758384050,
+        'count': 2,
+        'scoring': 0.27,
+        'interactionId': 16436894099207,
     }
 
     sourceDatabase: Annotated[InteractionSource, PolarsDtype(pl.Enum)] = Field(
