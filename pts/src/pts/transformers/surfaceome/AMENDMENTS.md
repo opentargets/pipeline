@@ -783,3 +783,24 @@ pinned-tag test, which fails since keyword v7 because the pinned Haiku snapshot 
 reformatted, and the test is an expected failure only while the pin is `claude-haiku-5-5-pa3ca4ded`; a new
 pin brings the check back.
 The DAG now names `26.12.0.dev1.surfaceome-staging.cf128b0`.
+
+Benchmark run, 2026-12-16: the `surfaceome_staging` DAG (`airflow dags test`, scratch Airflow home), pts
+image `cf128b0`, Sonnet 5.5 extraction and triage, Opus 5.5 judge, on the 147 SurfaceBench genes. Snapshot
+`gs://surfaceome_staging/26.12/surfaceome_literature/claude-sonnet-5-5-pef72b465-x8c320516-n130-f86d6d46/`.
+pis 2 minutes, pts 23 minutes; both VMs deleted. Cost $2.07 (extraction $1.72, judge $0.32, triage $0.03),
+from `costs/26.12-20261216T164714Z.json`.
+
+- Scope: 123 candidates and 24 triaged; Sonnet triage passed 7 (all 5 SurfaceBench surface genes, plus A2M
+  and one other `no`, both then answered right or left out); Haiku's passed 8 and missed KLK2.
+- All 130 answered by Sonnet: no refusal (the Opus 4.8 fallback was never used), no post-check rule fired,
+  14 genes went to the judge. Confidence high 68, moderate 58, low 4 (Haiku on the same genes 36/82/12).
+- Against SurfaceBench, counting a gene left out by triage as `no`: Sonnet 139 of 147 verdicts right
+  (surface or not right 143), Haiku's pinned full run 135 (140). Sonnet fixed all of Haiku's inner-face
+  over-calls (ITPR1, ITPR3, PRAME, LYN, and ATG9A at triage) and DLL3, TGFB1, GPNMB, TYK2.
+- Sonnet's 8 misses are all SurfaceBench `contextual`: 4 called `yes` (EREG, LY6K, ALPG, KLK2) and 4 called
+  `no` (FN1 and C3 `secreted_only`, TMED10 `endomembrane_resident`, SRC `inner_leaflet_anchored`). Haiku got
+  6 of these right. Sonnet is surer, and the contextual middle is where it errs.
+- The Haiku comparison uses the pinned snapshot, made before keyword v7, so part of the difference can be
+  the sentences, not the model.
+- `pts/config.yaml` still holds the benchmark settings; restore the full-run settings (its header) before a
+  full run.
