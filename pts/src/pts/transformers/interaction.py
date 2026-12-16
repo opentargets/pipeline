@@ -4,7 +4,8 @@ Computes protein-protein and RNA interactions from IntAct and STRING, producing
 aggregated interaction records, per-evidence records and the unmatched human
 interactors.
 
-``interaction`` has one row per interaction pair, keyed by ``interactionId``.
+``interaction`` has one row per interaction pair, keyed by ``interactionId``. Both partners of every
+interaction are targets: a partner that maps to no target drops the interaction and its evidence.
 ``interaction_evidence`` has one row per evidence entry and carries
 ``interactionId`` in place of the pair's identity columns.
 """
@@ -459,6 +460,15 @@ def transform_intact(raw: pl.DataFrame, mapping: pl.DataFrame) -> pl.DataFrame:
     return exploded
 
 
+def validate_targets(df: pl.DataFrame, target_ids: pl.Series) -> pl.DataFrame:
+    """Strip the version suffix of `targetA` and `targetB`, and null each one `target_ids` lacks."""
+    return df.with_columns(
+        pl.when(stripped.is_in(target_ids.implode())).then(stripped).alias(column)
+        for column in ('targetA', 'targetB')
+        for stripped in [pl.col(column).str.replace(r'\.\d+$', '')]
+    )
+
+
 def unmatched(*frames: pl.DataFrame) -> pl.DataFrame:
     """Collect the distinct human interactor B ids that map to no target."""
     return pl.concat([
@@ -468,8 +478,10 @@ def unmatched(*frames: pl.DataFrame) -> pl.DataFrame:
 
 
 def select_fields(df: pl.DataFrame) -> pl.DataFrame:
-    """Keep interactions with a target A and flatten the evidence struct."""
-    return df.filter(pl.col('targetA').is_not_null()).select(
+    """Keep interactions with both targets and flatten the evidence struct."""
+    kept = df.filter(pl.col('targetA').is_not_null() & pl.col('targetB').is_not_null())
+    logger.info(f'{df.height - kept.height} of {df.height} interaction rows dropped for a target missing from target')
+    return kept.select(
         'sourceDatabase',
         'targetA',
         'intA',
@@ -552,6 +564,7 @@ def interaction(
         source['humanmapping'], format='tsv', schema=_headerless(3), has_header=False, quote_char=None
     ).collect()
     mapping = generate_mapping(target, rnacentral, human_mapping)
+    target_ids = target['id']
     del target, rnacentral, human_mapping
     gtf = scan_dataset(
         source['ensproteins'],
@@ -579,12 +592,12 @@ def interaction(
         pl.scan_csv(source['string_detailed'], separator=' ', quote_char=None, infer_schema=False),
         pl.scan_csv(source['string_full'], separator=' ', quote_char=None, infer_schema=False),
     ).collect()
-    string = transform_string(string_raw, string_mapping, score_threshold, string_version)
+    string = validate_targets(transform_string(string_raw, string_mapping, score_threshold, string_version), target_ids)
     del string_raw, string_mapping
 
     logger.info('transforming intact')
     intact_raw = scan_dataset(source['intact'], format='ndjson', schema=INTACT_SCHEMA).collect()
-    intact = transform_intact(intact_raw, mapping)
+    intact = validate_targets(transform_intact(intact_raw, mapping), target_ids)
     del intact_raw, mapping
     logger.info(f'string has {string.height} evidence rows, intact {intact.height}')
 
