@@ -765,3 +765,14 @@ after the 2026-12-14 run: spend less on reruns, and lose fewer genes, without mo
     so it found two cost files); it now reads the first run's cost file before the second run.
   - The 147-gene Sonnet run must set `recheck_model` off: Sonnet re-asking Sonnet changes nothing.
   - The candidate rule `Cell surface` (SL-0310) adds 2 genes on 26.12 (C1R, C1QB), both already triaged.
+
+Benchmark run settings, 2026-12-16 (`pts/config.yaml`; not run). Sonnet 5.5 extraction on the 147
+SurfaceBench genes (`target_ids`, from the evaluation's `bench.parquet`), to compare with the Haiku full run
+and see where the pipeline can improve before the next full run. Checked locally on the 26.12 inputs: the
+scope is 147 genes, 123 candidates and 24 for triage; a non-candidate is read only if Sonnet triage passes
+it, as in a full run. Triage on Sonnet, the Opus 5.5 judge, the Opus 4.8 fallback and the knowledge answers
+stay on; recheck is off (the extraction is Sonnet). Limits: `max_compute` 200, `max_triage` 50,
+`max_judge` 100. Estimated cost from the Haiku evaluation's tokens (189 genes: 1.39M input, 1.23M cached,
+0.44M output) at Sonnet batch prices: about $3-6 for the extraction, under $2 for the rest. The run needs a
+new pts dev image from this branch first (`orchestration` still names `9ab6f8f`, which has neither the
+keyword v7 nor the run options). The config header says what to restore for a full run.
