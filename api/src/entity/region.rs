@@ -99,7 +99,7 @@ impl Table for RegionTarget {
             chromosome,
             start,
             end
-        FROM targets_by_region
+        FROM target_by_region_view
     )";
     const TIE_BREAKER: &'static str = "id";
 }

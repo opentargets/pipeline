@@ -1,14 +1,15 @@
-//! Ensembl transcripts of a target, read from the `transcript` table.
+//! Ensembl transcripts of a target, read from `transcript_view`.
 
 use std::collections::HashMap;
 
 use async_graphql::{
-    ComplexObject, Context, SimpleObject,
+    ComplexObject, Context, Enum, SimpleObject,
     dataloader::{DataLoader, Loader},
 };
 use clickhouse::Row;
 use derive_more::From;
 use serde::Deserialize;
+use serde_repr::Deserialize_repr;
 
 use crate::{
     datasource::clickhouse::ClickHouse,
@@ -63,7 +64,102 @@ struct DbXref {
     source: String,
 }
 
-// Field order must match the `transcripts` tuple in the `transcript` table: nested tuples are read
+/// Ensembl transcript biotype.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr)]
+#[repr(i8)]
+#[allow(non_camel_case_types)]
+pub enum TranscriptBiotype {
+    #[graphql(name = "IG_C_gene")]
+    IG_C_gene = 1,
+    #[graphql(name = "IG_C_pseudogene")]
+    IG_C_pseudogene = 2,
+    #[graphql(name = "IG_D_gene")]
+    IG_D_gene = 3,
+    #[graphql(name = "IG_J_gene")]
+    IG_J_gene = 4,
+    #[graphql(name = "IG_J_pseudogene")]
+    IG_J_pseudogene = 5,
+    #[graphql(name = "IG_V_gene")]
+    IG_V_gene = 6,
+    #[graphql(name = "IG_V_pseudogene")]
+    IG_V_pseudogene = 7,
+    #[graphql(name = "IG_pseudogene")]
+    IG_pseudogene = 8,
+    #[graphql(name = "Mt_rRNA")]
+    Mt_rRNA = 9,
+    #[graphql(name = "Mt_tRNA")]
+    Mt_tRNA = 10,
+    #[graphql(name = "TEC")]
+    TEC = 11,
+    #[graphql(name = "TR_C_gene")]
+    TR_C_gene = 12,
+    #[graphql(name = "TR_D_gene")]
+    TR_D_gene = 13,
+    #[graphql(name = "TR_J_gene")]
+    TR_J_gene = 14,
+    #[graphql(name = "TR_J_pseudogene")]
+    TR_J_pseudogene = 15,
+    #[graphql(name = "TR_V_gene")]
+    TR_V_gene = 16,
+    #[graphql(name = "TR_V_pseudogene")]
+    TR_V_pseudogene = 17,
+    #[graphql(name = "artifact")]
+    artifact = 18,
+    #[graphql(name = "lncRNA")]
+    lncRNA = 19,
+    #[graphql(name = "miRNA")]
+    miRNA = 20,
+    #[graphql(name = "misc_RNA")]
+    misc_RNA = 21,
+    #[graphql(name = "non_stop_decay")]
+    non_stop_decay = 22,
+    #[graphql(name = "nonsense_mediated_decay")]
+    nonsense_mediated_decay = 23,
+    #[graphql(name = "processed_pseudogene")]
+    processed_pseudogene = 24,
+    #[graphql(name = "processed_transcript")]
+    processed_transcript = 25,
+    #[graphql(name = "protein_coding")]
+    protein_coding = 26,
+    #[graphql(name = "protein_coding_CDS_not_defined")]
+    protein_coding_CDS_not_defined = 27,
+    #[graphql(name = "protein_coding_LoF")]
+    protein_coding_LoF = 28,
+    #[graphql(name = "pseudogene")]
+    pseudogene = 29,
+    #[graphql(name = "rRNA")]
+    rRNA = 30,
+    #[graphql(name = "rRNA_pseudogene")]
+    rRNA_pseudogene = 31,
+    #[graphql(name = "retained_intron")]
+    retained_intron = 32,
+    #[graphql(name = "ribozyme")]
+    ribozyme = 33,
+    #[graphql(name = "sRNA")]
+    sRNA = 34,
+    #[graphql(name = "scaRNA")]
+    scaRNA = 35,
+    #[graphql(name = "snRNA")]
+    snRNA = 36,
+    #[graphql(name = "snoRNA")]
+    snoRNA = 37,
+    #[graphql(name = "transcribed_processed_pseudogene")]
+    transcribed_processed_pseudogene = 38,
+    #[graphql(name = "transcribed_unitary_pseudogene")]
+    transcribed_unitary_pseudogene = 39,
+    #[graphql(name = "transcribed_unprocessed_pseudogene")]
+    transcribed_unprocessed_pseudogene = 40,
+    #[graphql(name = "translated_processed_pseudogene")]
+    translated_processed_pseudogene = 41,
+    #[graphql(name = "unitary_pseudogene")]
+    unitary_pseudogene = 42,
+    #[graphql(name = "unprocessed_pseudogene")]
+    unprocessed_pseudogene = 43,
+    #[graphql(name = "vault_RNA")]
+    vault_RNA = 44,
+}
+
+// Field order must match the `transcripts` tuple in `transcript_view`: nested tuples are read
 // positionally.
 /// Ensembl transcript of a target gene, with protein, structure and exon annotations.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
@@ -74,7 +170,7 @@ pub struct Transcript {
     #[allow(clippy::struct_field_names)]
     transcript_id: String,
     /// Biotype classification of the transcript.
-    biotype: String,
+    biotype: TranscriptBiotype,
     /// Ensembl protein (translation) identifier.
     protein_id: Option<String>,
     /// Reviewed (Swiss-Prot) UniProt accessions mapped to the transcript.
@@ -116,7 +212,7 @@ impl Transcript {
 }
 
 /// Chromosome name as Ensembl writes it: `1`..`22`, `X`, `Y`, `MT`.
-fn chromosome_label(chromosome: Chromosome) -> String {
+pub(crate) fn chromosome_label(chromosome: Chromosome) -> String {
     match chromosome {
         Chromosome::ChrX => "X".to_owned(),
         Chromosome::ChrY => "Y".to_owned(),
@@ -164,7 +260,7 @@ impl TranscriptsLoader {
         let sql = format!(
             "WITH {filtered} AS filtered
              SELECT targetId, length(filtered) AS count, arraySlice(filtered, ?, ?) AS rows
-             FROM transcript
+             FROM transcript_view
              WHERE targetId IN ?"
         );
         // `arraySlice` is 1-based.

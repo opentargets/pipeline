@@ -8,23 +8,23 @@ query ContractTarget($target: String!, $disease: String!) {
     biotype
     canonicalTranscript {
       id
-      chromosome
       start
       end
+      chromosome
       strand
     }
     chemicalProbes {
+      targetFromSourceId
       id
-      control
-      drugId
       drugFromSourceId
+      drugId
       mechanismOfAction
-      isHighQuality
       origin
+      control
+      isHighQuality
       probesDrugsScore
       scoreInCells
       scoreInOrganisms
-      targetFromSourceId
       urls {
         niceName
         url
@@ -37,59 +37,59 @@ query ContractTarget($target: String!, $disease: String!) {
     functionDescriptions
     geneticConstraint {
       constraintType
+      score
       exp
       obs
       oe
       oeLower
       oeUpper
-      score
+      upperRank
       upperBin
       upperBin6
-      upperRank
     }
     genomicLocation {
-      chromosome
       start
       end
+      chromosome
       strand
     }
     geneOntology {
       id
-      aspect
-      evidence
-      geneProduct
       source
+      evidence
+      aspect
+      geneProduct
       term {
         id
         label
       }
     }
     hallmarks {
+      attributes {
+        pmid
+        description
+        name
+      }
       cancerHallmarks {
+        pmid
         description
         impact
         label
-        pmid
-      }
-      attributes {
-        name
-        description
-        pmid
       }
     }
     homologues {
-      homologyType
-      queryPercentageIdentity
       speciesId
       speciesName
+      homologyType
       targetGeneId
-      targetGeneSymbol
-      targetPercentageIdentity
       isHighConfidence
+      targetGeneSymbol
+      queryPercentageIdentity
+      targetPercentageIdentity
     }
     pathways {
-      pathway
       pathwayId
+      pathway
       topLevelTerm
     }
     proteinIds {
@@ -97,6 +97,12 @@ query ContractTarget($target: String!, $disease: String!) {
       source
     }
     safetyLiabilities {
+      event
+      eventId
+      effects {
+        direction
+        dosing
+      }
       biosamples {
         tissueLabel
         tissueId
@@ -105,17 +111,11 @@ query ContractTarget($target: String!, $disease: String!) {
         cellId
       }
       datasource
-      effects {
-        direction
-        dosing
-      }
-      event
-      eventId
       literature
       url
       studies {
-        name
         description
+        name
         type
       }
     }
@@ -152,8 +152,8 @@ query ContractTarget($target: String!, $disease: String!) {
       level
     }
     tractability {
-      label
       modality
+      label
       value
     }
     transcriptIds
@@ -297,17 +297,17 @@ query ContractTarget($target: String!, $disease: String!) {
     depMapEssentiality {
       count
       rows {
-        screens {
-          cellLineName
-          depmapId
-          diseaseCellLineId
-          diseaseFromSource
-          expression
-          geneEffect
-          mutation
-        }
         tissueId
         tissueName
+        screens {
+          depmapId
+          cellLineName
+          diseaseFromSource
+          diseaseCellLineId
+          mutation
+          geneEffect
+          expression
+        }
       }
     }
     isEssential
@@ -700,23 +700,23 @@ query ContractTarget($target: String!, $disease: String!) {
         biotype
         canonicalTranscript {
           id
-          chromosome
           start
           end
+          chromosome
           strand
         }
         chemicalProbes {
+          targetFromSourceId
           id
-          control
-          drugId
           drugFromSourceId
+          drugId
           mechanismOfAction
-          isHighQuality
           origin
+          control
+          isHighQuality
           probesDrugsScore
           scoreInCells
           scoreInOrganisms
-          targetFromSourceId
           urls {
             niceName
             url
@@ -729,59 +729,59 @@ query ContractTarget($target: String!, $disease: String!) {
         functionDescriptions
         geneticConstraint {
           constraintType
+          score
           exp
           obs
           oe
           oeLower
           oeUpper
-          score
+          upperRank
           upperBin
           upperBin6
-          upperRank
         }
         genomicLocation {
-          chromosome
           start
           end
+          chromosome
           strand
         }
         geneOntology {
           id
-          aspect
-          evidence
-          geneProduct
           source
+          evidence
+          aspect
+          geneProduct
           term {
             id
             label
           }
         }
         hallmarks {
+          attributes {
+            pmid
+            description
+            name
+          }
           cancerHallmarks {
+            pmid
             description
             impact
             label
-            pmid
-          }
-          attributes {
-            name
-            description
-            pmid
           }
         }
         homologues {
-          homologyType
-          queryPercentageIdentity
           speciesId
           speciesName
+          homologyType
           targetGeneId
-          targetGeneSymbol
-          targetPercentageIdentity
           isHighConfidence
+          targetGeneSymbol
+          queryPercentageIdentity
+          targetPercentageIdentity
         }
         pathways {
-          pathway
           pathwayId
+          pathway
           topLevelTerm
         }
         proteinIds {
@@ -789,6 +789,12 @@ query ContractTarget($target: String!, $disease: String!) {
           source
         }
         safetyLiabilities {
+          event
+          eventId
+          effects {
+            direction
+            dosing
+          }
           biosamples {
             tissueLabel
             tissueId
@@ -797,17 +803,11 @@ query ContractTarget($target: String!, $disease: String!) {
             cellId
           }
           datasource
-          effects {
-            direction
-            dosing
-          }
-          event
-          eventId
           literature
           url
           studies {
-            name
             description
+            name
             type
           }
         }
@@ -844,8 +844,8 @@ query ContractTarget($target: String!, $disease: String!) {
           level
         }
         tractability {
-          label
           modality
+          label
           value
         }
         transcriptIds
@@ -2692,17 +2692,17 @@ query ContractTarget($target: String!, $disease: String!) {
         depMapEssentiality {
           count
           rows {
-            screens {
-              cellLineName
-              depmapId
-              diseaseCellLineId
-              diseaseFromSource
-              expression
-              geneEffect
-              mutation
-            }
             tissueId
             tissueName
+            screens {
+              depmapId
+              cellLineName
+              diseaseFromSource
+              diseaseCellLineId
+              mutation
+              geneEffect
+              expression
+            }
           }
         }
         isEssential
