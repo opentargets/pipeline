@@ -7,7 +7,7 @@ environments:
     input:
       gwas_catalog: gs://gwas_catalog_inputs
       linkage_disequilibrium: gs://linkage_disequilibrium
-    output: gs://gwas_catalog_sumstats_pics/prod/20261111T160107
+    output: gs://gwas_catalog_sumstats_pics/prod/20261214T144141
     scratchpad:
       gentropy_version: 4.1.0-dev.1
 
