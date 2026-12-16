@@ -778,3 +778,7 @@ new pts dev image from this branch first (`orchestration` still names `9ab6f8f`,
 keyword v7 nor the run options). The config header says what to restore for a full run.
 Image (2026-12-16): pts dev image `26.12.0.dev1.surfaceome-staging.864e5ef` (tag pushed alone, as before; the
 branch stays unpushed), named in the `surfaceome_staging` DAG yaml.
+The `864e5ef` image did not publish: CI failed on yamlfmt (the `target_ids` indentation) and on the
+pinned-tag test, which fails since keyword v7 because the pinned Haiku snapshot predates it. The config is
+reformatted, and the test is an expected failure only while the pin is `claude-haiku-5-5-pa3ca4ded`; a new
+pin brings the check back.
