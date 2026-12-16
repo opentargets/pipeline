@@ -80,8 +80,11 @@ impl From<i8> for Strand {
 }
 
 /// Gene Ontology evidence code.
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr)]
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
 #[repr(i8)]
+#[strum(serialize_all = "UPPERCASE")]
 #[graphql(rename_items = "UPPERCASE")]
 pub enum GoEvidenceCode {
     /// Inferred from Experiment.
@@ -139,7 +142,9 @@ pub enum GoEvidenceCode {
 }
 
 /// Gene Ontology aspect.
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr)]
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
 #[repr(i8)]
 #[graphql(rename_items = "UPPERCASE")]
 pub enum GoAspect {
@@ -152,8 +157,11 @@ pub enum GoAspect {
 }
 
 /// Type of GnomAD constraint.
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr)]
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
 #[repr(i8)]
+#[strum(serialize_all = "lowercase")]
 #[graphql(rename_items = "lowercase")]
 pub enum ConstraintType {
     /// Loss-of-function variants.
@@ -165,7 +173,9 @@ pub enum ConstraintType {
 }
 
 /// Ensembl Compara homology type.
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr)]
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
 #[repr(i8)]
 #[allow(non_camel_case_types)]
 pub enum HomologyType {
@@ -205,8 +215,11 @@ pub enum HomologyType {
 }
 
 /// Therapeutic modality of a tractability assessment.
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr)]
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
 #[repr(i8)]
+#[strum(serialize_all = "UPPERCASE")]
 #[graphql(rename_items = "UPPERCASE")]
 pub enum TractabilityModality {
     /// Small molecule.
@@ -220,7 +233,9 @@ pub enum TractabilityModality {
 }
 
 /// Type of safety study. Served as its data value: `cell-based` is not a GraphQL enum name.
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize_repr, strum::IntoStaticStr)]
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
 #[repr(i8)]
 #[strum(serialize_all = "kebab-case")]
 pub enum SafetyStudyType {

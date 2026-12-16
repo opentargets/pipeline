@@ -65,7 +65,9 @@ struct DbXref {
 }
 
 /// Ensembl transcript biotype.
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr)]
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
 #[repr(i8)]
 #[allow(non_camel_case_types)]
 pub enum TranscriptBiotype {

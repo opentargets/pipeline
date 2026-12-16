@@ -41,7 +41,18 @@ use crate::{
 // ---- models ----
 /// Chromosome type.
 #[derive(
-    Debug, Clone, Copy, Hash, Eq, PartialEq, Ord, PartialOrd, Enum, Deserialize_repr, Serialize_repr,
+    Debug,
+    Clone,
+    Copy,
+    Hash,
+    Eq,
+    PartialEq,
+    Ord,
+    PartialOrd,
+    Enum,
+    Deserialize_repr,
+    Serialize_repr,
+    strum::EnumIter,
 )]
 #[repr(i8)]
 #[graphql(rename_items = "lowercase")]

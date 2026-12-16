@@ -16,7 +16,8 @@
 //!
 //! With the `shape-check` feature, each SQL the queries fetched is `DESCRIBE`d and compared with
 //! the Rust row type decoding it (`platform_api::datasource::shape`); its problems join the list
-//! as `shape: ` lines.
+//! as `shape: ` lines. Each Rust enum decoded by number is compared with the view column it reads
+//! (`platform_api::datasource::enum_check`), as `enum: ` lines.
 
 use std::{
     collections::BTreeSet,
@@ -118,6 +119,30 @@ async fn shape_errors(http: &reqwest::Client, url: &str, database: &str) -> BTre
             Err(e) => vec![format!("DESCRIBE failed: {e}")],
         };
         errors.extend(problems.into_iter().map(|p| format!("shape: {rust}: {p}")));
+    }
+    errors
+}
+
+/// The differences between each Rust enum and the view column it decodes, one line each.
+#[cfg(feature = "shape-check")]
+async fn enum_errors(http: &reqwest::Client, url: &str, database: &str) -> BTreeSet<String> {
+    use platform_api::datasource::enum_check::{bindings, mismatches, parse_enum_type};
+    let mut errors = BTreeSet::new();
+    for b in bindings() {
+        let sql = format!("SELECT {} FROM {}", b.expr, b.table);
+        let problems = match describe(http, url, database, &sql).await {
+            Ok(columns) => match columns.first().map(|(_, t)| parse_enum_type(t)) {
+                Some(Ok(values)) => mismatches(&(b.variants)(), &values),
+                Some(Err(e)) => vec![e],
+                None => vec!["DESCRIBE returned no column".to_owned()],
+            },
+            Err(e) => vec![format!("DESCRIBE failed: {e}")],
+        };
+        errors.extend(
+            problems
+                .into_iter()
+                .map(|p| format!("enum: {} {}.{}: {p}", b.rust, b.table, b.expr)),
+        );
     }
     errors
 }
@@ -270,13 +295,15 @@ async fn queries_against_pos_views() {
 
     #[cfg(feature = "shape-check")]
     errors.extend(shape_errors(&http, &clickhouse_url, &namespace).await);
+    #[cfg(feature = "shape-check")]
+    errors.extend(enum_errors(&http, &clickhouse_url, &namespace).await);
 
     if env("API_CONTRACT_BLESS").as_deref() == Some("1") {
         if cfg!(not(feature = "shape-check")) {
             errors.extend(
                 known_errors()
                     .into_iter()
-                    .filter(|e| e.starts_with("shape: ")),
+                    .filter(|e| e.starts_with("shape: ") || e.starts_with("enum: ")),
             );
         }
         let path = known_errors_path();
@@ -294,7 +321,7 @@ async fn queries_against_pos_views() {
 
     let mut known = known_errors();
     if cfg!(not(feature = "shape-check")) {
-        known.retain(|e| !e.starts_with("shape: "));
+        known.retain(|e| !e.starts_with("shape: ") && !e.starts_with("enum: "));
     }
     let new: Vec<&String> = errors.difference(&known).collect();
     let fixed: Vec<&String> = known.difference(&errors).collect();
