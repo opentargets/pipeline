@@ -124,12 +124,36 @@ def test_a_paper_also_passes_on_every_pubtator_term() -> None:
 
 
 def test_gates_without_a_gate_column_match_as_before() -> None:
-    gated = pl.DataFrame({'text': ['GENE1 by LC-MS/MS.'], 'g': [False]}).select(
+    text = 'GENE1 on the cell surface by LC-MS/MS.'
+    gated = pl.DataFrame({'text': [text], 'g': [False]}).select(
         hits=k.matched_categories(pl.col('text'), gates={'mass_spec_surfaceome': pl.col('g')})
     )
 
     assert gated['hits'].to_list() == [[]]
-    assert _match('GENE1 by LC-MS/MS.') == [['mass_spec_surfaceome']]
+    assert _match(text) == [['mass_spec_surfaceome']]
+
+
+def test_bare_mmp_csc_and_mass_spectrometry_match_nothing() -> None:
+    assert _match(
+        'Hub genes included CXCL8, MMP-9 and GENE1.',
+        'CSCs expressed high levels of GENE1.',
+        'GENE1 levels were measured by LC-MS/MS.',
+        'GENE1 was enriched from the plasma membrane and identified by mass spectrometry.',
+        'Cell surface capture identified GENE1.',
+        'MMP-9 drives ectodomain shedding of GENE1.',
+    ) == [[], [], [], ['mass_spec_surfaceome'], ['mass_spec_surfaceome'], ['shedding']]
+
+
+def test_a_stated_surface_expression_matches_whatever_the_gate() -> None:
+    texts = ['Platelet surface expression of GENE1 increased.', 'Increased surface GENE1 expression in platelets.']
+    closed = {name: pl.lit(value=False) for name in k.gated()}
+
+    hits = pl.DataFrame({'text': [*texts, 'IHC showed membranous staining of GENE1.']}).select(
+        hits=k.matched_categories(pl.col('text'), gates=closed)
+    )
+
+    assert hits['hits'].to_list() == [['surface_expression'], ['surface_expression'], []]
+    assert 'ungated_patterns' in k.load_keywords()['categories']['surface_expression']
 
 
 def test_topic_terms_match_as_phrases() -> None:

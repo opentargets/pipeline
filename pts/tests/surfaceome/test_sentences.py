@@ -196,7 +196,7 @@ def test_a_preprint_id_is_not_a_pubmed_id() -> None:
 
 
 def test_a_sentence_counts_for_a_category_only_if_its_paper_passes_the_gate() -> None:
-    lone = 'GENE1 levels were measured by LC-MS/MS.'
+    lone = 'GENE1 on the cell surface by LC-MS/MS.'
     rows = [
         _row('1', lone),
         _row('2', lone),
@@ -210,7 +210,7 @@ def test_a_sentence_counts_for_a_category_only_if_its_paper_passes_the_gate() ->
 
 
 def test_the_gate_reads_every_sentence_of_the_paper_whatever_it_tagged() -> None:
-    rows = [_row('1', 'GENE1 levels were measured by LC-MS/MS.'), _row('1', 'Cell surface proteomics.', type='DS')]
+    rows = [_row('1', 'GENE1 on the cell surface by LC-MS/MS.'), _row('1', 'Cell surface proteomics.', type='DS')]
 
     kept = s.keep_sentences(_match(rows), ['ENSG1'], kw.load_keywords())
 
@@ -228,7 +228,7 @@ def test_our_intracellular_category_has_no_gate() -> None:
 def test_a_paper_split_across_match_files_passes_its_gate(tmp_path: Path) -> None:
     match = tmp_path / 'match'
     match.mkdir()
-    _match([_row('2', 'GENE1 levels were measured by LC-MS/MS.')]).write_parquet(match / 'part-0.parquet')
+    _match([_row('2', 'GENE1 on the cell surface by LC-MS/MS.')]).write_parquet(match / 'part-0.parquet')
     screen = 'A surfaceome screen of tumour cells.'
     _match([_row('2', screen, mappedId='ENSG9')]).write_parquet(match / 'part-1.parquet')
     _match([_row('3', screen, mappedId='ENSG9')]).write_parquet(match / 'part-2.parquet')

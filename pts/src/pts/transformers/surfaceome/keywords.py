@@ -7,7 +7,8 @@ A sentence matches a category when any of its patterns matches the sentence alon
 category's gate. The gate is their discovery, also copied verbatim: they run the patterns only on papers a
 Europe PMC search (the gene AND every ``query_clauses`` clause) or a PubTator search (the gene and the
 ``pubtator_terms``) found. We have no search, so a paper passes when every clause matches one of its matched
-sentences, or every PubTator term does. ``intracellular`` has no gate.
+sentences, or every PubTator term does. ``intracellular`` has no gate. Ours, recorded under ``amendments`` in
+the file: two of their patterns are narrowed, and a category's ``ungated_patterns`` match without the gate.
 
 Three more categories are their topic-search anchors (``topology``, ``structure``, ``ptm``): a sentence matches
 when it contains one of their terms. Within a category, a sentence is ranked by their snippet score
@@ -56,8 +57,10 @@ def category_pattern(patterns: list[str], case_insensitive: bool) -> str:
 
 
 def category_patterns(spec: dict[str, Any]) -> list[str]:
-    """A category's regexes: its ``patterns``, or one per term of a topic anchor's ``topic_terms``."""
-    return spec['patterns'] if 'patterns' in spec else [phrase_pattern(term) for term in spec['topic_terms']]
+    """A category's regexes: its ``patterns`` and ``ungated_patterns``, or a topic anchor's ``topic_terms``."""
+    if 'patterns' not in spec:
+        return [phrase_pattern(term) for term in spec['topic_terms']]
+    return [*spec['patterns'], *spec.get('ungated_patterns', [])]
 
 
 def matched_categories(
@@ -69,7 +72,8 @@ def matched_categories(
         text: The sentence.
         keywords: The keyword file, :py:func:`load_keywords` when ``None``.
         gates: Whether the sentence's paper passes each gated category's gate (:py:func:`paper_gates`); a
-            gated category missing from it, or every one when ``None``, is not gated.
+            gated category missing from it, or every one when ``None``, is not gated. A sentence matching
+            one of the category's ``ungated_patterns`` (ours) matches whatever its gate.
     """
     keywords = keywords or load_keywords()
     flags = keywords['case_insensitive']
@@ -79,6 +83,8 @@ def matched_categories(
         hit = text.str.contains(category_pattern(category_patterns(spec), flags))
         if name in gates:
             hit &= gates[name]
+            if spec.get('ungated_patterns'):
+                hit |= text.str.contains(category_pattern(spec['ungated_patterns'], flags))
         hits.append(pl.when(hit).then(pl.lit(name)))
     return pl.concat_list(hits).list.drop_nulls()
 

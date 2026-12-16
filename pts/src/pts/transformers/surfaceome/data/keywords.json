@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "case_insensitive": true,
   "source": {
     "repository": "https://github.com/Deliverome-Project/accessible-surfaceome",
@@ -34,6 +34,11 @@
     "atlas": "\\b(pan-?cancer.*\\b(analysis|landscape|atlas)|landscape of [\\w\\-\\s]+?(expression|surfaceome|proteome|metabolic|surface)|compendium|integrative analysis|broad and thematic|surfaceome[- ]wide|terminomics)\\b"
   },
   "title_min_papers": 50,
+  "amendments": {
+    "mass_spec_surfaceome": "Ours: their first pattern without its bare CSC (it matched cancer stem cells), and LC-MS or mass spectrometry only with surface, plasma membrane or biotinylation in the same sentence.",
+    "shedding": "Ours: their first pattern without its bare MMP<n> (it matched gene lists naming any MMP).",
+    "ungated_patterns": "Ours: a sentence stating the surface expression or localisation itself matches its category whatever the paper gate says."
+  },
   "categories": {
     "ihc": {
       "origin": "surfaceome",
@@ -138,7 +143,7 @@
         "intro": 0.25
       },
       "patterns": [
-        "(LC[-\\s]?MS/?MS?|mass\\s*spectrometr|cell[-\\s]?surface\\s*capture|CSC|surfaceome|surface\\s*proteom)",
+        "(cell[-\\s]?surface\\s*capture|surfaceome|surface\\s*proteom|(LC[-\\s]?MS/?MS?|mass\\s*spectrometr)[^.]{0,200}?\\b(surface|plasma\\s*membrane|biotinylat)|\\b(surface|plasma\\s*membrane|biotinylat)[^.]{0,200}?(LC[-\\s]?MS|mass\\s*spectrometr))",
         "(periodate|sialic[-\\s]?acid|hydrazide|biocytin\\s*hydrazide).*?(biotin|enrichment|capture|labeling)"
       ]
     },
@@ -159,7 +164,7 @@
         "intro": 0.25
       },
       "patterns": [
-        "(ectodomain\\s+shedding|ectodomain\\s+release|shedding\\s+of|sheddase|ADAM[-\\s]?17|ADAM[-\\s]?10|BACE[-\\s]?1|MMP[-\\s]?\\d+|γ[-\\s]?secretase|gamma[-\\s]?secretase|regulated\\s+intramembrane)",
+        "(ectodomain\\s+shedding|ectodomain\\s+release|shedding\\s+of|sheddase|ADAM[-\\s]?17|ADAM[-\\s]?10|BACE[-\\s]?1|γ[-\\s]?secretase|gamma[-\\s]?secretase|regulated\\s+intramembrane)",
         "(soluble|shed|cleaved)\\s+(form|ectodomain|fragment|protein)[^.]{0,200}?(serum|plasma|circulat|supernatant|detect|measur|elevat)"
       ]
     },
@@ -184,6 +189,10 @@
         "surface[-\\s]?expressed\\s+(?:on|in|by|of)\\b",
         "(cell[-\\s]?surface|plasma\\s*membrane|membranous)\\s+(express|level|abundance|density|positiv|stain|present)\\w*",
         "(cell[-\\s]?surface|plasma\\s*membrane|surface\\s+level)[^.]{0,80}?(elevat|upregulat|up[-\\s]?regulat|increas|reduc|downregulat|down[-\\s]?regulat|high(?:ly|er)?|enrich|abundan)"
+      ],
+      "ungated_patterns": [
+        "\\b(cell[-\\s]?)?surface\\s+(expression|localizat\\w*|localisat\\w*)\\b",
+        "\\bsurface\\s+[\\w-]+\\s+(expression|levels?)\\b"
       ]
     },
     "overexpression": {
