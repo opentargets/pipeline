@@ -702,7 +702,9 @@ def single_works(records: pl.LazyFrame, members: pl.DataFrame, lost: pl.DataFram
         pl.col('source').cast(schema['source']), 'id'
     )
     preprint = is_preprint(pl.col('source'), pl.col('publicationTypes'))
-    singles = records.join(grouped.lazy(), on=['source', 'id'], how='anti').with_columns(
+    # a filter, not an anti-join: it streams past the records without holding them
+    keys = grouped.select(key=record_key(pl.col('source'), pl.col('id'))).get_column('key').implode()
+    singles = records.filter(~record_key(pl.col('source'), pl.col('id')).is_in(keys)).with_columns(
         mergedDbXrefs=pl.lit([], dtype=schema['dbXrefs']),
         firstPreprintDate=pl.when(preprint).then('publicationDate'),
         firstPublicationDate=pl.when(~preprint).then('publicationDate'),
@@ -722,7 +724,11 @@ def merged_works(records: pl.LazyFrame, members: pl.DataFrame, lost: pl.DataFram
     accepted = members.filter(pl.col('reason').is_null() & (pl.col('workSize') > 1)).select(
         pl.col('source').cast(schema['source']), 'id', 'workId', 'rank'
     )
-    rows = records.join(accepted.lazy(), on=['source', 'id']).sort('workId', 'rank')
+    # the grouped records are a few percent of the export: filter them out of the stream first, then join and sort
+    keys = accepted.select(key=record_key(pl.col('source'), pl.col('id'))).get_column('key').unique().implode()
+    grouped = records.filter(record_key(pl.col('source'), pl.col('id')).is_in(keys)).collect(engine='streaming')
+    logger.info(f'collected the {grouped.height} records of the merged works')
+    rows = grouped.join(accepted, on=['source', 'id']).sort('workId', 'rank').lazy()
     link = pl.col('links').list.explode(keep_nulls=False, empty_as_null=False)
     target = record_key(link.struct.field('source'), link.struct.field('id'))
     xrefs = pl.col('dbXrefs').list.explode(keep_nulls=False, empty_as_null=False)
