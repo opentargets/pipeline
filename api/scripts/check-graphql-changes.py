@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.13"
-# dependencies = ["graphql-core>=3.2"]
+# dependencies = ["graphql-core==3.3.2"]
 # ///
 """Check a product's GraphQL schema against the change register.
 
@@ -22,6 +22,7 @@ from graphql.utilities import find_breaking_changes, find_dangerous_changes
 API = Path(__file__).resolve().parent.parent
 REGISTER = API / 'docs' / 'graphql_changes.csv'
 COLUMNS = ['product', 'change', 'consumer_action', 'pr']
+PRODUCTS = ('platform', 'ppp')
 
 
 def changes(product: str, schema: Path) -> set[str]:
@@ -36,13 +37,20 @@ def registered(product: str) -> dict[str, dict[str, str]]:
         if reader.fieldnames != COLUMNS:
             sys.exit(f'{REGISTER}: columns must be {",".join(COLUMNS)}')
         rows = list(reader)
-    if empty := [r['change'] for r in rows if not r['consumer_action'].strip() or not r['pr'].strip()]:
-        sys.exit(f'{REGISTER}: rows without consumer_action or pr: {empty}')
+    if extra := [r['change'] for r in rows if None in r]:
+        sys.exit(f'{REGISTER}: rows with more than {len(COLUMNS)} fields (quote commas): {extra}')
+    if empty := [r['change'] for r in rows if not all((r[c] or '').strip() for c in COLUMNS)]:
+        sys.exit(f'{REGISTER}: rows with an empty field: {empty}')
+    if unknown := [r['change'] for r in rows if r['product'] not in PRODUCTS]:
+        sys.exit(f'{REGISTER}: rows whose product is not one of {",".join(PRODUCTS)}: {unknown}')
+    keys = [(r['product'], r['change']) for r in rows]
+    if duplicates := sorted({k for k in keys if keys.count(k) > 1}):
+        sys.exit(f'{REGISTER}: duplicate rows: {duplicates}')
     return {r['change']: r for r in rows if r['product'] == product}
 
 
 def main() -> None:
-    if len(sys.argv) != 3 or sys.argv[1] not in ('platform', 'ppp'):
+    if len(sys.argv) != 3 or sys.argv[1] not in PRODUCTS:
         sys.exit(__doc__)
     product, schema = sys.argv[1], Path(sys.argv[2])
     found, rows = changes(product, schema), registered(product)

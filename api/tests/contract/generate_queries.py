@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.13"
-# dependencies = ["graphql-core>=3.2"]
+# dependencies = ["graphql-core==3.3.2"]
 # ///
 """Generate tests/contract/queries/<product>/*.graphql from the product's schema SDL.
 
