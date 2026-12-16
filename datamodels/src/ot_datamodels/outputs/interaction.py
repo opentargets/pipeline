@@ -71,7 +71,7 @@ class Interaction(DatasetModel):
     )
     intA: str = Field(min_length=1, description='Identifier for target A in source')
     intABiologicalRole: str = Field(min_length=1, description='Biological role of target A in the interaction')
-    targetB: Annotated[str, Bioregistry('ensembl'), Reference('target', 'id')] | None = Field(
+    targetB: Annotated[str, Bioregistry('ensembl'), Reference('target', 'id')] = Field(
         min_length=1,
         description=('Open Targets target identifier of the second molecule (target B) in the interaction'),
     )
