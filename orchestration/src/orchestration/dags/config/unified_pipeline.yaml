@@ -194,7 +194,10 @@ steps:
     depends_on:
       - pts_literature_publication_match
   pts_literature_work:
-    machine_type: n2d-highmem-32
+    # the final write streams all 44M records past the merged works: on n2d-highmem-32 (256 GB) it spilled past
+    # the polars disk budget
+    machine_type: n2d-highmem-64
+    disk_size: 500
     depends_on:
       - pis_literature
   # Evidence not processed by PTS
