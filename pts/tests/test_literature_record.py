@@ -6,11 +6,12 @@ from typing import Any
 
 import polars as pl
 import pytest
-from ot_datamodels.outputs.literature_record import LiteratureRecord
+from ot_datamodels.outputs.literature_work import LiteratureWork
 
 from pts.schemas.dataset.validate import validate_dataset
 from pts.schemas.literature_record import export_schema
-from pts.transformers.literature_record import clean_text, literature_record, literature_records
+from pts.transformers.literature_record import clean_text, literature_records
+from pts.transformers.literature_work import literature_work
 
 
 def _record(source: str, id_: str, **fields: Any) -> dict[str, Any]:
@@ -306,17 +307,23 @@ def test_quality_controls_come_from_own_and_pointing_signals(output: dict[str, d
     assert output['MED:40000001']['qualityControls'] == []
 
 
-def test_the_written_dataset_is_valid(tmp_path: Path) -> None:
+def test_the_written_works_are_valid(tmp_path: Path) -> None:
     source = tmp_path / 'export'
     source.mkdir()
     _export(PUBLISHED, NOTICE, PMC_CORRECTION, CONCERNED, TRIAL, PREPRINT, PATENT).collect().write_parquet(
         source / 'part-0.parquet'
     )
-    destination = str(tmp_path / 'literature_record')
+    destination = str(tmp_path / 'literature_work')
 
-    literature_record(str(source), destination, {}, None)
+    literature_work(str(source), destination, {}, None)
 
-    validate_dataset(LiteratureRecord, destination)
+    validate_dataset(LiteratureWork, destination)
+    written = pl.read_parquet(destination)
+    # the preprint copy of the published record is merged into it
+    assert 'PPR:PPR739643' not in set(written.select(pl.concat_str('source', 'id', separator=':')).to_series())
+    assert {'id': 'PPR739643', 'source': 'europepmc'} in written.filter(pl.col('id') == '38160290').row(
+        0, named=True
+    )['mergedDbXrefs']
 
 
 def test_missing_lists_are_empty(output: dict[str, dict[str, Any]]) -> None:

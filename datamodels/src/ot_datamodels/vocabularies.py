@@ -344,7 +344,7 @@ TrialStudyType = Literal['INTERVENTIONAL', 'OBSERVATIONAL', 'EXPANDED_ACCESS']
 # ClinicalTrials.gov ReferenceType, https://clinicaltrials.gov/api/v2/studies/enums (2026-11-22)
 TrialReferenceType = Literal['BACKGROUND', 'RESULT', 'DERIVED']
 
-# Literature records: the Europe PMC literature export sources kept (literature_record.source)
+# Literature records: the Europe PMC literature export sources kept (literature_work.source)
 LiteratureSource = Literal['MED', 'PMC', 'PPR', 'NBK']
 # Literature records: the preprint servers of Europe PMC preprints (`bookOrReportDetails.publisher`, 2026-11-30);
 # append new ones
@@ -389,7 +389,7 @@ PreprintServer = Literal[
     'cold_spring_harbor_laboratory_press',
     'osf_preprints',
 ]
-# Literature records: the sources of the cross-references (literature_record.dbXrefs[].source): identifier
+# Literature records: the sources of the cross-references (literature_work.dbXrefs[].source): identifier
 # namespaces, and the preprint servers a preprint's DOI identifies it on
 LiteratureXrefSource = Literal[
     'pubmed', 'pmc', 'europepmc', 'doi', 'ncbi_bookshelf', 'author_manuscript', PreprintServer

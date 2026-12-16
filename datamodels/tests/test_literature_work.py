@@ -1,8 +1,8 @@
-"""The raw publication-type mapping of `literature_record`."""
+"""The raw publication-type mapping of `literature_work`."""
 
 from typing import get_args
 
-from ot_datamodels.outputs.literature_record import (
+from ot_datamodels.outputs.literature_work import (
     RAW_PREPRINT_SERVERS,
     RAW_PUBLICATION_TYPES,
     SOURCE_RAW_PUBLICATION_TYPES,

@@ -1,7 +1,8 @@
-"""Literature records: one row per record of the Europe PMC literature export.
+"""Literature records: one row per record of the Europe PMC literature export, the input of `literature_work`.
 
-Reads the export (parquet converted from Europe PMC's MongoDB dump), keeps the sources Open Targets cites (MED, PMC,
-PPR, NBK) and writes each record as it is, in the shape of `LiteratureRecord`:
+Not a step of its own: `literature_work` builds the records from the export and merges those of one work, and the
+records are never written. Reads the export (parquet converted from Europe PMC's MongoDB dump), keeps the sources
+Open Targets cites (MED, PMC, PPR, NBK) and shapes each record as it is, with the fields of `LiteratureWork`:
 
 * identifiers of the record collected into `dbXrefs`;
 * title and abstract with their HTML markup removed;
@@ -17,22 +18,23 @@ Records of the same work are not grouped or merged here.
 from __future__ import annotations
 
 import html
-from typing import Any, get_args
+from typing import get_args
 
 import polars as pl
 from loguru import logger
-from ot_datamodels.outputs.literature_record import (
+from ot_datamodels.outputs.literature_work import (
     RAW_PREPRINT_SERVERS,
     RAW_PUBLICATION_TYPES,
     SOURCE_RAW_PUBLICATION_TYPES,
-    LiteratureRecord,
+    LiteratureWork,
 )
 from ot_datamodels.vocabularies import LiteratureQualityControl, LiteratureSource, PublicationType, StudyDesign
-from otter.config.model import Config
 
-from pts.schemas.dataset.conform import conform
-from pts.task_outputs import writes
-from pts.transformers.utils.dataset import scan_dataset, write_dataset
+#: The fields of a work that are not fields of one record: what merging the records of the work adds.
+WORK_FIELDS = ('mergedDbXrefs', 'firstPreprintDate', 'firstPublicationDate')
+
+#: The fields of a record.
+RECORD_FIELDS = [name for name in LiteratureWork.model_fields if name not in WORK_FIELDS]
 
 #: The export sources kept.
 SOURCES: tuple[str, ...] = get_args(LiteratureSource)
@@ -379,7 +381,7 @@ def quality_controls() -> pl.Expr:
 
 
 def literature_records(export: pl.LazyFrame) -> pl.LazyFrame:
-    """The `literature_record` dataset from the export.
+    """The records of the export, with the `RECORD_FIELDS`.
 
     The other versions and the link flags are small, so they are collected first, each from a scan of the few
     columns it needs; the records then stream past them. Joining tables derived from the same lazy records instead
@@ -389,7 +391,7 @@ def literature_records(export: pl.LazyFrame) -> pl.LazyFrame:
     logger.info(f'collected the other versions of {versions.height} preprints')
     flags = link_flags(export).collect(engine='streaming')
     logger.info(f'collected the link flags of {flags.height} records')
-    columns = list(LiteratureRecord.model_fields)
+    columns = RECORD_FIELDS
     return (
         records(export)
         .join(versions.lazy(), on=['source', 'id'], how='left')
@@ -408,15 +410,3 @@ def empty_lists(frame: pl.LazyFrame) -> pl.LazyFrame:
         if isinstance(dtype, pl.List)
     )
 
-
-@writes(LiteratureRecord)
-def literature_record(
-    source: str,
-    destination: str,
-    settings: dict[str, Any],
-    config: Config,
-) -> None:
-    logger.info(f'reading the literature export from {source}')
-    export = scan_dataset(source)
-    logger.info(f'writing literature records to {destination}')
-    write_dataset(conform(literature_records(export), LiteratureRecord), destination)
