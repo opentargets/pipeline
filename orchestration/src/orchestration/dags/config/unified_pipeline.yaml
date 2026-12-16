@@ -193,6 +193,10 @@ steps:
   pts_literature_cooccurrence:
     depends_on:
       - pts_literature_publication_match
+  pts_literature_work:
+    machine_type: n2d-highmem-32
+    depends_on:
+      - pis_literature
   # Evidence not processed by PTS
   pts_evidence_europepmc:
     machine_type: n2d-highmem-32

@@ -2488,6 +2488,13 @@ steps:
         'spark.dynamicAllocation.shuffleTracking.timeout': '7200s'
         'spark.executorEnv.POLARS_MAX_THREADS': '1'
 
+  # The publications of the Europe PMC literature export, one row per work (opentargets/issues#4777).
+  literature_work:
+    - name: transform literature work
+      transformer: literature_work
+      source: input/literature/europepmc_export
+      destination: output/literature_work
+
   literature_entity_lut:
     - name: pyspark literature entity lut
       pyspark: literature_entity_lut

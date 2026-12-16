@@ -243,20 +243,61 @@ def test_a_preprint_and_its_published_version_are_one_work() -> None:
     }
 
 
-def test_preprint_links_to_several_published_works_are_rejected() -> None:
+def test_a_preprint_of_several_published_works_is_shared_by_them() -> None:
     records = _frame(
-        _record('PPR', 'PPR1', 'A', dois=['10.21203/a/v1'], versions=['PPR2'], links=[('Preprint of', 'MED', '1')]),
-        _record('PPR', 'PPR2', 'A', dois=['10.21203/a/v2'], versions=['PPR1'], links=[('Preprint of', 'MED', '2')]),
-        _record('MED', '1', 'A'),
-        _record('MED', '2', 'B'),
+        _record('PPR', 'PPR1', 'A', dois=['10.21203/a/v1'], versions=['PPR2'], links=[('Preprint of', 'MED', '1')],
+                version=1, date=date(2020, 1, 1)),
+        _record('PPR', 'PPR2', 'A', dois=['10.21203/a/v2'], versions=['PPR1'], links=[('Preprint of', 'MED', '2')],
+                version=2, date=date(2020, 2, 1)),
+        _record('MED', '1', 'A', date=date(2021, 1, 1)),
+        _record('MED', '2', 'B', date=date(2022, 1, 1)),
     )
     found = edges(records)
-    assert set(found.filter(pl.col('type') == 'published_version').get_column('reason')) == {
-        'several_published_targets'
+    links = found.filter(pl.col('type') == 'published_version')
+    assert links.get_column('accepted').all()
+    assert links.get_column('shared').all()
+    members = works(found, records)
+    # the published works stay apart, each with both versions of the preprint
+    assert {(r['id'], r['workId'], r['shared']) for r in members.to_dicts()} == {
+        ('1', 'MED:1', False),
+        ('PPR1', 'MED:1', True),
+        ('PPR2', 'MED:1', True),
+        ('2', 'MED:2', False),
+        ('PPR1', 'MED:2', True),
+        ('PPR2', 'MED:2', True),
     }
-    assert {(r['id'], r['workId']) for r in works(found, records).to_dicts()} == {
-        ('PPR1', 'PPR:PPR1'),
-        ('PPR2', 'PPR:PPR1'),
+    merged = merged_works(records, members, lost_ids(records)).collect()
+    assert {(r['id'], r['firstPreprintDate'], r['firstPublicationDate']) for r in merged.to_dicts()} == {
+        ('1', date(2020, 1, 1), date(2021, 1, 1)),
+        ('2', date(2020, 1, 1), date(2022, 1, 1)),
+    }
+    assert single_works(records, members, lost_ids(records)).collect().is_empty()
+
+
+def test_a_preprint_link_to_a_notice_is_rejected() -> None:
+    records = _frame(
+        _record('PPR', 'PPR1', 'A', links=[('Preprint of', 'MED', '1'), ('Preprint of', 'MED', '2')]),
+        _record('MED', '1', 'A'),
+        _record('MED', '2', 'Correction: A', types=['ERRATUM']),
+        _record('MED', '3', 'Research letter', types=['ARTICLE', 'LETTER']),
+    )
+    found = edges(records).filter(pl.col('type') == 'published_version')
+    assert set(found.select('b', 'accepted', 'reason', 'shared').iter_rows()) == {
+        ('PPR:PPR1', True, 'preprint_of', False),
+        ('PPR:PPR1', False, 'target_is_notice', False),
+    }
+
+
+def test_single_works_are_dated_by_their_kind() -> None:
+    records = _frame(
+        _record('PPR', 'PPR1', 'A', date=date(2020, 1, 1)),
+        _record('MED', '1', 'B', date=date(2021, 1, 1)),
+    )
+    members = works(edges(records), records)
+    singles = single_works(records, members, lost_ids(records)).collect()
+    assert {(r['id'], r['firstPreprintDate'], r['firstPublicationDate']) for r in singles.to_dicts()} == {
+        ('PPR1', date(2020, 1, 1), None),
+        ('1', None, date(2021, 1, 1)),
     }
 
 
@@ -286,6 +327,8 @@ def test_merged_works() -> None:
     # links within the work are dropped, links out of it kept
     assert [(link['type'], link['id']) for link in work['links']] == [('Comment in', '9')]
     assert work['dbXrefs'] == [{'id': '1', 'source': 'pubmed'}, {'id': '10.1/a', 'source': 'doi'}]
+    assert work['firstPreprintDate'] == date(2020, 1, 1)
+    assert work['firstPublicationDate'] == date(2019, 12, 1)
     assert work['mergedDbXrefs'] == [
         {'id': 'PPR2', 'source': 'europepmc'},
         {'id': '10.21203/a/v2', 'source': 'doi'},

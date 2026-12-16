@@ -1,4 +1,7 @@
-"""Literature works: which records of `literature_record` are the same work (step 2, prototype).
+"""Literature works: the publications of the Europe PMC literature export, one row per work (`LiteratureWork`).
+
+The step reads the export, shapes its records (`literature_record`), finds which records are the same work and
+merges them. The records themselves are not written.
 
 A work is a publication; a record is one entry of the Europe PMC export. One work can be stored as several records:
 
@@ -7,7 +10,8 @@ A work is a publication; a record is one entry of the Europe PMC export. One wor
 * a preprint indexed by both Europe PMC (PPR) and PubMed (MED), or an article of a publish-then-review platform
   (F1000Research and similar), stored as a PPR and a MED record sharing a DOI;
 * a preprint and the article it was published as, linked by `Preprint of`, `Preprint in` or `Update in`. They are
-  one work here: both can carry the same findings, and literature evidence must not count them twice.
+  one work here: both can carry the same findings, and literature evidence must not count them twice. A preprint
+  linking several published works is merged into each of them, and they stay apart.
 
 Each kind of evidence gives same-work edges between two records. Edges are checked one by one (`EDGE_REASONS`),
 the accepted ones are grouped into connected components, and each component is checked as a whole
@@ -19,14 +23,21 @@ different works (letters, errata, catch-all DOIs).
 The records of a work are ranked (`rank_order`) and merged into one row (`merged_works`): the top-ranked record
 names the work and gives its values, the others only fill what it lacks; the ids of all of them are kept in
 `mergedDbXrefs`.
-
-Not a pts step yet: no data model, the functions run on the `literature_record` output.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 import polars as pl
 from loguru import logger
+from ot_datamodels.outputs.literature_work import LiteratureWork
+from otter.config.model import Config
+
+from pts.schemas.dataset.conform import conform
+from pts.task_outputs import writes
+from pts.transformers.literature_record import literature_records
+from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
 #: Link types that tie a PPR record and a MED record as preprint and published copy; lower-cased, letters only.
 PREPRINT_LINKS = ('preprintof', 'preprintin')
@@ -62,9 +73,13 @@ EDGE_REASONS = {
     'update_in': 'a record typed Preprint lists the record as its update (Update in)',
     'not_a_preprint': 'rejected: the preprint end of a preprint link is not a preprint',
     'target_is_preprint': 'rejected: the published end of a preprint link is a preprint',
-    'several_published_targets': 'rejected: the preprint work links more than one published work',
+    'target_is_notice': 'rejected: the published end of a preprint link is a notice (erratum, comment, reply, ...)',
     'missing_record': 'rejected: the other record is not in the dataset',
 }
+
+#: Publication types of a notice about another document rather than a publication of its own; a record with one
+#: of them and not typed `ARTICLE` cannot be the published version of a preprint.
+NOTICE_TYPES = ('ERRATUM', 'COMMENT', 'LETTER', 'NEWS', 'EDITORIAL', 'RETRACTION_NOTICE', 'EXPRESSION_OF_CONCERN')
 
 #: Why a component of accepted edges is not a work; its records are then works on their own.
 WORK_REASONS = {
@@ -85,6 +100,14 @@ def _pair(a: pl.Expr, b: pl.Expr) -> list[pl.Expr]:
 def is_preprint(source: pl.Expr, types: pl.Expr) -> pl.Expr:
     """Whether a record is a preprint: a PPR record, or a record typed Preprint."""
     return (source.cast(pl.String) == 'PPR') | types.cast(pl.List(pl.String)).list.contains('PREPRINT')
+
+
+def is_notice(types: pl.Expr) -> pl.Expr:
+    """Whether a record is a notice about another document (`NOTICE_TYPES`), not also typed `ARTICLE`."""
+    strings = types.cast(pl.List(pl.String))
+    return (strings.list.set_intersection(pl.lit(list(NOTICE_TYPES))).list.len() > 0) & ~strings.list.contains(
+        'ARTICLE'
+    )
 
 
 def rank_order() -> list[pl.Expr]:
@@ -157,6 +180,7 @@ def nodes(records: pl.LazyFrame) -> pl.LazyFrame:
         key=record_key(pl.col('source'), pl.col('id')),
         source=pl.col('source').cast(pl.String),
         preprint=is_preprint(pl.col('source'), pl.col('publicationTypes')),
+        notice=is_notice(pl.col('publicationTypes')),
         titleWords=title_words(pl.col('title')),
         baseIds=base_ids(pl.col('dbXrefs')),
     )
@@ -369,11 +393,12 @@ def edges(records: pl.LazyFrame) -> pl.DataFrame:
     An edge whose records are not both in `records` is rejected (`missing_record`). A version edge is accepted only
     where the server confirms it: the two records share a DOI or arXiv id once versions are set aside
     (`version_ids_differ`, `no_version_id`); titles are not compared, as authors retitle versions. A preprint link is
-    accepted only from a preprint to a record that is not one, and only where the preprint, with its versions and
-    copies, links a single published work (`several_published_targets`). On a pair with several edges, each is kept.
+    accepted only from a preprint to a record that is neither a preprint nor a notice (`target_is_notice`). Where the
+    preprint, with its versions and copies, links several published works, its links are `shared`: the preprint is
+    attached to each of the published works, which stay apart. On a pair with several edges, each is kept.
 
     Columns: `a`, `b`, `type`, `accepted`, `reason`, `doi` (of a DOI edge), `published` (the published end of a
-    preprint link), `provenance` (how Europe PMC found a preprint link), `titleSimilarity`.
+    preprint link), `provenance` (how Europe PMC found a preprint link), `shared`, `titleSimilarity`.
     """
     facts = nodes(records).collect(engine='streaming')
     logger.info(f'collected the facts of {facts.height} records')
@@ -387,7 +412,7 @@ def edges(records: pl.LazyFrame) -> pl.DataFrame:
         [plain, doi_edges(records, facts.lazy()).with_columns(**none), published_edges(records)]
     ).collect(engine='streaming')
     logger.info(f'collected {candidates.height} candidate edges')
-    side = facts.select('key', 'preprint', 'titleWords', 'baseIds', found=pl.lit(True))
+    side = facts.select('key', 'preprint', 'notice', 'titleWords', 'baseIds', found=pl.lit(True))
     checked = candidates
     for end in ('a', 'b'):
         prefixed = side.rename(lambda column, end=end: f'{end}{column[0].upper()}{column[1:]}')
@@ -400,6 +425,7 @@ def edges(records: pl.LazyFrame) -> pl.DataFrame:
     published_is_a = pl.col('published') == pl.col('a')
     preprint_end = pl.when(published_is_a).then(pl.col('bPreprint')).otherwise(pl.col('aPreprint'))
     published_end = pl.when(published_is_a).then(pl.col('aPreprint')).otherwise(pl.col('bPreprint'))
+    published_notice = pl.when(published_is_a).then(pl.col('aNotice')).otherwise(pl.col('bNotice'))
     reason = (
         pl
         .when(missing)
@@ -412,9 +438,18 @@ def edges(records: pl.LazyFrame) -> pl.DataFrame:
         .then(pl.lit('not_a_preprint'))
         .when(link & published_end)
         .then(pl.lit('target_is_preprint'))
+        .when(link & published_notice)
+        .then(pl.lit('target_is_notice'))
         .otherwise('reason')
     )
-    rejections = ['missing_record', 'no_version_id', 'version_ids_differ', 'not_a_preprint', 'target_is_preprint']
+    rejections = [
+        'missing_record',
+        'no_version_id',
+        'version_ids_differ',
+        'not_a_preprint',
+        'target_is_preprint',
+        'target_is_notice',
+    ]
     result = checked.select(
         'a',
         'b',
@@ -426,11 +461,11 @@ def edges(records: pl.LazyFrame) -> pl.DataFrame:
         provenance='provenance',
         titleSimilarity=title_similarity(pl.col('aTitleWords'), pl.col('bTitleWords')),
     )
-    return _check_published_targets(result)
+    return _mark_shared_preprints(result)
 
 
-def _check_published_targets(result: pl.DataFrame) -> pl.DataFrame:
-    """Reject the preprint links of a preprint work linking more than one published work.
+def _mark_shared_preprints(result: pl.DataFrame) -> pl.DataFrame:
+    """Mark as `shared` the preprint links of a preprint work linking more than one published work.
 
     The preprint work is what the other accepted edges make of the preprint (its versions and copies); the published
     work is that of the published record, which can be several records itself (a platform article per version).
@@ -446,23 +481,20 @@ def _check_published_targets(result: pl.DataFrame) -> pl.DataFrame:
         links = links.join(labels.rename({'key': end, 'component': f'{end}Work'}), on=end, how='left').with_columns(
             pl.col(f'{end}Work').fill_null(pl.col(end))
         )
-    ambiguous = (
+    several = (
         links
         .with_columns(targets=pl.col('publishedWork').n_unique().over('preprintWork'))
         .filter(pl.col('targets') > 1)
         .select('a', 'b', several=pl.lit(True))
         .unique()
     )
-    logger.info(f'{ambiguous.height} preprint links rejected as one of several published targets')
-    several = link & pl.col('several').fill_null(False)
+    logger.info(f'{several.height} preprint links shared by several published works')
     return (
         result
-        .join(ambiguous, on=['a', 'b'], how='left')
-        .with_columns(
-            accepted=pl.col('accepted') & ~several,
-            reason=pl.when(several).then(pl.lit('several_published_targets')).otherwise('reason'),
-        )
+        .join(several, on=['a', 'b'], how='left')
+        .with_columns(shared=link & pl.col('accepted') & pl.col('several').fill_null(False))
         .drop('several')
+        .select(*(column for column in result.columns if column != 'titleSimilarity'), 'shared', 'titleSimilarity')
     )
 
 
@@ -489,14 +521,50 @@ def components(pairs: pl.DataFrame) -> pl.DataFrame:
     raise RuntimeError('components did not settle')
 
 
+def membership(edges_: pl.DataFrame, preprints: pl.DataFrame) -> pl.DataFrame:
+    """`key`, `component`, `shared`: the component of each record in an accepted edge.
+
+    Components are made of the accepted edges but the `shared` ones. A preprint work linking several published works
+    is then attached to each of them: its preprint records (`preprints`, a frame of `key`) join each published
+    component (`shared` true), and the preprint work is dissolved unless it holds a published record of its own.
+    """
+    accepted = edges_.filter('accepted')
+    labels = components(accepted.filter(~pl.col('shared')).select('a', 'b'))
+    links = accepted.filter('shared').select(
+        'published', preprint=pl.when(pl.col('published') == pl.col('a')).then('b').otherwise('a')
+    )
+    for end in ('preprint', 'published'):
+        links = links.join(labels.rename({'key': end, 'component': f'{end}Work'}), on=end, how='left').with_columns(
+            pl.col(f'{end}Work').fill_null(pl.col(end))
+        )
+    targets = (
+        links.select('preprintWork', 'publishedWork').unique().filter(pl.col('preprintWork') != pl.col('publishedWork'))
+    )
+    ends = pl.concat([links.select(key='preprint'), links.select(key='published')]).unique()
+    alone = ends.join(labels, on='key', how='anti')
+    plain = pl.concat([labels, alone.with_columns(component='key')]).with_columns(shared=pl.lit(False))
+    is_preprint_record = pl.col('key').is_in(preprints.get_column('key').implode())
+    attached = (
+        plain
+        .filter(is_preprint_record)
+        .join(targets, left_on='component', right_on='preprintWork')
+        .select('key', component='publishedWork', shared=pl.lit(True))
+    )
+    # a preprint work goes, unless it holds a published record (then the preprint records stay in it as well)
+    keeps = plain.filter(~is_preprint_record).select('component').unique()
+    dissolved = targets.select(component='preprintWork').unique().join(keeps, on='component', how='anti')
+    logger.info(f'{dissolved.height} preprint works attached to several published works')
+    return pl.concat([plain.join(dissolved, on='component', how='anti'), attached]).unique()
+
+
 def works(edges_: pl.DataFrame, records: pl.LazyFrame) -> pl.DataFrame:
     """The records of every work of more than one record, and of every component rejected as a work.
 
     Columns: `source`, `id`, `component` (the first key of the component), `workId` (the key of the top-ranked
     record of an accepted work, the record's own key where its component is rejected), `workSize`, `rank` (the
-    record's place in its work, 1 the top), `reason` (null, or a `WORK_REASONS` key).
+    record's place in its work, 1 the top), `shared` (a preprint attached to several published works: its records
+    are in each of them), `reason` (null, or a `WORK_REASONS` key).
     """
-    labels = components(edges_.filter('accepted').select('a', 'b'))
     facts = (
         records
         .select(
@@ -507,10 +575,16 @@ def works(edges_: pl.DataFrame, records: pl.LazyFrame) -> pl.DataFrame:
             baseIds=base_ids(pl.col('dbXrefs')),
             order=pl.struct(*(expression.alias(f'k{index}') for index, expression in enumerate(rank_order()))),
         )
-        .join(labels.lazy(), on='key')
+        .join(
+            pl.concat([edges_.select(key='a'), edges_.select(key='b')]).drop_nulls().unique().lazy(),
+            on='key',
+            how='semi',
+        )
         .collect(engine='streaming')
         .unnest('order')
     )
+    labels = membership(edges_, facts.filter(~pl.col('published')).select('key'))
+    facts = facts.join(labels, on='key')
     # several published records are one work only as the versions of one platform article: all share a base DOI
     shared = (
         facts
@@ -547,6 +621,7 @@ def works(edges_: pl.DataFrame, records: pl.LazyFrame) -> pl.DataFrame:
         workId=pl.when(rejected).then(pl.col('key')).otherwise(pl.col('top')),
         workSize=pl.when(rejected).then(pl.lit(1, dtype=pl.UInt32)).otherwise(pl.col('size').cast(pl.UInt32)),
         rank=pl.when(rejected).then(pl.lit(1, dtype=pl.UInt32)).otherwise(pl.col('rank')),
+        shared='shared',
         reason='reason',
     ).sort('component', 'rank', 'source', 'id')
 
@@ -611,14 +686,26 @@ def _with_lost_ids(works_: pl.LazyFrame, members: pl.DataFrame, lost: pl.DataFra
     )
 
 
+def first_dates(preprint: pl.Expr) -> dict[str, pl.Expr]:
+    """`firstPreprintDate` and `firstPublicationDate`: the earliest date of a work's preprint and published records.
+
+    They date the work's first appearance as a preprint and as a peer-reviewed publication.
+    """
+    date = pl.col('publicationDate')
+    return {'firstPreprintDate': date.filter(preprint).min(), 'firstPublicationDate': date.filter(~preprint).min()}
+
+
 def single_works(records: pl.LazyFrame, members: pl.DataFrame, lost: pl.DataFrame) -> pl.LazyFrame:
     """The works of a single record: the record as it is, with the lost ids it links as `mergedDbXrefs`."""
     schema = records.collect_schema()
     grouped = members.filter(pl.col('reason').is_null() & (pl.col('workSize') > 1)).select(
         pl.col('source').cast(schema['source']), 'id'
     )
+    preprint = is_preprint(pl.col('source'), pl.col('publicationTypes'))
     singles = records.join(grouped.lazy(), on=['source', 'id'], how='anti').with_columns(
-        mergedDbXrefs=pl.lit([], dtype=schema['dbXrefs'])
+        mergedDbXrefs=pl.lit([], dtype=schema['dbXrefs']),
+        firstPreprintDate=pl.when(preprint).then('publicationDate'),
+        firstPublicationDate=pl.when(~preprint).then('publicationDate'),
     )
     return _with_lost_ids(singles, members, lost)
 
@@ -654,7 +741,39 @@ def merged_works(records: pl.LazyFrame, members: pl.DataFrame, lost: pl.DataFram
         rows
         .with_columns(key=record_key(pl.col('source'), pl.col('id')))
         .group_by('workId', maintain_order=True)
-        .agg(*filled, mergedDbXrefs=xrefs.filter(~xrefs.is_in(pl.col('dbXrefs').first())).unique(maintain_order=True))
+        .agg(
+            *filled,
+            mergedDbXrefs=xrefs.filter(~xrefs.is_in(pl.col('dbXrefs').first())).unique(maintain_order=True),
+            **first_dates(is_preprint(pl.col('source'), pl.col('publicationTypes'))),
+        )
         .drop('workId')
     )
     return _with_lost_ids(merged, members, lost)
+
+
+@writes(LiteratureWork)
+def literature_work(
+    source: str,
+    destination: str,
+    settings: dict[str, Any],
+    config: Config,
+) -> None:
+    logger.info(f'reading the literature export from {source}')
+    records = literature_records(scan_dataset(source))
+    found_edges = edges(records)
+    summary = found_edges.group_by('type', 'reason', 'accepted', 'shared').agg(rows=pl.len()).sort('type', 'reason')
+    logger.info(f'same-work edges:\n{summary}')
+    members = works(found_edges, records)
+    grouped = members.filter(pl.col('reason').is_null() & (pl.col('workSize') > 1))
+    logger.info(
+        f'{grouped.get_column("workId").n_unique()} works of more than one record, holding '
+        f'{grouped.select("source", "id").n_unique()} records; '
+        f'{members.filter(pl.col("reason").is_not_null()).height} records of rejected components'
+    )
+    lost = lost_ids(records)
+    logger.info(f'{lost.height} ids of missing records kept')
+    merged = merged_works(records, members, lost).collect(engine='streaming')
+    logger.info(f'merged {merged.height} works; writing all works to {destination}')
+    columns = list(LiteratureWork.model_fields)
+    works_ = pl.concat([single_works(records, members, lost).select(columns), merged.lazy().select(columns)])
+    write_dataset(conform(works_, LiteratureWork), destination)

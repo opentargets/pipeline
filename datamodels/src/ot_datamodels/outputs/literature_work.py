@@ -1,9 +1,11 @@
-"""Literature - records: the `literature_record` output (draft).
+"""Literature - works: the `literature_work` output (draft).
 
-One row per record of the Europe PMC literature export, keyed by `(source, id)`, for the sources Open Targets
-cites (PubMed, PMC-only articles, preprints, NCBI Bookshelf). A record is captured as it is: records of the same
-work (a preprint indexed by both Europe PMC and PubMed, the versions of a preprint) are not grouped or merged
-here. The Europe PMC page of a record is `https://europepmc.org/article/{source}/{id}`.
+One row per work of the Europe PMC literature export, for the sources Open Targets cites (PubMed, PMC-only
+articles, preprints, NCBI Bookshelf). A work is a publication; the export can hold it as several records: the
+versions of a preprint, its copies in Europe PMC and PubMed, and the article it was published as. They are merged
+into one row, keyed by the `(source, id)` of the top-ranked record (the published article where there is one), and
+the ids of the others are kept in `mergedDbXrefs`, so evidence citing any of them resolves to the work. The Europe
+PMC page of a work is `https://europepmc.org/article/{source}/{id}`.
 """
 
 import datetime as dt
@@ -335,16 +337,17 @@ class Versions(StructModel):
     firstPublishDate: dt.date | None = Field(description='Date the version was first published')
 
 
-class LiteratureRecord(DatasetModel):
-    """Literature - records."""
+class LiteratureWork(DatasetModel):
+    """Literature - works."""
 
-    dataset_name: ClassVar[str] = 'literature_record'
-    dataset_title: ClassVar[str] = 'Literature - records'
+    dataset_name: ClassVar[str] = 'literature_work'
+    dataset_title: ClassVar[str] = 'Literature - works'
     dataset_description: ClassVar[str] = (
-        'Bibliographic records of the Europe PMC literature export cited by Open Targets (PubMed, PMC, preprints, '
-        'NCBI Bookshelf): identifiers, cross-references, title, abstract, authors, publication types, study designs, '
-        'dates, access, links to other records and integrity flags. One row per record: records of the same work '
-        'are not merged.'
+        'Publications of the Europe PMC literature export cited by Open Targets (PubMed, PMC, preprints, NCBI '
+        'Bookshelf): identifiers, cross-references, title, abstract, authors, publication types, study designs, '
+        'dates, access, links to other works and integrity flags. One row per work: the records of one publication '
+        '(preprint versions, Europe PMC and PubMed copies, the published article) are merged, and the ids of all of '
+        'them are kept.'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Literature',)
     row_checks: ClassVar[tuple[RowCheck, ...]] = (
@@ -359,8 +362,8 @@ class LiteratureRecord(DatasetModel):
         ),
     )
     # PMID 38160290 in the 2026-11-30 export (abstract shortened): the published version of preprint PMID 37873492,
-    # whose bioRxiv DOI it shares. The record has no keywords, study designs, versions or flags: those lists hold
-    # illustrative values (the keywords of its preprint copy), so the example exercises every nested rule.
+    # whose bioRxiv DOI it shares, merged with it and its Europe PMC copy PPR739643. The keywords, study designs,
+    # links and flags are illustrative values, so the example exercises every nested rule.
     example: ClassVar[dict] = {
         'source': 'MED',
         'id': '38160290',
@@ -427,18 +430,11 @@ class LiteratureRecord(DatasetModel):
         ],
         'links': [
             {
-                'type': 'Update of',
+                'type': 'Erratum in',
                 'source': 'MED',
-                'id': '37873492',
+                'id': '38500000',
                 'note': None,
-                'reference': 'bioRxiv. 2023 Oct 10:2023.10.10.561715. doi: 10.1101/2023.10.10.561715.',
-            },
-            {
-                'type': 'Preprint in',
-                'source': 'PPR',
-                'id': 'PPR739643',
-                'note': 'Link created based on a title-first author match',
-                'reference': None,
+                'reference': 'Pac Symp Biocomput. 2024;29:999.',
             },
         ],
         'versionNumber': 2,
@@ -446,19 +442,27 @@ class LiteratureRecord(DatasetModel):
             {'id': 'PPR739643', 'source': 'PPR', 'versionNumber': 1, 'firstPublishDate': dt.date(2023, 10, 12)}
         ],
         'qualityControls': ['has correction'],
+        'mergedDbXrefs': [
+            {'id': '37873492', 'source': 'pubmed'},
+            {'id': 'PPR739643', 'source': 'europepmc'},
+            {'id': '10.1101/2023.10.10.561715', 'source': 'biorxiv'},
+        ],
+        'firstPreprintDate': dt.date(2023, 10, 10),
+        'firstPublicationDate': dt.date(2024, 1, 1),
     }
 
     source: Annotated[LiteratureSource, PolarsDtype(pl.Enum), PrimaryKey()] = Field(
-        description='Europe PMC source of the record: MED (PubMed), PMC (PMC article without a PMID), PPR (preprint), '
-        'NBK (NCBI Bookshelf)'
+        description="Europe PMC source of the work's top-ranked record (the published article where there is one): "
+        'MED (PubMed), PMC (PMC article without a PMID), PPR (preprint), NBK (NCBI Bookshelf)'
     )
     id: Annotated[str, PrimaryKey()] = Field(
         pattern=LITERATURE_RECORD_ID,
-        description='Identifier of the record in its source: a PMID for MED, else a PMC, PPR or NBK accession',
+        description='Identifier of the work: that of its top-ranked record in its source, a PMID for MED, else a '
+        'PMC, PPR or NBK accession',
     )
     dbXrefs: list[DbXrefs] = Field(
-        description='Identifiers of this record, its own id included: PMID, PMCID, preprint id, DOIs, Bookshelf and '
-        'author-manuscript ids. A DOI may be shared by several records'
+        description="Identifiers of the work's top-ranked record, its own id included: PMID, PMCID, preprint id, "
+        'DOIs, Bookshelf and author-manuscript ids. A DOI may be shared by several works'
     )
     title: str | None = Field(min_length=1, description='Title of the record, markup removed')
     abstract: str | None = Field(min_length=1, description='Abstract of the record, markup removed')
@@ -496,6 +500,19 @@ class LiteratureRecord(DatasetModel):
         description='The other versions of a preprint record, each a record of its own'
     )
     qualityControls: list[Annotated[LiteratureQualityControl, PolarsDtype(pl.Enum)]] = Field(
-        description='Integrity flags of the record, from its own publication types and links and from links of '
-        'other records pointing at it (e.g. a retraction notice)'
+        description="Integrity flags of the work's top-ranked record, from its own publication types and links and "
+        "from links of other records pointing at it (e.g. a retraction notice); a preprint's flags do not reach "
+        'its published article'
+    )
+    mergedDbXrefs: list[DbXrefs] = Field(
+        description='Identifiers of the other records merged into the work (preprint versions, copies, the preprint '
+        'of a published article) and of missing records linked as its preprint or published version. A preprint '
+        'linking several published works is merged into each of them'
+    )
+    firstPreprintDate: dt.date | None = Field(
+        description="Earliest publication date of the work's preprint records; null where it has none"
+    )
+    firstPublicationDate: dt.date | None = Field(
+        description="Earliest publication date of the work's published (non-preprint) records; null for a preprint "
+        'that is not published'
     )
