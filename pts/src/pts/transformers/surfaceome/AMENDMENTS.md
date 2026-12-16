@@ -776,3 +776,5 @@ stay on; recheck is off (the extraction is Sonnet). Limits: `max_compute` 200, `
 0.44M output) at Sonnet batch prices: about $3-6 for the extraction, under $2 for the rest. The run needs a
 new pts dev image from this branch first (`orchestration` still names `9ab6f8f`, which has neither the
 keyword v7 nor the run options). The config header says what to restore for a full run.
+Image (2026-12-16): pts dev image `26.12.0.dev1.surfaceome-staging.864e5ef` (tag pushed alone, as before; the
+branch stays unpushed), named in the `surfaceome_staging` DAG yaml.
