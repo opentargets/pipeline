@@ -776,9 +776,10 @@ stay on; recheck is off (the extraction is Sonnet). Limits: `max_compute` 200, `
 0.44M output) at Sonnet batch prices: about $3-6 for the extraction, under $2 for the rest. The run needs a
 new pts dev image from this branch first (`orchestration` still names `9ab6f8f`, which has neither the
 keyword v7 nor the run options). The config header says what to restore for a full run.
-Image (2026-12-16): pts dev image `26.12.0.dev1.surfaceome-staging.864e5ef` (tag pushed alone, as before; the
+Image (2026-12-16): pts dev image `26.12.0.dev1.surfaceome-staging.864e5ef`, replaced by `cf128b0` below (tag pushed alone, as before; the
 branch stays unpushed), named in the `surfaceome_staging` DAG yaml.
 The `864e5ef` image did not publish: CI failed on yamlfmt (the `target_ids` indentation) and on the
 pinned-tag test, which fails since keyword v7 because the pinned Haiku snapshot predates it. The config is
 reformatted, and the test is an expected failure only while the pin is `claude-haiku-5-5-pa3ca4ded`; a new
 pin brings the check back.
+The DAG now names `26.12.0.dev1.surfaceome-staging.cf128b0`.
