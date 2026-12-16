@@ -824,6 +824,10 @@ steps:
     - name: copy string full links
       source: https://stringdb-downloads.org/download/protein.links.full.v${string_version}/9606.protein.links.full.v${string_version}.txt.gz
       destination: input/interaction/string-links-full.txt.gz
+
+    - name: copy string protein aliases
+      source: https://stringdb-downloads.org/download/protein.aliases.v${string_version}/9606.protein.aliases.v${string_version}.txt.gz
+      destination: input/interaction/string-protein-aliases.txt.gz
   ##################################################################################################
 
   #: VARIANT STEP :################################################################################
