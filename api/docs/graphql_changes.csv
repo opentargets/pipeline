@@ -1,1 +1,20 @@
 product,change,consumer_action,pr
+platform,AggregationType was removed.,None: on platform the field always failed (no time series data); it stays on ppp,#533
+platform,AssociationTimeseries was removed.,None: on platform the field always failed (no time series data); it stays on ppp,#533
+platform,AssociationTimeseriesPage was removed.,None: on platform the field always failed (no time series data); it stays on ppp,#533
+platform,Field Constraint.constraintType changed type from String! to ConstraintType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+platform,Field Disease.associationTimeSeries was removed.,None: on platform the field always failed (no time series data); it stays on ppp,#533
+platform,Field GeneOntologyAnnotation.aspect changed type from String! to GoAspect!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+platform,Field GeneOntologyAnnotation.evidence changed type from String! to GoEvidenceCode!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+platform,Field Homologue.homologyType changed type from String! to HomologyType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+platform,Field Homologue.isHighConfidence changed type from String to Boolean.,Read a Boolean (true/false) instead of a string flag,#533
+platform,Field Target.associationTimeSeries was removed.,None: on platform the field always failed (no time series data); it stays on ppp,#533
+platform,Field Tractability.modality changed type from String! to TractabilityModality!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+platform,Field Transcript.biotype changed type from String! to TranscriptBiotype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+ppp,Field Constraint.constraintType changed type from String! to ConstraintType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+ppp,Field GeneOntologyAnnotation.aspect changed type from String! to GoAspect!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+ppp,Field GeneOntologyAnnotation.evidence changed type from String! to GoEvidenceCode!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+ppp,Field Homologue.homologyType changed type from String! to HomologyType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+ppp,Field Homologue.isHighConfidence changed type from String to Boolean.,Read a Boolean (true/false) instead of a string flag,#533
+ppp,Field Tractability.modality changed type from String! to TractabilityModality!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+ppp,Field Transcript.biotype changed type from String! to TranscriptBiotype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
