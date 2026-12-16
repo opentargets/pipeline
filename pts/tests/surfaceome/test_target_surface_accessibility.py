@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import get_args
 
@@ -153,4 +154,6 @@ def test_the_pinned_tag_is_the_one_the_release_step_expects() -> None:
         pytest.skip('surfaceome_tag is not pinned yet')
     (task,) = yaml.safe_load((ROOT / 'pts' / 'config.yaml').read_text())['steps']['target_surface_accessibility']
 
-    assert pinned == staging.surfaceome_output(task['settings']['model'], task['settings']['effort']).tag()
+    tag = staging.surfaceome_output(task['settings']['model'], task['settings']['effort']).tag()
+    # a run with fallback, recheck or knowledge on publishes under the tag plus -x and 8 hex
+    assert re.fullmatch(rf'{re.escape(tag)}(-x[0-9a-f]{{8}})?', pinned)

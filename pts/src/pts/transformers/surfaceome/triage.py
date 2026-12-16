@@ -9,7 +9,7 @@ gene to the literature step beside the database candidates; ``no`` leaves it out
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import polars as pl
 from loguru import logger
@@ -45,12 +45,17 @@ def pool(universe: pl.DataFrame, targets: pl.DataFrame) -> pl.DataFrame:
     Returns:
         pl.DataFrame: The ``universe`` rows to triage, with ``approvedName`` and ``nameSynonyms`` added.
     """
+    return with_names(universe.filter(pl.col('sources').is_null()), targets)
+
+
+def with_names(genes: pl.DataFrame, targets: pl.DataFrame) -> pl.DataFrame:
+    """The protein-coding ``genes`` (rows of ``candidates.candidates``) with ``approvedName`` and ``nameSynonyms``."""
     coding = targets.filter(pl.col('biotype') == 'protein_coding').select(
         targetId='id',
         approvedName='approvedName',
         nameSynonyms=pl.col('nameSynonyms').list.eval(pl.element().struct.field('label')),
     )
-    return universe.filter(pl.col('sources').is_null()).join(coding, on='targetId', how='inner').sort('targetId')
+    return genes.join(coding, on='targetId', how='inner').sort('targetId')
 
 
 def _names(values: list[str] | None) -> str:
@@ -86,11 +91,13 @@ def run_triage(
     scratch: Path,
     state_uri: str,
     client: Any = None,
+    prompt: Literal['triage', 'knowledge'] = 'triage',
 ) -> pl.DataFrame:
-    """Triage ``genes`` (rows of :py:func:`pool`) through Claude batches.
+    """Triage ``genes`` (rows of :py:func:`pool` or :py:func:`with_names`) through Claude batches.
 
-    Answers are cached in ``scratch``, so a resumed run does not resend them; a new run triages again, which
-    costs about $2 on Haiku for every protein-coding gene.
+    Answers are cached in ``scratch`` as ``<prompt>_cache.jsonl``; the caller keeps that file in the store, so
+    a new run sends only the genes whose request, prompt or model changed. ``prompt`` ``knowledge`` asks the
+    same question of a gene whose literature gave no sentence.
 
     Returns:
         pl.DataFrame: One row per gene with ``TRIAGE_SCHEMA``.
@@ -98,10 +105,10 @@ def run_triage(
     rows = genes.to_dicts()
     results, errors = run_batch_cached(
         [(row['targetId'], request(row)) for row in rows],
-        system_prompt=load_prompt('triage'),
+        system_prompt=load_prompt(prompt),
         response_model=TriageAnswer,
         model=model,
-        cache_path=scratch / 'triage_cache.jsonl',
+        cache_path=scratch / f'{prompt}_cache.jsonl',
         state_uri=state_uri,
         effort=effort,
         client=client,

@@ -9,11 +9,11 @@ from pts.transformers.surfaceome import candidates as c
 
 SLTERMS = pl.DataFrame(
     {
-        'Name': ['Cell membrane', 'Apical cell membrane', 'Nucleus'],
-        'Subcellular location ID': ['SL-0039', 'SL-0020', 'SL-0191'],
-        'Category': ['Cellular component'] * 3,
-        'Is part of': [None, None, None],
-        'Is a': [None, 'SL-0039; Cell membrane', None],
+        'Name': ['Cell membrane', 'Apical cell membrane', 'Nucleus', 'Cell surface'],
+        'Subcellular location ID': ['SL-0039', 'SL-0020', 'SL-0191', 'SL-0310'],
+        'Category': ['Cellular component'] * 4,
+        'Is part of': [None, None, None, None],
+        'Is a': [None, 'SL-0039; Cell membrane', None, None],
     },
     schema=dict.fromkeys(['Name', 'Subcellular location ID', 'Category', 'Is part of', 'Is a'], pl.String),
 )
@@ -96,10 +96,10 @@ def _targets() -> pl.DataFrame:
     )
 
 
-def test_the_packaged_terms_name_the_cell_membrane_root_hpa_sources_and_go_terms() -> None:
+def test_the_packaged_terms_name_the_uniprot_roots_hpa_sources_and_go_terms() -> None:
     terms = c.load_surface_terms()
 
-    assert terms['uniprot_root'] == 'Cell membrane'
+    assert terms['uniprot_roots'] == ['Cell membrane', 'Cell surface']
     assert terms['hpa_sources'] == ['HPA_main', 'HPA_additional']
     assert set(terms['go_terms']) == {'GO:0005886', 'GO:0009986', 'GO:0009897'}
 
@@ -110,7 +110,7 @@ def test_surface_sl_terms_take_the_root_and_its_children() -> None:
 
 def test_surface_sl_terms_refuse_an_unknown_root() -> None:
     with pytest.raises(ValueError, match='names no term'):
-        c.surface_sl_terms(SLTERMS, 'Cell surface')
+        c.surface_sl_terms(SLTERMS, 'Nowhere')
 
 
 def test_candidates_keep_targets_with_a_surface_call_and_their_isoforms() -> None:
@@ -159,3 +159,16 @@ def test_candidates_carry_every_uniprot_location_inside_the_cell_included() -> N
         {'source': 'uniprot', 'isoform': 'Isoform 2', 'location': 'Apical cell membrane'},
     ]
     assert second['uniprotLocations'] is None
+
+
+def test_a_uniprot_cell_surface_location_counts() -> None:
+    targets = _targets()
+    row = targets.filter(pl.col('id') == 'ENSG03').with_columns(
+        id=pl.lit('ENSG04'),
+        subcellularLocations=pl.lit([_loc('Cell surface', 'uniprot', 'SL-0310')], dtype=pl.List(LOC)),
+    )
+    out = c.candidates(pl.concat([targets, row]), SLTERMS)
+
+    fourth = out.filter(pl.col('targetId') == 'ENSG04').to_dicts()
+    assert fourth[0]['sources'] == ['uniprot']
+    assert fourth[0]['surfaceCalls'] == [{'source': 'uniprot', 'isoform': None, 'location': 'Cell surface'}]

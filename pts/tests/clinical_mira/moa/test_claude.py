@@ -393,3 +393,10 @@ def test_a_torn_cache_line_is_skipped_and_the_next_write_starts_a_new_line(tmp_p
     assert read_cache(path) == {'k1': {'value': 'x'}}
     start_on_a_new_line(path)
     assert path.read_text().endswith('\n')
+
+
+def test_only_a_model_that_does_not_think_by_default_is_asked_to_think() -> None:
+    from pts.transformers.clinical_mira.moa.claude import _params
+
+    assert _params('t', 's', {}, 'claude-opus-4-8', 'medium', 100)['thinking'] == {'type': 'adaptive'}
+    assert 'thinking' not in _params('t', 's', {}, 'claude-haiku-5-5', 'medium', 100)

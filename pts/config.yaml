@@ -1485,15 +1485,25 @@ steps:
         # full run 7-9 waits of 10-20 minutes. 5,000 matches moa_literature and the batch request limit
         shard_size: 5000
         # triage gate (2026-12-14): every protein-coding gene no database places at the surface, from its
-        # target record alone; Haiku first, then Sonnet to compare
+        # target record alone. Sonnet from 2026-12-15, as theirs: Haiku passed different genes (both 539, only
+        # ours 761, only theirs 566). Its answers are cached in the store, so a rerun triages only what changed
         triage: true
-        triage_model: claude-haiku-5-5
+        triage_model: claude-sonnet-5-5
         max_triage: 14500
         # judge (2026-12-14): Opus on the contextual dual_localization answers left after the rules
-        # (407 on 26.12)
+        # (486 on the 2026-12-14 run); cached in the store from 2026-12-15
         judge: true
         judge_model: claude-opus-5-5
         max_judge: 1000
+        # (2026-12-15) a gene Haiku still refuses after max_attempts (18 on 2026-12-14) is asked on Opus 4.8
+        fallback_model: claude-opus-4-8
+        # (2026-12-15) the low-confidence answers are asked again on Sonnet, whose answer replaces Haiku's
+        # (about 2,400 genes with sentences on 2026-12-14)
+        recheck_model: claude-sonnet-5-5
+        max_recheck: 3000
+        # (2026-12-15) every gene with no sentence gets an answer from its target record alone (the triage
+        # model, or the triage answer itself), beside the snapshot as knowledge.parquet, never published
+        knowledge: true
   ##################################################################################################
 
   #: CLINICAL_MINING_MODELS STEP :#################################################################

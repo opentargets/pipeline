@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 from typing import TYPE_CHECKING
 
@@ -71,3 +72,29 @@ def parquet_files(uri: str) -> list[str]:
     if not files:
         raise ValueError(f'no parquet files found under {uri}')
     return files
+
+
+def pull_cache(uri: str, path: Path, config: Config) -> None:
+    """Add the lines of the cache stored at ``uri`` to the local cache ``path``, so a new run reuses them.
+
+    A local cache left by an interrupted run keeps its lines; a key found twice is read once.
+    """
+    try:
+        text, _ = StorageHandle(uri, config=config).read_text()
+    except NotFoundError:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    local = path.read_text(encoding='utf-8') if path.exists() else ''
+    stored = text if text.endswith('\n') or not text else text + '\n'
+    path.write_text(stored + local, encoding='utf-8')
+
+
+def push_cache(path: Path, uri: str, config: Config) -> None:
+    """Store the local cache ``path`` at ``uri``, when there is one."""
+    if path.exists():
+        StorageHandle(uri, config=config).write(path.read_bytes())
+
+
+def write_json(document: dict, uri: str, config: Config) -> None:
+    """Write ``document`` as indented JSON to ``uri``, local or remote."""
+    StorageHandle(uri, config=config).write_text(json.dumps(document, indent=2, sort_keys=True) + '\n')

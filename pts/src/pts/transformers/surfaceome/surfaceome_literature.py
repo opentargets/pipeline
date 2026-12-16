@@ -13,6 +13,16 @@ With ``triage`` on, every protein-coding gene no database places at the surface 
 target record alone (``triage``); those answered ``yes`` or ``contextual`` join the candidates. The triage
 answers are written beside the snapshot as ``triage.parquet`` and never published in a release.
 
+A gene the extraction model still refuses after ``max_attempts`` is asked once more on ``fallback_model``. With
+``recheck_model`` set, every answer whose confidence is in ``recheck_confidence`` is asked again on that model,
+whose answer replaces it; ``genes.parquet`` names the model that answered each gene. With ``knowledge`` on,
+every gene with no sentence gets an answer from its target record alone, as the triage gives (a triage gene
+keeps its triage answer), written beside the snapshot as ``knowledge.parquet`` and never published.
+
+The triage, knowledge and judge answers are cached in the store (``caches/``), as the extraction records are,
+so a new run sends only what changed. What each run paid, from the token usage of the answers it received, is
+logged, returned and written to ``costs/<run id>.json`` in the store.
+
 With ``judge`` on, every answer still ``contextual`` with reason ``dual_localization`` after the quote check
 and the post-check rules goes to a second model (``outward_judge``); one it finds with no outward pool shown
 becomes ``insufficient_evidence``. Its answers are written beside the snapshot as ``judge.parquet``.
@@ -20,9 +30,11 @@ becomes ``insufficient_evidence``. Its answers are written beside the snapshot a
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import json
 import os
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Literal
 
 import polars as pl
@@ -41,7 +53,7 @@ from pts.transformers.clinical_mira.record_store import (
 )
 from pts.transformers.clinical_mira.staging_errors import ComputeTooLarge
 from pts.transformers.surfaceome import candidates as cand
-from pts.transformers.surfaceome import grounding, staging, storage
+from pts.transformers.surfaceome import cost, grounding, staging, storage
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome import outward_judge as oj
 from pts.transformers.surfaceome import sentences as st
@@ -51,6 +63,7 @@ from pts.transformers.surfaceome.schemas import SurfaceExtraction, ruleset_sha25
 from pts.transformers.utils.dataset import scan_dataset
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
     from otter.config.model import Config
@@ -99,6 +112,18 @@ class SurfaceomeLiteratureSettings(BaseModel):
     """The judge effort level."""
     max_judge: int | None = None
     """The most genes the run may judge, or None for no limit. More aborts the run before any batch."""
+    fallback_model: Literal['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-4-8'] | None = None
+    """Genes the extraction model leaves unanswered after ``max_attempts`` (mostly refusals) are asked on this
+        model; none when unset."""
+    recheck_model: Literal['claude-sonnet-5-5', 'claude-opus-5-5'] | None = None
+    """Answers whose confidence is in ``recheck_confidence`` are asked again on this model, whose answer replaces
+        them; none when unset."""
+    recheck_confidence: list[Literal['low', 'moderate', 'high']] = ['low']
+    """The confidences ``recheck_model`` re-asks."""
+    max_recheck: int | None = None
+    """The most genes the run may re-ask, or None for no limit. More aborts the run before the recheck batch."""
+    knowledge: bool = False
+    """Answer each gene with no sentence from its target record alone, beside the snapshot, never published."""
     workspace_id_env: str = 'ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID'
     """Name of the environment variable holding the Claude workspace id."""
 
@@ -123,7 +148,61 @@ def _metadata(output: Any, settings: SurfaceomeLiteratureSettings, genes: int) -
         'genes': genes,
         'triage': triage,
         'judge': judge,
+        **_extras(settings),
     }
+
+
+def _extras(settings: SurfaceomeLiteratureSettings) -> dict[str, Any]:
+    """The metadata of the fallback, recheck and knowledge settings, only those that are on.
+
+    Left out when off, so a snapshot without them keeps the metadata it was published with.
+    """
+    extras: dict[str, Any] = {}
+    if settings.fallback_model:
+        extras['fallback'] = {'model': settings.fallback_model}
+    if settings.recheck_model:
+        extras['recheck'] = {'model': settings.recheck_model, 'confidence': sorted(settings.recheck_confidence)}
+    if settings.knowledge:
+        extras['knowledge'] = {
+            'model': settings.triage_model,
+            'effort': settings.triage_effort,
+            'ruleset': ruleset_sha256('knowledge')[:8],
+        }
+    return extras
+
+
+def _variant_suffix(settings: SurfaceomeLiteratureSettings, metadata: dict[str, Any]) -> str:
+    """The snapshot path suffix of the fallback, recheck and knowledge settings; empty when none is on.
+
+    It is ``-x`` and the first 8 hex of the triage, judge, fallback, recheck and knowledge metadata.
+
+    The tag names only the extraction model and request, so a run that also changes these would otherwise
+    take the write-once path of a snapshot published without them.
+    """
+    if not _extras(settings):
+        return ''
+    keys = ('triage', 'judge', 'fallback', 'recheck', 'knowledge')
+    document = json.dumps({k: metadata.get(k) for k in keys}, sort_keys=True)
+    return f'-x{hashlib.sha256(document.encode("utf-8")).hexdigest()[:8]}'
+
+
+@contextmanager
+def _cached_batches(
+    kind: str, store_uri: str, scratch: Path, config: Config, costs: dict[str, float], model: str
+) -> Generator[None]:
+    """One cached batch run, which adds what its answers cost to ``costs[kind]``.
+
+    The store's cache ``caches/<kind>_cache.jsonl`` is pulled before and pushed after.
+    """
+    path = scratch / f'{kind}_cache.jsonl'
+    uri = f'{store_uri}/caches/{kind}_cache.jsonl'
+    storage.pull_cache(uri, path, config)
+    mark = cost.lines(path)
+    try:
+        yield
+    finally:
+        costs[kind] = costs.get(kind, 0.0) + cost.dollars(cost.usage_since(path, mark), model)
+        storage.push_cache(path, uri, config)
 
 
 def _triage_ruleset() -> str:
@@ -147,6 +226,8 @@ def _triage(
     store_uri: str,
     scratch: Path,
     client: Any,
+    config: Config,
+    costs: dict[str, float],
 ) -> pl.DataFrame | None:
     """Triage the scoped genes no database places at the surface; None when ``triage`` is off.
 
@@ -163,14 +244,64 @@ def _triage(
         msg = f'{settings.workspace_id_env} is not set, so {genes.height} genes cannot be triaged'
         raise ComputeAborted(msg)
     state = f'{store_uri}/batches/{settings.input_release}-triage-{settings.triage_model}-{_triage_ruleset()}.json'
-    return tr.run_triage(
-        genes,
-        model=settings.triage_model,
-        effort=settings.triage_effort,
-        scratch=scratch,
-        state_uri=state,
-        client=client,
+    with _cached_batches('triage', store_uri, scratch, config, costs, settings.triage_model):
+        return tr.run_triage(
+            genes,
+            model=settings.triage_model,
+            effort=settings.triage_effort,
+            scratch=scratch,
+            state_uri=state,
+            client=client,
+        )
+
+
+def _knowledge(
+    unasked: pl.DataFrame,
+    triaged: pl.DataFrame | None,
+    targets: pl.DataFrame,
+    settings: SurfaceomeLiteratureSettings,
+    store_uri: str,
+    scratch: Path,
+    client: Any,
+    config: Config,
+    costs: dict[str, float],
+) -> pl.DataFrame | None:
+    """An answer from the target record alone for each gene with no sentence; None when ``knowledge`` is off.
+
+    A gene the triage added keeps its triage answer (``source`` ``triage``); a database candidate is asked
+    with the ``knowledge`` prompt (``source`` ``knowledge``).
+
+    Raises:
+        ComputeAborted: If genes are to be asked, no client is given and the workspace id variable is unset.
+    """
+    if not settings.knowledge:
+        return None
+    ids = unasked['targetId'].to_list()
+    known = (
+        triaged.filter(pl.col('targetId').is_in(ids)).with_columns(source=pl.lit('triage'))
+        if triaged is not None
+        else pl.DataFrame(schema={**tr.TRIAGE_SCHEMA, 'source': pl.String})
     )
+    asked = tr.with_names(unasked.filter(~pl.col('targetId').is_in(known['targetId'].to_list())), targets)
+    if asked.height and client is None and not os.environ.get(settings.workspace_id_env):
+        msg = f'{settings.workspace_id_env} is not set, so {asked.height} genes cannot be asked'
+        raise ComputeAborted(msg)
+    ruleset = ruleset_sha256('knowledge')[:8]
+    state = f'{store_uri}/batches/{settings.input_release}-knowledge-{settings.triage_model}-{ruleset}.json'
+    if asked.height:
+        with _cached_batches('knowledge', store_uri, scratch, config, costs, settings.triage_model):
+            answered = tr.run_triage(
+                asked,
+                model=settings.triage_model,
+                effort=settings.triage_effort,
+                scratch=scratch,
+                state_uri=state,
+                client=client,
+                prompt='knowledge',
+            ).with_columns(source=pl.lit('knowledge'))
+    else:
+        answered = known.clear()
+    return pl.concat([known, answered]).sort('targetId')
 
 
 def _scratch_digest(target_ids: list[str]) -> str:
@@ -204,6 +335,8 @@ def _judge(
     store_uri: str,
     scratch: Path,
     client: Any,
+    config: Config,
+    costs: dict[str, float],
 ) -> pl.DataFrame | None:
     """Judge the rows :py:func:`outward_judge.judged` picks; None when ``judge`` is off.
 
@@ -220,14 +353,65 @@ def _judge(
         msg = f'{settings.workspace_id_env} is not set, so {len(asked)} genes cannot be judged'
         raise ComputeAborted(msg)
     ruleset = ruleset_sha256('outward')[:8]
-    return oj.run_judge(
-        asked,
-        model=settings.judge_model,
-        effort=settings.judge_effort,
-        scratch=scratch,
-        state_uri=f'{store_uri}/batches/{settings.input_release}-judge-{settings.judge_model}-{ruleset}.json',
+    with _cached_batches('outward', store_uri, scratch, config, costs, settings.judge_model):
+        return oj.run_judge(
+            asked,
+            model=settings.judge_model,
+            effort=settings.judge_effort,
+            scratch=scratch,
+            state_uri=f'{store_uri}/batches/{settings.input_release}-judge-{settings.judge_model}-{ruleset}.json',
+            client=client,
+        )
+
+
+def _ask_again(
+    requests: pl.DataFrame,
+    keys: list[str],
+    model: str,
+    kind: str,
+    settings: SurfaceomeLiteratureSettings,
+    store_uri: str,
+    scratch: Path,
+    run_id: str,
+    config: Config,
+    client: Any,
+    costs: dict[str, float],
+) -> dict[str, dict[str, Any]]:
+    """The answers of ``model`` to the extraction requests ``keys`` (content keys), stored as its own records.
+
+    A key keeps its record across runs, as the extraction model's do, so a gene is asked again only when its
+    sentences change. Unanswered keys are left out.
+    """
+    if not keys:
+        return {}
+    output = staging.surfaceome_output(model, settings.effort)
+    tag = output.tag()
+    cache_name = f'{staging.NAME}_{kind}_{model}_cache.jsonl'
+    mark = cost.lines(scratch / cache_name)
+    compute = staging.surfaceome_compute(
+        requests.filter(pl.col('content_key').is_in(keys)),
+        output,
+        f'{store_uri}/batches/{settings.input_release}-{kind}-{tag}.json',
+        scratch,
         client=client,
+        cache_name=cache_name,
     )
+    mapped = map_texts(
+        pl.Series(keys, dtype=pl.String),
+        compute if client is not None else storage.guarded(compute, settings.workspace_id_env),
+        store_uri,
+        staging.NAME,
+        tag,
+        f'{run_id}-{kind}',
+        config,
+        max_attempts=settings.max_attempts,
+        output_dtype=pl.String(),
+        allow_failures=True,
+        shard_size=settings.shard_size,
+    )
+    costs[kind] = costs.get(kind, 0.0) + cost.dollars(cost.usage_since(scratch / cache_name, mark), model)
+    logger.info(f'{kind} on {model}: {mapped.frame.height} of {len(keys)} genes answered')
+    return {key: staging.parse_output(out) for key, out in mapped.frame.select('text', 'output').iter_rows()}
 
 
 def stage_surfaceome_literature(
@@ -267,14 +451,16 @@ def stage_surfaceome_literature(
     output = staging.surfaceome_output(settings.model, settings.effort)
     tag = output.tag()
 
-    columns = list(dict.fromkeys([*cand.TARGET_COLUMNS, *(tr.TRIAGE_COLUMNS if settings.triage else [])]))
+    names = settings.triage or settings.knowledge
+    columns = list(dict.fromkeys([*cand.TARGET_COLUMNS, *(tr.TRIAGE_COLUMNS if names else [])]))
     targets = read_parquet_dir(target, columns)
     slterms = scan_dataset(uniprot_slterms, format='tsv', infer_schema=False).collect()
     universe = _universe(targets, slterms, settings)
     scoped = staging.scope(universe, settings.target_ids, settings.sample_size)
     store_uri = f'{settings.store_uri.rstrip("/")}/{staging.NAME}'
     triage_scratch = config.work_path / staging.NAME / settings.input_release / 'triage'
-    triaged = _triage(scoped, targets, settings, store_uri, triage_scratch, client)
+    costs: dict[str, float] = {}
+    triaged = _triage(scoped, targets, settings, store_uri, triage_scratch, client, config, costs)
     added = tr.passing(triaged) if triaged is not None else []
     in_scope = scoped.filter(pl.col('sources').is_not_null() | pl.col('targetId').is_in(added))
     ids = in_scope['targetId'].to_list()
@@ -307,6 +493,7 @@ def stage_surfaceome_literature(
     compute = staging.surfaceome_compute(
         requests, output, f'{store_uri}/batches/{settings.input_release}-{tag}.json', scratch, client=client
     )
+    mark = cost.lines(scratch / f'{staging.NAME}_cache.jsonl')
     mapped = map_texts(
         requests['content_key'],
         compute if client is not None else storage.guarded(compute, settings.workspace_id_env),
@@ -321,6 +508,51 @@ def stage_surfaceome_literature(
         shard_size=settings.shard_size,
     )
     outputs = {key: staging.parse_output(out) for key, out in mapped.frame.select('text', 'output').iter_rows()}
+    costs['extraction'] = cost.dollars(cost.usage_since(scratch / f'{staging.NAME}_cache.jsonl', mark), settings.model)
+    answered_by: dict[str, str] = dict.fromkeys(outputs, settings.model)
+
+    keys = requests['content_key'].to_list()
+    if settings.fallback_model:
+        unanswered = [key for key in keys if key not in outputs]
+        again = _ask_again(
+            requests,
+            unanswered,
+            settings.fallback_model,
+            'fallback',
+            settings,
+            store_uri,
+            scratch,
+            run_id,
+            config,
+            client,
+            costs,
+        )
+        outputs |= again
+        answered_by |= dict.fromkeys(again, settings.fallback_model)
+    if settings.recheck_model:
+        uncertain = [
+            key
+            for key in keys
+            if answered_by.get(key) == settings.model
+            and outputs[key]['extraction'].get('confidence') in settings.recheck_confidence
+        ]
+        if settings.max_recheck is not None and len(uncertain) > settings.max_recheck:
+            raise ComputeTooLarge(f'{len(uncertain)} genes to re-ask, more than max_recheck {settings.max_recheck}')
+        again = _ask_again(
+            requests,
+            uncertain,
+            settings.recheck_model,
+            'recheck',
+            settings,
+            store_uri,
+            scratch,
+            run_id,
+            config,
+            client,
+            costs,
+        )
+        outputs |= again
+        answered_by |= dict.fromkeys(again, settings.recheck_model)
 
     genes = {row['targetId']: row for row in in_scope.to_dicts()}
     gene_rows, claim_rows, status_rows = [], [], []
@@ -335,6 +567,7 @@ def stage_surfaceome_literature(
             'sentences': len(sentences),
             'status': 'extracted' if found else 'failed',
             'carried': carried,
+            'model': answered_by.get(row['content_key']),
         })
         if not found:
             continue
@@ -355,17 +588,31 @@ def stage_surfaceome_literature(
             'sentences': 0,
             'status': 'no_sentences',
             'carried': False,
+            'model': None,
         })
         gene_rows.append(grounding.no_sentence_row(gene))
 
-    judgements = _judge(gene_rows, judge_inputs, settings, store_uri, scratch, client)
+    knowledge = _knowledge(
+        in_scope.filter(pl.col('targetId').is_in([g['targetId'] for g in unasked])),
+        triaged,
+        targets,
+        settings,
+        store_uri,
+        triage_scratch,
+        client,
+        config,
+        costs,
+    )
+    judgements = _judge(gene_rows, judge_inputs, settings, store_uri, scratch, client, config, costs)
     if judgements is not None:
         gene_rows = oj.apply(gene_rows, judgements)
 
     data = grounding.gene_frame(gene_rows)
     claims_df = grounding.claim_frame(claim_rows)
-    uri = f'{destination.rstrip("/")}/{settings.input_release}/{staging.NAME}/{tag}{_scope_suffix(settings, ids)}'
-    published = publish_snapshot(data, uri, _metadata(output, settings, data.height), config)
+    metadata = _metadata(output, settings, data.height)
+    suffix = _variant_suffix(settings, metadata) + _scope_suffix(settings, ids)
+    uri = f'{destination.rstrip("/")}/{settings.input_release}/{staging.NAME}/{tag}{suffix}'
+    published = publish_snapshot(data, uri, metadata, config)
     if published or not storage.exists(f'{uri}/genes.parquet', config):
         storage.write_parquet(claims_df, f'{uri}/claims.parquet', config)
         storage.write_parquet(pl.DataFrame(status_rows, schema=STATUS_SCHEMA), f'{uri}/genes.parquet', config)
@@ -373,6 +620,12 @@ def stage_surfaceome_literature(
             storage.write_parquet(triaged, f'{uri}/triage.parquet', config)
         if judgements is not None:
             storage.write_parquet(judgements, f'{uri}/judge.parquet', config)
+        if knowledge is not None:
+            storage.write_parquet(knowledge, f'{uri}/knowledge.parquet', config)
+    costs = {kind: round(dollars, 2) for kind, dollars in costs.items()}
+    costs['total'] = round(sum(costs.values()), 2)
+    storage.write_json(costs, f'{store_uri}/costs/{run_id}.json', config)
+    logger.info(f'cost of this run, dollars at batch list prices: {costs}')
 
     return {
         'candidates': candidates.height,
@@ -393,6 +646,9 @@ def stage_surfaceome_literature(
         'judged': judgements.height if judgements is not None else 0,
         'judge_failed': judgements.filter(pl.col('error').is_not_null()).height if judgements is not None else 0,
         'post_checks': dict(data.drop_nulls('postCheck')['postCheck'].value_counts().iter_rows()),
+        'models': dict(collections.Counter(answered_by.values())),
+        'knowledge': knowledge.height if knowledge is not None else 0,
+        'cost_usd': costs,
         'published': published,
     }
 

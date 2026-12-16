@@ -27,8 +27,9 @@ The A2 biological-context ledger (tissue panels, expression levels) is not repro
 Only candidate genes: a target that UniProt, HPA or GO already places at the cell surface
 (`candidates.py`, terms in `data/surface_terms.json`):
 
-- UniProt and HPA: a location at or below "Cell membrane" in the UniProt location vocabulary (the rule
-  `target_prioritisation` uses). HPA counts only from `HPA_main` and `HPA_additional`.
+- UniProt and HPA: a location at or below "Cell membrane" (the rule `target_prioritisation` uses) or
+  "Cell surface" (SL-0310) in the UniProt location vocabulary. HPA counts only from `HPA_main` and
+  `HPA_additional`.
 - GO: a direct cellular component annotation to GO:0005886, GO:0009986 or GO:0009897, any evidence code.
 - The HPA and GO calls (source, isoform, location) are passed to the model as context. UniProt's are in the
   UniProt block instead (section 1.6), with every other UniProt location of the gene.
@@ -185,6 +186,23 @@ Changes:
   lipidation, palmitoylation) bear on surface proteins and stay.
 - Dropped from theirs: `accepts_paper_level_evidence`, and the "target mentioned" score boost (every match
   sentence names the target, so it would add 2 to all).
+- Keyword file v7 (ours, after the 2026-12-16 diagnosis of the Haiku run; recorded under `amendments` in the
+  file). Their gate let two of their patterns through on noise, and refused a few plain surface statements:
+  - `shedding`: their bare `MMP<n>` is removed. It matched any sentence naming an MMP, mostly gene lists:
+    4,924 of the 12,934 sent shedding sentences (1,579 genes) matched on it alone, and 506 of the 538
+    gate-refused shedding sentences.
+  - `mass_spec_surfaceome`: their bare `CSC` is removed (117 of the 212 gate-refused mass spec sentences
+    used it for cancer stem cells), and LC-MS or mass spectrometry counts only with surface, plasma
+    membrane or biotinylation in the same sentence (176 sent sentences named mass spectrometry with none).
+    "Cell-surface capture", "surfaceome" and "surface proteome" still match alone.
+  - `ungated_patterns` (new key, on `surface_expression`): a sentence saying "surface expression" or
+    "(cell) surface localisation", or "surface <word> expression/levels", matches whatever its paper gate.
+    Of the 311 genes whose location sentences the gate refused in the Haiku run, 11 get a sentence back;
+    6 are real surface evidence for the gene (DPEP3, OR2L13, PCDHGA3, PCDHGB1, TRGC2, XG), the others
+    name another protein's surface expression and are left to the model.
+  - On the Haiku run's sent sentences, 3,392 of 137,468 match no category any more; 3 genes lose all their
+    sentences (APOBR, NCMAP, SRRM3), each on a gene list naming an MMP. The output tag changes with the file,
+    so the pinned Haiku snapshot no longer matches the code until the next run replaces it.
 
 ### 2.2 Sentence score and budget (done, `sentences.py`)
 
@@ -680,3 +698,70 @@ the 26.12 target dataset, run locally:
 - The dataset description now names the triage genes among the candidates (`ot_datamodels`).
 - Tests: datamodels 2,080; pis 22; pos 447 passed, 41 skipped; pts surfaceome and config 682 passed;
   orchestration surfaceome and DAG 221 passed.
+
+UniProt "Cell surface" counts as a surface call, 2026-12-14 (no model call, not run in the pipeline):
+
+- The vocabulary does not place "Cell surface" (SL-0310) under "Cell membrane", so a UniProt "Cell surface"
+  location was not a surface call (CALR: "Cell surface" with experimental evidence, called not surface).
+  `surface_terms.json` now has `uniprot_roots: ["Cell membrane", "Cell surface"]`; `candidates()` takes the
+  terms at or below either. Test: `test_a_uniprot_cell_surface_location_counts`.
+- On the 26.12 target dataset: 78 protein-coding genes have UniProt "Cell surface"; 51 were not UniProt
+  surface calls. 49 of them were candidates already through HPA or GO (their `sources` gain `uniprot`).
+  2 become candidates, C1R and C1QB; both were triaged `contextual` and read, so no verdict changes.
+- Candidates 6,553 to 6,555 (protein-coding 6,219 to 6,221); triage genes 13,888 to 13,886, passing
+  1,833 to 1,831. UniProt surface set 3,607 to 3,658. Agreement with their release on candidates:
+  3,957 of 4,691 (84.4%), kappa 0.74.
+- The pinned snapshot predates this rule; a rerun would send C1R and C1QB as candidates instead of
+  through triage; not checked whether their requests change.
+
+Run options after the first full run, 2026-12-15 (no model call, not run in the pipeline). Agreed with Polina
+after the 2026-12-14 run: spend less on reruns, and lose fewer genes, without moving away from theirs.
+
+- Caches in the store. The triage, judge and new knowledge answers were cached only in the work directory,
+  so every run triaged all 13,886 genes again (about $2-3 on Haiku) and judged again (about $11). Their
+  caches are now pulled from and pushed to `<store>/surfaceome_literature/caches/<kind>_cache.jsonl`
+  (`storage.pull_cache`, `push_cache`); a cache key is the request, prompt, schema and model, so only a
+  changed request is sent. The extraction records were already in the store.
+- Cost per run (`cost.py`). Each run sums the token usage of the answers it received, priced at
+  Anthropic's list prices with the batch discount, per stage (triage, knowledge, extraction, fallback,
+  recheck, judge); logs it, returns it as `cost_usd` and writes `<store>/surfaceome_literature/costs/<run
+  id>.json`. The 2026-12-14 run's cost was never measured.
+- Triage on Sonnet 5.5 (`pts/config.yaml`), as theirs. Haiku and their Sonnet triage passed different genes
+  as much as the same ones (both 539, only ours 761, only theirs 566); KLK2 was lost at our triage.
+- Fallback model (`fallback_model`, set to Opus 4.8). A gene the extraction model leaves unanswered after
+  `max_attempts` (18 on 2026-12-14, mostly pathogen entry receptors, all refusals) is asked on it, as its own
+  records at its own tag. Opus 4.8 has not been called from the Google Cloud workspace yet; the next 50-gene
+  test run checks it.
+- Recheck (`recheck_model` Sonnet 5.5, `recheck_confidence` low, `max_recheck` 3,000). Two identical Haiku
+  runs agreed on 90.3% of verdicts. Every answer with confidence `low` (about 2,400 genes with sentences on
+  2026-12-14) is asked again on Sonnet, whose answer replaces Haiku's before the quote check, the rules and
+  the judge. Stored as Sonnet records, so a gene is re-asked only when its sentences change.
+  `genes.parquet` gains `model`: the model whose answer is published.
+- Knowledge answers (`knowledge`). 1,631 genes had no sentence (mostly olfactory receptors) and stay
+  `insufficient_evidence` in the release; theirs answers such genes from the model's knowledge. Each gene
+  with no sentence now gets an answer from its target record alone: a triage gene keeps its triage answer,
+  a database candidate is asked with the `knowledge` prompt (the triage prompt with its own purpose
+  paragraph, `schemas.KNOWLEDGE_PURPOSE`) on the triage model. Written beside the snapshot as
+  `knowledge.parquet` with `source` (`triage` or `knowledge`); never published, as every published verdict
+  cites a quote. Whether to publish it is a separate decision (a release schema change).
+- Snapshot path. The tag names only the extraction model and request, so with any of fallback, recheck or
+  knowledge on, the snapshot path gains `-x` and the first 8 hex of the triage, judge, fallback, recheck
+  and knowledge metadata; a run without them keeps its path. The next run so does not conflict with the
+  pinned 2026-12-14 snapshot, and `pis/config.yaml` pins the suffixed tag once it exists.
+- Estimated cost of the next full run (from the 2026-12-14 run's tokens; not measured): Haiku extraction
+  about $5, less for genes the store already holds; Sonnet triage of 13,886 genes about $40-60; Sonnet
+  recheck of about 2,400 genes about $30; Opus 4.8 fallback on about 20-30 genes about $1; knowledge on
+  about 800 candidates about $3; Opus judge about $11 the first time, then cached. About $90-110 in all. A
+  full Sonnet extraction in place of Haiku and recheck would be about $90-110 for the extraction alone.
+- Tests: `tests/surfaceome/test_run_options.py` (11); surfaceome 190 passed; config tests pass; ruff clean.
+- Review fixes (2026-12-16):
+  - Opus 4.8 thinks only when the request asks, unlike every other model the step uses; the request
+    (`clinical_mira.moa.claude._params`) now sends adaptive thinking for it alone, so the fallback answers
+    are not weaker than the rest. MoA never uses Opus 4.8, so its requests are unchanged.
+  - The pin check (`test_the_pinned_tag_is_the_one_the_release_step_expects`) accepts the tag with the
+    `-x<8 hex>` suffix, so a run with these options can be pinned; the `pis/config.yaml` comment says so.
+  - `ty` refused `answered_by` taking the fallback and recheck models; annotated `dict[str, str]`.
+  - The store-cache test failed when its two runs fell in different seconds (run ids are to the second,
+    so it found two cost files); it now reads the first run's cost file before the second run.
+  - The 147-gene Sonnet run must set `recheck_model` off: Sonnet re-asking Sonnet changes nothing.
+  - The candidate rule `Cell surface` (SL-0310) adds 2 genes on 26.12 (C1R, C1QB), both already triaged.

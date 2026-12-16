@@ -305,17 +305,38 @@ RESPONSE_MODELS: dict[str, type[BaseModel]] = {
     'extract': SurfaceExtraction,
     'judge': JudgeVerdict,
     'triage': TriageAnswer,
+    'knowledge': TriageAnswer,
     'outward': OutwardJudgement,
 }
 
 
-def load_prompt(name: Literal['extract', 'judge', 'triage', 'outward']) -> str:
-    """Return the packaged system prompt of a stage, without its ``# `` header lines."""
-    text = (resources.files(PROMPTS_PACKAGE) / f'{name}.txt').read_text(encoding='utf-8')
-    return ''.join(line for line in text.splitlines(keepends=True) if not line.startswith('# '))
+KNOWLEDGE_PURPOSE = (
+    'WHAT THIS ANSWER IS FOR\n'
+    'No published sentence about this gene was found, so this answer stands in for one read from the literature. '
+    'It is kept beside the published answers, marked as given from your knowledge and not from quotes. Answer what '
+    'is known about this protein.'
+)
+"""The purpose paragraph of the ``knowledge`` prompt, which is the triage prompt with this paragraph in place of
+the triage's own."""
 
 
-def ruleset_sha256(name: Literal['extract', 'judge', 'triage', 'outward']) -> str:
+def load_prompt(name: Literal['extract', 'judge', 'triage', 'outward', 'knowledge']) -> str:
+    """Return the packaged system prompt of a stage, without its ``# `` header lines.
+
+    ``knowledge`` is the triage prompt with :py:data:`KNOWLEDGE_PURPOSE` as its purpose paragraph: the same
+    question, input and answer, asked of a gene whose literature gave no sentence.
+    """
+    stage = 'triage' if name == 'knowledge' else name
+    text = (resources.files(PROMPTS_PACKAGE) / f'{stage}.txt').read_text(encoding='utf-8')
+    prompt = ''.join(line for line in text.splitlines(keepends=True) if not line.startswith('# '))
+    if name != 'knowledge':
+        return prompt
+    head, rest = prompt.split('WHAT THIS ANSWER IS FOR\n', 1)
+    _, tail = rest.split('\n\nTHE INPUT', 1)
+    return f'{head}{KNOWLEDGE_PURPOSE}\n\nTHE INPUT{tail}'
+
+
+def ruleset_sha256(name: Literal['extract', 'judge', 'triage', 'outward', 'knowledge']) -> str:
     """Return the sha256 of a stage's system prompt and response schema."""
     schema = json.dumps(RESPONSE_MODELS[name].model_json_schema(by_alias=True), sort_keys=True)
     return hashlib.sha256(f'{load_prompt(name)}\x1f{schema}'.encode()).hexdigest()

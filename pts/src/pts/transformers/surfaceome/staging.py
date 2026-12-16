@@ -33,8 +33,9 @@ if TYPE_CHECKING:
 
 NAME = 'surfaceome_literature'
 
-MODELS = ('claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5')
-"""The models the step may run. The full run is Haiku; Sonnet and Opus stay possible."""
+MODELS = ('claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-4-8')
+"""The models the step may run. The full run is Haiku; Sonnet re-asks the uncertain answers, and a refused gene
+is asked once more on another model (Opus 4.8 by default)."""
 
 LOGIC_VERSION = 2
 """Bump on any change to the request text or the record layout that ``params`` does not cover."""
@@ -222,6 +223,7 @@ def surfaceome_compute(
     state_uri: str,
     scratch: Path,
     client: Any = None,
+    cache_name: str = f'{NAME}_cache.jsonl',
     **batch_kwargs: Any,
 ) -> Callable[[list[str]], list[tuple[str | None, str | None]]]:
     """Build the ``compute`` of ``map_texts`` that asks Claude about each gene's sentences.
@@ -232,6 +234,7 @@ def surfaceome_compute(
         state_uri: Where the submitted batch ids are recorded, a path or URI.
         scratch: Local directory for the result cache.
         client: The Anthropic client, ``AnthropicGoogleCloud()`` when ``None``.
+        cache_name: The result cache's file name in ``scratch``; one per model keeps each run's cost apart.
         **batch_kwargs: Passed to ``run_batch_cached``.
 
     Returns:
@@ -241,7 +244,7 @@ def surfaceome_compute(
     listed = {
         row['content_key']: row for row in requests.select('targetId', 'content_key', 'request', 'sentences').to_dicts()
     }
-    cache_path = scratch / f'{NAME}_cache.jsonl'
+    cache_path = scratch / cache_name
     prompt_sha = prompt_sha256(system_prompt)
 
     def compute(keys: list[str]) -> list[tuple[str | None, str | None]]:

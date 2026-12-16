@@ -3,9 +3,10 @@
 The calls come from the target dataset of the input release, so a candidate's id can lag the release
 being built by one release. Which locations and terms count is data (``data/surface_terms.json``):
 
-* UniProt and HPA: a ``subcellularLocations`` row whose ``termSL`` is the ``uniprot_root`` term or below
-  it in the UniProt location vocabulary, the rule ``target_prioritisation`` uses for its membrane flag.
-  HPA rows count only from ``hpa_sources``.
+* UniProt and HPA: a ``subcellularLocations`` row whose ``termSL`` is one of the ``uniprot_roots`` terms or
+  below one in the UniProt location vocabulary. ``Cell membrane`` is the rule ``target_prioritisation`` uses
+  for its membrane flag; ``Cell surface`` (SL-0310) is added because the vocabulary does not place it under
+  ``Cell membrane``. HPA rows count only from ``hpa_sources``.
 * GO: a cellular component annotation to one of ``go_terms``. The target dataset holds direct
   annotations only, so a descendant term not listed there does not count.
 """
@@ -41,7 +42,7 @@ UNIPROT_ISOFORM = r'^[A-Z0-9]+-\d+$'
 
 
 def load_surface_terms() -> dict[str, Any]:
-    """The packaged surface terms: ``uniprot_root``, ``hpa_sources`` and ``go_terms`` (id to label)."""
+    """The packaged surface terms: ``uniprot_roots``, ``hpa_sources`` and ``go_terms`` (id to label)."""
     return json.loads((resources.files(DATA_PACKAGE) / 'surface_terms.json').read_text(encoding='utf-8'))
 
 
@@ -143,7 +144,7 @@ def candidates(
     """
     terms = terms or load_surface_terms()
     targets = without_enums(targets.select(TARGET_COLUMNS))
-    sl_terms = surface_sl_terms(uniprot_slterms, terms['uniprot_root'])
+    sl_terms = sorted({t for root in terms['uniprot_roots'] for t in surface_sl_terms(uniprot_slterms, root)})
     calls = (
         pl
         .concat([location_calls(targets, sl_terms, terms['hpa_sources']), go_calls(targets, terms['go_terms'])])

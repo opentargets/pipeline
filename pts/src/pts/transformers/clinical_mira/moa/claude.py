@@ -44,6 +44,9 @@ KEY_SEPARATOR = '\x1f'
 USAGE_FIELDS = ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
 """Token counts recorded with every cached result, so a run's real cost can be summed."""
 
+THINKING_OFF_BY_DEFAULT = frozenset({'claude-opus-4-8'})
+"""Models that think only when the request asks; every other model used here thinks by default."""
+
 CONTENT_ERRORS = frozenset({'refusal', 'max_tokens', 'invalid_json', 'invalid_request_error'})
 """Errors caused by a request or its answer. Any other error is systemic: an expired or canceled request, an
 overloaded or failing API."""
@@ -143,13 +146,16 @@ def custom_id(request_id: str) -> str:
 
 
 def _params(text: str, system_prompt: str, schema: dict, model: str, effort: str, max_tokens: int) -> dict[str, Any]:
-    return {
+    params = {
         'model': model,
         'max_tokens': max_tokens,
         'system': [{'type': 'text', 'text': system_prompt, 'cache_control': {'type': 'ephemeral'}}],
         'messages': [{'role': 'user', 'content': text}],
         'output_config': {'format': {'type': 'json_schema', 'schema': schema}, 'effort': effort},
     }
+    if model in THINKING_OFF_BY_DEFAULT:
+        params['thinking'] = {'type': 'adaptive'}
+    return params
 
 
 def _read_state(state_uri: str) -> dict[str, list[str]]:

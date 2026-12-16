@@ -68,6 +68,8 @@ STATUS_SCHEMA = pl.Schema({
     'sentences': pl.UInt32,
     'status': pl.String,
     'carried': pl.Boolean,
+    'model': pl.String,
 })
 """One row per candidate gene: ``extracted`` or ``failed`` when sent to the model, ``no_sentences`` when no sentence
-was selected, and whether its answer was carried forward."""
+was selected, whether its answer was carried forward, and the model whose answer is published (the extraction,
+fallback or recheck model; null when none answered)."""
