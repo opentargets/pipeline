@@ -105,7 +105,25 @@ where
     T: DeserializeOwned,
 {
     let s = String::deserialize(d)?;
-    T::deserialize(s.into_deserializer())
+    enum_by_name(s)
+}
+
+/// Decodes `s` as the enum variant it names. While the shape check traces a row type, a name the
+/// trace made up decodes as the first variant, so the rest of the row is traced too.
+///
+/// # Errors
+/// `s` names no variant of `T`.
+pub(crate) fn enum_by_name<T, E>(s: String) -> Result<T, E>
+where
+    T: DeserializeOwned,
+    E: serde::de::Error,
+{
+    let decoded = T::deserialize(s.into_deserializer());
+    #[cfg(feature = "shape-check")]
+    if decoded.is_err() && super::shape::tracing() {
+        return T::deserialize(serde::de::value::U32Deserializer::<E>::new(0));
+    }
+    decoded
 }
 
 /// Decode a ClickHouse `String` column into `Option<T>`, mapping `""` to `None`.
@@ -120,6 +138,6 @@ where
     match Option::<String>::deserialize(d)? {
         None => Ok(None),
         Some(s) if s.is_empty() => Ok(None),
-        Some(s) => T::deserialize(s.into_deserializer()).map(Some),
+        Some(s) => enum_by_name(s).map(Some),
     }
 }

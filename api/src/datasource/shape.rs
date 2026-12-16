@@ -7,6 +7,7 @@
 
 use std::{
     any::type_name,
+    cell::Cell,
     collections::BTreeMap,
     fmt::Write as _,
     sync::{LazyLock, Mutex},
@@ -29,14 +30,61 @@ pub struct Fetch {
 static FETCHES: LazyLock<Mutex<BTreeMap<(&'static str, String), Fetch>>> =
     LazyLock::new(Mutex::default);
 
+thread_local! {
+    static TRACING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether this thread is tracing a row type: decoders that check values then accept any.
+#[must_use]
+pub fn tracing() -> bool { TRACING.get() }
+
+/// Sets [`tracing`] while alive.
+struct Tracing;
+
+impl Tracing {
+    fn start() -> Self {
+        TRACING.set(true);
+        Self
+    }
+}
+
+impl Drop for Tracing {
+    fn drop(&mut self) { TRACING.set(false); }
+}
+
+/// The integers the trace feeds to decoders, tried in turn: `serde_repr` enums reject a number
+/// that is not a variant, and the API's start at 1.
+const SAMPLE_INTEGERS: [i8; 3] = [1, 0, -1];
+
+fn tracer(n: i8) -> Tracer {
+    let u = n.unsigned_abs();
+    Tracer::new(
+        TracerConfig::default()
+            .default_i8_value(n)
+            .default_i16_value(n.into())
+            .default_i32_value(n.into())
+            .default_i64_value(n.into())
+            .default_u8_value(u)
+            .default_u16_value(u.into())
+            .default_u32_value(u.into())
+            .default_u64_value(u.into()),
+    )
+}
+
+/// The format of `T` and of the types it names. An enum's variants need not all be traced: a
+/// serde enum is reported whatever its variants.
 fn trace<T: DeserializeOwned>() -> Result<(Format, Registry), String> {
-    let mut tracer = Tracer::new(TracerConfig::default());
+    let _tracing = Tracing::start();
     let samples = Samples::new();
-    let (format, _) = tracer
-        .trace_type::<T>(&samples)
-        .map_err(|e| e.to_string())?;
-    let registry = tracer.registry().map_err(|e| e.to_string())?;
-    Ok((format, registry))
+    let mut error = String::new();
+    for n in SAMPLE_INTEGERS {
+        let mut tracer = tracer(n);
+        match tracer.trace_type::<T>(&samples) {
+            Ok((format, _)) => return Ok((format, tracer.registry_unchecked())),
+            Err(e) => error = format!("cannot trace: {e}"),
+        }
+    }
+    Err(error)
 }
 
 /// Records a fetch of `T` rows by `query`, once per row type and SQL.
@@ -152,9 +200,15 @@ fn parse_at(s: &str) -> Result<(ChType, &str), String> {
     Ok((t, rest))
 }
 
-/// A tuple element: `name Type` or `Type`.
+/// A tuple element: `name Type`, `` `quoted name` Type `` or `Type`.
 fn element(p: &str) -> Result<(Option<String>, ChType), String> {
     let p = p.trim();
+    if let Some(quoted) = p.strip_prefix('`') {
+        let end = quoted
+            .find('`')
+            .ok_or_else(|| format!("unclosed `` ` `` in `{p}`"))?;
+        return Ok((Some(quoted[..end].to_string()), parse(&quoted[end + 1..])?));
+    }
     let name_end = p.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
     match name_end {
         Some(i) if p.as_bytes()[i] == b' ' => {
@@ -425,6 +479,62 @@ mod tests {
                 "inner[].score: element `constraintType` in its place",
                 "inner[].score: Enum8 read as Option<F64>, which reads a null flag the column does not have",
             ]
+        );
+    }
+
+    #[derive(serde::Deserialize, Clone, Copy)]
+    #[serde(rename_all = "lowercase")]
+    #[allow(dead_code)]
+    enum Kind {
+        Lof,
+        Mis,
+    }
+
+    #[derive(serde::Deserialize, clickhouse::Row)]
+    #[serde(rename_all = "camelCase")]
+    #[allow(dead_code)]
+    struct Enums {
+        method: crate::entity::credible_set::FineMappingMethod,
+        #[serde(deserialize_with = "crate::datasource::clickhouse::from_string")]
+        by_name: Kind,
+        native: Kind,
+        after: Option<f64>,
+    }
+
+    #[test]
+    fn traces_rows_with_numbered_named_and_serde_enums() {
+        let fetch = Fetch {
+            rust: "Enums",
+            trace: trace::<Enums>,
+            sql: String::new(),
+        };
+        let columns = [
+            ("method".into(), "Enum8('PICS' = 1, 'SuSiE' = 2)".into()),
+            ("byName".into(), "Enum8('lof' = 1, 'mis' = 2)".into()),
+            ("native".into(), "Enum8('lof' = 1, 'mis' = 2)".into()),
+            ("after".into(), "Nullable(Float32)".into()),
+        ];
+        let problems = compare(&columns, &fetch).expect("traces");
+        assert_eq!(
+            problems,
+            [
+                "byName: Enum8 read as Str",
+                "native: Enum8 read as Kind (serde enum `Kind` decodes a Variant index)",
+                "after: Float32 read as F64",
+            ]
+        );
+        assert!(!tracing(), "tracing ends with the trace");
+    }
+
+    #[test]
+    fn parses_backquoted_element_names() {
+        let t = parse("Tuple(`my-field` String, score Float64)").expect("parses");
+        assert_eq!(
+            t,
+            ChType::Tuple(vec![
+                (Some("my-field".into()), ChType::Plain("String".into())),
+                (Some("score".into()), ChType::Plain("Float64".into())),
+            ])
         );
     }
 }

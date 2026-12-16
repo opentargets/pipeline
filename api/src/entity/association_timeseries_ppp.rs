@@ -7,10 +7,10 @@ use async_graphql::{
 use clickhouse::Row;
 use derive_more::From;
 use moka::future::Cache;
-use serde::{Deserialize, Deserializer, de::IntoDeserializer};
+use serde::{Deserialize, Deserializer};
 
 use crate::{
-    datasource::clickhouse::{ClickHouse, from_string},
+    datasource::clickhouse::{ClickHouse, enum_by_name, from_string},
     entity::association::Datasource,
     query::{
         QueryExt,
@@ -43,7 +43,7 @@ where
     if s == "None" {
         return Ok(None);
     }
-    Datasource::deserialize(s.into_deserializer()).map(Some)
+    enum_by_name(s).map(Some)
 }
 
 /// Association time series entry for a target-disease association.
