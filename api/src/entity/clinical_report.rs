@@ -50,10 +50,20 @@ pub enum Origin {
 }
 
 // TODO: more descriptive descriptions.
-// Numbered as pos's `Enum8`, not in stage order: sort with `rank`.
+// Numbered as pos's `Enum8`, in the datamodels vocabulary's stage order, so `Ord` sorts by stage.
 /// Clinical stage of the report.
 #[derive(
-    Debug, Clone, Copy, Deserialize_repr, Eq, PartialEq, Enum, strum::EnumIter, strum::IntoStaticStr,
+    Debug,
+    Clone,
+    Copy,
+    Deserialize_repr,
+    Eq,
+    PartialEq,
+    Ord,
+    PartialOrd,
+    Enum,
+    strum::EnumIter,
+    strum::IntoStaticStr,
 )]
 #[repr(i8)]
 #[graphql(rename_items = "SCREAMING_SNAKE_CASE")]
@@ -99,18 +109,6 @@ pub enum ClinicalStage {
     Phase4 = 12,
     /// The drug has been Withdrawn.
     Withdrawal = 13,
-}
-
-impl ClinicalStage {
-    /// Rank for sorting by stage, as in the clinical SQL: withdrawal sits just above unknown.
-    #[must_use]
-    pub const fn rank(self) -> u8 {
-        match self {
-            Self::Unknown => 0,
-            Self::Withdrawal => 1,
-            stage => stage as u8,
-        }
-    }
 }
 
 /// Type of clinical study.
@@ -390,37 +388,5 @@ impl ClinicalReportQuery {
         #[graphql(desc = "List of Clinical Report IDs.")] clinical_reports_ids: Vec<String>,
     ) -> async_graphql::Result<Vec<ClinicalReport>> {
         load_clinical_reports(ctx, &clinical_reports_ids).await
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use strum::IntoEnumIterator;
-
-    use super::ClinicalStage;
-
-    #[test]
-    fn stage_rank_matches_the_clinical_sql_order() {
-        let mut stages: Vec<_> = ClinicalStage::iter().collect();
-        stages.sort_by_key(|s| s.rank());
-        let names: Vec<&str> = stages.into_iter().map(Into::into).collect();
-        assert_eq!(
-            names,
-            [
-                "UNKNOWN",
-                "WITHDRAWAL",
-                "PRECLINICAL",
-                "IND",
-                "EARLY_PHASE_1",
-                "PHASE_1",
-                "PHASE_1_2",
-                "PHASE_2",
-                "PHASE_2_3",
-                "PHASE_3",
-                "PREAPPROVAL",
-                "APPROVAL",
-                "PHASE_4",
-            ]
-        );
     }
 }

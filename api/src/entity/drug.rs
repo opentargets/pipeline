@@ -149,10 +149,9 @@ impl SortKey<Drug> for DrugSortField {
             Self::Id => primary.cmp(&a.id, &b.id),
             Self::Name => primary.cmp(&a.name, &b.name),
             Self::DrugType => primary.cmp(a.drug_type.as_str(), b.drug_type.as_str()),
-            Self::MaximumClinicalStage => primary.cmp(
-                &a.maximum_clinical_stage.rank(),
-                &b.maximum_clinical_stage.rank(),
-            ),
+            Self::MaximumClinicalStage => {
+                primary.cmp(&a.maximum_clinical_stage, &b.maximum_clinical_stage)
+            }
         }
     }
 }
