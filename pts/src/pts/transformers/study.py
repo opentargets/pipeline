@@ -42,6 +42,19 @@ class QualityFlag(StrEnum):
     SUPERSEDED_STUDY = 'Study superseded by another study'
 
 
+class AnalysisFlag(StrEnum):
+    """Analysis flags curated on studies."""
+
+    MULTIVARIATE_ANALYSIS = 'Multivariate analysis'
+    EXWAS = 'ExWAS'
+    NON_ADDITIVE = 'Non-additive model'
+    WGS_WAS = 'wgsGWAS'
+    METABOLITE = 'Metabolite'
+    GXG = 'GxG'
+    GXE = 'GxE'
+    CASE_CASE_STUDY = 'Case-case study'
+
+
 class StudySource(BaseModel):
     """Input dataset paths for study validation."""
 
@@ -198,7 +211,7 @@ def validate_analysis_flags(studies: pl.LazyFrame) -> pl.LazyFrame:
     logger.info('Validating study analysis flags')
     return flag_rows(
         studies.with_columns(pl.col('analysisFlags').fill_null([])),
-        pl.col('analysisFlags').list.contains('Case-case study'),
+        pl.col('analysisFlags').list.contains(AnalysisFlag.CASE_CASE_STUDY.value),
         QualityFlag.CASE_CASE_STUDY_DESIGN,
     )
 
