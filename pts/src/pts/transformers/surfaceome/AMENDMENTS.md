@@ -838,3 +838,7 @@ from the store cache), against $2.07.
 - Against SurfaceBench, a gene left out by triage counted `no`: 140 of 147 right (143 surface or not), against
   139 (143). Three verdicts changed: EREG and LY6K `yes` to `contextual` (now right), BDKRB1 `yes` to
   `contextual` (`cell_state_induced`, now wrong). Confidence high 74, moderate 50, low 6.
+
+Full run settings, 2026-12-17 (Polina's go-ahead, about $75 projected): `pts/config.yaml` drops `target_ids`
+and sets `max_compute` 9,000 and `max_triage` 14,500; Sonnet 5.5 extraction and triage, Opus 5.5 judge
+(`max_judge` 1,000), Opus 4.8 fallback, knowledge on, recheck off, `shard_size` 5,000. Image `e98ec6e`.
