@@ -90,9 +90,10 @@ columns!(EvidenceClinicalPrecedenceCol {
     DrugName             => "drugName"             : Str,
     // Approved symbols of all the drug's mechanism-of-action targets.
     DrugTargetSymbols    => "drugTargetSymbols"    : StrArray,
-    DirectionOnTarget    => "directionOnTarget"    : Str,
-    DirectionOnTrait     => "directionOnTrait"     : Str,
-    ClinicalStage        => "clinicalStage"        : Str,
+    // Enum8 columns: searched and sorted by name, as they were when they were strings.
+    DirectionOnTarget    => "toString(directionOnTarget)" : Str,
+    DirectionOnTrait     => "toString(directionOnTrait)"  : Str,
+    ClinicalStage        => "toString(clinicalStage)"     : Str,
     // Position of `clinicalStage` in the stage order, approval highest.
     ClinicalStageRank    => "clinicalStageRank"    : U64,
     ClinicalReportId     => "clinicalReportId"     : Str,
@@ -250,4 +251,17 @@ pub async fn load_evidence_clinical_precedence(
         .load_one(key)
         .await?
         .unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enum_columns_are_searched_and_sorted_by_name() {
+        use EvidenceClinicalPrecedenceCol as C;
+        for col in [C::DirectionOnTarget, C::DirectionOnTrait, C::ClinicalStage] {
+            assert!(col.as_sql().starts_with("toString("), "{col:?}");
+        }
+    }
 }
