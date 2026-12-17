@@ -29,10 +29,10 @@
     x.clpp AS clpp,
     x.betaRatioSignAverage AS betaRatioSignAverage
   FROM
-    colocalisation AS c
+    colocalisation_by_credible_set_view AS c
     ARRAY JOIN c.colocalisation AS x
     -- All three joins are key lookups on EmbeddedRocksDB tables.
-    LEFT JOIN credible_sets AS cs ON cs.credibleSetId = x.otherCredibleSetId
-    LEFT JOIN studies AS s ON s.studyId = cs.studyId
-    LEFT JOIN biosample AS b ON b.biosampleId = s.biosampleFromSourceId
+    LEFT JOIN credible_set_view AS cs ON cs.credibleSetId = x.otherCredibleSetId
+    LEFT JOIN study_view AS s ON s.studyId = cs.studyId
+    LEFT JOIN biosample_view AS b ON b.biosampleId = s.biosampleFromSourceId
 )

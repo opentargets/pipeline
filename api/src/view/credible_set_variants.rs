@@ -143,7 +143,7 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> Result<PageSpec<CredibleSetVariant>> {
-        // Pushed down to a key lookup on `credible_sets_locus`.
+        // Pushed down to a key lookup on `credible_set_locus_view`.
         let mut filters = vec![
             Filter::new(
                 CredibleSetVariantCol::CredibleSetId,

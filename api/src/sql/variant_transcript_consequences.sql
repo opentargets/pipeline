@@ -31,6 +31,6 @@
       tc.variantFunctionalConsequenceIds
     ) AS variantConsequenceLabels
   FROM
-    variants AS v
+    variant_view AS v
     ARRAY JOIN v.transcriptConsequences AS tc
 )

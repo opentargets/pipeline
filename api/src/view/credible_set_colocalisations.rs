@@ -61,6 +61,7 @@ pub struct CredibleSetColocalisation {
     /// Description of `biosampleId`.
     biosample_description: Option<String>,
     /// Whether the other credible set is a trans-QTL.
+    #[serde(deserialize_with = "crate::datasource::clickhouse::flag")]
     is_trans_qtl: bool,
     /// Lead variant of the other credible set.
     lead_variant_id: String,

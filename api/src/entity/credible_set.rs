@@ -12,7 +12,9 @@ use serde_repr::Deserialize_repr;
 
 use crate::{
     datasource::clickhouse::ClickHouse,
-    entity::{colocalisation, l2g_predictions, locus, study, study::StudyType, variant},
+    entity::{
+        colocalisation, l2g_predictions, label::Label, locus, study, study::StudyType, variant,
+    },
     query::{
         QueryExt,
         cache::{CachedLoader, entity_cache},
@@ -27,18 +29,102 @@ use crate::{
 // --- models ---
 
 /// Fine-mapping method used to derive a credible set.
-#[derive(Debug, Clone, Copy, Hash, Eq, PartialEq, Enum, Deserialize_repr)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Hash,
+    Eq,
+    PartialEq,
+    Enum,
+    Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
 #[repr(i8)]
 pub enum FineMappingMethod {
     /// Probabilistic Identification of Causal SNPs, from summary statistics or a reported top hit.
     #[graphql(name = "PICS")]
+    #[strum(serialize = "PICS")]
     Pics = 1,
     /// Sum of Single Effects regression (`SuSiE`).
     #[graphql(name = "SuSiE")]
+    #[strum(serialize = "SuSiE")]
     Susie = 2,
     /// `SuSiE` with an infinitesimal effects component.
     #[graphql(name = "SuSiE_inf")]
+    #[strum(serialize = "SuSiE-inf")]
     SusieInf = 3,
+}
+
+/// Quality control flag of a credible set. Served as its text, which is not a GraphQL name.
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
+#[repr(i8)]
+pub enum CredibleSetQualityControl {
+    #[strum(serialize = "Explained by a more significant variant in the same window")]
+    ExplainedInWindow = 1,
+    #[strum(serialize = "Explained by a more significant variant in high LD")]
+    ExplainedInLd = 2,
+    #[strum(serialize = "Study does not have population annotation to resolve LD")]
+    NoPopulationForLd = 3,
+    #[strum(serialize = "Variant not found in LD reference")]
+    VariantNotInLdReference = 4,
+    #[strum(serialize = "Study locus finemapped without in-sample LD reference")]
+    NoInSampleLd = 5,
+    #[strum(serialize = "Subsignificant p-value")]
+    SubsignificantPValue = 6,
+    #[strum(serialize = "Composite association")]
+    CompositeAssociation = 7,
+    #[strum(serialize = "Variant inconsistency")]
+    VariantInconsistency = 8,
+    #[strum(serialize = "Palindrome alleles - cannot harmonize")]
+    PalindromeAlleles = 9,
+    #[strum(serialize = "Study locus from curated top hit")]
+    CuratedTopHit = 10,
+    #[strum(serialize = "Trans QTL")]
+    TransQtl = 11,
+    #[strum(serialize = "Lead variant is replicated in an independent study")]
+    Replicated = 12,
+    #[strum(serialize = "Study not found in the study index")]
+    StudyNotInIndex = 13,
+    #[strum(
+        serialize = "Curated top hit is flagged because summary statistics are available for study"
+    )]
+    TopHitWithSumstats = 14,
+    #[strum(serialize = "MHC region")]
+    MhcRegion = 15,
+    #[strum(serialize = "Chromosome not in 1:22, X, Y or MT")]
+    InvalidChromosome = 16,
+    #[strum(serialize = "PICS results from summary statistics available for this same study")]
+    PicsWithSumstats = 17,
+    #[strum(serialize = "Study locus in region explained by a SuSiE credible set")]
+    ExplainedBySusie = 18,
+    #[strum(serialize = "Credible set identifier repeated within its source")]
+    DuplicateInSource = 19,
+    #[strum(serialize = "Credible set identifier also in another source, whose copy is kept")]
+    DuplicateAcrossSources = 20,
+    #[strum(serialize = "Credible set has a variant with an excluding quality flag")]
+    ExcludedVariant = 21,
+    #[strum(serialize = "Credible set identifier is not a 32-character hexadecimal md5")]
+    InvalidIdentifier = 22,
+    #[strum(serialize = "Chromosome of the lead variant differs from the credible set chromosome")]
+    LeadChromosomeMismatch = 23,
+    #[strum(serialize = "Fine-mapping method is not supported")]
+    UnsupportedMethod = 24,
+    #[strum(serialize = "Study type of the source is not a supported study type")]
+    UnsupportedStudyType = 25,
+    #[strum(serialize = "Study type of the credible set differs from the study index")]
+    StudyTypeMismatch = 26,
+    #[strum(serialize = "Lead variant of the credible set has no row among its variants")]
+    LeadVariantMissing = 27,
+    #[strum(serialize = "Credible set variants lie on more than one chromosome")]
+    MultipleChromosomes = 28,
+    #[strum(serialize = "Credible set variants span more than the maximum length")]
+    LocusTooLong = 29,
+    #[strum(serialize = "Unresolved risk allele - cannot harmonize")]
+    UnresolvedRiskAllele = 30,
 }
 
 /// 95% credible sets for GWAS and molQTL studies. Credible sets include all variants in the
@@ -90,8 +176,9 @@ pub struct CredibleSet {
     /// Minimum R-squared linkage disequilibrium for variants in the credible set.
     purity_min_r2: Option<f64>,
     /// Quality control flags for this credible set.
-    quality_controls: Vec<String>,
+    quality_controls: Vec<Label<CredibleSetQualityControl>>,
     /// Whether this credible set is a trans-QTL.
+    #[serde(deserialize_with = "crate::datasource::clickhouse::flag")]
     is_trans_qtl: bool,
 }
 
@@ -132,7 +219,7 @@ impl CachedLoader for CredibleSetLoader {
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
         self.ch
-            .query("SELECT ?fields FROM credible_sets WHERE credibleSetId IN ?")
+            .query("SELECT ?fields FROM credible_set_view WHERE credibleSetId IN ?")
             .bind(misses)
             .fetch_all::<CredibleSet>()
             .await

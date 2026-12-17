@@ -254,12 +254,12 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
     nControls
     cohorts
     discoverySamples {
-      ancestry
       sampleSize
+      ancestry
     }
     replicationSamples {
-      ancestry
       sampleSize
+      ancestry
     }
     ldPopulationStructure {
       ldPopulation
@@ -824,10 +824,10 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
       distanceFromFootprint
       distanceFromTss
       impact
-      transcriptId
       lofteePrediction
-      transcriptIndex
       consequenceScore
+      transcriptIndex
+      transcriptId
       target {
         id
       }
@@ -844,10 +844,10 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
       distanceFromFootprint
       distanceFromTss
       impact
-      transcriptId
       lofteePrediction
-      transcriptIndex
       consequenceScore
+      transcriptIndex
+      transcriptId
     }
     transcriptConsequencesView {
       count

@@ -18,17 +18,22 @@ use crate::entity::{
         TrialLiteratureType, TrialOverallStatus, TrialPhase, TrialPrimaryPurpose,
         TrialStopReasonCategory, TrialStudyType,
     },
+    credible_set::{CredibleSetQualityControl, FineMappingMethod},
     disease_hpo::{HpoAspect, HpoEvidenceCode, HpoResource, HpoSex},
     drug::DrugType,
     drug_warning::DrugWarningType,
     evidence::{DirectionOnTarget, DirectionOnTrait, EuropePmcSection},
+    locus::LocusQualityControl,
     mechanisms_of_action::{MechanismActionType, MechanismCuration, MechanismTargetType},
+    study::{LdPopulation, StudyType},
     target::{
         ConstraintType, GoAspect, GoEvidenceCode, HomologyType, SafetyStudyType,
         TractabilityModality,
     },
     transcript::{TranscriptBiotype, chromosome_label},
-    variant::Chromosome,
+    variant::{
+        AlleleFrequencyPopulation, Appris, Chromosome, LofteePrediction, VariantEffectMethod,
+    },
 };
 
 /// A Rust enum and a `ClickHouse` expression it decodes.
@@ -254,6 +259,67 @@ pub fn bindings() -> Vec<EnumBinding> {
             "clinical_target_by_target_view",
             "maxClinicalStage"
         ),
+        binding!(VariantEffectMethod, "variant_view", "variantEffect.method"),
+        binding!(
+            AlleleFrequencyPopulation,
+            "variant_view",
+            "alleleFrequencies.populationName"
+        ),
+        binding!(
+            LofteePrediction,
+            "variant_view",
+            "transcriptConsequences.lofteePrediction"
+        ),
+        binding!(Appris, "variant_view", "transcriptConsequences.appris"),
+        binding!(StudyType, "study_view", "studyType"),
+        binding!(
+            LdPopulation,
+            "study_view",
+            "ldPopulationStructure.ldPopulation"
+        ),
+        binding!(StudyType, "credible_set_view", "studyType"),
+        binding!(FineMappingMethod, "credible_set_view", "fineMappingMethod"),
+        binding!(
+            CredibleSetQualityControl,
+            "credible_set_view",
+            "qualityControls"
+        ),
+        binding!(
+            LocusQualityControl,
+            "credible_set_locus_view",
+            "locus.qualityControls"
+        ),
+        binding!(
+            StudyType,
+            "colocalisation_by_credible_set_view",
+            "colocalisation.rightStudyType"
+        ),
+        binding!(
+            FineMappingMethod,
+            "study_credible_set_view",
+            "fineMappingMethod"
+        ),
+        binding!(StudyType, "target_credible_set_view", "studyType"),
+        binding!(
+            FineMappingMethod,
+            "target_credible_set_view",
+            "fineMappingMethod"
+        ),
+        binding!(StudyType, "variant_credible_set_view", "studyType"),
+        binding!(
+            FineMappingMethod,
+            "variant_credible_set_view",
+            "fineMappingMethod"
+        ),
+        chromosome!("variant_view", "chromosome"),
+        chromosome!("credible_set_view", "chromosome"),
+        chromosome!(
+            "colocalisation_by_credible_set_view",
+            "colocalisation.chromosome"
+        ),
+        chromosome!("study_credible_set_view", "leadChromosome"),
+        chromosome!("target_credible_set_view", "leadChromosome"),
+        chromosome!("variant_credible_set_view", "leadChromosome"),
     ]
 }
 

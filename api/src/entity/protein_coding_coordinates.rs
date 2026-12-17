@@ -52,7 +52,7 @@ pub struct ProteinCodingCoordinates {
     // #[graphql(skip)]
     variant_functional_consequence_ids: Vec<String>,
     /// Score indicating the predicted effect of the variant on the protein.
-    variant_effect: Option<f64>,
+    variant_effect: Option<f32>,
     #[graphql(skip)]
     variant_id: String,
     #[graphql(skip)]
@@ -65,6 +65,7 @@ pub struct ProteinCodingCoordinates {
 
 // A ClickHouse row representing a protein coding coordinates.
 #[derive(Debug, Row, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ProteinCodingCoordinatesVariantRow {
     variant_id: String,
     protein_coding_coords: Vec<ProteinCodingCoordinates>,
@@ -87,7 +88,7 @@ impl Loader<String> for ProteinCodingCoordinateVariantLoader {
     ) -> Result<HashMap<String, Vec<ProteinCodingCoordinates>>, Self::Error> {
         let rows: Vec<ProteinCodingCoordinatesVariantRow> = self
             .ch
-            .query("SELECT * FROM protein_coding_coords_by_variant WHERE variantId IN ?")
+            .query("SELECT ?fields FROM coding_variant_by_variant_view WHERE variantId IN ?")
             .bind(ids)
             .fetch_all()
             .await?;

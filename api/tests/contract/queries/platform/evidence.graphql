@@ -2397,10 +2397,10 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
       distanceFromFootprint
       distanceFromTss
       impact
-      transcriptId
       lofteePrediction
-      transcriptIndex
       consequenceScore
+      transcriptIndex
+      transcriptId
       target {
         id
       }
@@ -2417,10 +2417,10 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
       distanceFromFootprint
       distanceFromTss
       impact
-      transcriptId
       lofteePrediction
-      transcriptIndex
       consequenceScore
+      transcriptIndex
+      transcriptId
     }
     transcriptConsequencesView {
       count

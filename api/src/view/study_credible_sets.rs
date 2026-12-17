@@ -27,7 +27,7 @@ use crate::{
 /// A GWAS credible set, as shown in the study page's credible sets table.
 ///
 /// Rows are decoded by position, so field order must match the column order of the
-/// `study_credible_sets` table. Update this struct if that table's columns change.
+/// `study_credible_set_view` table. Update this struct if that table's columns change.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct StudyCredibleSet {
@@ -54,7 +54,7 @@ pub struct StudyCredibleSet {
 
 impl Table for StudyCredibleSet {
     type Col = StudyCredibleSetCol;
-    const NAME: &'static str = "study_credible_sets";
+    const NAME: &'static str = "study_credible_set_view";
     const TIE_BREAKER: &'static str = "credibleSetId";
 }
 

@@ -45,7 +45,18 @@ use crate::{
 
 /// Field specifying if study contains phenotype/disease or molecular genetic associations.
 #[derive(
-    Debug, Clone, Copy, Hash, Eq, PartialEq, Ord, PartialOrd, Enum, Deserialize_repr, IntoStaticStr,
+    Debug,
+    Clone,
+    Copy,
+    Hash,
+    Eq,
+    PartialEq,
+    Ord,
+    PartialOrd,
+    Enum,
+    Deserialize_repr,
+    IntoStaticStr,
+    EnumIter,
 )]
 #[repr(i8)]
 #[graphql(rename_items = "lowercase")]
@@ -76,10 +87,50 @@ pub enum StudyType {
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct Sample {
-    /// Sample ancestry name.
-    ancestry: String,
     /// Sample size.
     sample_size: u32,
+    /// Sample ancestry name.
+    ancestry: String,
+}
+
+/// A sample of the study's replication phase, whose size may be unreported.
+#[derive(Debug, Clone, Deserialize, SimpleObject)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplicationSample {
+    /// Sample size.
+    sample_size: Option<u32>,
+    /// Sample ancestry name.
+    ancestry: String,
+}
+
+/// LD reference population.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Enum, Deserialize_repr, EnumIter, IntoStaticStr)]
+#[repr(i8)]
+#[graphql(rename_items = "lowercase")]
+#[strum(serialize_all = "lowercase")]
+pub enum LdPopulation {
+    /// African.
+    Afr = 1,
+    /// Admixed American.
+    Amr = 2,
+    /// Ashkenazi Jewish.
+    Asj = 3,
+    /// East Asian.
+    Eas = 4,
+    /// Non-Finnish European.
+    Nfe = 5,
+    /// Estonian.
+    Est = 6,
+    /// Finnish.
+    Fin = 7,
+    /// North-western European.
+    Nwe = 8,
+    /// Southern European.
+    Seu = 9,
+    /// Central/South Asian.
+    Csa = 10,
+    /// Middle Eastern.
+    Mid = 11,
 }
 
 /// Collection of populations.
@@ -87,7 +138,7 @@ pub struct Sample {
 #[serde(rename_all = "camelCase")]
 pub struct LdPopulationStructure {
     /// Population identifier.
-    ld_population: String,
+    ld_population: LdPopulation,
     /// Fraction of the total sample represented by the population.
     relative_sample_size: Option<f64>,
 }
@@ -97,11 +148,13 @@ pub struct LdPopulationStructure {
 #[serde(rename_all = "camelCase")]
 pub struct SumStatQC {
     #[graphql(name = "QCCheckName")]
+    #[serde(rename = "QCCheckName")]
     /// Quality control metric identifier.
     qc_check_name: String,
     /// Quality control metric value.
     #[graphql(name = "QCCheckValue")]
-    qc_check_value: f64,
+    #[serde(rename = "QCCheckValue")]
+    qc_check_value: f32,
 }
 
 /// Metadata for all complex trait GWAS and molecular QTL studies in the Platform. The dataset
@@ -146,7 +199,7 @@ pub struct Study {
     /// Collection of ancestries reported by the study discovery phase.
     discovery_samples: Vec<Sample>,
     /// Collection of ancestries reported by the study replication phase.
-    replication_samples: Vec<Sample>,
+    replication_samples: Vec<ReplicationSample>,
     /// Collection of populations referenced by the study.
     ld_population_structure: Vec<LdPopulationStructure>,
 
@@ -368,7 +421,7 @@ impl CachedLoader for StudyLoader {
         for chunk in misses.chunks(DEFAULT_CLICKHOUSE_FETCH_CHUNK) {
             let rows = self
                 .ch
-                .query("SELECT ?fields FROM studies WHERE studyId IN ?")
+                .query("SELECT ?fields FROM study_view WHERE studyId IN ?")
                 .bind(chunk)
                 .fetch_all::<Study>()
                 .await?;

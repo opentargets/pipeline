@@ -10,11 +10,70 @@ use serde::Deserialize;
 
 use crate::{
     datasource::clickhouse::ClickHouse,
-    entity::variant::{Variant, load_variant},
+    entity::{
+        label::Label,
+        variant::{Variant, load_variant},
+    },
     query::filter::Filter,
 };
 
 // --- models ---
+
+/// Quality control flag of a variant in a credible set. Served as its text, which is not a
+/// GraphQL name.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+pub enum LocusQualityControl {
+    #[strum(serialize = "Allele frequency reported by the study")]
+    AlleleFrequencyFromStudy = 1,
+    #[strum(serialize = "Allele frequency taken from gnomAD")]
+    AlleleFrequencyFromGnomad = 2,
+    #[strum(serialize = "Allele frequency is missing from the study and from gnomAD")]
+    AlleleFrequencyMissing = 3,
+    #[strum(serialize = "Allele frequency reported by the study is not in [0, 1]")]
+    AlleleFrequencyOutOfRange = 4,
+    #[strum(serialize = "Rescaled effect derived from the conditional effect")]
+    RescaledFromConditional = 5,
+    #[strum(serialize = "Rescaled effect derived from the marginal effect")]
+    RescaledFromMarginal = 6,
+    #[strum(serialize = "Variant in LD with the lead has no statistics in the locus")]
+    LdWithoutStatistics = 7,
+    #[strum(serialize = "Variant identifier is not a valid chromosome_position_ref_alt")]
+    InvalidVariantId = 8,
+    #[strum(serialize = "Variant appears more than once in its credible set")]
+    DuplicateVariant = 9,
+    #[strum(serialize = "Credible set of the variant is excluded")]
+    CredibleSetExcluded = 10,
+    #[strum(serialize = "Credible set identifier is not a 32-character hexadecimal md5")]
+    InvalidCredibleSetId = 11,
+    #[strum(serialize = "Variant is outside the 95% coverage of the credible set")]
+    OutsideCoverage = 12,
+    #[strum(
+        serialize = "Credible set PIPs do not sum to the expected coverage, or a PIP is not in (0, 1]"
+    )]
+    InvalidPips = 13,
+    #[strum(serialize = "Reported and conditional effects have opposite signs")]
+    OppositeEffectSigns = 14,
+    #[strum(serialize = "Only one of the reported beta and standard error is present")]
+    IncompleteReportedEffect = 15,
+    #[strum(serialize = "Only one of the conditional beta and standard error is present")]
+    IncompleteConditionalEffect = 16,
+    #[strum(serialize = "P-value mantissa or exponent is missing")]
+    MissingPValue = 17,
+    #[strum(serialize = "Credible set of the variant is not among the credible sets of its source")]
+    CredibleSetNotInSource = 18,
+    #[strum(serialize = "Chromosome of the variant differs from the credible set chromosome")]
+    ChromosomeMismatch = 19,
+}
 
 /// A variant in a credible set, with its fine-mapping statistics.
 ///
@@ -55,7 +114,7 @@ pub struct Locus {
     /// Direction of the rescaled effect (1 or -1).
     rescaled_direction: Option<i8>,
     /// Quality control flags for this variant in the credible set.
-    quality_controls: Vec<String>,
+    quality_controls: Vec<Label<LocusQualityControl>>,
 }
 
 #[derive(Debug, Clone, Deserialize, SimpleObject, Row, Default)]
@@ -96,7 +155,7 @@ impl Loader<String> for LocusLoader {
     async fn load(&self, key: &[String]) -> Result<HashMap<String, Self::Value>, Self::Error> {
         let rows: Vec<LocusRow> = self
             .ch
-            .query("SELECT ?fields FROM credible_sets_locus WHERE credibleSetId IN ?")
+            .query("SELECT ?fields FROM credible_set_locus_view WHERE credibleSetId IN ?")
             .bind(key)
             .fetch_all()
             .await?;

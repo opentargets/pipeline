@@ -27,7 +27,7 @@ use crate::{
 /// A molQTL credible set, as shown in the target page's credible sets table.
 ///
 /// Rows are decoded by position, so field order must match the column order of the
-/// `target_credible_sets` table. Update this struct if that table's columns change.
+/// `target_credible_set_view` table. Update this struct if that table's columns change.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct TargetCredibleSet {
@@ -39,6 +39,7 @@ pub struct TargetCredibleSet {
     fine_mapping_method: FineMappingMethod,
     /// Confidence level, from 0 (unknown) to 4 (highest).
     confidence: u8,
+    #[serde(deserialize_with = "crate::datasource::clickhouse::flag")]
     is_trans_qtl: bool,
     lead_variant_id: String,
     lead_chromosome: Chromosome,
@@ -57,7 +58,7 @@ pub struct TargetCredibleSet {
 
 impl Table for TargetCredibleSet {
     type Col = TargetCredibleSetCol;
-    const NAME: &'static str = "target_credible_sets";
+    const NAME: &'static str = "target_credible_set_view";
     const TIE_BREAKER: &'static str = "credibleSetId";
 }
 

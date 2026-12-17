@@ -14,6 +14,7 @@ use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{
         credible_set, enhancer_to_gene,
+        label::Label,
         pharmacogenomics::{
             Pharmacogenomics, Search as PharmacogenomicsSearch,
             SortField as PharmacogenomicsSortField, load_pharmacogenomics,
@@ -85,24 +86,111 @@ pub enum Chromosome {
     ChrMT = 25,
 }
 
+/// Method that predicted or measured a variant effect. Served as its name: `GPN-Star` is not a
+/// GraphQL name.
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
+#[repr(i8)]
+pub enum VariantEffectMethod {
+    #[strum(serialize = "AlphaMissense")]
+    AlphaMissense = 1,
+    #[strum(serialize = "FoldX")]
+    FoldX = 2,
+    #[strum(serialize = "GERP")]
+    Gerp = 3,
+    #[strum(serialize = "GPN-Star")]
+    GpnStar = 4,
+    #[strum(serialize = "LOFTEE")]
+    Loftee = 5,
+    #[strum(serialize = "LossOfFunctionCuration")]
+    LossOfFunctionCuration = 6,
+    #[strum(serialize = "SIFT")]
+    Sift = 7,
+    #[strum(serialize = "VEP")]
+    Vep = 8,
+}
+
+/// gnomAD population an allele frequency was measured in.
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr, Enum,
+)]
+#[repr(i8)]
+#[graphql(rename_items = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum AlleleFrequencyPopulation {
+    /// African/African American.
+    AfrAdj = 1,
+    /// Admixed American.
+    AmrAdj = 2,
+    /// Amish.
+    AmiAdj = 3,
+    /// Ashkenazi Jewish.
+    AsjAdj = 4,
+    /// East Asian.
+    EasAdj = 5,
+    /// Finnish.
+    FinAdj = 6,
+    /// Non-Finnish European.
+    NfeAdj = 7,
+    /// Middle Eastern.
+    MidAdj = 8,
+    /// South Asian.
+    SasAdj = 9,
+    /// Remaining individuals.
+    RemainingAdj = 10,
+}
+
+/// Loss-of-function confidence predicted by LOFTEE.
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr, Enum,
+)]
+#[repr(i8)]
+#[graphql(rename_items = "UPPERCASE")]
+#[strum(serialize_all = "UPPERCASE")]
+pub enum LofteePrediction {
+    /// High confidence.
+    Hc = 1,
+    /// Low confidence.
+    Lc = 2,
+}
+
+/// APPRIS principal or alternative isoform annotation of a transcript.
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
+#[repr(i8)]
+#[strum(serialize_all = "UPPERCASE")]
+pub enum Appris {
+    P1 = 1,
+    P2 = 2,
+    P3 = 3,
+    P4 = 4,
+    P5 = 5,
+    Pm = 6,
+    A1 = 7,
+    A2 = 8,
+    Am = 9,
+}
+
 /// Predicted or measured effect of the variant based on various methods.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
 pub struct VariantEffect {
     /// Method name used to predict the effect of the variant.
-    method: Option<String>,
+    method: Label<VariantEffectMethod>,
     /// Textual assessment of the variant effect.
     assessment: Option<String>,
     /// Score of the variant effect.
-    score: Option<f64>,
+    score: Option<f32>,
     /// Flagging if the variant effect is considered pathogenic.
     assessment_flag: Option<String>,
     /// Target identifier on which the variant effect is interpreted [bioregistry:ensembl].
     #[graphql(skip)]
     target_id: Option<String>,
     /// Variant effect normalised between -1 and 1.
-    normalised_score: Option<f64>,
+    normalised_score: f64,
 }
 
 #[ComplexObject]
@@ -134,22 +222,34 @@ pub struct TranscriptConsequence {
     /// Affected codon in the transcript.
     codons: Option<String>,
     /// Distance of the variant from the transcript.
-    distance_from_footprint: i32,
+    distance_from_footprint: u32,
     /// Distance of the variant from the transcription start site.
     distance_from_tss: i32,
+    #[allow(dead_code, reason = "read only to keep the column order")]
+    #[graphql(skip)]
+    appris: Option<Appris>,
+    #[allow(dead_code, reason = "read only to keep the column order")]
+    #[graphql(skip)]
+    mane_select: Option<String>,
     /// Open Target target identifier of the transcript [bioregistry:ensembl].
     #[graphql(skip)]
-    target_id: Option<String>,
+    target_id: String,
     /// Ensembl VEP predicted impact of the variant on the transcript.
-    impact: Option<String>,
-    /// Ensembl transcript identifier [bioregistry:ensembl].
-    transcript_id: Option<String>,
+    impact: String,
     /// Loss-of-function prediction based on LOFTEE.
-    loftee_prediction: Option<String>,
+    loftee_prediction: Option<LofteePrediction>,
+    /// Score assigned to transcript based on Ensembl VEP consequence.
+    consequence_score: f32,
     /// Index of the transcript in the list of transcripts around the gene.
     transcript_index: u32,
-    /// Score assigned to transcript based on Ensembl VEP consequence.
-    consequence_score: f64,
+    #[allow(dead_code, reason = "read only to keep the column order")]
+    #[graphql(skip)]
+    approved_symbol: Option<String>,
+    #[allow(dead_code, reason = "read only to keep the column order")]
+    #[graphql(skip)]
+    biotype: String,
+    /// Ensembl transcript identifier [bioregistry:ensembl].
+    transcript_id: String,
 
     // sort fields
     #[graphql(skip)]
@@ -161,10 +261,7 @@ pub struct TranscriptConsequence {
 impl TranscriptConsequence {
     /// The target (gene/protein) associated with the transcript.
     async fn target(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<Target>> {
-        match &self.target_id {
-            Some(target_id) => load_target(ctx, target_id.clone()).await,
-            None => Ok(None),
-        }
+        load_target(ctx, self.target_id.clone()).await
     }
 
     /// The sequence ontology term of the consequence of the variant based on Ensembl VEP in the
@@ -178,7 +275,7 @@ impl TranscriptConsequence {
 }
 
 impl TranscriptConsequence {
-    fn approved_symbol(&self) -> Option<&str> {
+    fn target_approved_symbol(&self) -> Option<&str> {
         self.target.as_ref().map(|t| t.approved_symbol.as_str())
     }
 
@@ -188,13 +285,11 @@ impl TranscriptConsequence {
         rows: &mut [TranscriptConsequence],
     ) -> async_graphql::Result<()> {
         let loader = ctx.data_unchecked::<DataLoader<TargetLoader>>();
-        let ids = rows.iter().filter_map(|tc| tc.target_id.clone());
+        let ids = rows.iter().map(|tc| tc.target_id.clone());
         let targets = loader.load_many(ids).await?;
 
         for tc in rows {
-            if let Some(id) = &tc.target_id {
-                tc.target = targets.get(id).cloned();
-            }
+            tc.target = targets.get(&tc.target_id).cloned();
         }
         Ok(())
     }
@@ -205,9 +300,9 @@ impl TranscriptConsequence {
 #[serde(rename_all = "camelCase")]
 pub struct DbXref {
     /// Identifier of the variant in the given database.
-    id: Option<String>,
+    id: String,
     /// Name of the database the variant is referenced in.
-    source: Option<String>,
+    source: String,
 }
 
 /// Allele frequencies of the variant in different populations.
@@ -215,7 +310,7 @@ pub struct DbXref {
 #[serde(rename_all = "camelCase")]
 pub struct AlleleFrequency {
     /// Name of the population where the allele frequency was measured.
-    population_name: Option<String>,
+    population_name: AlleleFrequencyPopulation,
     /// Frequency of the alternate allele in the population (ranging from 0 to 1).
     allele_frequency: Option<f64>,
 }
@@ -269,7 +364,7 @@ pub struct Variant {
 // ---- query utilities ----
 
 impl Entity for TranscriptConsequence {
-    fn id(&self) -> &str { self.transcript_id.as_deref().unwrap_or_default() }
+    fn id(&self) -> &str { &self.transcript_id }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Enum)]
@@ -296,7 +391,9 @@ impl SortKey<TranscriptConsequence> for TranscriptConsequenceSortField {
     ) -> Ordering {
         let primary = Term::new(direction, Nulls::Last);
         match self {
-            Self::TargetApprovedSymbol => primary.cmp(&a.approved_symbol(), &b.approved_symbol()),
+            Self::TargetApprovedSymbol => {
+                primary.cmp(&a.target_approved_symbol(), &b.target_approved_symbol())
+            }
             Self::DistanceFromFootprint => {
                 primary.cmp(&a.distance_from_footprint, &b.distance_from_footprint)
             }
@@ -325,7 +422,7 @@ impl CachedLoader for VariantLoader {
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
         self.ch
-            .query("SELECT ?fields FROM variants WHERE variantId IN ?")
+            .query("SELECT ?fields FROM variant_view WHERE variantId IN ?")
             .bind(misses)
             .fetch_all::<Variant>()
             .await

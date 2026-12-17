@@ -124,6 +124,17 @@ impl Query {
     }
 }
 
+/// Decode a 0/1 `UInt8` flag column as a `bool`, any value but 0 as `true`.
+///
+/// # Errors
+/// If the column cannot be read as a `UInt8`.
+pub fn flag<'de, D>(d: D) -> Result<bool, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(u8::deserialize(d)? != 0)
+}
+
 /// Decode a ClickHouse `String` column into a serde enum by name.
 ///
 /// # Errors

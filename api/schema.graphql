@@ -51,11 +51,57 @@ type AlleleFrequency {
 	"""
 	Name of the population where the allele frequency was measured.
 	"""
-	populationName: String
+	populationName: AlleleFrequencyPopulation!
 	"""
 	Frequency of the alternate allele in the population (ranging from 0 to 1).
 	"""
 	alleleFrequency: Float
+}
+
+"""
+gnomAD population an allele frequency was measured in.
+"""
+enum AlleleFrequencyPopulation {
+	"""
+	African/African American.
+	"""
+	afr_adj
+	"""
+	Admixed American.
+	"""
+	amr_adj
+	"""
+	Amish.
+	"""
+	ami_adj
+	"""
+	Ashkenazi Jewish.
+	"""
+	asj_adj
+	"""
+	East Asian.
+	"""
+	eas_adj
+	"""
+	Finnish.
+	"""
+	fin_adj
+	"""
+	Non-Finnish European.
+	"""
+	nfe_adj
+	"""
+	Middle Eastern.
+	"""
+	mid_adj
+	"""
+	South Asian.
+	"""
+	sas_adj
+	"""
+	Remaining individuals.
+	"""
+	remaining_adj
 }
 
 """
@@ -1735,11 +1781,11 @@ type DbXref {
 	"""
 	Identifier of the variant in the given database.
 	"""
-	id: String
+	id: String!
 	"""
 	Name of the database the variant is referenced in.
 	"""
-	source: String
+	source: String!
 }
 
 type DepMapEssentiality {
@@ -6604,13 +6650,63 @@ type LabelledUri {
 }
 
 """
+LD reference population.
+"""
+enum LdPopulation {
+	"""
+	African.
+	"""
+	afr
+	"""
+	Admixed American.
+	"""
+	amr
+	"""
+	Ashkenazi Jewish.
+	"""
+	asj
+	"""
+	East Asian.
+	"""
+	eas
+	"""
+	Non-Finnish European.
+	"""
+	nfe
+	"""
+	Estonian.
+	"""
+	est
+	"""
+	Finnish.
+	"""
+	fin
+	"""
+	North-western European.
+	"""
+	nwe
+	"""
+	Southern European.
+	"""
+	seu
+	"""
+	Central/South Asian.
+	"""
+	csa
+	"""
+	Middle Eastern.
+	"""
+	mid
+}
+
+"""
 Collection of populations.
 """
 type LdPopulationStructure {
 	"""
 	Population identifier.
 	"""
-	ldPopulation: String!
+	ldPopulation: LdPopulation!
 	"""
 	Fraction of the total sample represented by the population.
 	"""
@@ -6731,6 +6827,20 @@ The result of a paginated query, containing the total number of items and the it
 type LocusPage {
 	count: Int!
 	rows: [Locus!]!
+}
+
+"""
+Loss-of-function confidence predicted by LOFTEE.
+"""
+enum LofteePrediction {
+	"""
+	High confidence.
+	"""
+	HC
+	"""
+	Low confidence.
+	"""
+	LC
 }
 
 """
@@ -7676,6 +7786,20 @@ type Region {
 }
 
 """
+A sample of the study's replication phase, whose size may be unreported.
+"""
+type ReplicationSample {
+	"""
+	Sample size.
+	"""
+	sampleSize: Int
+	"""
+	Sample ancestry name.
+	"""
+	ancestry: String!
+}
+
+"""
 Score from a specific datasource.
 """
 type ResourceScore {
@@ -7790,13 +7914,13 @@ Represents a sample of biological material.
 """
 type Sample {
 	"""
-	Sample ancestry name.
-	"""
-	ancestry: String!
-	"""
 	Sample size.
 	"""
 	sampleSize: Int!
+	"""
+	Sample ancestry name.
+	"""
+	ancestry: String!
 }
 
 """
@@ -8167,7 +8291,7 @@ type Study {
 	"""
 	Collection of ancestries reported by the study replication phase.
 	"""
-	replicationSamples: [Sample!]!
+	replicationSamples: [ReplicationSample!]!
 	"""
 	Collection of populations referenced by the study.
 	"""
@@ -8267,7 +8391,7 @@ type Study {
 A GWAS credible set, as shown in the study page's credible sets table.
 
 Rows are decoded by position, so field order must match the column order of the
-`study_credible_sets` table. Update this struct if that table's columns change.
+`study_credible_set_view` table. Update this struct if that table's columns change.
 """
 type StudyCredibleSet {
 	studyId: String!
@@ -8990,7 +9114,7 @@ type TargetClass {
 A molQTL credible set, as shown in the target page's credible sets table.
 
 Rows are decoded by position, so field order must match the column order of the
-`target_credible_sets` table. Update this struct if that table's columns change.
+`target_credible_set_view` table. Update this struct if that table's columns change.
 """
 type TargetCredibleSet {
 	targetId: String!
@@ -9333,23 +9457,23 @@ type TranscriptConsequence {
 	"""
 	Ensembl VEP predicted impact of the variant on the transcript.
 	"""
-	impact: String
-	"""
-	Ensembl transcript identifier [bioregistry:ensembl].
-	"""
-	transcriptId: String
+	impact: String!
 	"""
 	Loss-of-function prediction based on LOFTEE.
 	"""
-	lofteePrediction: String
+	lofteePrediction: LofteePrediction
+	"""
+	Score assigned to transcript based on Ensembl VEP consequence.
+	"""
+	consequenceScore: Float!
 	"""
 	Index of the transcript in the list of transcripts around the gene.
 	"""
 	transcriptIndex: Int!
 	"""
-	Score assigned to transcript based on Ensembl VEP consequence.
+	Ensembl transcript identifier [bioregistry:ensembl].
 	"""
-	consequenceScore: Float!
+	transcriptId: String!
 	"""
 	The target (gene/protein) associated with the transcript.
 	"""
@@ -9765,7 +9889,7 @@ type VariantAnnotation {
 
 """
 Rows are decoded by position, so field order must match the column order of the
-`variant_credible_sets` table. Update this struct if that table's columns change.
+`variant_credible_set_view` table. Update this struct if that table's columns change.
 """
 type VariantCredibleSet {
 	studyType: StudyType!
@@ -9886,7 +10010,7 @@ type VariantEffect {
 	"""
 	Method name used to predict the effect of the variant.
 	"""
-	method: String
+	method: String!
 	"""
 	Textual assessment of the variant effect.
 	"""
@@ -9902,7 +10026,7 @@ type VariantEffect {
 	"""
 	Variant effect normalised between -1 and 1.
 	"""
-	normalisedScore: Float
+	normalisedScore: Float!
 	"""
 	The target (gene/protein) on which the variant effect is interpreted.
 	"""
@@ -9984,15 +10108,15 @@ type VariantTranscriptConsequence {
 	"""
 	Ensembl VEP predicted impact of the variant on the transcript.
 	"""
-	impact: String
+	impact: String!
 	"""
 	Ensembl transcript identifier [bioregistry:ensembl].
 	"""
-	transcriptId: String
+	transcriptId: String!
 	"""
 	Loss-of-function prediction based on LOFTEE.
 	"""
-	lofteePrediction: String
+	lofteePrediction: LofteePrediction
 	"""
 	Index of the transcript in the list of transcripts around the gene.
 	"""

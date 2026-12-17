@@ -38,10 +38,10 @@
         cl.locus AS locus,
         cs.leadVariantId AS leadVariantId
       FROM
-        credible_sets_locus AS cl
-        LEFT JOIN credible_sets AS cs ON cs.credibleSetId = cl.credibleSetId
+        credible_set_locus_view AS cl
+        LEFT JOIN credible_set_view AS cs ON cs.credibleSetId = cl.credibleSetId
     ) AS c
     ARRAY JOIN c.locus AS l
-    -- A key lookup on the EmbeddedRocksDB variants table.
-    LEFT JOIN variants AS v ON v.variantId = l.variantId
+    -- A key lookup on the EmbeddedRocksDB variant_view table.
+    LEFT JOIN variant_view AS v ON v.variantId = l.variantId
 )

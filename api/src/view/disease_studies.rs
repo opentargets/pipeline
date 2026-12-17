@@ -78,7 +78,7 @@ impl Table for DiseaseStudy {
             length(credibleSetIds) AS credibleSetsCount,
             diseaseIds,
             arrayMap(d -> dictGet('disease_names', 'name', d), diseaseIds) AS diseaseNames
-        FROM studies
+        FROM study_view
     )";
     const TIE_BREAKER: &'static str = "studyId";
 }
@@ -98,7 +98,7 @@ columns!(DiseaseStudyCol {
     DiseaseNames           => "diseaseNames"           : StrArray,
 });
 
-/// The diseases' study ids, read from the `disease` rows so `studies` is looked up by key.
+/// The diseases' study ids, read from the `disease` rows so `study_view` is looked up by key.
 /// `studyId IN (...)` is a set test, so a study shared by several diseases appears once.
 const DIRECT_STUDY_IDS: &str = "SELECT arrayJoin(studyIds) FROM disease_view WHERE id IN ?";
 /// As [`DIRECT_STUDY_IDS`], plus the studies of the diseases' ontology descendants.

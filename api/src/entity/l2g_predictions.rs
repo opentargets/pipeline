@@ -22,10 +22,10 @@ pub struct L2GFeature {
     /// Name of the feature.
     name: String,
     /// Value of the feature.
-    value: f64,
+    value: f32,
     /// SHAP (Shapley Additive exPlanations) value indicating the feature's contribution to the
     /// prediction.
-    shap_value: f64,
+    shap_value: f32,
 }
 
 ///Predictions from Locus2gene gene assignment model. The dataset contains all predictions for
@@ -47,7 +47,7 @@ pub struct L2GPrediction {
     features: Vec<L2GFeature>,
     /// SHAP base value for the prediction. This value is common to all predictions for a given
     /// credible set.
-    shap_base_value: f64,
+    shap_base_value: f32,
 }
 
 #[derive(Debug, Clone, Deserialize, SimpleObject, Row, Default)]
@@ -71,7 +71,9 @@ impl Loader<String> for L2GPredictionsLoader {
     async fn load(&self, key: &[String]) -> Result<HashMap<String, Self::Value>, Self::Error> {
         let rows: Vec<L2GPredictionsRow> = self
             .ch
-            .query("SELECT ?fields FROM l2g_predictions WHERE credibleSetId IN ?")
+            .query(
+                "SELECT ?fields FROM l2g_prediction_by_credible_set_view WHERE credibleSetId IN ?",
+            )
             .bind(key)
             .fetch_all()
             .await?;

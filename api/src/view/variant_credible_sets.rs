@@ -33,7 +33,7 @@ pub struct DiseaseRef {
 }
 
 /// Rows are decoded by position, so field order must match the column order of the
-/// `variant_credible_sets` table. Update this struct if that table's columns change.
+/// `variant_credible_set_view` table. Update this struct if that table's columns change.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct VariantCredibleSet {
@@ -48,6 +48,7 @@ pub struct VariantCredibleSet {
     fine_mapping_method: FineMappingMethod,
     /// Confidence level, from 0 (unknown) to 4 (highest).
     confidence: u8,
+    #[serde(deserialize_with = "crate::datasource::clickhouse::flag")]
     is_trans_qtl: bool,
     lead_variant_id: String,
     lead_chromosome: Chromosome,
@@ -70,7 +71,7 @@ pub struct VariantCredibleSet {
 
 impl Table for VariantCredibleSet {
     type Col = VariantCredibleSetCol;
-    const NAME: &'static str = "variant_credible_sets";
+    const NAME: &'static str = "variant_credible_set_view";
     const TIE_BREAKER: &'static str = "credibleSetId";
 }
 

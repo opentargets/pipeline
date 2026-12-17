@@ -100,7 +100,9 @@ impl Loader<String> for ColocalisationLoader {
     async fn load(&self, key: &[String]) -> Result<HashMap<String, Self::Value>, Self::Error> {
         let rows: Vec<ColocalisationRow> = self
             .ch
-            .query("SELECT ?fields FROM colocalisation WHERE credibleSetId IN ?")
+            .query(
+                "SELECT ?fields FROM colocalisation_by_credible_set_view WHERE credibleSetId IN ?",
+            )
             .bind(key)
             .fetch_all()
             .await?;
