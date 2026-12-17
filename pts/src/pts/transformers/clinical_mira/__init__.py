@@ -13,6 +13,8 @@ from pts.transformers.clinical_mira.datasets import (
     RANK_TO_CATEGORY_STR,
     ClinicalIndication,
     ClinicalReport,
+    stage_name_from_rank,
+    stage_rank_for_max,
 )
 from pts.transformers.clinical_mira.helpers import filter_df, union_dfs
 from pts.transformers.clinical_mira.mapping import map_entities
@@ -48,5 +50,7 @@ __all__ = [
     'filter_df',
     'map_entities',
     'sample_report',
+    'stage_name_from_rank',
+    'stage_rank_for_max',
     'union_dfs',
 ]

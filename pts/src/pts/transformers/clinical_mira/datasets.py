@@ -35,6 +35,31 @@ CATEGORY_RANKS = {
 CATEGORY_RANKS_STR = {k.value: v for k, v in CATEGORY_RANKS.items()}
 RANK_TO_CATEGORY_STR = {v: k.value for k, v in CATEGORY_RANKS.items()}
 
+# A maximum stage reads WITHDRAWAL and PHASE_4 as APPROVAL
+STAGE_FOR_MAX_MAPPING = {
+    ClinicalStageCategory.WITHDRAWAL.value: ClinicalStageCategory.APPROVAL.value,
+    ClinicalStageCategory.PHASE_4.value: ClinicalStageCategory.APPROVAL.value,
+}
+DEFAULT_STAGE_RANK = CATEGORY_RANKS[ClinicalStageCategory.UNKNOWN]
+
+
+def stage_rank_for_max(stage: pl.Expr) -> pl.Expr:
+    """Rank a clinical stage for a maximum, folding WITHDRAWAL and PHASE_4 into APPROVAL.
+
+    A lower rank is a more advanced stage. Unrecognised and null stages rank as UNKNOWN.
+    """
+    return stage.replace(STAGE_FOR_MAX_MAPPING).replace_strict(
+        CATEGORY_RANKS_STR, default=DEFAULT_STAGE_RANK, return_dtype=pl.Int64
+    )
+
+
+def stage_name_from_rank(rank: pl.Expr) -> pl.Expr:
+    """Map a stage rank back to its name; an unknown rank is UNKNOWN."""
+    return rank.replace_strict(
+        RANK_TO_CATEGORY_STR, default=ClinicalStageCategory.UNKNOWN.value, return_dtype=pl.String
+    )
+
+
 # Clinical status harmonization constants
 PHASE_TO_CATEGORY_MAP = {
     # WITHDRAWAL (Rank 1)
