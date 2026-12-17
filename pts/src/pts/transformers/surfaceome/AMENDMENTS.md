@@ -825,3 +825,16 @@ old loose matching of cited document ids (`same_doc`) is gone, as no id is copie
   after paying for the extraction.
 - The release model's claim description (`datamodels`, "checked to be quoted verbatim") is left as it is;
   change it with the release step.
+
+Benchmark re-check of sentence numbers, 2026-12-17: the same 147 SurfaceBench genes and settings as
+2026-12-16, pts image `e98ec6e` (`max_judge` 1,000). Snapshot
+`gs://surfaceome_staging/26.12/surfaceome_literature/claude-sonnet-5-5-p636c517b-x8c320516-n130-f86d6d46/`.
+pts 21 minutes; both VMs deleted. Cost $1.81 (extraction $1.52, judge $0.29, triage $0: its answers came
+from the store cache), against $2.07.
+
+- Sonnet output tokens 118,671 to 72,485 (-39%; median per gene 934 to 548); input unchanged. Extraction
+  cost -12%. Projected full Sonnet run about $75, from about $85.
+- Valid claims 1,016 to 1,402 (more claims per gene, now cheap); dropped claims 8 to 0. No post-check fired.
+- Against SurfaceBench, a gene left out by triage counted `no`: 140 of 147 right (143 surface or not), against
+  139 (143). Three verdicts changed: EREG and LY6K `yes` to `contextual` (now right), BDKRB1 `yes` to
+  `contextual` (`cell_state_induced`, now wrong). Confidence high 74, moderate 50, low 6.
