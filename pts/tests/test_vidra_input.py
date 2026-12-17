@@ -7,6 +7,7 @@ import math
 import polars as pl
 import pytest
 from pyspark.sql import SparkSession
+from pyspark.sql import functions as f
 from pyspark.sql import types as t
 
 from pts.pyspark import vidra_input as vi
@@ -54,13 +55,36 @@ def leads(spark: SparkSession):
             ('gwas_b', 's_gwas', 'gwas', '1_20_C_T', -9.0, -0.2, 0.05, -0.15, 0.04),
             ('gwas_weak', 's_gwas2', 'gwas', '1_30_G_A', -5.0, 0.1, 0.05, 0.1, 0.04),
             ('gwas_nobeta', 's_gwas', 'gwas', '1_40_T_C', -10.0, None, None, None, None),
-            ('eqtl_a', 's_eqtl', 'eqtl', '1_11_A_G', -20.0, 0.8, 0.1, None, None),
-            ('eqtl_b', 's_eqtl_liver', 'eqtl', '1_12_A_G', -20.0, 0.9, 0.1, None, None),
-            ('pqtl_a', 's_pqtl', 'pqtl', '1_10_A_G', -15.0, -0.5, 0.1, None, None),
-            ('sqtl_a', 's_sqtl', 'sqtl', '1_10_A_G', -15.0, 0.5, 0.1, None, None),
+            ('eqtl_a', 's_eqtl', 'eqtl', '1_11_A_G', -20.0, 0.8, 0.1, 0.7, 0.09),
+            ('eqtl_b', 's_eqtl_liver', 'eqtl', '1_12_A_G', -20.0, 0.9, 0.1, 0.9, 0.1),
+            ('pqtl_a', 's_pqtl', 'pqtl', '1_10_A_G', -15.0, -0.5, 0.1, -0.5, 0.1),
+            ('sqtl_a', 's_sqtl', 'sqtl', '1_10_A_G', -15.0, 0.5, 0.1, 0.5, 0.1),
         ],
         LEAD_COLUMNS,
     )
+
+
+STATISTICS_COLUMNS = [
+    'credibleSetId',
+    'variantId',
+    'log10PValue',
+    'reportedBeta',
+    'reportedStandardError',
+    'rescaledBeta',
+    'rescaledStandardError',
+]
+
+
+def statistics_of(spark: SparkSession, leads, extra: tuple[tuple, ...] = ()):
+    """`variant_statistics` holding every lead in its own set, plus `extra` members."""
+    own = leads.select(
+        'credibleSetId',
+        f.col('leadVariantId').alias('variantId'),
+        *STATISTICS_COLUMNS[2:],
+    )
+    if not extra:
+        return own
+    return own.unionByName(spark.createDataFrame(list(extra), own.schema))
 
 
 @pytest.fixture(scope='module')
@@ -105,14 +129,16 @@ def test_common_variants_take_both_orientations_filter_tissue_and_dedup(spark, l
         ],
         ['leftLocusId', 'rightLocusId', 'h4', 'betaRatioSignAverage'],
     )
-    rows = vi.common_variants(coloc, gwas, qtl, diseases, SETTINGS)
+    rows = vi.common_variants(coloc, gwas, qtl, statistics_of(spark, leads), diseases, SETTINGS)
     frame = pl.from_pandas(rows.toPandas()).sort('as_disease', 'GqtlLab')
     assert frame['GsourceLab'].unique().to_list() == [SOURCE_COMMON_QTL]
-    assert frame.select('variant', 'as_gene', 'as_disease', 'GqtlLab', 'xc', 'qtlVariantId').rows() == [
-        ('1_10_A_G', 'g1', 'EFO_1', 0, 0.8, '1_11_A_G'),
-        ('1_10_A_G', 'g1', 'EFO_1', 1, -0.5, '1_10_A_G'),
-        ('1_10_A_G', 'g1', 'EFO_2', 0, 0.8, '1_11_A_G'),
-        ('1_10_A_G', 'g1', 'EFO_2', 1, -0.5, '1_10_A_G'),
+    # eqtl_a's lead is another variant: its magnitude, with the sign that gives the slope the
+    # colocalisation's sign (-1); pqtl_a's lead is the GWAS lead itself
+    assert frame.select('variant', 'as_gene', 'as_disease', 'GqtlLab', 'xc', 'qtlVariantId', 'xcVariantId').rows() == [
+        ('1_10_A_G', 'g1', 'EFO_1', 0, -0.7, '1_11_A_G', '1_11_A_G'),
+        ('1_10_A_G', 'g1', 'EFO_1', 1, -0.5, '1_10_A_G', '1_10_A_G'),
+        ('1_10_A_G', 'g1', 'EFO_2', 0, -0.7, '1_11_A_G', '1_11_A_G'),
+        ('1_10_A_G', 'g1', 'EFO_2', 1, -0.5, '1_10_A_G', '1_10_A_G'),
     ]
     assert frame['yc'].unique().to_list() == [0.3]  # the rescaled GWAS effect, not the reported one
     assert frame.filter(pl.col('GqtlLab') == 1)['colocH4'].to_list() == ['0.95', '0.95']
@@ -129,10 +155,47 @@ COLOC_SCHEMA = t.StructType([
 def test_common_variants_without_tissue_filter_keep_every_biosample(spark, leads, study, genes, obsolete):
     diseases = vi.study_diseases(study, obsolete)
     qtl = vi.qtl_credible_sets(leads, study, genes, None, SETTINGS)
-    coloc = spark.createDataFrame([('gwas_a', 'eqtl_b', 0.9, None)], COLOC_SCHEMA)
-    rows = vi.common_variants(coloc, vi.gwas_leads(leads), qtl, diseases, SETTINGS)
+    coloc = spark.createDataFrame([('gwas_a', 'eqtl_b', 0.9, 1.0)], COLOC_SCHEMA)
+    rows = vi.common_variants(coloc, vi.gwas_leads(leads), qtl, statistics_of(spark, leads), diseases, SETTINGS)
     assert rows.count() == 2  # two diseases of the study
     assert rows.select('qtlBiosampleId').distinct().collect()[0][0] == 'UBERON_0002107'
+
+
+def test_common_variants_align_xc_to_the_gwas_lead_allele(spark, leads, study, genes, obsolete):
+    diseases = vi.study_diseases(study, obsolete).filter(f.col('diseaseId') == 'EFO_2')
+    qtl = vi.qtl_credible_sets(leads, study, genes, None, SETTINGS)
+    # the GWAS lead of gwas_a is a member of eqtl_a, with an effect of the opposite sign to eqtl_a's lead
+    statistics = statistics_of(spark, leads, [('eqtl_a', '1_10_A_G', -18.0, 0.5, 0.1, 0.6, 0.12)])
+    coloc = spark.createDataFrame(
+        [
+            ('gwas_a', 'eqtl_a', 0.9, -1.0),  # in the set: its own effect, whatever the sign average
+            ('gwas_b', 'eqtl_a', 0.9, 1.0),  # not in the set: the lead's magnitude, slope sign +1
+            ('gwas_b', 'eqtl_b', 0.95, 0.5),  # not in the set, ambiguous sign average: dropped
+            ('gwas_b', 'pqtl_a', 0.9, None),  # not in the set, no sign average: dropped
+        ],
+        COLOC_SCHEMA,
+    )
+    rows = vi.common_variants(coloc, vi.gwas_leads(leads), qtl, statistics, diseases, SETTINGS)
+    frame = pl.from_pandas(rows.toPandas()).sort('variant')
+    assert frame.select('variant', 'yc', 'xc', 'xcse', 'qtlCredibleSetId', 'xcVariantId').rows() == [
+        ('1_10_A_G', 0.3, 0.6, 0.12, 'eqtl_a', '1_10_A_G'),
+        ('1_20_C_T', -0.15, -0.7, 0.09, 'eqtl_a', '1_11_A_G'),
+    ]
+
+
+def test_common_variants_prefer_the_gwas_lead_own_effect(spark, leads, study, genes, obsolete):
+    diseases = vi.study_diseases(study, obsolete).filter(f.col('diseaseId') == 'EFO_2')
+    qtl = vi.qtl_credible_sets(leads, study, genes, None, SETTINGS)
+    statistics = statistics_of(spark, leads, [('eqtl_b', '1_10_A_G', -5.0, 0.2, 0.1, 0.25, 0.1)])
+    coloc = spark.createDataFrame(
+        [
+            ('gwas_a', 'eqtl_a', 0.99, 1.0),  # stronger QTL, but aligned only through the sign average
+            ('gwas_a', 'eqtl_b', 0.8, 1.0),  # weaker QTL holding the GWAS lead's own effect: wins
+        ],
+        COLOC_SCHEMA,
+    )
+    rows = vi.common_variants(coloc, vi.gwas_leads(leads), qtl, statistics, diseases, SETTINGS)
+    assert [(r.qtlCredibleSetId, r.xc) for r in rows.collect()] == [('eqtl_b', 0.25)]
 
 
 @pytest.fixture(scope='module')

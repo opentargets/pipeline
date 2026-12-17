@@ -102,6 +102,7 @@ PROVENANCE_COLUMNS = (
     'qtlStudyId',
     'qtlCredibleSetId',
     'qtlVariantId',
+    'xcVariantId',
     'qtlBiosampleId',
     'colocH4',
     'colocBetaRatioSignAverage',
