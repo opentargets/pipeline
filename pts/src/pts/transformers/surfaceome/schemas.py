@@ -158,13 +158,16 @@ class _Strict(BaseModel):
 
 
 class Claim(_Strict):
-    """One sentence's evidence about the gene's surface location."""
+    """One sentence's evidence about the gene's surface location.
 
-    doc: str
+    ``sentence`` is the number the request shows before the sentence (``S<n>``): its 1-based position in the
+    gene's sentence list. The document and the text come from that sentence, so the model copies neither.
+    """
+
+    sentence: int
     claim_type: ClaimType
     direction: Direction
     evidence_type: EvidenceType
-    quote: str
 
 
 class Restriction(_Strict):

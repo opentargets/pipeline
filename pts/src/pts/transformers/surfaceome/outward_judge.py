@@ -1,10 +1,10 @@
 """The staging judge: a second model checks the ``contextual`` answers with reason ``dual_localization``.
 
 These are the answers the extractor most often gets wrong, by reading a location on the inner face of the
-plasma membrane as surface. After the quote check and the post-check rules, each one left goes to the judge
+plasma membrane as surface. After the sentence check and the post-check rules, each one left goes to the judge
 with the sentences the extractor read and its answer. When the judge finds no sentence showing a pool
 reachable from outside the cell (``not_shown``), the answer becomes ``insufficient_evidence``, as a failed
-quote check does; ``shown`` and ``unclear`` keep it. The judge's answers are written beside the snapshot.
+sentence check does; ``shown`` and ``unclear`` keep it. The judge's answers are written beside the snapshot.
 """
 
 from __future__ import annotations

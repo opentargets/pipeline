@@ -23,10 +23,10 @@ from tests.surfaceome.test_surfaceome_literature import _answer, _inputs, _symbo
 SNAPSHOT = ('26.12', 'surfaceome_literature', staging.surfaceome_output('claude-haiku-5-5', 'medium').tag())
 
 
-def _dual(symbol: str) -> dict:
+def _dual(request: dict) -> dict:
     """AAA: ``contextual`` ``dual_localization``, multi-pass with a grounded claim, so it passes the rules."""
-    answer = _answer(symbol)
-    if symbol == 'AAA':
+    answer = _answer(request)
+    if _symbol(request) == 'AAA':
         answer.update(verdict='contextual', reason='dual_localization', topology='multi_pass')
     return answer
 
@@ -50,7 +50,7 @@ class JudgeBatches:
             if _is_judge(request):
                 answer: dict[str, Any] = {'outwardPool': self.outward_pool, 'rationale': 'pmid1 says so.'}
             else:
-                answer = _dual(_symbol(request))
+                answer = _dual(request)
             message = SimpleNamespace(
                 stop_reason='end_turn',
                 content=[SimpleNamespace(type='text', text=json.dumps(answer))],

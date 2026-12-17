@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import polars as pl
 
 from pts.transformers.surfaceome.__main__ import main
-from tests.surfaceome.test_surfaceome_literature import _answer, _inputs, _symbol
+from tests.surfaceome.test_surfaceome_literature import _answer, _inputs
 
 JUDGE_ANSWER = {
     'verdictSupported': 'yes',
@@ -106,7 +106,7 @@ def test_the_harness_runs_every_stage(tmp_path: Path) -> None:
         'requests', '--run-dir', str(run), '--match', match, '--target', target,
         '--uniprot-slterms', slterms, '--workers', '1',
     ])  # fmt: skip
-    extract = Batches(lambda request: _answer(_symbol(request)))
+    extract = Batches(_answer)
     main(['extract', '--run-dir', str(run), '--replicates', '2'], client=_client(extract))
     judge = Batches(lambda _request: JUDGE_ANSWER)
     main(['judge', '--run-dir', str(run)], client=_client(judge))
@@ -167,7 +167,7 @@ def test_extract_can_reread_its_cache_without_a_client(tmp_path: Path) -> None:
         'requests', '--run-dir', str(run), '--match', match, '--target', target,
         '--uniprot-slterms', slterms, '--workers', '1',
     ])  # fmt: skip
-    batches = Batches(lambda request: _answer(_symbol(request)))
+    batches = Batches(_answer)
     main(['extract', '--run-dir', str(run), '--replicates', '1'], client=_client(batches))
     first = pl.read_parquet(run / 'answers.parquet')
 

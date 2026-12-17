@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -25,26 +26,33 @@ IHC = 'BBB showed membranous staining by immunohistochemistry in the tumour.'
 TAG = staging.surfaceome_output('claude-haiku-5-5', 'medium').tag()
 
 
-def _answer(symbol: str) -> dict:
-    if symbol == 'AAA':
+def _number(text: str, sentence: str) -> int:
+    """The number the request shows before ``sentence``."""
+    found = re.search(rf'^S(\d+) \[[^]]*\] {re.escape(sentence)}$', text, flags=re.MULTILINE)
+    assert found is not None
+    return int(found.group(1))
+
+
+def _answer(request: dict) -> dict:
+    """AAA cites its flow cytometry sentence; any other gene cites a number it was not shown."""
+    text = request['params']['messages'][0]['content']
+    if _symbol(request) == 'AAA':
         claims = [
             {
-                'doc': 'pmid1',
+                'sentence': _number(text, FLOW),
                 'claimType': 'surface_expression',
                 'direction': 'supports',
                 'evidenceType': 'flow_cytometry',
-                'quote': 'AAA was detected by flow cytometry on the surface of intact cells',
             }
         ]
         verdict, reason = 'yes', 'classical_surface_receptor'
     else:
         claims = [
             {
-                'doc': 'pmid2',
+                'sentence': 99,
                 'claimType': 'surface_expression',
                 'direction': 'supports',
                 'evidenceType': 'immunohistochemistry',
-                'quote': 'a sentence that is not there',
             }
         ]
         verdict, reason = 'contextual', 'tissue_restricted_surface'
@@ -76,7 +84,7 @@ class FakeBatches:
         for request in self.created[int(batch_id.split('_')[1]) - 1]:
             message = SimpleNamespace(
                 stop_reason='end_turn',
-                content=[SimpleNamespace(type='text', text=json.dumps(_answer(_symbol(request))))],
+                content=[SimpleNamespace(type='text', text=json.dumps(_answer(request)))],
                 usage=SimpleNamespace(
                     input_tokens=10, output_tokens=5, cache_read_input_tokens=0, cache_creation_input_tokens=0
                 ),

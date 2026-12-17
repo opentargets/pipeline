@@ -1,9 +1,8 @@
-"""The mechanical check that every claim quotes one of the sentences its gene was shown.
+"""The mechanical check that every claim cites one of the sentences its gene was shown.
 
-A quote counts only if it cites a document the gene was shown and occurs, up to whitespace, in one of
-that document's sentences. The cited id may carry what the request header adds to it (``Doc:``, ``(2017)``,
-``(UniProt annotation)``), or lack its ``pmid`` or ``uniprot:`` prefix; the claim then takes the shown id. The
-sentence it occurs in gives the claim its PubMed id, PMC id, section and year. The answer published is the
+A claim cites a sentence by its number in the request (``S<n>``, its 1-based position in the gene's sentence
+list), and counts only if the gene was shown a sentence with that number. That sentence gives the claim its
+document, PubMed id, PMC id, section, year and quote (the whole sentence). The answer published is the
 model's, unless one of these rules, checked in this order, changes it (``postCheck`` names the one that did;
 the model's verdict and reason are kept beside it):
 
@@ -21,14 +20,12 @@ the model's verdict and reason are kept beside it):
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from typing import Any
 
 import polars as pl
 
 from pts.schemas.surfaceome import CLAIM_SCHEMA, GENE_SCHEMA, RELEASE_CLAIM
-from pts.transformers.clinical_mira.moa.quotes import clean_quote
 from pts.transformers.surfaceome.schemas import SurfaceExtraction, reason_fits_verdict
 
 RELEASE_CLAIM_FIELDS = [field.name for field in RELEASE_CLAIM.fields]
@@ -51,51 +48,9 @@ OUTWARD_TOPOLOGIES = frozenset({
 """Topologies with a part on the outer face of the membrane."""
 
 
-def _ws(text: str) -> str:
-    return re.sub(r'\s+', ' ', text).strip()
-
-
-def _cited(doc: str) -> set[str]:
-    """The keys a cited document id may match.
-
-    The id without a ``Doc:`` label or a ``(year)`` suffix copied from the request header, lower case, and the
-    part after its last colon (``UniProt:P1``, ``db_annotation:P1``).
-    """
-    doc = re.sub(r'\s*\([^()]*\)\s*$', '', re.sub(r'^\s*doc:\s*', '', doc, flags=re.IGNORECASE)).strip().lower()
-    return {doc, doc.rsplit(':', 1)[-1]}
-
-
-def _shown(doc: str) -> set[str]:
-    """The keys a shown document id answers to: itself, its PubMed number, its UniProt accession."""
-    doc = doc.lower()
-    keys = {doc}
-    if doc.startswith('pmid'):
-        keys.add(doc.removeprefix('pmid'))
-    if doc.startswith('uniprot:'):
-        keys.add(doc.removeprefix('uniprot:'))
-    return keys
-
-
-def same_doc(cited: str, shown: str) -> bool:
-    """Whether a document id a claim cites names the shown document ``shown`` (:py:func:`_cited`)."""
-    return bool(_cited(cited) & _shown(shown))
-
-
-def _find(doc: str, quote: str, sentences: list[Mapping[str, Any]]) -> tuple[Mapping[str, Any] | None, str | None]:
-    """The first sentence of ``doc`` containing ``quote``, and why none does.
-
-    ``doc`` is matched loosely (:py:func:`same_doc`), since the quote must still occur in that document's sentences.
-    """
-    quote = _ws(clean_quote(quote))
-    if not quote:
-        return None, 'empty_quote'
-    shown = [s for s in sentences if same_doc(doc, s['doc'])]
-    if not shown:
-        return None, 'doc_not_shown'
-    for sentence in shown:
-        if quote in _ws(sentence['text']):
-            return sentence, None
-    return None, 'quote_not_in_sentence'
+def cited_sentence(number: int, sentences: list[Mapping[str, Any]]) -> Mapping[str, Any] | None:
+    """The sentence at 1-based position ``number`` of a gene's sentence list, or None when there is none."""
+    return sentences[number - 1] if 1 <= number <= len(sentences) else None
 
 
 def check_claims(target_id: str, extraction: SurfaceExtraction, sentences: list[Mapping[str, Any]]) -> list[dict]:
@@ -109,12 +64,12 @@ def check_claims(target_id: str, extraction: SurfaceExtraction, sentences: list[
     """
     rows = []
     for idx, claim in enumerate(extraction.claims):
-        found, problem = _find(claim.doc, claim.quote, sentences)
+        found = cited_sentence(claim.sentence, sentences)
         source = found or {}
         rows.append({
             'targetId': target_id,
             'claimIdx': idx,
-            'doc': source.get('doc', claim.doc),
+            'doc': source.get('doc'),
             'pmid': source.get('pmid'),
             'pmcid': source.get('pmcid'),
             'section': source.get('section'),
@@ -122,10 +77,10 @@ def check_claims(target_id: str, extraction: SurfaceExtraction, sentences: list[
             'claimType': claim.claim_type,
             'direction': claim.direction,
             'evidenceType': claim.evidence_type,
-            'quote': claim.quote,
+            'quote': source.get('text'),
             'sentence': source.get('text'),
-            'valid': problem is None,
-            'dropReason': problem,
+            'valid': found is not None,
+            'dropReason': None if found is not None else 'sentence_not_shown',
         })
     return rows
 
@@ -135,7 +90,7 @@ def post_check(extraction: SurfaceExtraction, valid: list[dict]) -> tuple[str, s
 
     Args:
         extraction: The gene's extraction.
-        valid: Its claims that passed the quote check, from :py:func:`check_claims`.
+        valid: Its claims that passed the sentence check, from :py:func:`check_claims`.
     """
     verdict, reason = extraction.verdict, extraction.reason
     supporting = [c for c in valid if c['direction'] == 'supports']

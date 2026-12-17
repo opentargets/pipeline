@@ -66,7 +66,7 @@ ANSWER_SCHEMA = pl.Schema({
     'extraction': pl.String,
 })
 """One answer of one gene in one replicate: the published verdict and reason (demoted when no claim survived
-the quote check), the model's, and the model's extraction as JSON for the judge."""
+the sentence check), the model's, and the model's extraction as JSON for the judge."""
 
 JUDGEMENT_SCHEMA = pl.Schema({
     'targetId': pl.String,
@@ -209,7 +209,7 @@ def eval_genes(bench: pl.DataFrame, theirs: pl.DataFrame, picked: pl.DataFrame) 
 
 
 def answer_row(request: Mapping[str, Any], replicate: int, extraction: SurfaceExtraction) -> tuple[dict, list[dict]]:
-    """One gene's answer in one replicate, its quotes checked as in staging, and its claim rows.
+    """One gene's answer in one replicate, its cited sentences checked as in staging, and its claim rows.
 
     Args:
         request: A row of the harness's ``requests.parquet``.

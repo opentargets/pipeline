@@ -1,4 +1,4 @@
-"""The quote check and the published gene row."""
+"""The sentence check and the published gene row."""
 
 from __future__ import annotations
 
@@ -28,76 +28,35 @@ def _extraction(
     })
 
 
-def _claim(doc: str, quote: str) -> dict:
+def _claim(sentence: int) -> dict:
     return {
-        'doc': doc,
+        'sentence': sentence,
         'claimType': 'surface_expression',
         'direction': 'supports',
         'evidenceType': 'flow_cytometry',
-        'quote': quote,
     }
 
 
-def test_a_quote_is_found_up_to_whitespace_and_takes_its_sentence_fields() -> None:
-    rows = g.check_claims('ENSG01', _extraction([_claim('pmid1', 'AAA was on cells.')]), SENTENCES)
+def test_a_claim_takes_the_document_fields_and_text_of_the_sentence_it_cites() -> None:
+    rows = g.check_claims('ENSG01', _extraction([_claim(1), _claim(2)]), SENTENCES)
 
-    assert rows[0]['valid']
-    assert (rows[0]['pmid'], rows[0]['section'], rows[0]['year']) == ('1', 'results', 2020)
-    assert rows[0]['sentence'] == SENTENCES[0]['text']
-
-
-def test_failing_claims_say_why() -> None:
-    claims = [_claim('pmid9', 'AAA is cytosolic'), _claim('pmid1', 'AAA is cytosolic'), _claim('pmid1', '  ')]
-
-    rows = g.check_claims('ENSG01', _extraction(claims), SENTENCES)
-
-    assert [r['dropReason'] for r in rows] == ['doc_not_shown', 'quote_not_in_sentence', 'empty_quote']
-    assert [r['pmid'] for r in rows] == [None, None, None]
+    assert [r['valid'] for r in rows] == [True, True]
+    assert (rows[0]['doc'], rows[0]['pmid'], rows[0]['section'], rows[0]['year']) == ('pmid1', '1', 'results', 2020)
+    assert (rows[1]['doc'], rows[1]['pmcid']) == ('pmc7', 'PMC7')
+    assert rows[0]['sentence'] == rows[0]['quote'] == SENTENCES[0]['text']
 
 
-@pytest.mark.parametrize(
-    'cited',
-    [
-        'pmid1',
-        'pmid1 (2020)',
-        'Doc: pmid1 (2020)',
-        '1',
-        'PMID1',
-        'uniprot:P1 (UniProt annotation)',
-        'P1',
-        'UniProt:P1',
-        'db_annotation:P1',
-    ],
-)
-def test_a_cited_id_may_carry_the_header_text_or_lack_its_prefix(cited: str) -> None:
-    sentences = [
-        *SENTENCES,
-        {
-            'doc': 'uniprot:P1',
-            'pmid': None,
-            'pmcid': None,
-            'section': 'uniprot_location',
-            'year': None,
-            'text': 'AAA was on cells.',
-        },
-    ]
+@pytest.mark.parametrize('number', [0, 3, -1])
+def test_a_number_the_gene_was_not_shown_is_dropped(number: int) -> None:
+    rows = g.check_claims('ENSG01', _extraction([_claim(number)]), SENTENCES)
 
-    rows = g.check_claims('ENSG01', _extraction([_claim(cited, 'AAA was on cells.')]), sentences)
-
-    assert rows[0]['valid']
-    assert rows[0]['doc'] == ('uniprot:P1' if 'P1' in cited else 'pmid1')
-
-
-@pytest.mark.parametrize('cited', ['pmid12', '11', 'pmc1', 'pmid1 2020', 'a single-cell report'])
-def test_another_id_is_still_not_shown(cited: str) -> None:
-    rows = g.check_claims('ENSG01', _extraction([_claim(cited, 'AAA was on cells.')]), SENTENCES)
-
-    assert rows[0]['dropReason'] == 'doc_not_shown'
-    assert rows[0]['doc'] == cited
+    assert not rows[0]['valid']
+    assert rows[0]['dropReason'] == 'sentence_not_shown'
+    assert (rows[0]['doc'], rows[0]['pmid'], rows[0]['quote']) == (None, None, None)
 
 
 def test_a_verdict_without_a_valid_claim_is_published_as_insufficient() -> None:
-    extraction = _extraction([_claim('pmid9', 'made up')])
+    extraction = _extraction([_claim(9)])
     claims = g.check_claims('ENSG01', extraction, SENTENCES)
 
     row = g.gene_row(GENE, extraction, claims, n_sentences=2, carried=False)
@@ -108,7 +67,7 @@ def test_a_verdict_without_a_valid_claim_is_published_as_insufficient() -> None:
 
 
 def test_a_grounded_verdict_stands() -> None:
-    extraction = _extraction([_claim('pmc7', 'AAA is cytosolic')], verdict='no', reason='cytoplasmic')
+    extraction = _extraction([_claim(2)], verdict='no', reason='cytoplasmic')
     claims = g.check_claims('ENSG01', extraction, SENTENCES)
 
     row = g.gene_row(GENE, extraction, claims, n_sentences=2, carried=True)
@@ -138,7 +97,7 @@ def test_insufficient_evidence_without_claims_is_not_a_demotion() -> None:
     assert row['reasonFitsVerdict']
 
 
-def test_a_uniprot_line_can_be_quoted() -> None:
+def test_a_uniprot_line_can_be_cited() -> None:
     uniprot = {
         'doc': 'uniprot:P00001',
         'pmid': None,
@@ -147,7 +106,7 @@ def test_a_uniprot_line_can_be_quoted() -> None:
         'year': None,
         'text': 'Cytoplasm',
     }
-    claim = {**_claim('uniprot:P00001', 'Cytoplasm'), 'direction': 'refutes', 'evidenceType': 'db_annotation'}
+    claim = {**_claim(3), 'direction': 'refutes', 'evidenceType': 'db_annotation'}
 
     rows = g.check_claims('ENSG01', _extraction([claim], 'no', 'cytoplasmic'), [*SENTENCES, uniprot])
 
@@ -164,7 +123,7 @@ def _with(claim: dict, **fields: str) -> dict:
 
 
 def test_a_positive_answer_without_a_supporting_claim_is_insufficient() -> None:
-    refuting = _with(_claim('pmc7', 'AAA is cytosolic.'), direction='refutes', evidenceType='immunofluorescence')
+    refuting = _with(_claim(2), direction='refutes', evidenceType='immunofluorescence')
 
     row = _row(_extraction([refuting], verdict='contextual', reason='cell_state_induced'))
 
@@ -177,7 +136,7 @@ def test_a_positive_answer_without_a_supporting_claim_is_insufficient() -> None:
 
 
 def test_dual_localization_without_an_outward_sign_is_insufficient() -> None:
-    membrane = _with(_claim('pmid1', 'AAA was on cells.'), evidenceType='immunofluorescence')
+    membrane = _with(_claim(1), evidenceType='immunofluorescence')
 
     row = _row(_extraction([membrane], verdict='contextual', reason='dual_localization'))
 
@@ -189,10 +148,8 @@ def test_dual_localization_without_an_outward_sign_is_insufficient() -> None:
 
 
 def test_dual_localization_stands_with_an_intact_cell_assay_or_an_outward_topology() -> None:
-    assayed = _row(
-        _extraction([_claim('pmid1', 'AAA was on cells.')], verdict='contextual', reason='dual_localization')
-    )
-    membrane = _with(_claim('pmid1', 'AAA was on cells.'), evidenceType='immunofluorescence')
+    assayed = _row(_extraction([_claim(1)], verdict='contextual', reason='dual_localization'))
+    membrane = _with(_claim(1), evidenceType='immunofluorescence')
     multipass = _extraction([membrane], verdict='contextual', reason='dual_localization').model_copy(
         update={'topology': 'multi_pass'}
     )
@@ -202,7 +159,7 @@ def test_dual_localization_stands_with_an_intact_cell_assay_or_an_outward_topolo
 
 
 def test_a_stored_reason_the_verdict_does_not_allow_becomes_other() -> None:
-    refuting = _with(_claim('pmc7', 'AAA is cytosolic.'), direction='refutes')
+    refuting = _with(_claim(2), direction='refutes')
 
     row = _row(_extraction([refuting], verdict='no', reason='lysosomal_exocytosis'))
 
@@ -211,6 +168,6 @@ def test_a_stored_reason_the_verdict_does_not_allow_becomes_other() -> None:
 
 
 def test_a_supported_answer_passes_every_rule() -> None:
-    row = _row(_extraction([_claim('pmid1', 'AAA was on cells.')]))
+    row = _row(_extraction([_claim(1)]))
 
     assert (row['verdict'], row['reason'], row['postCheck']) == ('yes', 'classical_surface_receptor', None)

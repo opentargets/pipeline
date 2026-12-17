@@ -3,7 +3,9 @@
 The layout follows the clinical MoA literature input (``clinical_mira/moa/prompts/extract_literature_addendum.txt``):
 one block per publication, ``Doc: <id>``, then its sentences one per line. The gene's UniProt annotation comes
 first as one more block, ``Doc: uniprot:<accession>``, whose lines (its locations and function text) can be
-quoted like sentences. The prompts in ``prompts/`` describe this layout, so a change here goes with a change there.
+cited like sentences. Every line starts with its number, ``S<n>``: its position, from 1, in the gene's sentence
+list, which a claim cites (:py:func:`sentence_label`). The prompts in ``prompts/`` describe this layout, so a change
+here goes with a change there.
 """
 
 from __future__ import annotations
@@ -81,19 +83,24 @@ def literature_count(sentences: Sequence[Mapping[str, Any]]) -> int:
     return sum(not s['doc'].startswith(UNIPROT_DOC) for s in sentences)
 
 
+def sentence_label(number: int) -> str:
+    """The label of the sentence at 1-based position ``number`` of a gene's sentence list."""
+    return f'S{number}'
+
+
 def _publications(sentences: Sequence[Mapping[str, Any]]) -> list[str]:
-    """One block per publication, in the order of each one's first sentence."""
-    docs: dict[str, list[Mapping[str, Any]]] = {}
-    for sentence in sentences:
-        docs.setdefault(sentence['doc'], []).append(sentence)
+    """One block per publication, in the order of each one's first sentence; each line numbered by its position."""
+    docs: dict[str, list[tuple[int, Mapping[str, Any]]]] = {}
+    for number, sentence in enumerate(sentences, start=1):
+        docs.setdefault(sentence['doc'], []).append((number, sentence))
     blocks = []
     for doc, rows in docs.items():
-        year = rows[0].get('year')
+        year = rows[0][1].get('year')
         if doc.startswith(UNIPROT_DOC):
             lines = [f'Doc: {doc} (UniProt annotation)', 'Sentences:']
         else:
             lines = [f'Doc: {doc} ({year if year is not None else "year unknown"})', 'Sentences:']
-        lines += [f'[{row.get("section") or "unknown"}] {row["text"]}' for row in rows]
+        lines += [f'{sentence_label(n)} [{row.get("section") or "unknown"}] {row["text"]}' for n, row in rows]
         blocks.append('\n'.join(lines))
     return blocks
 
@@ -105,7 +112,7 @@ def extract_request(gene: Mapping[str, Any], sentences: Sequence[Mapping[str, An
         gene: A row of ``candidates``: ``targetId``, ``approvedSymbol``, ``symbols``, ``uniprotIds`` and
             ``surfaceCalls``.
         sentences: The gene's :py:func:`uniprot_lines`, then its rows of ``select_sentences`` in selection
-            order: ``doc``, ``year``, ``section``, ``label`` and ``text``.
+            order: ``doc``, ``year``, ``section``, ``label`` and ``text``. A line's number is its position here.
 
     Returns:
         str: The gene, the names the text-mining tool matched, the HPA and GO surface calls (UniProt's are

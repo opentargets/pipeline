@@ -18,11 +18,10 @@ EXTRACTION = {
     'confidence': 'high',
     'claims': [
         {
-            'doc': 'pmid1',
+            'sentence': 1,
             'claimType': 'surface_expression',
             'direction': 'supports',
             'evidenceType': 'flow_cytometry',
-            'quote': 'GENE1 was detected on intact cells',
         }
     ],
 }

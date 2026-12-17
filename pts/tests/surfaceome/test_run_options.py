@@ -29,7 +29,7 @@ TAG = staging.surfaceome_output('claude-haiku-5-5', 'medium').tag()
 class Batches:
     """Message Batches stand-in for every request kind of the step.
 
-    Triage and knowledge requests get ``verdicts[symbol]``; extraction requests get ``_answer(symbol)`` with the
+    Triage and knowledge requests get ``verdicts[symbol]``; extraction requests get ``_answer(request)`` with the
     confidence ``confidence[(symbol, model)]`` (``moderate`` when unset). A ``(symbol, model)`` in ``refuse``
     ends in a refusal.
     """
@@ -68,7 +68,7 @@ class Batches:
                         'confidence': 'moderate',
                     }
                 else:
-                    answer = {**_answer(symbol), 'confidence': self.confidence.get((symbol, model), 'moderate')}
+                    answer = {**_answer(request), 'confidence': self.confidence.get((symbol, model), 'moderate')}
                 text = json.dumps(answer)
                 message = SimpleNamespace(
                     stop_reason='end_turn', content=[SimpleNamespace(type='text', text=text)], usage=usage

@@ -4,7 +4,7 @@ Not part of a release: it runs in the ``surfaceome_staging`` DAG. The candidates
 or GO place at the cell surface in the target dataset of a published release; their sentences come from
 that release's literature match. Each gene is a record in the store, keyed by its selected sentences, so a
 gene whose selection did not change is not sent again, and a changed selection without a new strong
-sentence carries the previous answer forward. Every answer, computed or carried, has its quotes checked
+sentence carries the previous answer forward. Every answer, computed or carried, has its cited sentences checked
 against the gene's current sentences before it is published as a write-once snapshot beneath the release
 it was read from. A candidate with no selected sentence is not sent and is published as
 ``insufficient_evidence`` with no claims.
@@ -23,7 +23,7 @@ The triage, knowledge and judge answers are cached in the store (``caches/``), a
 so a new run sends only what changed. What each run paid, from the token usage of the answers it received, is
 logged, returned and written to ``costs/<run id>.json`` in the store.
 
-With ``judge`` on, every answer still ``contextual`` with reason ``dual_localization`` after the quote check
+With ``judge`` on, every answer still ``contextual`` with reason ``dual_localization`` after the sentence check
 and the post-check rules goes to a second model (``outward_judge``); one it finds with no outward pool shown
 becomes ``insufficient_evidence``. Its answers are written beside the snapshot as ``judge.parquet``.
 """

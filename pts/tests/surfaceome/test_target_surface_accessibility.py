@@ -61,11 +61,10 @@ def _snapshot() -> pl.DataFrame:
         'confidence': 'low',
         'claims': [
             {
-                'doc': 'pmid1',
+                'sentence': 1,
                 'claimType': 'surface_expression',
                 'direction': 'refutes',
                 'evidenceType': 'immunofluorescence',
-                'quote': 'is cytosolic',
             }
         ],
     })

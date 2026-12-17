@@ -35,7 +35,8 @@ CLAIM_SCHEMA = pl.Schema({
     'valid': pl.Boolean,
     'dropReason': pl.String,
 })
-"""One claim of one gene's extraction; ``pmid`` to ``sentence`` come from the sentence the quote was found in."""
+"""One claim of one gene's extraction; ``pmid`` to ``sentence`` come from the sentence the claim cites, and
+``quote`` is that whole sentence."""
 
 GENE_SCHEMA = pl.Schema({
     'targetId': pl.String,

@@ -65,7 +65,7 @@ class TriageBatches:
                     'confidence': 'moderate',
                 }
             else:
-                answer = _answer(symbol)
+                answer = _answer(request)
             message = SimpleNamespace(
                 stop_reason='end_turn',
                 content=[SimpleNamespace(type='text', text=json.dumps(answer))],

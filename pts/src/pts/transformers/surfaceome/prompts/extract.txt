@@ -8,8 +8,8 @@ The question for one gene: could a binder of any modality (antibody, ADC, bispec
 
 THE INPUT
 - The gene: its approved symbol, other names, UniProt accession, and the surface calls HPA and GO already make for it.
-- The gene's UniProt annotation, as the first block: "Doc: uniprot:<accession> (UniProt annotation)", then lines prefixed [uniprot_location] (every subcellular location UniProt gives, inside the cell included) and [uniprot_function] (UniProt's function text). These lines count as sentences: they can be quoted, with evidenceType db_annotation.
-- Publications that mention the gene. Each starts with "Doc: <id>", where the id is "pmid" followed by the PubMed id, or a PMC id. Under "Sentences:" are single sentences from that publication, one per line, each prefixed with its section in brackets. A text-mining tool chose them because it recognised the gene's name in them and because they contain a localisation or method keyword. They are out of context and not in their original order.
+- The gene's UniProt annotation, as the first block: "Doc: uniprot:<accession> (UniProt annotation)", then lines with [uniprot_location] (every subcellular location UniProt gives, inside the cell included) and [uniprot_function] (UniProt's function text). These lines count as sentences: they can be cited, with evidenceType db_annotation.
+- Publications that mention the gene. Each starts with "Doc: <id>", where the id is "pmid" followed by the PubMed id, or a PMC id. Under "Sentences:" are single sentences from that publication, one per line, each prefixed with its number (S1, S2, ...) and its section in brackets. A text-mining tool chose them because it recognised the gene's name in them and because they contain a localisation or method keyword. They are out of context and not in their original order.
 - The line "Names of the gene in these sentences" lists the names the tool matched. The tool can be wrong: an abbreviation can belong to another gene, a protein family, a cell line or an unrelated concept. Ignore any sentence that is not about this gene's protein.
 
 SENTENCES ONLY — the most important rule:
@@ -75,8 +75,7 @@ RISKS — at most three, only those the sentences show
 Leave the list empty when no sentence shows a risk.
 
 CLAIMS — the evidence behind the answer, one distinct finding per claim
-- doc: the publication's id exactly as written after "Doc:".
-- quote: copied VERBATIM from ONE sentence of that publication (exact characters, no paraphrase, no ellipsis, nothing added). It may be the whole sentence or a contiguous part of it.
+- sentence: the number of the ONE sentence the finding rests on, the n of its "S<n>" label (12 for S12). Do not copy the sentence: its publication and text are taken from the number.
 - claimType:
   - surface_expression: the protein is at, or absent from, the plasma membrane or cell surface. Includes shed and secreted forms, epitope masking, and drugs binding the extracellular domain on intact cells.
   - topology: membrane spans, signal peptide, orientation, GPI anchor, 7TM.
@@ -84,7 +83,7 @@ CLAIMS — the evidence behind the answer, one distinct finding per claim
   - tissue_expression: rare; an expression finding that qualifies a surface claim (RNA-high but no surface assay; whole-cell western blot without fractionation; IHC without membrane scoring; IF after permeabilisation with no membrane pattern).
   - contradictory: an explicit conflict with a surface report (failed to replicate; intracellular only; antibody cross-reactivity).
 - direction: supports (consistent with surface accessibility), refutes (against it: intracellular only, secreted only, failure to replicate), ambiguous (contested or conditional, a dominant shed form, a methodological caveat).
-- evidenceType: the technique the quote NAMES, not the one you would infer from the result. flow_cytometry, surface_biotinylation, mass_spec_surfaceome (cell surface capture), immunohistochemistry (protein in fixed tissue), immunofluorescence, western_blot, crystal_structure, cryo_em, computational_prediction, orthology, rt_qpcr, rna_seq, single_cell_rna_seq, in_situ_hybridization (mRNA), northern_blot (mRNA), microarray, functional_assay (calcium imaging, secretion, electrophysiology, reporter), genetic_association, loss_of_function_phenotype, review_assertion (a statement with no readout of its own), db_annotation. "Northern blot" is northern_blot, not western_blot; "in situ hybridization" is not immunohistochemistry.
+- evidenceType: the technique the sentence NAMES, not the one you would infer from the result. flow_cytometry, surface_biotinylation, mass_spec_surfaceome (cell surface capture), immunohistochemistry (protein in fixed tissue), immunofluorescence, western_blot, crystal_structure, cryo_em, computational_prediction, orthology, rt_qpcr, rna_seq, single_cell_rna_seq, in_situ_hybridization (mRNA), northern_blot (mRNA), microarray, functional_assay (calcium imaging, secretion, electrophysiology, reporter), genetic_association, loss_of_function_phenotype, review_assertion (a statement with no readout of its own), db_annotation. "Northern blot" is northern_blot, not western_blot; "in situ hybridization" is not immunohistochemistry.
 - Overexpression: a surface readout on cells expressing a construct counts. When the construct carries a foreign signal peptide (an IgG kappa leader, an IL-2 secretion signal, any replaced leader), forced entry into the secretory pathway can put even a cytosolic protein on the surface: mark it ambiguous, and do not let it alone give "yes". Endogenous expression outranks overexpression by the same method.
 - One claim per distinct finding. A topology fact stated in several publications is one claim, from the clearest sentence. Different methods, cell systems or constructs are distinct findings. Prefer what several publications show to many claims from one.
 - Include the sentences that argue against the surface as well as for it.

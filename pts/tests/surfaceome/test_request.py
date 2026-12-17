@@ -34,12 +34,12 @@ def test_the_extract_request_layout() -> None:
         'Publications:\n'
         'Doc: pmid2 (2020)\n'
         'Sentences:\n'
-        '[abstract] GENE1 is on the surface.\n'
-        '[results] Flow showed GENE1.\n'
+        'S1 [abstract] GENE1 is on the surface.\n'
+        'S3 [results] Flow showed GENE1.\n'
         '---\n'
         'Doc: pmc9 (year unknown)\n'
         'Sentences:\n'
-        '[unknown] G1 stains membranes.\n'
+        'S2 [unknown] G1 stains membranes.\n'
     )
 
 
@@ -100,7 +100,7 @@ def test_the_uniprot_block_comes_first_and_says_it_is_an_annotation() -> None:
     text = r.extract_request(ANNOTATED, r.uniprot_lines(ANNOTATED) + SENTENCES[:1])
 
     assert (
-        'Publications:\nDoc: uniprot:P00001 (UniProt annotation)\nSentences:\n[uniprot_location] Cytoplasm\n'
+        'Publications:\nDoc: uniprot:P00001 (UniProt annotation)\nSentences:\nS1 [uniprot_location] Cytoplasm\n'
     ) in text
-    assert '---\nDoc: pmid2 (2020)\n' in text
+    assert '---\nDoc: pmid2 (2020)\nSentences:\nS4 [abstract] GENE1 is on the surface.\n' in text
     assert 'Names of the gene in these sentences: GENE1\n' in text

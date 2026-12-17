@@ -804,3 +804,24 @@ from `costs/26.12-20261216T164714Z.json`.
   the sentences, not the model.
 - `pts/config.yaml` still holds the benchmark settings; restore the full-run settings (its header) before a
   full run.
+
+Claims cite a sentence number, 2026-12-17 (cost review before the full Sonnet run): every sentence line of
+the request starts with its number, `S<n>`, its 1-based position in the gene's sentence list (the UniProt
+lines first, as stored). A claim gives that number (`sentence`) in place of `doc` and a copied `quote`; the
+sentence check (`grounding.check_claims`) takes the claim's document, ids, section, year and quote (the whole
+sentence) from the sentence it cites, and drops a number the gene was not shown (`sentence_not_shown`). The
+old loose matching of cited document ids (`same_doc`) is gone, as no id is copied.
+
+- Why: in the 2026-12-16 benchmark run, the copied quotes were about 30% of Sonnet's output tokens (about
+  270 of 930 per gene, 8 claims per gene), and output is half the extraction cost. Projected saving on the
+  full run about $7 of about $85. Quotes can no longer fail the check by a copying slip.
+- Carry-forward renumbers a reused answer's claims to the new selection, matching sentences by document and
+  text hash; an answer whose cited sentence left the selection is no longer carried (before: whose cited
+  document left it).
+- The extraction schema, request text and prompt change, so the tag changes (`LOGIC_VERSION` 3): every gene
+  is sent again. The evaluation judge's prompt now speaks of cited sentences. Evaluation replicates stored
+  before this no longer load.
+- `max_judge` goes from 100 to 1,000: a full run judges about 400-800 genes, and at 100 it would have stopped
+  after paying for the extraction.
+- The release model's claim description (`datamodels`, "checked to be quoted verbatim") is left as it is;
+  change it with the release step.

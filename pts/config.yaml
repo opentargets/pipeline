@@ -1462,11 +1462,10 @@ steps:
   #: SURFACEOME_LITERATURE STEP :##################################################################
   # Not part of a release. Runs in the `surfaceome_staging` DAG; reads the copies pis makes of the
   # literature match, target and UniProt location vocabulary of the input release and publishes a snapshot
-  # under gs://surfaceome_staging/<input release>/surfaceome_literature/<tag>. The test run was Haiku on a
-  # sample (sample_size: 50, max_compute: 100); the full run is Haiku too (decided 2026-12-08, AMENDMENTS 2.3).
-  # Set (2026-12-16) for the benchmark run: Sonnet 5.5 on the 147 SurfaceBench genes (123 candidates, 24 for
-  # triage), to compare with the Haiku full run before the next full run. For a full run, restore model Haiku,
-  # drop target_ids, set max_compute 9000, max_triage 14500 and recheck_model claude-sonnet-5-5 (max_recheck 3000).
+  # under gs://surfaceome_staging/<input release>/surfaceome_literature/<tag>. The next full run is Sonnet 5.5
+  # for extraction and triage (decided 2026-12-16). Set for the benchmark run: Sonnet on the 147 SurfaceBench
+  # genes (123 candidates, 24 for triage). For the full run, drop target_ids and set max_compute 9000 and
+  # max_triage 14500.
   surfaceome_literature:
     - name: transform surfaceome_literature
       transformer: surfaceome.surfaceome_literature
@@ -1645,7 +1644,7 @@ steps:
         # (486 on the 2026-12-14 run); cached in the store from 2026-12-15
         judge: true
         judge_model: claude-opus-5-5
-        max_judge: 100
+        max_judge: 1000
         # (2026-12-15) a gene Haiku still refuses after max_attempts (18 on 2026-12-14) is asked on Opus 4.8
         fallback_model: claude-opus-4-8
         # (2026-12-15) recheck (low-confidence answers asked again on Sonnet) is off: the extraction is Sonnet

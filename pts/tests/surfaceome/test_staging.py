@@ -108,8 +108,8 @@ def test_a_gene_with_uniprot_lines_but_no_sentences_has_no_request() -> None:
     assert s.requests(_picked([]), annotated, strong_weight=3.0).height == 0
 
 
-def _record(content_key: str, sentences: list[dict], claims_doc: str, run_id: str = 'r1') -> dict:
-    extraction = {'verdict': 'yes', 'claims': [{'doc': claims_doc}]}
+def _record(content_key: str, sentences: list[dict], cited: int, run_id: str = 'r1') -> dict:
+    extraction = {'verdict': 'yes', 'claims': [{'sentence': cited}]}
     return {
         'text_sha256': 'x',
         'text': content_key,
@@ -123,36 +123,54 @@ def _record(content_key: str, sentences: list[dict], claims_doc: str, run_id: st
     }
 
 
-@pytest.mark.parametrize(
-    ('new_score', 'cited', 'carried'),
-    [(1.0, 'pmid1', True), (1.0, 'pmid1 (2020)', True), (3.0, 'pmid1', False), (1.0, 'pmid7', False)],
-)
-def test_carry_forward_needs_no_new_strong_sentence_and_the_cited_docs(
-    new_score: float, cited: str, carried: bool
-) -> None:
-    before = s.requests(_picked([('ENSG01', '1', 'AAA flow.', 3.0)]), CANDIDATES, 3.0)
-    old = before.row(0, named=True)
+Row = tuple[str, str, str, float]
+
+
+def _carry(before: list[Row], cited: int, after: list[Row]) -> dict | None:
+    """The carried record's output when ``after`` replaces ``before``, whose answer cites ``cited``; else None."""
+    old = s.requests(_picked(before), CANDIDATES, 3.0).row(0, named=True)
     records = pl.DataFrame(
         [_record(old['content_key'], json.loads(old['sentences']), cited)], schema=record_schema(pl.String())
     )
-    after = s.requests(
-        _picked([('ENSG01', '1', 'AAA flow.', 3.0), ('ENSG01', '2', 'AAA new.', new_score)]), CANDIDATES, 3.0
-    )
+    out = s.carry_forward(s.requests(_picked(after), CANDIDATES, 3.0), records, OUTPUT, 'r2-carry')
+    if not out.height:
+        return None
+    parsed = s.parse_output(out['output'][0])
+    assert parsed['carried_from'] == old['content_key']
+    return parsed
 
-    out = s.carry_forward(after, records, OUTPUT, 'r2-carry')
 
-    assert out.height == int(carried)
-    if carried:
-        parsed = s.parse_output(out['output'][0])
-        assert parsed['carried_from'] == old['content_key']
+FLOW = ('ENSG01', '1', 'AAA flow.', 3.0)
+
+
+@pytest.mark.parametrize(('new_score', 'cited', 'carried'), [(1.0, 1, True), (3.0, 1, False), (1.0, 2, False)])
+def test_carry_forward_needs_no_new_strong_sentence_and_a_cited_sentence_shown(
+    new_score: float, cited: int, carried: bool
+) -> None:
+    parsed = _carry([FLOW], cited, [FLOW, ('ENSG01', '2', 'AAA new.', new_score)])
+
+    assert (parsed is not None) == carried
+    if parsed is not None:
         assert len(parsed['sentences']) == 2
 
 
+def test_a_carried_answer_cites_its_sentence_by_its_new_number() -> None:
+    parsed = _carry([FLOW], 1, [('ENSG01', '2', 'AAA new.', 1.0), FLOW])
+
+    assert parsed is not None
+    assert parsed['extraction']['claims'] == [{'sentence': 2}]
+    assert parsed['sentences'][1]['text'] == 'AAA flow.'
+
+
+def test_an_answer_whose_cited_sentence_left_the_selection_is_not_carried() -> None:
+    assert _carry([FLOW, ('ENSG01', '2', 'AAA old.', 1.0)], 2, [FLOW, ('ENSG01', '3', 'AAA new.', 1.0)]) is None
+
+
 def test_an_unchanged_selection_is_not_carried() -> None:
-    req = s.requests(_picked([('ENSG01', '1', 'AAA flow.', 3.0)]), CANDIDATES, 3.0)
+    req = s.requests(_picked([FLOW]), CANDIDATES, 3.0)
     row = req.row(0, named=True)
     records = pl.DataFrame(
-        [_record(row['content_key'], json.loads(row['sentences']), 'pmid1')], schema=record_schema(pl.String())
+        [_record(row['content_key'], json.loads(row['sentences']), 1)], schema=record_schema(pl.String())
     )
 
     assert s.carry_forward(req, records, OUTPUT, 'r2-carry').height == 0

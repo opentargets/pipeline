@@ -3,8 +3,8 @@
 A gene is one record in the store, keyed by its content key (gene id and the hash of its selected
 sentences) at the revision :py:func:`surfaceome_output` tags. A gene whose selection did not change is
 not sent again. A changed selection none of whose new sentences has a strongest-weight keyword category
-(a direct surface assay) carries the gene's previous answer forward, as long as every document that
-answer's claims cite is still selected.
+(a direct surface assay) carries the gene's previous answer forward, as long as every sentence that
+answer's claims cite is still selected; the claims are renumbered to the new selection.
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ from pts.transformers.clinical_mira.record_store import record_schema, text_sha2
 from pts.transformers.clinical_mira.staged_outputs import MoaOutput, schema_digest
 from pts.transformers.surfaceome import keywords as kw
 from pts.transformers.surfaceome import sentences as st
-from pts.transformers.surfaceome.grounding import same_doc
 from pts.transformers.surfaceome.request import extract_request, uniprot_lines
 from pts.transformers.surfaceome.schemas import SurfaceExtraction, load_prompt, ruleset_sha256
 
@@ -37,7 +36,7 @@ MODELS = ('claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-op
 """The models the step may run. The full run is Haiku; Sonnet re-asks the uncertain answers, and a refused gene
 is asked once more on another model (Opus 4.8 by default)."""
 
-LOGIC_VERSION = 2
+LOGIC_VERSION = 3
 """Bump on any change to the request text or the record layout that ``params`` does not cover."""
 
 
@@ -158,8 +157,23 @@ def parse_output(output: str) -> dict[str, Any]:
     return json.loads(output)
 
 
-def _cited(extraction: dict) -> set[str]:
-    return {claim['doc'] for claim in extraction.get('claims') or [] if claim.get('doc')}
+def renumbered(extraction: dict, before: list[dict], after: list[dict]) -> dict | None:
+    """``extraction`` with each claim's sentence number moved from the list ``before`` to the list ``after``.
+
+    A sentence is the same in both when its ``doc`` and ``sha256`` are. None when a cited number is not in
+    ``before`` or its sentence is not in ``after``.
+    """
+    position = {(s['doc'], s['sha256']): n for n, s in enumerate(after, start=1)}
+    claims = []
+    for claim in extraction.get('claims') or []:
+        number = claim['sentence']
+        if not 1 <= number <= len(before):
+            return None
+        moved = position.get((before[number - 1]['doc'], before[number - 1]['sha256']))
+        if moved is None:
+            return None
+        claims.append({**claim, 'sentence': moved})
+    return {**extraction, 'claims': claims}
 
 
 def carry_forward(requests: pl.DataFrame, records: pl.DataFrame, output: MoaOutput, run_id: str) -> pl.DataFrame:
@@ -167,12 +181,13 @@ def carry_forward(requests: pl.DataFrame, records: pl.DataFrame, output: MoaOutp
 
     A gene is carried when its ``content_key`` has no ``ok`` record at the output's tag, an ``ok`` record at
     that tag exists for the gene, no sentence of the current selection missing (by ``doc`` and ``sha256``)
-    from the latest such record (by ``computed_at`` then ``run_id``) is ``strong``, and every document the
-    latest answer's claims cite is still selected.
+    from the latest such record (by ``computed_at`` then ``run_id``) is ``strong``, and every sentence the
+    latest answer's claims cite is still selected (:py:func:`renumbered`).
 
     Returns:
         pl.DataFrame: Records ready for ``write_run``, with the gene's current sentences, the previous
-        extraction and prompt sha, no usage and ``carried_from`` the previous content key.
+        extraction renumbered to them, the previous prompt sha, no usage and ``carried_from`` the previous
+        content key.
     """
     tag = output.tag()
     ok = records.filter((pl.col('status') == 'ok') & (pl.col('model_revision') == tag))
@@ -192,8 +207,8 @@ def carry_forward(requests: pl.DataFrame, records: pl.DataFrame, output: MoaOutp
         known = {(s['doc'], s['sha256']) for s in previous['sentences']}
         if any(s['strong'] for s in sentences if (s['doc'], s['sha256']) not in known):
             continue
-        selected = {s['doc'] for s in sentences}
-        if any(not any(same_doc(cited, doc) for doc in selected) for cited in _cited(previous['extraction'])):
+        extraction = renumbered(previous['extraction'], previous['sentences'], sentences)
+        if extraction is None:
             continue
         rows.append({
             'text_sha256': text_sha256(gene['content_key']),
@@ -203,7 +218,7 @@ def carry_forward(requests: pl.DataFrame, records: pl.DataFrame, output: MoaOutp
             'output': record_output(
                 gene['targetId'],
                 sentences,
-                previous['extraction'],
+                extraction,
                 None,
                 previous['content_key'],
                 previous['prompt_sha256'],

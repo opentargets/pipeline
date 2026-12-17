@@ -106,7 +106,7 @@ def test_eval_genes_flag_each_set() -> None:
     ]
 
 
-def _extraction(verdict: str, reason: str, quote: str) -> SurfaceExtraction:
+def _extraction(verdict: str, reason: str, sentence: int) -> SurfaceExtraction:
     return SurfaceExtraction.model_validate({
         'verdict': verdict,
         'reason': reason,
@@ -116,11 +116,10 @@ def _extraction(verdict: str, reason: str, quote: str) -> SurfaceExtraction:
         'confidence': 'low',
         'claims': [
             {
-                'doc': 'pmid1',
+                'sentence': sentence,
                 'claimType': 'surface_expression',
                 'direction': 'supports',
                 'evidenceType': 'flow_cytometry',
-                'quote': quote,
             }
         ],
     })
@@ -135,9 +134,9 @@ REQUEST = {
 }
 
 
-def test_an_answer_row_checks_quotes_as_staging_does() -> None:
-    kept, kept_claims = ev.answer_row(REQUEST, 2, _extraction('yes', 'gpi_anchored', 'A is on the surface'))
-    demoted, _ = ev.answer_row(REQUEST, 1, _extraction('yes', 'gpi_anchored', 'not in any sentence'))
+def test_an_answer_row_checks_cited_sentences_as_staging_does() -> None:
+    kept, kept_claims = ev.answer_row(REQUEST, 2, _extraction('yes', 'gpi_anchored', 1))
+    demoted, _ = ev.answer_row(REQUEST, 1, _extraction('yes', 'gpi_anchored', 2))
 
     assert (kept['verdict'], kept['replicate'], kept['validClaims']) == ('yes', 2, 1)
     assert kept_claims[0]['replicate'] == 2
