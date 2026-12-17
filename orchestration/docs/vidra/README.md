@@ -14,7 +14,7 @@ runs it as pts steps on the platform's own datasets.
 | `pts_vidra_az_exwas` | pts VM (`vidra.az_exwas`) | the export | `intermediate/vidra/az_exwas`: allelic-model associations at p < 5e-8, with platform variant ids |
 | `pts_variant` | as today | `additional_variants: [intermediate/vidra/az_exwas]` | the variant index also annotates VIDRA's rare variants, 30% of which are in neither ClinVar nor a credible set |
 | `pts_vidra_input` | `pts_vidra` Dataproc cluster (`pyspark vidra_input`) | `output/{colocalisation,credible_set,credible_set_variant,study,variant,target,disease,biosample,evidence_eva}`, the ExWAS rows, the raw AZ collapsing analyses (`input/evidence/gene_burden/astrazeneca/`), the OnToma label lookup | `intermediate/vidra/analysis_ready`, one row per variant, gene, disease and source, partitioned by gene |
-| `pts_vidra_bayes` | `pts_vidra` cluster (`pyspark vidra_bayes`) | `intermediate/vidra/analysis_ready` | `output/vidra`: one row per gene, disease and parameter (see `pts.schemas.vidra`) |
+| `pts_vidra_bayes` | `pts_vidra` cluster (`pyspark vidra_bayes`) | `intermediate/vidra/analysis_ready` | `output/vidra`: one row per gene, disease and parameter (model: `ot_datamodels.outputs.vidra`) |
 
 The analysis-ready table keeps VIDRA's original column names (`variant`, `as_gene`, `as_disease`,
 `GsourceLab`, `GqtlLab`, `yc`, `ycse`, `xc`, `xcse`, `bO`, `bOse`, `as_clinicalSignificance`) and adds the
