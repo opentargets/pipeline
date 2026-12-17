@@ -13,7 +13,11 @@ use strum::IntoEnumIterator;
 use crate::entity::association_timeseries_ppp::AggregationType;
 use crate::entity::{
     association::{Datasource, Datatype},
-    clinical_report::ClinicalStage,
+    clinical_report::{
+        ClinicalReportType, ClinicalSource, ClinicalStage, Origin, Provider, TrialAgencyClass,
+        TrialLiteratureType, TrialOverallStatus, TrialPhase, TrialPrimaryPurpose,
+        TrialStopReasonCategory, TrialStudyType,
+    },
     disease_hpo::{HpoAspect, HpoEvidenceCode, HpoResource, HpoSex},
     drug::DrugType,
     drug_warning::DrugWarningType,
@@ -202,6 +206,53 @@ pub fn bindings() -> Vec<EnumBinding> {
             EuropePmcSection,
             "evidence_europepmc_view",
             "textMiningSentences.section"
+        ),
+        binding!(ClinicalStage, "clinical_report_view", "clinicalStage"),
+        binding!(Origin, "clinical_report_view", "origin"),
+        binding!(ClinicalReportType, "clinical_report_view", "type"),
+        binding!(ClinicalSource, "clinical_report_view", "source"),
+        binding!(Provider, "clinical_report_view", "provider"),
+        binding!(
+            TrialAgencyClass,
+            "clinical_report_view",
+            "trialSponsor.agencyClass"
+        ),
+        binding!(
+            TrialLiteratureType,
+            "clinical_report_view",
+            "trialLiterature.type"
+        ),
+        binding!(TrialPhase, "clinical_report_view", "trialPhase"),
+        binding!(TrialStudyType, "clinical_report_view", "trialStudyType"),
+        binding!(
+            TrialPrimaryPurpose,
+            "clinical_report_view",
+            "trialPrimaryPurpose"
+        ),
+        binding!(
+            TrialOverallStatus,
+            "clinical_report_view",
+            "trialOverallStatus"
+        ),
+        binding!(
+            TrialStopReasonCategory,
+            "clinical_report_view",
+            "trialStopReasonCategories"
+        ),
+        binding!(
+            ClinicalStage,
+            "clinical_indication_by_disease_view",
+            "maxClinicalStage"
+        ),
+        binding!(
+            ClinicalStage,
+            "clinical_indication_by_drug_view",
+            "maxClinicalStage"
+        ),
+        binding!(
+            ClinicalStage,
+            "clinical_target_by_target_view",
+            "maxClinicalStage"
         ),
     ]
 }

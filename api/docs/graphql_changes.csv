@@ -8,6 +8,14 @@ platform,Biomarkers was removed.,None: only the removed evidences reached it; ev
 platform,Evidence was removed.,Query the per-source types under evidenceViews instead,#537
 platform,EvidencePage was removed.,Query the per-source types under evidenceViews instead,#537
 platform,EvidenceVariation was removed.,None: only the removed evidences reached it; evidenceViews has its own types,#537
+platform,Field ClinicalIndication.maxClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting by stage now follows the datamodels stage order,#538
+platform,Field ClinicalReport.evidenceType changed type from String to ClinicalReportType!.,None at runtime: values are the same strings; typed clients see an enum instead of String; it is never null,#538
+platform,Field ClinicalReport.trialOverallStatus changed type from String to TrialOverallStatus.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
+platform,Field ClinicalReport.trialPrimaryPurpose changed type from String to TrialPrimaryPurpose.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
+platform,Field ClinicalReport.trialStopReasonCategories changed type from [String!]! to [TrialStopReasonCategory!]!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
+platform,Field ClinicalReportDrugListItem.drug changed type from Drug! to Drug.,Handle a null drug: pos keeps drugs reported without a ChEMBL id (drugFromSource only),#538
+platform,Field ClinicalTargetFromTarget.diseases changed type from [ClinicalDiseaseListItem!]! to [ClinicalTargetDisease!]!.,"Rename fragments on ClinicalDiseaseListItem to ClinicalTargetDisease for target candidates; same fields, but diseaseFromSource can be null",#538
+platform,Field ClinicalTargetFromTarget.maxClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting by stage now follows the datamodels stage order,#538
 platform,Field Constraint.constraintType changed type from String! to ConstraintType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 platform,Field Disease.associationTimeSeries was removed.,None: on platform the field always failed (no time series data); it stays on ppp,#533
 platform,Field Disease.directLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
@@ -49,6 +57,9 @@ platform,Field Target.associationTimeSeries was removed.,None: on platform the f
 platform,Field Target.evidences was removed.,"Query evidenceViews.<source> for each datasource instead; the webapp's Orphanet, ClinGen, Genomics England and UniProt variants evidence sections and the API page's IntOGen example still use evidences",#537
 platform,Field Tractability.modality changed type from String! to TractabilityModality!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 platform,Field Transcript.biotype changed type from String! to TranscriptBiotype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+platform,Field TrialLiterature.id changed type from String! to String.,Handle a null id: pos has references without one,#538
+platform,Field TrialLiterature.referenceType changed type from String! to TrialLiteratureType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
+platform,Field TrialSponsor.agencyClass changed type from String to TrialAgencyClass.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
 platform,Field Variant.evidences was removed.,"Query evidenceViews { eva, evaSomatic, uniprotVariants } instead; the webapp's variant EVA and UniProt variants sections and their summaries still use evidences",#537
 platform,GeneticVariation was removed.,None: only the removed evidences reached it; evidenceViews has its own types,#537
 platform,NameDescription was removed.,None: only the removed evidences reached it on Platform,#537
@@ -58,6 +69,14 @@ ppp,Enum value AggregationType.datatypeId was added.,Allow the new value where t
 ppp,Evidence was removed.,Query the per-source types under evidenceViews instead,#537
 ppp,EvidencePage was removed.,Query the per-source types under evidenceViews instead,#537
 ppp,EvidenceVariation was removed.,None: only the removed evidences reached it; evidenceViews has its own types,#537
+ppp,Field ClinicalIndication.maxClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting by stage now follows the datamodels stage order,#538
+ppp,Field ClinicalReport.evidenceType changed type from String to ClinicalReportType!.,None at runtime: values are the same strings; typed clients see an enum instead of String; it is never null,#538
+ppp,Field ClinicalReport.trialOverallStatus changed type from String to TrialOverallStatus.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
+ppp,Field ClinicalReport.trialPrimaryPurpose changed type from String to TrialPrimaryPurpose.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
+ppp,Field ClinicalReport.trialStopReasonCategories changed type from [String!]! to [TrialStopReasonCategory!]!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
+ppp,Field ClinicalReportDrugListItem.drug changed type from Drug! to Drug.,Handle a null drug: pos keeps drugs reported without a ChEMBL id (drugFromSource only),#538
+ppp,Field ClinicalTargetFromTarget.diseases changed type from [ClinicalDiseaseListItem!]! to [ClinicalTargetDisease!]!.,"Rename fragments on ClinicalDiseaseListItem to ClinicalTargetDisease for target candidates; same fields, but diseaseFromSource can be null",#538
+ppp,Field ClinicalTargetFromTarget.maxClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting by stage now follows the datamodels stage order,#538
 ppp,Field Constraint.constraintType changed type from String! to ConstraintType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 ppp,Field Disease.directLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
 ppp,Field Disease.evidences was removed.,"Query evidenceViews.<source> for each datasource instead; the webapp's Orphanet, ClinGen, Genomics England and UniProt variants evidence sections and the API page's IntOGen example still use evidences",#537
@@ -97,5 +116,8 @@ ppp,Field PhenotypeEvidence.sex changed type from String to HpoSex.,None at runt
 ppp,Field Target.evidences was removed.,"Query evidenceViews.<source> for each datasource instead; the webapp's Orphanet, ClinGen, Genomics England and UniProt variants evidence sections and the API page's IntOGen example still use evidences",#537
 ppp,Field Tractability.modality changed type from String! to TractabilityModality!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 ppp,Field Transcript.biotype changed type from String! to TranscriptBiotype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
+ppp,Field TrialLiterature.id changed type from String! to String.,Handle a null id: pos has references without one,#538
+ppp,Field TrialLiterature.referenceType changed type from String! to TrialLiteratureType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
+ppp,Field TrialSponsor.agencyClass changed type from String to TrialAgencyClass.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
 ppp,Field Variant.evidences was removed.,"Query evidenceViews { eva, evaSomatic, uniprotVariants } instead; the webapp's variant EVA and UniProt variants sections and their summaries still use evidences",#537
 ppp,GeneticVariation was removed.,None: only the removed evidences reached it; evidenceViews has its own types,#537

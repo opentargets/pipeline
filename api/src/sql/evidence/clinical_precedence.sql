@@ -16,27 +16,9 @@
     e.directionOnTarget AS directionOnTarget,
     e.directionOnTrait AS directionOnTrait,
     e.clinicalStage AS clinicalStage,
-    -- Ascending stage order, so `DESC` puts approved drugs first. Unknown and NULL stages get 0.
-    toUInt64(
-      indexOf(
-        [
-          'UNKNOWN',
-          'WITHDRAWAL',
-          'PRECLINICAL',
-          'IND',
-          'EARLY_PHASE_1',
-          'PHASE_1',
-          'PHASE_1_2',
-          'PHASE_2',
-          'PHASE_2_3',
-          'PHASE_3',
-          'PREAPPROVAL',
-          'APPROVAL',
-          'PHASE_4'
-        ],
-        toString(e.clinicalStage)
-      )
-    ) AS clinicalStageRank,
+    -- The Enum8 number: the datamodels stage order, least to most advanced, so `DESC`
+    -- puts the most advanced first.
+    toUInt64(e.clinicalStage) AS clinicalStageRank,
     e.clinicalReportId AS clinicalReportId,
     e.studyStartDate AS studyStartDate
   FROM

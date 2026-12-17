@@ -427,7 +427,7 @@ type ClinicalIndication {
 	"""
 	Maximum Clinical Development Status for the association.
 	"""
-	maxClinicalStage: String!
+	maxClinicalStage: ClinicalStage!
 	"""
 	Name of the drug. Null if the drug isn't found.
 	"""
@@ -536,11 +536,11 @@ type ClinicalReport {
 	Kind of evidence the report describes: INDICATION for a drug/disease claim, SAFETY for a
 	drug warning.
 	"""
-	evidenceType: String
+	evidenceType: ClinicalReportType!
 	"""
 	Title of the clinical report.
 	"""
-	title: String
+	title: String!
 	"""
 	Type of clinical study (e.g. Interventional, Observational).
 	"""
@@ -564,7 +564,7 @@ type ClinicalReport {
 	"""
 	Overall status of the clinical trial (e.g. Completed, Terminated).
 	"""
-	trialOverallStatus: String
+	trialOverallStatus: TrialOverallStatus
 	"""
 	Reason provided for stopping the clinical trial.
 	"""
@@ -572,7 +572,7 @@ type ClinicalReport {
 	"""
 	Primary purpose of the clinical trial (e.g. Treatment, Prevention).
 	"""
-	trialPrimaryPurpose: String
+	trialPrimaryPurpose: TrialPrimaryPurpose
 	"""
 	Phase of the clinical trial.
 	"""
@@ -580,7 +580,7 @@ type ClinicalReport {
 	"""
 	Categories describing reasons why the trial was stopped.
 	"""
-	trialStopReasonCategories: [String!]!
+	trialStopReasonCategories: [TrialStopReasonCategory!]!
 	"""
 	Lead sponsor associated with the clinical trial.
 	"""
@@ -616,7 +616,7 @@ type ClinicalReport {
 	"""
 	URL linking to the source record.
 	"""
-	url: String
+	url: String!
 	"""
 	Nature of the record the report originates from.
 	"""
@@ -635,7 +635,21 @@ type ClinicalReportDrugListItem {
 	"""
 	Drug in the clinical report.
 	"""
-	drug: Drug!
+	drug: Drug
+}
+
+"""
+Kind of clinical evidence the report describes.
+"""
+enum ClinicalReportType {
+	"""
+	Clinical evidence informing about a drug/disease claim.
+	"""
+	INDICATION
+	"""
+	Clinical evidence informing about a drug's safety event.
+	"""
+	SAFETY
 }
 
 """
@@ -645,7 +659,7 @@ type ClinicalSideEffectListItem {
 	"""
 	Side effect disease name as reported in the source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Disease for the reported side effect.
 	"""
@@ -711,6 +725,20 @@ enum ClinicalStage {
 }
 
 """
+A disease the drug's clinical reports name for the target.
+"""
+type ClinicalTargetDisease {
+	"""
+	Disease name as reported in the source.
+	"""
+	diseaseFromSource: String
+	"""
+	Disease in the clinical report.
+	"""
+	disease: Disease
+}
+
+"""
 Target-drug associations derived from clinical reports, capturing the maximum clinical stage and
 associated diseases for each target-drug pair.
 
@@ -725,8 +753,8 @@ type ClinicalTargetFromTarget {
 	"""
 	Diseases associated with the clinical reports linked to the drug in question.
 	"""
-	diseases: [ClinicalDiseaseListItem!]!
-	maxClinicalStage: String!
+	diseases: [ClinicalTargetDisease!]!
+	maxClinicalStage: ClinicalStage!
 	"""
 	Name of the drug. Null if the drug isn't found.
 	"""
@@ -7284,11 +7312,11 @@ enum Provider {
 	"""
 	EMA
 	"""
-	Pharmaceuticals and Medical Devices Agency.
+	Pharmaceuticals and Medical Devices Agency (Japan).
 	"""
 	PMDA
 	"""
-	Food and Drug Administration.
+	US Food and Drug Administration.
 	"""
 	FDA
 }
@@ -9371,18 +9399,87 @@ type Transcripts {
 }
 
 """
+Class of the agency sponsoring a clinical trial.
+"""
+enum TrialAgencyClass {
+	NIH
+	FED
+	OTHER_GOV
+	INDIV
+	INDUSTRY
+	NETWORK
+	AMBIG
+	OTHER
+	UNKNOWN
+}
+
+"""
 Literature references associated with the clinical trial.
 """
 type TrialLiterature {
 	"""
 	PubMed identifier of the reference, when the source records one.
 	"""
-	id: String!
+	id: String
 	"""
 	How the reference relates to the trial: RESULT and DERIVED report its outcome, BACKGROUND
 	is literature its authors cited.
 	"""
-	referenceType: String!
+	referenceType: TrialLiteratureType!
+}
+
+"""
+Kind of literature reference attached to a clinical trial.
+"""
+enum TrialLiteratureType {
+	"""
+	Background reading.
+	"""
+	BACKGROUND
+	"""
+	Results of the trial.
+	"""
+	RESULT
+	"""
+	Derived from the trial.
+	"""
+	DERIVED
+}
+
+"""
+Overall recruitment status of a clinical trial.
+"""
+enum TrialOverallStatus {
+	ACTIVE_NOT_RECRUITING
+	COMPLETED
+	ENROLLING_BY_INVITATION
+	NOT_YET_RECRUITING
+	RECRUITING
+	SUSPENDED
+	TERMINATED
+	WITHDRAWN
+	AVAILABLE
+	NO_LONGER_AVAILABLE
+	TEMPORARILY_NOT_AVAILABLE
+	APPROVED_FOR_MARKETING
+	WITHHELD
+	UNKNOWN
+}
+
+"""
+Primary purpose of a clinical trial.
+"""
+enum TrialPrimaryPurpose {
+	TREATMENT
+	PREVENTION
+	DIAGNOSTIC
+	ECT
+	SUPPORTIVE_CARE
+	SCREENING
+	HEALTH_SERVICES_RESEARCH
+	BASIC_SCIENCE
+	DEVICE_FEASIBILITY
+	OTHER
 }
 
 """
@@ -9392,11 +9489,35 @@ type TrialSponsor {
 	"""
 	Classification of the lead trial sponsor (e.g. INDUSTRY, NIH, OTHER).
 	"""
-	agencyClass: String
+	agencyClass: TrialAgencyClass
 	"""
 	Name of the lead sponsor associated with the clinical trial.
 	"""
 	name: String
+}
+
+"""
+Category of the reason a clinical trial stopped, from the stop-reason classifier.
+"""
+enum TrialStopReasonCategory {
+	Another_Study
+	Business_Administrative
+	Covid19
+	Endpoint_Met
+	Ethical_Reason
+	Insufficient_Data
+	Insufficient_Enrollment
+	Interim_Analysis
+	Invalid_Reason
+	Logistics_Resources
+	Negative
+	No_Context
+	Regulatory
+	Safety_Sideeffects
+	Study_Design
+	Study_Staff_Moved
+	Success
+	Uncategorised
 }
 
 """

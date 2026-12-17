@@ -12,7 +12,8 @@ use strum::EnumIter;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{
-        clinical_report::{ClinicalDiseaseListItem, ClinicalReport, load_clinical_reports},
+        clinical_report::{ClinicalReport, ClinicalStage, load_clinical_reports},
+        disease::{Disease, load_disease},
         drug::{Drug, load_drug},
     },
     query::{
@@ -26,6 +27,28 @@ use crate::{
 };
 
 // ---- models ----
+
+/// A disease the drug's clinical reports name for the target.
+#[derive(Debug, Clone, Deserialize, SimpleObject)]
+#[serde(rename_all = "camelCase")]
+#[graphql(complex)]
+pub struct ClinicalTargetDisease {
+    /// Disease name as reported in the source.
+    disease_from_source: Option<String>,
+    #[graphql(skip)]
+    disease_id: Option<String>,
+}
+
+#[ComplexObject]
+impl ClinicalTargetDisease {
+    /// Disease in the clinical report.
+    async fn disease(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<Disease>> {
+        match &self.disease_id {
+            Some(disease_id) => load_disease(ctx, disease_id.clone()).await,
+            None => Ok(None),
+        }
+    }
+}
 
 /// Target-drug associations derived from clinical reports, capturing the maximum clinical stage and
 /// associated diseases for each target-drug pair.
@@ -44,8 +67,8 @@ pub struct ClinicalTarget {
     #[graphql(skip)]
     target_id: String,
     /// Diseases associated with the clinical reports linked to the drug in question.
-    diseases: Vec<ClinicalDiseaseListItem>,
-    max_clinical_stage: String,
+    diseases: Vec<ClinicalTargetDisease>,
+    max_clinical_stage: ClinicalStage,
     #[graphql(skip)]
     clinical_report_ids: Vec<String>,
     /// Name of the drug. Null if the drug isn't found.

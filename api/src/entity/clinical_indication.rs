@@ -12,7 +12,7 @@ use strum::EnumIter;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{
-        clinical_report::{ClinicalReport, load_clinical_reports},
+        clinical_report::{ClinicalReport, ClinicalStage, load_clinical_reports},
         disease::{Disease, load_disease},
         drug::{Drug, load_drug},
     },
@@ -43,7 +43,7 @@ pub struct ClinicalIndication {
     #[graphql(skip)]
     disease_id: String,
     /// Maximum Clinical Development Status for the association.
-    max_clinical_stage: String,
+    max_clinical_stage: ClinicalStage,
     #[graphql(skip)]
     clinical_report_ids: Vec<String>,
     /// Name of the drug. Null if the drug isn't found.
@@ -103,7 +103,7 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> async_graphql::Result<PageSpec<ClinicalIndication>> {
-        // On the sort-key prefix of `clinical_indication_disease`.
+        // On the sort-key prefix of `clinical_indication_by_disease_view`.
         let mut filters = vec![
             Filter::new(
                 ClinicalIndicationCol::DiseaseId,
@@ -344,8 +344,9 @@ pub mod by_drug {
         }
 
         pub(super) fn to_spec(&self) -> async_graphql::Result<PageSpec<ClinicalIndication>> {
-            // Not on the sort key of `clinical_indication_disease`, but the whole table is ~90k
-            // rows, so this is as fast as reading `clinical_indication_drug`.
+            // Not on the sort key of `clinical_indication_by_disease_view`, but the whole table is
+            // ~90k rows, so this is as fast as reading
+            // `clinical_indication_by_drug_view`.
             let mut filters = vec![
                 Filter::new(
                     ClinicalIndicationCol::DrugId,
