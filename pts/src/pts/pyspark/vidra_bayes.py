@@ -24,6 +24,7 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 from loguru import logger
+from ot_datamodels.outputs.vidra import Vidra
 from pydantic import BaseModel, ConfigDict, Field
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as f
@@ -57,6 +58,7 @@ from pts.pyspark.vidra_utils.stan import (
     scratch_dir,
     summarise,
 )
+from pts.task_outputs import writes
 
 SCORE_COLUMNS = ('as_gpnstar', 'as_alphamissense')
 """Protein-function scores imputed per gene; 1 is benign, 0 damaging."""
@@ -471,6 +473,7 @@ def fit_pairs(preprocessed: DataFrame, pairs: int, settings: VidraBayesSettings,
     )
 
 
+@writes(results=Vidra)
 def vidra_bayes(source: str, destination: dict[str, str], settings: dict[str, Any], properties: dict[str, str]) -> None:
     """Fit every gene-disease pair of the analysis-ready table and write the posterior summaries.
 
