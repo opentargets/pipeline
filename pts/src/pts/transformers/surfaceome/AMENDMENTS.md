@@ -842,3 +842,22 @@ from the store cache), against $2.07.
 Full run settings, 2026-12-17 (Polina's go-ahead, about $75 projected): `pts/config.yaml` drops `target_ids`
 and sets `max_compute` 9,000 and `max_triage` 14,500; Sonnet 5.5 extraction and triage, Opus 5.5 judge
 (`max_judge` 1,000), Opus 4.8 fallback, knowledge on, recheck off, `shard_size` 5,000. Image `e98ec6e`.
+
+Full Sonnet run, 2026-12-17: the settings above, pts image `e98ec6e`. Snapshot
+`gs://surfaceome_staging/26.12/surfaceome_literature/claude-sonnet-5-5-p636c517b-x8c320516/` (7,425 genes).
+DAG 79 minutes (pts 75); both VMs deleted. Cost $54.70 at batch list prices, against about $75 projected:
+extraction $39.38, triage $10.21, judge $4.80, knowledge $0.31.
+
+- Scope: 6,555 candidates plus 870 added by triage (13,886 triaged: 166 yes, 704 contextual, 13,016 no; none
+  failed) = 7,425 genes. 6,453 had sentences (972 none); 6,323 sent, 130 reused from the 2026-12-16
+  benchmark records; none failed or fell back.
+- Verdicts: 2,315 yes, 514 contextual, 3,000 no, 1,596 insufficient evidence. Claims 43,842 kept, 0 dropped;
+  64 verdicts demoted by post-checks (23 dual localization unsupported, 36 judge not shown, 4 no supporting
+  claim, 1 no valid claim).
+- Judge: 364 genes, 278 shown, 44 unclear, 36 not shown; 6 refused (SV2A, SV2B, SV2C, FURIN, BACE2,
+  KIAA0319L), which keep their unjudged `contextual` verdict. The judge has no fallback model.
+- SurfaceBench: the benchmark genes reused their 2026-12-16 answers, so 140 of 147 as in the re-check.
+- Against the pinned Haiku snapshot (8,368 genes): Sonnet triage is stricter (1,214 Haiku genes are out of
+  scope, 870 of them Haiku `insufficient_evidence`; 271 genes are new). Of the 7,154 genes in both, 6,018
+  have the same verdict; the main moves are 526 insufficient evidence to no, 185 contextual to no, 97
+  insufficient evidence to yes, 81 contextual to yes; only 6 go from yes to no.
