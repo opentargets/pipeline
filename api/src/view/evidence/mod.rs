@@ -46,7 +46,7 @@ pub mod uniprot_variants;
 /// target ids.
 const INDIRECT_EVIDENCE_IDS: &str = "SELECT id FROM evidence_by_disease_and_target \
      WHERE datasourceId = ? \
-     AND diseaseId IN (SELECT arrayJoin(arrayConcat(descendants, [id])) FROM disease WHERE id IN ?) \
+     AND diseaseId IN (SELECT arrayJoin(arrayConcat(descendants, [id])) FROM disease_view WHERE id IN ?) \
      AND targetId IN ?";
 /// As [`INDIRECT_EVIDENCE_IDS`], for the given diseases only.
 const DIRECT_EVIDENCE_IDS: &str = "SELECT id FROM evidence_by_disease_and_target \
@@ -54,7 +54,7 @@ const DIRECT_EVIDENCE_IDS: &str = "SELECT id FROM evidence_by_disease_and_target
 
 /// The diseases plus their ontology descendants. Bind: disease ids.
 const DISEASES_AND_DESCENDANTS: &str =
-    "SELECT arrayJoin(arrayConcat(descendants, [id])) FROM disease WHERE id IN ?";
+    "SELECT arrayJoin(arrayConcat(descendants, [id])) FROM disease_view WHERE id IN ?";
 
 /// The disease/target pairs whose evidence a view shows.
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]

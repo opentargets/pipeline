@@ -459,7 +459,7 @@ impl Loader<EvidenceKey> for EvidenceLoader {
                 "SELECT id FROM evidence_by_disease_and_target \
                  WHERE diseaseId IN ( \
                      SELECT arrayJoin(arrayConcat(descendants, [id])) \
-                     FROM disease WHERE id IN ? \
+                     FROM disease_view WHERE id IN ? \
                  ) AND targetId IN ?{ds_clause}"
             );
             let mut rq = self

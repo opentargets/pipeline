@@ -96,12 +96,6 @@ pub struct Disease {
     /// Cross-references in other disease ontologies.
     db_x_refs: Vec<String>,
 
-    // Location
-    /// EFO terms for direct anatomical locations.
-    direct_location_ids: Vec<String>,
-    /// EFO terms for indirect anatomical locations (propagated).
-    indirect_location_ids: Vec<String>,
-
     // Studies
     /// List of studies associated with the disease.
     study_ids: Vec<String>,
@@ -132,7 +126,7 @@ impl EntityWithAssociations for Disease {
     type B = Target;
     async fn a_ids(ch: &ClickHouse, anchor: &str) -> async_graphql::Result<Vec<String>> {
         Ok(ch
-            .query("SELECT descendants FROM disease WHERE id = ?")
+            .query("SELECT descendants FROM disease_view WHERE id = ?")
             .bind(anchor)
             .fetch_optional::<Vec<String>>()
             .await?
@@ -226,7 +220,7 @@ impl CachedLoader for DiseaseLoader {
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
         self.ch
-            .query("SELECT ?fields FROM disease WHERE id IN ?")
+            .query("SELECT ?fields FROM disease_view WHERE id IN ?")
             .bind(misses)
             .fetch_all::<Disease>()
             .await
@@ -686,8 +680,6 @@ mod tests {
             synonyms: vec![],
             obsolete_terms: vec![],
             db_x_refs: vec![],
-            direct_location_ids: vec![],
-            indirect_location_ids: vec![],
             study_ids: vec![],
             indirect_study_ids: vec![],
         })

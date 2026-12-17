@@ -7,13 +7,13 @@ all reports associated with the drugs with the same target.
 """
 type AdverseEvent {
 	"""
-	Number of reports mentioning drug and adverse event.
-	"""
-	count: Int!
-	"""
 	Meddra term on adverse event.
 	"""
 	name: String!
+	"""
+	Number of reports mentioning drug and adverse event.
+	"""
+	count: Int!
 	"""
 	Log-likelihood ratio.
 	"""
@@ -693,7 +693,7 @@ type ClinicalSideEffectListItem {
 }
 
 """
-Clinical stage of the report.
+Clinical stage of the report. Numbered as pos's `Enum8`, in stage order.
 """
 enum ClinicalStage {
 	"""
@@ -1800,14 +1800,6 @@ type Disease {
 	"""
 	dbXRefs: [String!]!
 	"""
-	EFO terms for direct anatomical locations.
-	"""
-	directLocationIds: [String!]!
-	"""
-	EFO terms for indirect anatomical locations (propagated).
-	"""
-	indirectLocationIds: [String!]!
-	"""
 	List of studies associated with the disease.
 	"""
 	studyIds: [String!]!
@@ -2326,11 +2318,11 @@ type Drug {
 	"""
 	Highest clinical stage reached by the drug or clinical candidate molecule.
 	"""
-	maximumClinicalStage: String!
+	maximumClinicalStage: ClinicalStage!
 	"""
 	Summary of the drug's clinical development.
 	"""
-	description: String
+	description: String!
 	"""
 	Mol Block is a chemical structure file format that serves as a connection table,
 	representing molecules through a list of atoms, bonds, and spatial coordinates.
@@ -2553,17 +2545,17 @@ Blackbox and withdrawn information for drugs molecules included in ChEMBL databa
 """
 type DrugWarning {
 	"""
-	Classification of toxicity type associated with the drug.
-	"""
-	toxicityClass: String
-	"""
 	List of molecule identifiers associated with the warning.
 	"""
 	chemblIds: [String!]!
 	"""
+	Classification of toxicity type associated with the drug.
+	"""
+	toxicityClass: String
+	"""
 	Country where the warning was issued.
 	"""
-	country: String
+	country: String!
 	"""
 	Description of the drug adverse effect.
 	"""
@@ -2571,7 +2563,7 @@ type DrugWarning {
 	"""
 	Internal identifier for the drug warning record.
 	"""
-	id: Int
+	id: Int!
 	"""
 	List of sources supporting the warning information.
 	"""
@@ -6625,7 +6617,78 @@ type Hpo {
 	Description of the disease.
 	"""
 	description: String
+	"""
+	Always empty: pos serves no namespace.
+	"""
 	namespace: [String!]! @deprecated(reason: "empty")
+}
+
+"""
+HPO annotation aspect.
+"""
+enum HpoAspect {
+	"""
+	Phenotypic abnormality.
+	"""
+	P
+	"""
+	Clinical course.
+	"""
+	C
+	"""
+	Mode of inheritance.
+	"""
+	I
+	"""
+	Clinical modifier.
+	"""
+	M
+	"""
+	Past medical history.
+	"""
+	H
+}
+
+"""
+HPO annotation evidence code.
+"""
+enum HpoEvidenceCode {
+	"""
+	Inferred from electronic annotation.
+	"""
+	IEA
+	"""
+	Traceable author statement.
+	"""
+	TAS
+	"""
+	Published clinical study.
+	"""
+	PCS
+}
+
+"""
+Resource an HPO annotation comes from.
+"""
+enum HpoResource {
+	"""
+	Human Phenotype Ontology annotations.
+	"""
+	HPO
+}
+
+"""
+Biological sex an HPO annotation is specific to.
+"""
+enum HpoSex {
+	"""
+	Male.
+	"""
+	MALE
+	"""
+	Female.
+	"""
+	FEMALE
 }
 
 """
@@ -7140,20 +7203,20 @@ type MechanismOfActionRow {
 	"""
 	Classification of how the drug interacts with its target (e.g., ACTIVATOR, INHIBITOR).
 	"""
-	actionType: String
+	actionType: String!
+	"""
+	Reference information supporting the mechanism of action.
+	"""
+	references: [Reference!]!
 	"""
 	Name of the target molecule.
 	"""
-	targetName: String
+	targetName: String!
 	"""
 	How the mechanism was curated, e.g. whether it was inferred from trial text or the
 	literature.
 	"""
 	curation: String!
-	"""
-	Reference information supporting the mechanism of action.
-	"""
-	references: [Reference!]!
 	"""
 	List of on-target (genes or proteins) involved in the drug or clinical candidate
 	mechanism of action.
@@ -7534,11 +7597,11 @@ type PhenotypeEvidence {
 	"""
 	The category of biological information being provided (e.g., clinical, genetic, etc.).
 	"""
-	aspect: String
+	aspect: HpoAspect!
 	"""
 	Indicates whether the evidence has been manually curated.
 	"""
-	bioCuration: String
+	bioCuration: String!
 	"""
 	Unique identifier for the disease from the original source.
 	"""
@@ -7554,7 +7617,7 @@ type PhenotypeEvidence {
 	"""
 	The type of evidence supporting the disease-phenotype relationship.
 	"""
-	evidenceType: String
+	evidenceType: HpoEvidenceCode!
 	"""
 	The observed frequency of the phenotype in individuals with the disease.
 	"""
@@ -7570,11 +7633,11 @@ type PhenotypeEvidence {
 	"""
 	Indicates if the association is specific to a biological sex.
 	"""
-	sex: String
+	sex: HpoSex
 	"""
 	The data source from which the evidence was obtained.
 	"""
-	resource: String!
+	resource: HpoResource!
 	"""
 	Additional characteristics or modifiers related to the phenotype.
 	"""
@@ -8016,13 +8079,13 @@ Reference information supporting the drug mechanisms of action.
 """
 type Reference {
 	"""
-	List of reference identifiers.
-	"""
-	ids: [String!]!
-	"""
 	Source of the reference (e.g., PubMed, FDA, package inserts).
 	"""
 	source: String!
+	"""
+	List of reference identifiers.
+	"""
+	ids: [String!]!
 	"""
 	List of URLs linking to the reference.
 	"""

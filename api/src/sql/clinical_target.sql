@@ -33,5 +33,5 @@
   FROM
     clinical_target AS ci
     -- A key lookup on the EmbeddedRocksDB drug table.
-    LEFT JOIN drug AS d ON d.id = ci.drugId
+    LEFT JOIN drug_view AS d ON d.id = ci.drugId
 )

@@ -8,13 +8,26 @@ use clickhouse::Row;
 use derive_more::From;
 use moka::future::Cache;
 use serde::Deserialize;
+use serde_repr::Deserialize_repr;
 
 use crate::{
     datasource::clickhouse::ClickHouse,
+    entity::label::Label,
     query::cache::{CachedLoader, entity_cache},
 };
 
 // ---- models ----
+
+/// Action taken on a drug.
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Deserialize_repr, strum::EnumIter, strum::IntoStaticStr,
+)]
+#[repr(i8)]
+pub enum DrugWarningType {
+    #[strum(serialize = "Black Box Warning")]
+    BlackBoxWarning = 1,
+    Withdrawn = 2,
+}
 
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 pub struct DrugWarningReference {
@@ -23,25 +36,24 @@ pub struct DrugWarningReference {
     url: String,
 }
 
-// CHRSNAMEDTUPLE The fields in this should be reordered to something more sane.
 /// Blackbox and withdrawn information for drugs molecules included in ChEMBL database.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct DrugWarning {
-    /// Classification of toxicity type associated with the drug.
-    toxicity_class: Option<String>,
     /// List of molecule identifiers associated with the warning.
     chembl_ids: Vec<String>,
+    /// Classification of toxicity type associated with the drug.
+    toxicity_class: Option<String>,
     /// Country where the warning was issued.
-    country: Option<String>,
+    country: String,
     /// Description of the drug adverse effect.
     description: Option<String>,
     /// Internal identifier for the drug warning record.
-    id: Option<u32>,
+    id: u32,
     /// List of sources supporting the warning information.
     references: Vec<DrugWarningReference>,
     /// Classification of action taken (drug is withdrawn or has a black box warning).
-    warning_type: String,
+    warning_type: Label<DrugWarningType>,
     /// Year when the warning was issued.
     year: Option<u16>,
     /// List of disease labels associated with the warning.
@@ -79,7 +91,7 @@ impl CachedLoader for DrugWarningLoader {
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
         self.ch
-            .query("SELECT ?fields FROM drug_warnings WHERE chemblId IN ?")
+            .query("SELECT ?fields FROM drug_warning_by_drug_view WHERE chemblId IN ?")
             .bind(misses)
             .fetch_all::<DrugWarnings>()
             .await

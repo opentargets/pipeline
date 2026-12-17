@@ -30,6 +30,7 @@ use crate::{
         evidence::{Evidence, EvidenceKey, load_evidences},
         gene_ontology::{GeneOntology, load_gene_ontology_one},
         interaction::{self as ti, InteractionSourceDatabase},
+        label::Label,
         mouse_phenotype::{MousePhenotype, load_mouse_phenotype_by_target},
         pharmacogenomics::{
             Pharmacogenomics, Search as PharmacogenomicsSearch,
@@ -512,21 +513,14 @@ pub struct SafetyEffects {
 /// Studies related to safety assessments.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
-#[graphql(complex)]
 pub struct SafetyStudies {
     /// Description of the safety study.
     description: Option<String>,
     /// Name of the safety study.
     name: Option<String>,
-    #[graphql(skip)]
-    #[serde(rename = "type")]
-    r#type: Option<SafetyStudyType>,
-}
-
-#[ComplexObject]
-impl SafetyStudies {
     /// Type of safety study.
-    async fn r#type(&self) -> Option<&'static str> { self.r#type.map(Into::into) }
+    #[serde(rename = "type")]
+    r#type: Option<Label<SafetyStudyType>>,
 }
 
 /// Safety liabilities associated with the target.

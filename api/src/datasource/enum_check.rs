@@ -10,6 +10,11 @@
 use strum::IntoEnumIterator;
 
 use crate::entity::{
+    clinical_report::ClinicalStage,
+    disease_hpo::{HpoAspect, HpoEvidenceCode, HpoResource, HpoSex},
+    drug::DrugType,
+    drug_warning::DrugWarningType,
+    mechanisms_of_action::{MechanismActionType, MechanismCuration, MechanismTargetType},
     target::{
         ConstraintType, GoAspect, GoEvidenceCode, HomologyType, SafetyStudyType,
         TractabilityModality,
@@ -82,6 +87,53 @@ pub fn bindings() -> Vec<EnumBinding> {
             "safetyLiabilities.studies.type"
         ),
         binding!(TranscriptBiotype, "transcript_view", "transcripts.biotype"),
+        binding!(ClinicalStage, "drug_view", "maximumClinicalStage"),
+        binding!(DrugType, "drug_view", "drugType"),
+        binding!(
+            DrugWarningType,
+            "drug_warning_by_drug_view",
+            "drugWarnings.warningType"
+        ),
+        binding!(
+            MechanismActionType,
+            "drug_mechanism_of_action_by_drug_view",
+            "rows.actionType"
+        ),
+        binding!(
+            MechanismActionType,
+            "drug_mechanism_of_action_by_drug_view",
+            "uniqueActionTypes"
+        ),
+        binding!(
+            MechanismTargetType,
+            "drug_mechanism_of_action_by_drug_view",
+            "uniqueTargetTypes"
+        ),
+        binding!(
+            MechanismCuration,
+            "drug_mechanism_of_action_by_drug_view",
+            "rows.curation"
+        ),
+        binding!(
+            HpoAspect,
+            "disease_phenotype_by_disease_view",
+            "phenotypes.evidence.aspect"
+        ),
+        binding!(
+            HpoEvidenceCode,
+            "disease_phenotype_by_disease_view",
+            "phenotypes.evidence.evidenceType"
+        ),
+        binding!(
+            HpoSex,
+            "disease_phenotype_by_disease_view",
+            "phenotypes.evidence.sex"
+        ),
+        binding!(
+            HpoResource,
+            "disease_phenotype_by_disease_view",
+            "phenotypes.evidence.resource"
+        ),
     ]
 }
 

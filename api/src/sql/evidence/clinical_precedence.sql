@@ -41,6 +41,6 @@
     e.studyStartDate AS studyStartDate
   FROM
     evidence AS e
-    LEFT JOIN drug AS d ON d.id = ifNull(e.drugId, '')
-    LEFT JOIN mechanism_of_action AS m ON m.chemblId = ifNull(e.drugId, '')
+    LEFT JOIN drug_view AS d ON d.id = ifNull(e.drugId, '')
+    LEFT JOIN drug_mechanism_of_action_by_drug_view AS m ON m.chemblId = ifNull(e.drugId, '')
 )

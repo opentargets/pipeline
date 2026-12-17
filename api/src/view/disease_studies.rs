@@ -100,10 +100,10 @@ columns!(DiseaseStudyCol {
 
 /// The diseases' study ids, read from the `disease` rows so `studies` is looked up by key.
 /// `studyId IN (...)` is a set test, so a study shared by several diseases appears once.
-const DIRECT_STUDY_IDS: &str = "SELECT arrayJoin(studyIds) FROM disease WHERE id IN ?";
+const DIRECT_STUDY_IDS: &str = "SELECT arrayJoin(studyIds) FROM disease_view WHERE id IN ?";
 /// As [`DIRECT_STUDY_IDS`], plus the studies of the diseases' ontology descendants.
 const ALL_STUDY_IDS: &str =
-    "SELECT arrayJoin(arrayConcat(studyIds, indirectStudyIds)) FROM disease WHERE id IN ?";
+    "SELECT arrayJoin(arrayConcat(studyIds, indirectStudyIds)) FROM disease_view WHERE id IN ?";
 
 // ---- filter ----
 

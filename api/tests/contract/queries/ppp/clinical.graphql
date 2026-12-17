@@ -102,8 +102,8 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
     drugWarnings {
       count
       rows {
-        toxicityClass
         chemblIds
+        toxicityClass
         country
         description
         id
@@ -162,13 +162,13 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
       rows {
         mechanismOfAction
         actionType
-        targetName
-        curation
         references {
-          ids
           source
+          ids
           urls
         }
+        targetName
+        curation
         targets {
           id
         }
@@ -365,8 +365,8 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
     adverseEvents {
       count
       rows {
-        count
         name
+        count
         logLR
         meddraCode
       }

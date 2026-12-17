@@ -45,7 +45,7 @@
     e.urls AS urls
   FROM
     evidence AS e
-    LEFT JOIN drug AS d ON d.id = ifNull(e.drugId, '')
+    LEFT JOIN drug_view AS d ON d.id = ifNull(e.drugId, '')
     LEFT JOIN gene_ontology AS gor ON gor.id = replaceOne(ifNull(e.drugResponse, ''), '_', ':')
     LEFT JOIN gene_ontology AS go1
       ON go1.id = replaceOne(ifNull(e.biomarkers.geneExpression[1].id, ''), '_', ':')

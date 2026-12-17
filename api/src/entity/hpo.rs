@@ -1,7 +1,7 @@
 use std::{cmp::Ordering, collections::HashMap, sync::LazyLock};
 
 use async_graphql::{
-    Context, Enum, SimpleObject,
+    ComplexObject, Context, Enum, SimpleObject,
     dataloader::{DataLoader, Loader},
 };
 use clickhouse::Row;
@@ -24,6 +24,7 @@ use crate::{
 /// Human Phenotype Ontology subset of information included in the Platform.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
+#[graphql(complex)]
 pub struct Hpo {
     /// Unique identifier for the disease in the Human Phenotype Ontology (HPO).
     id: String,
@@ -31,9 +32,13 @@ pub struct Hpo {
     name: String,
     /// Description of the disease.
     description: Option<String>,
-    // DEPRECATED - This is always empty in the data.
+}
+
+#[ComplexObject]
+impl Hpo {
+    /// Always empty: pos serves no namespace.
     #[graphql(deprecation = "empty")]
-    namespace: Vec<String>,
+    async fn namespace(&self) -> Vec<String> { Vec::new() }
 }
 
 // ---- query utilities ----
@@ -79,7 +84,7 @@ impl CachedLoader for HpoLoader {
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
         self.ch
-            .query("SELECT ?fields FROM hpo WHERE id IN ?")
+            .query("SELECT ?fields FROM disease_hpo_view WHERE id IN ?")
             .bind(misses)
             .fetch_all::<Hpo>()
             .await

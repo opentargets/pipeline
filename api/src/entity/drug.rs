@@ -8,13 +8,16 @@ use clickhouse::Row;
 use derive_more::From;
 use moka::future::Cache;
 use serde::Deserialize;
+use serde_repr::Deserialize_repr;
 
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{
         adverse_event::{AdverseEvent, load_adverse_events},
         clinical_indication::{ClinicalIndication, by_drug, load_clinical_indications_from_drug},
+        clinical_report::ClinicalStage,
         drug_warning::{DrugWarning, load_drug_warnings},
+        label::Label,
         mechanisms_of_action::{MechanismsOfAction, load_mechanisms_of_action},
         pharmacogenomics::{
             Pharmacogenomics, Search as PharmacogenomicsSearch,
@@ -33,6 +36,37 @@ use crate::{
 };
 
 // ---- models ----
+
+/// Type of a drug molecule. Served as its data value: `Small molecule` is not a GraphQL enum name.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Deserialize_repr,
+    Eq,
+    PartialEq,
+    Ord,
+    PartialOrd,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+pub enum DrugType {
+    Antibody = 1,
+    #[strum(serialize = "Antibody drug conjugate")]
+    AntibodyDrugConjugate = 2,
+    Cell = 3,
+    Enzyme = 4,
+    Gene = 5,
+    Oligonucleotide = 6,
+    Oligosaccharide = 7,
+    Protein = 8,
+    #[strum(serialize = "Small molecule")]
+    SmallMolecule = 9,
+    Unknown = 10,
+    #[strum(serialize = "Vaccine component")]
+    VaccineComponent = 11,
+}
 
 /// Cross-reference information for a drug molecule.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
@@ -73,7 +107,7 @@ pub struct Drug {
     trade_names: Vec<DrugLabelAndSource>,
     /// Classification of the molecule's therapeutic category or chemical class (e.g. Antibody).
     #[allow(clippy::struct_field_names)]
-    drug_type: String, // TODO: make it enum type because 11 drug types
+    drug_type: Label<DrugType>,
     /// Cross-reference information for this molecule from external databases.
     cross_references: Vec<DrugReferences>,
     /// Parent molecule for derivative compounds.
@@ -83,9 +117,9 @@ pub struct Drug {
     #[graphql(skip)]
     child_chembl_ids: Vec<String>,
     /// Highest clinical stage reached by the drug or clinical candidate molecule.
-    maximum_clinical_stage: String,
+    maximum_clinical_stage: ClinicalStage,
     /// Summary of the drug's clinical development.
-    description: Option<String>,
+    description: String,
     /// Mol Block is a chemical structure file format that serves as a connection table,
     /// representing molecules through a list of atoms, bonds, and spatial coordinates.
     molblock: Option<String>,
@@ -114,7 +148,7 @@ impl SortKey<Drug> for DrugSortField {
         match self {
             Self::Id => primary.cmp(&a.id, &b.id),
             Self::Name => primary.cmp(&a.name, &b.name),
-            Self::DrugType => primary.cmp(&a.drug_type, &b.drug_type),
+            Self::DrugType => primary.cmp(a.drug_type.as_str(), b.drug_type.as_str()),
             Self::MaximumClinicalStage => {
                 primary.cmp(&a.maximum_clinical_stage, &b.maximum_clinical_stage)
             }
@@ -142,7 +176,7 @@ impl CachedLoader for DrugLoader {
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
         self.ch
-            .query("SELECT ?fields FROM drug WHERE id IN ?")
+            .query("SELECT ?fields FROM drug_view WHERE id IN ?")
             .bind(misses)
             .fetch_all::<Drug>()
             .await
