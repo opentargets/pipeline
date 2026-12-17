@@ -18,21 +18,13 @@ from pts.schemas.dataset.conform import conform, without_enums
 from pts.schemas.drug_molecule import drug_molecule_schema
 from pts.task_outputs import writes
 from pts.transformers.clinical_mira import (
-    CATEGORY_RANKS_STR,
-    RANK_TO_CATEGORY_STR,
     ClinicalStageCategory,
+    stage_for_max,
 )
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.quality_flags import valid_rows
 
 APPROVED_STAGE_CODE = ClinicalStageCategory.APPROVAL.value
-
-STAGE_FOR_MAX_MAPPING = {
-    ClinicalStageCategory.WITHDRAWAL.value: APPROVED_STAGE_CODE,
-    ClinicalStageCategory.PHASE_4.value: APPROVED_STAGE_CODE,
-}
-_DEFAULT_STAGE_RANK_VALUE = CATEGORY_RANKS_STR[ClinicalStageCategory.UNKNOWN.value]
-_DEFAULT_STAGE_NAME_VALUE = RANK_TO_CATEGORY_STR[_DEFAULT_STAGE_RANK_VALUE]
 
 # the source string as chembl_molecule writes it, matched exactly by the is_drug filter
 DRUGBANK_SOURCE = 'drugbank'
@@ -40,23 +32,6 @@ PROBES_AND_DRUGS_SOURCE = 'Probes&Drugs'
 
 # sorted because `group_by` does not promise row order
 _INDICATION_SORT = 'diseaseId'
-
-
-def _stage_rank(stage: pl.Expr) -> pl.Expr:
-    """Rank a clinical stage, folding WITHDRAWAL and PHASE_4 into APPROVAL.
-
-    A lower rank is a more advanced stage. Unrecognised and null stages rank as UNKNOWN.
-    """
-    return (
-        stage
-        .replace(STAGE_FOR_MAX_MAPPING)
-        .replace_strict(CATEGORY_RANKS_STR, default=_DEFAULT_STAGE_RANK_VALUE, return_dtype=pl.Int64)
-    )
-
-
-def _stage_name_from_rank(rank: pl.Expr) -> pl.Expr:
-    """Map a stage rank back to its display name."""
-    return rank.replace_strict(RANK_TO_CATEGORY_STR, default=_DEFAULT_STAGE_NAME_VALUE, return_dtype=pl.String)
 
 
 def _friendly_stage_label(stage: str | None) -> str | None:
@@ -180,7 +155,9 @@ def process_drug_index(
         # the description reads maximumClinicalStage before it is defaulted below, so a
         # molecule with no clinical report gets no clinical stage clause at all
         .with_columns(description=_describe())
-        .with_columns(maximumClinicalStage=pl.col('maximumClinicalStage').fill_null(_DEFAULT_STAGE_NAME_VALUE))
+        .with_columns(
+            maximumClinicalStage=pl.col('maximumClinicalStage').fill_null(ClinicalStageCategory.UNKNOWN.value)
+        )
         # molecule ids are expected to be unique; this guards against an upstream regression
         .unique(subset=['id'], keep='first', maintain_order=True)
         .sort('id')
@@ -261,8 +238,7 @@ def compute_max_phase_per_drug(clinical_report: pl.DataFrame) -> pl.DataFrame:
         )
         .filter(pl.col('id').is_not_null())
         .group_by('id')
-        .agg(_stage_rank(pl.col('clinicalStage')).min().alias('bestRank'))
-        .select('id', maximumClinicalStage=_stage_name_from_rank(pl.col('bestRank')))
+        .agg(maximumClinicalStage=stage_for_max(pl.col('clinicalStage')).max().cast(pl.String))
     )
 
 
@@ -288,8 +264,7 @@ def roll_up_to_parents(stages: pl.DataFrame, molecules: pl.DataFrame) -> pl.Data
         pl
         .concat([stages, to_parent])
         .group_by('id')
-        .agg(_stage_rank(pl.col('maximumClinicalStage')).min().alias('bestRank'))
-        .select('id', maximumClinicalStage=_stage_name_from_rank(pl.col('bestRank')))
+        .agg(maximumClinicalStage=stage_for_max(pl.col('maximumClinicalStage')).max().cast(pl.String))
     )
 
 
@@ -326,8 +301,7 @@ def _process_clinical_report_indications(
     per_indication = (
         exploded
         .group_by('drugId', 'diseaseId')
-        .agg(_stage_rank(pl.col('clinicalStage')).min().alias('bestRank'))
-        .with_columns(maxClinicalStage=_stage_name_from_rank(pl.col('bestRank')))
+        .agg(maxClinicalStage=stage_for_max(pl.col('clinicalStage')).max().cast(pl.String))
     )
 
     # only the space character is stripped from the name: a bare `strip_chars()` would

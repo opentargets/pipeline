@@ -8,11 +8,11 @@ Ported from mira (opentargets/mira, by @ireneisdoomed).
 """
 
 from pts.transformers.clinical_mira.datasets import (
-    CATEGORY_RANKS,
-    CATEGORY_RANKS_STR,
-    RANK_TO_CATEGORY_STR,
+    STAGE_ORDER,
     ClinicalIndication,
     ClinicalReport,
+    clinical_stage,
+    stage_for_max,
 )
 from pts.transformers.clinical_mira.helpers import filter_df, union_dfs
 from pts.transformers.clinical_mira.mapping import map_entities
@@ -32,9 +32,7 @@ from pts.transformers.clinical_mira.schemas import (
 )
 
 __all__ = [
-    'CATEGORY_RANKS',
-    'CATEGORY_RANKS_STR',
-    'RANK_TO_CATEGORY_STR',
+    'STAGE_ORDER',
     'ClinicalIndication',
     'ClinicalProvider',
     'ClinicalReport',
@@ -42,11 +40,13 @@ __all__ = [
     'ClinicalSource',
     'ClinicalStageCategory',
     'build_prompts',
+    'clinical_stage',
     'extract_aact_clinical_report',
     'extract_chembl_clinical_report',
     'extract_drug_warning_clinical_report',
     'filter_df',
     'map_entities',
     'sample_report',
+    'stage_for_max',
     'union_dfs',
 ]

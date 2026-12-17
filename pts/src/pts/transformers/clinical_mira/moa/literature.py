@@ -14,7 +14,7 @@ import polars_hash as plh
 from loguru import logger
 from otter.storage.synchronous.handle import StorageHandle
 
-from pts.transformers.clinical_mira import CATEGORY_RANKS_STR, ClinicalStageCategory
+from pts.transformers.clinical_mira import STAGE_ORDER, ClinicalStageCategory, clinical_stage
 
 PER_DRUG = 25
 PER_FILE_CAP = 300
@@ -49,16 +49,14 @@ def clinical_parents(drug_molecule: pl.DataFrame) -> pl.DataFrame:
         Frame with ``id`` and ``parent``, one row per molecule (parents map to themselves) whose
         parent qualifies.
     """
-    newest = CATEGORY_RANKS_STR[ClinicalStageCategory.APPROVAL.value]
-    oldest = CATEGORY_RANKS_STR[ClinicalStageCategory.EARLY_PHASE_1.value]
     qualifying = (
         drug_molecule
         .filter(pl.col('parentId').is_null())
         .filter(
-            pl
-            .col('maximumClinicalStage')
-            .replace_strict(CATEGORY_RANKS_STR, default=None, return_dtype=pl.Int64)
-            .is_between(newest, oldest)
+            clinical_stage(pl.col('maximumClinicalStage')).is_between(
+                pl.lit(ClinicalStageCategory.EARLY_PHASE_1.value, STAGE_ORDER),
+                pl.lit(ClinicalStageCategory.APPROVAL.value, STAGE_ORDER),
+            )
         )
         .select(parent='id')
     )
