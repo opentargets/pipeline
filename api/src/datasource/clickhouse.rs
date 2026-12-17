@@ -45,12 +45,12 @@ impl ClickHouse {
     #[must_use]
     pub fn query(&self, sql: &str) -> Query {
         metric_utils::db_queries("clickhouse".to_string());
-        Query(self.0.query(sql))
+        Query::new(self.0.query(sql))
     }
 
     /// Start a query without counting it in the query metric.
     #[must_use]
-    pub(crate) fn query_uncounted(&self, sql: &str) -> Query { Query(self.0.query(sql)) }
+    pub(crate) fn query_uncounted(&self, sql: &str) -> Query { Query::new(self.0.query(sql)) }
 
     /// Readiness probe.
     ///
@@ -61,12 +61,41 @@ impl ClickHouse {
 
 /// A ClickHouse query. With the `shape-check` feature, each fetch records its SQL and row type
 /// for [`crate::datasource::shape`].
-pub struct Query(ChQuery);
+pub struct Query {
+    inner: ChQuery,
+    #[cfg_attr(
+        not(feature = "shape-check"),
+        expect(dead_code, reason = "read by the shape check")
+    )]
+    positional: bool,
+}
 
 impl Query {
+    const fn new(inner: ChQuery) -> Self {
+        Self {
+            inner,
+            positional: false,
+        }
+    }
+
+    /// Marks the result columns as read by position only: their names are the SQL's (a batch
+    /// template's `query_id`), not the row's fields, so the shape check skips them.
+    #[must_use]
+    pub fn positional(self) -> Self {
+        Self {
+            positional: true,
+            ..self
+        }
+    }
+
     /// Binds `value` to the next `?`.
     #[must_use]
-    pub fn bind(self, value: impl Bind) -> Self { Self(self.0.bind(value)) }
+    pub fn bind(self, value: impl Bind) -> Self {
+        Self {
+            inner: self.inner.bind(value),
+            ..self
+        }
+    }
 
     /// Executes the query and collects its rows.
     ///
@@ -77,8 +106,8 @@ impl Query {
         T: RowOwned + RowRead,
     {
         #[cfg(feature = "shape-check")]
-        super::shape::record::<T>(&self.0);
-        self.0.fetch_all().await
+        super::shape::record::<T>(&self.inner, !self.positional);
+        self.inner.fetch_all().await
     }
 
     /// Executes the query and returns its first row, if any.
@@ -90,8 +119,8 @@ impl Query {
         T: RowOwned + RowRead,
     {
         #[cfg(feature = "shape-check")]
-        super::shape::record::<T>(&self.0);
-        self.0.fetch_optional().await
+        super::shape::record::<T>(&self.inner, !self.positional);
+        self.inner.fetch_optional().await
     }
 }
 

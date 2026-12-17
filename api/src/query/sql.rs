@@ -433,7 +433,7 @@ pub fn build(ch: &ClickHouse, items: &[Rendered]) -> Query {
     items
         .iter()
         .enumerate()
-        .fold(ch.query_uncounted(&sql), |q, (i, r)| {
+        .fold(ch.query_uncounted(&sql).positional(), |q, (i, r)| {
             let q = q.bind(r.offset).bind(r.limit).bind(i as u64);
             r.where_binds.iter().fold(q, bind_value)
         })

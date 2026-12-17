@@ -25,6 +25,8 @@ pub struct Fetch {
     pub rust: &'static str,
     pub trace: Trace,
     pub sql: String,
+    /// The result columns are named after the row's fields; else only their positions count.
+    pub named: bool,
 }
 
 static FETCHES: LazyLock<Mutex<BTreeMap<(&'static str, String), Fetch>>> =
@@ -88,7 +90,7 @@ fn trace<T: DeserializeOwned>() -> Result<(Format, Registry), String> {
 }
 
 /// Records a fetch of `T` rows by `query`, once per row type and SQL.
-pub fn record<T: Row + DeserializeOwned>(query: &Query) {
+pub fn record<T: Row + DeserializeOwned>(query: &Query, named: bool) {
     let fields: Vec<String> = T::COLUMN_NAMES.iter().map(|c| format!("`{c}`")).collect();
     let sql = query
         .sql_display()
@@ -99,6 +101,7 @@ pub fn record<T: Row + DeserializeOwned>(query: &Query) {
         rust,
         trace: trace::<T>,
         sql: sql.clone(),
+        named,
     };
     if let Ok(mut fetches) = FETCHES.lock() {
         fetches.entry((rust, sql)).or_insert(fetch);
@@ -383,7 +386,7 @@ pub fn compare(columns: &[(String, String)], fetch: &Fetch) -> Result<Vec<String
                 );
             }
             for ((name, c), field) in parsed.iter().zip(fields) {
-                if *name != field.name {
+                if fetch.named && *name != field.name {
                     out.push(format!("{}: column `{name}` in its place", field.name));
                 }
                 check(&field.name, c, &field.value, &registry, &mut out);
@@ -460,6 +463,7 @@ mod tests {
             rust: "Outer",
             trace: trace::<Outer>,
             sql: String::new(),
+            named: true,
         };
         let columns = [
             ("id".into(), "Nullable(String)".into()),
@@ -478,6 +482,33 @@ mod tests {
                 "inner[].constraintType: Nullable(Float32) read as Str, which is not an Option",
                 "inner[].score: element `constraintType` in its place",
                 "inner[].score: Enum8 read as Option<F64>, which reads a null flag the column does not have",
+            ]
+        );
+    }
+
+    #[test]
+    fn positional_fetches_skip_column_names_not_types() {
+        let fetch = Fetch {
+            rust: "Outer",
+            trace: trace::<Outer>,
+            sql: String::new(),
+            named: false,
+        };
+        let columns = [
+            ("query_id".into(), "String".into()),
+            ("start".into(), "UInt64".into()),
+            (
+                "rows".into(),
+                "Array(Tuple(constraintType Enum8('lof' = 1), score Nullable(Float32)))".into(),
+            ),
+        ];
+        let problems = compare(&columns, &fetch).expect("compares");
+        assert_eq!(
+            problems,
+            [
+                "start: UInt64 read as U32",
+                "inner[].constraintType: Enum8 read as Str",
+                "inner[].score: Float32 read as F64",
             ]
         );
     }
@@ -507,6 +538,7 @@ mod tests {
             rust: "Enums",
             trace: trace::<Enums>,
             sql: String::new(),
+            named: true,
         };
         let columns = [
             ("method".into(), "Enum8('PICS' = 1, 'SuSiE' = 2)".into()),

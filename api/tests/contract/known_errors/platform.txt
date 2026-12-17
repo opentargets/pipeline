@@ -107,8 +107,6 @@ shape: entity::interaction::BatchRow: DESCRIBE failed: Code: 60. DB::Exception: 
 shape: entity::interaction_resource::InteractionResource: DESCRIBE failed: Code: 60. DB::Exception: Unknown table expression identifier 'interaction_evidence_log'
 shape: entity::mouse_phenotype::MousePhenotypeRow: DESCRIBE failed: Code: 60. DB::Exception: Unknown table expression identifier 'mouse_phenotypes'
 shape: entity::publication::LiteratureRow: DESCRIBE failed: Code: 60. DB::Exception: Unknown table expression identifier 'literature_entity_lut'
-shape: entity::region::BatchRow: key: column `query_id` in its place
-shape: entity::region::BatchRow: page: column `(CAST(total, 'UInt64'), rows)` in its place
 shape: entity::similar_entity::SimilarEntityRow: DESCRIBE failed: Code: 60. DB::Exception: Unknown table expression identifier 'ml_w2v'
 shape: entity::study::Study: DESCRIBE failed: Code: 60. DB::Exception: Unknown table expression identifier 'studies'
 shape: entity::target_prioritisation::TargetPrioritisations: DESCRIBE failed: Code: 60. DB::Exception: Unknown table expression identifier 'target_prioritisation'

@@ -123,7 +123,7 @@ impl Loader<(String, Page)> for BaselineExpressionLoader {
         let queries: Vec<String> = keys.iter().map(|_| base_query.to_string()).collect();
 
         let full_query = keys.iter().enumerate().fold(
-            self.ch.query(&queries.join(" UNION ALL ")),
+            self.ch.query(&queries.join(" UNION ALL ")).positional(),
             |acc: crate::datasource::clickhouse::Query, (i, key)| {
                 acc.bind(&key.0)
                     .bind(key.1.index * key.1.size)
