@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{credible_set::FineMappingMethod, variant::Chromosome},
@@ -23,7 +23,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "gwas_credible_sets";
+const SOURCE: Source = source!("gwas_credible_sets");
 
 // ---- model ----
 
@@ -45,7 +45,7 @@ pub struct EvidenceGwasCredibleSets {
     /// Identifier of the target prioritised by L2G.
     target_id: String,
     /// Identifier of the credible set supporting this evidence.
-    credible_set_id: Option<String>,
+    credible_set_id: String,
     /// Identifier of the credible set's lead variant.
     lead_variant_id: String,
     /// Chromosome of the lead variant.
@@ -143,7 +143,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceGwasCredibleSets>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceGwasCredibleSetsCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceGwasCredibleSetsCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

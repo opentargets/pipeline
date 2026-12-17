@@ -18,5 +18,5 @@
     e.resourceScore AS resourceScore,
     e.statisticalTestTail AS statisticalTestTail,
     e.releaseVersion AS releaseVersion
-  FROM evidence AS e
+  FROM evidence_ot_crispr_view AS e
 )

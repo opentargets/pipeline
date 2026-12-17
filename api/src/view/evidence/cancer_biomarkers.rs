@@ -15,7 +15,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::LabelledUri,
@@ -26,7 +26,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "cancer_biomarkers";
+const SOURCE: Source = source!("cancer_biomarkers");
 
 // ---- model ----
 
@@ -38,7 +38,7 @@ pub struct GeneticVariation {
     /// Variant identifier.
     id: Option<String>,
     /// Name of the variant biomarker, e.g. `NF1:D1644A`.
-    name: Option<String>,
+    name: String,
     /// Sequence Ontology identifier of the functional consequence.
     functional_consequence_id: Option<String>,
     /// Sequence Ontology label of the functional consequence, e.g. `somatic_variant`.
@@ -51,9 +51,9 @@ pub struct GeneticVariation {
 #[graphql(name = "EvidenceCancerBiomarkersGeneExpression")]
 pub struct GeneExpression {
     /// Raw gene expression annotation from the source, e.g. `ESR1:over`.
-    name: Option<String>,
+    name: String,
     /// Gene Ontology identifier of the expression process.
-    id: Option<String>,
+    id: String,
     /// Gene Ontology label of the expression process.
     label: Option<String>,
 }
@@ -74,13 +74,13 @@ pub struct EvidenceCancerBiomarkers {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Name of the biomarker, e.g. `BRCA1 oncogenic mutation`.
-    biomarker_name: Option<String>,
+    biomarker_name: String,
     /// Genetic variation biomarkers.
     biomarker_genetic_variations: Vec<GeneticVariation>,
     /// Gene expression biomarkers.
@@ -90,13 +90,13 @@ pub struct EvidenceCancerBiomarkers {
     /// Name of the drug. Null if the drug isn't found.
     drug_name: Option<String>,
     /// Reported drug: the drug label from the original source.
-    drug_from_source: Option<String>,
+    drug_from_source: String,
     /// Identifier of the drug response term (a disease or Gene Ontology term).
-    drug_response_id: Option<String>,
+    drug_response_id: String,
     /// Name of the drug response, e.g. `drug resistance`. Null if the term isn't found.
     drug_response_name: Option<String>,
     /// Source: the level of evidence, e.g. `FDA guidelines` or `Early trials`.
-    confidence: Option<String>,
+    confidence: String,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
     /// Links to external resources, e.g. conference abstracts.
@@ -143,7 +143,7 @@ impl QueryParams {
 
     fn to_spec(&self) -> Result<PageSpec<EvidenceCancerBiomarkers>> {
         use EvidenceCancerBiomarkersCol as C;
-        let mut filters = vec![self.scope.candidate_filter(C::Id, DATASOURCE)?];
+        let mut filters = vec![self.scope.candidate_filter(C::Id, &SOURCE)?];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

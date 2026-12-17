@@ -11,5 +11,5 @@
     e.publicationYear AS publicationYear,
     e.textMiningSentences AS textMiningSentences,
     e.resourceScore AS resourceScore
-  FROM evidence AS e
+  FROM evidence_europepmc_view AS e
 )

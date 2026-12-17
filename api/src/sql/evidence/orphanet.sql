@@ -22,6 +22,6 @@
     e.alleleOrigins AS alleleOrigins,
     e.confidence AS confidence,
     e.literature AS literature
-  FROM evidence AS e
-  LEFT JOIN targets AS t ON t.id = e.targetId
+  FROM evidence_orphanet_view AS e
+  LEFT JOIN target_view AS t ON t.id = e.targetId
 )

@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::DiseaseCellLine,
@@ -23,7 +23,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "crispr";
+const SOURCE: Source = source!("crispr");
 
 // ---- model ----
 
@@ -43,7 +43,7 @@ pub struct EvidenceCrispr {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Reported disease/phenotype: the disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
@@ -51,7 +51,7 @@ pub struct EvidenceCrispr {
     /// Cancer cell lines used to generate evidence.
     disease_cell_lines: Vec<DiseaseCellLine>,
     /// Project Score priority score.
-    resource_score: Option<f64>,
+    resource_score: f64,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
 }
@@ -101,7 +101,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceCrispr>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceCrisprCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceCrisprCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

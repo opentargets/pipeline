@@ -21,7 +21,6 @@ use crate::{
         drug::Drug,
         drug_warning::DrugWarning,
         enhancer_to_gene::EnhancerToGene,
-        evidence::Evidence,
         hpo::Hpo,
         interaction::Interaction,
         l2g_predictions::L2GPrediction,
@@ -120,7 +119,6 @@ pub fn capped_page_complexity(page: Page, max_rows: usize, child_complexity: usi
 #[graphql(concrete(name = "DrugPage", params(Drug)))]
 #[graphql(concrete(name = "DrugWarningPage", params(DrugWarning)))]
 #[graphql(concrete(name = "EnhancerToGenePage", params(EnhancerToGene)))]
-#[graphql(concrete(name = "EvidencePage", params(Evidence)))]
 #[graphql(concrete(name = "HpoPage", params(Hpo)))]
 #[graphql(concrete(name = "InteractionPage", params(Interaction)))]
 #[graphql(concrete(name = "L2GPredictionPage", params(L2GPrediction)))]

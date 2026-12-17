@@ -29,5 +29,5 @@
     e.cohortId AS cohortId,
     e.cohortShortName AS cohortShortName,
     e.cohortDescription AS cohortDescription
-  FROM evidence AS e
+  FROM evidence_intogen_view AS e
 )

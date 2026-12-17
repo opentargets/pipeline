@@ -8,5 +8,5 @@
     e.targetId AS targetId,
     e.allelicRequirements AS allelicRequirements,
     e.confidence AS confidence
-  FROM evidence AS e
+  FROM evidence_clingen_view AS e
 )

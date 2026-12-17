@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     query::{
@@ -22,7 +22,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "ot_crispr";
+const SOURCE: Source = source!("ot_crispr");
 
 // ---- model ----
 
@@ -46,17 +46,17 @@ pub struct EvidenceOtCrispr {
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// OTAR project code, e.g. `OTAR2061`.
-    project_id: Option<String>,
+    project_id: String,
     /// Description of the OTAR project.
-    project_description: Option<String>,
+    project_description: String,
     /// Identifier of the screen.
-    study_id: Option<String>,
+    study_id: String,
     /// Description of the screen.
     study_overview: Option<String>,
     /// Phenotype the screen compares.
-    contrast: Option<String>,
+    contrast: String,
     /// Cell type screened.
-    cell_type: Option<String>,
+    cell_type: String,
     /// Background of the cell line screened.
     cell_line_background: Option<String>,
     /// CRISPR library used in the screen.
@@ -64,11 +64,11 @@ pub struct EvidenceOtCrispr {
     /// Log2 fold change of the target perturbation in the screen.
     log2_fold_change_value: Option<f64>,
     /// Significance: the screen's p-value or FDR for the target.
-    resource_score: Option<f64>,
+    resource_score: f64,
     /// Tail of the statistical test, e.g. `upper tail`.
     statistical_test_tail: Option<String>,
     /// Release version of the OTAR project data.
-    release_version: Option<String>,
+    release_version: String,
 }
 
 impl Table for EvidenceOtCrispr {
@@ -122,7 +122,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceOtCrispr>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceOtCrisprCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceOtCrisprCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

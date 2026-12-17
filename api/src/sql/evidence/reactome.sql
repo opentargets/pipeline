@@ -14,5 +14,5 @@
     e.targetModulation AS targetModulation,
     e.variantAminoacidDescriptions AS variantAminoacidDescriptions,
     e.literature AS literature
-  FROM evidence AS e
+  FROM evidence_reactome_view AS e
 )

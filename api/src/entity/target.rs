@@ -19,15 +19,13 @@ use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{
         association::{
-            AssociationArguments, AssociationSort, Datasource, DatasourcePolicyOverride,
-            DiseaseAssociation, EntityWithAssociations, TARGET_INDIRECT_WEIGHT_DEFAULT,
-            load_associations,
+            AssociationArguments, AssociationSort, DatasourcePolicyOverride, DiseaseAssociation,
+            EntityWithAssociations, TARGET_INDIRECT_WEIGHT_DEFAULT, load_associations,
         },
         baseline_expression::{BaselineExpression, load_baseline_expression_by_target},
         clinical_target::{self, ClinicalTarget, load_clinical_targets_from_target},
         credible_set,
         disease::Disease,
-        evidence::{Evidence, EvidenceKey, load_evidences},
         gene_ontology::{GeneOntology, load_gene_ontology_one},
         interaction::{self as ti, InteractionSourceDatabase},
         label::Label,
@@ -667,7 +665,7 @@ pub struct Target {
 }
 
 impl EntityWithAssociations for Target {
-    const TABLE: &'static str = "associations_otf_target";
+    const TABLE: &'static str = "association_otf_target_view";
     const B_TABLE: Option<&'static str> = Some("disease_names");
     const B_SEARCH: &'static str = "lower(concat(id, ' ', name))";
     const B_FACET_ENTITY: FacetEntity = FacetEntity::Disease;
@@ -887,30 +885,6 @@ impl Target {
     /// Target-disease evidence from all data sources supporting associations between this target
     /// and diseases or phenotypes. Evidence entries are reported and scored according to confidence
     /// in the association.
-    #[graphql(complexity = "page_complexity(page, child_complexity)")]
-    async fn evidences(
-        &self,
-        ctx: &Context<'_>,
-        #[graphql(desc = "A list of disease ids to filter evidences on.")] efo_ids: Vec<String>,
-        #[graphql(
-            default,
-            desc = "A list of datasources to narrow down the selection of evidences."
-        )]
-        datasource_ids: Vec<Datasource>,
-        #[graphql(default, desc = "Pagination for the evidence.")] page: Page,
-    ) -> async_graphql::Result<Paged<Evidence>> {
-        let all = load_evidences(
-            ctx,
-            EvidenceKey {
-                efo_ids,
-                ensembl_ids: vec![self.id.clone()],
-                datasource_ids,
-            },
-        )
-        .await?;
-        Ok(all.query().paginate(page))
-    }
-
     /// Sorted, searched and paged evidence tables for this target and the given diseases, one
     /// field per datasource.
     async fn evidence_views(

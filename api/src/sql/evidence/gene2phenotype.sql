@@ -23,5 +23,5 @@
     e.studyId AS studyId,
     e.confidence AS confidence,
     e.literature AS literature
-  FROM evidence AS e
+  FROM evidence_gene2phenotype_view AS e
 )

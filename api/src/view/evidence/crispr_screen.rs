@@ -12,9 +12,10 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
+    entity::association::{Datasource, Datatype},
     query::{
         paginate::Paged,
         sort::{Sort, SortDirection},
@@ -22,7 +23,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "crispr_screen";
+const SOURCE: Source = source!("crispr_screen");
 
 // ---- model ----
 
@@ -42,37 +43,37 @@ pub struct EvidenceCrisprScreen {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Reported disease: the disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier the source's disease label was mapped to.
-    disease_from_source_mapped_id: Option<String>,
+    disease_from_source_mapped_id: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Target label from the original source.
-    target_from_source_id: Option<String>,
+    target_from_source_id: String,
     /// Identifier of the data source.
-    datasource_id: String,
+    datasource_id: Datasource,
     /// Identifier of the data type.
-    datatype_id: String,
+    datatype_id: Datatype,
     /// Source of the screen, e.g. `crispr_brain`.
-    project_id: Option<String>,
+    project_id: String,
     /// Identifier of the screen.
-    study_id: Option<String>,
+    study_id: String,
     /// Description of the screen.
-    study_overview: Option<String>,
+    study_overview: String,
     /// Phenotype the screen compares.
-    contrast: Option<String>,
+    contrast: String,
     /// Cell type screened.
-    cell_type: Option<String>,
+    cell_type: String,
     /// CRISPR library used in the screen.
-    crispr_screen_library: Option<String>,
+    crispr_screen_library: String,
     /// Tail of the statistical test, e.g. `lower tail`.
-    statistical_test_tail: Option<String>,
+    statistical_test_tail: String,
     /// Score of the phenotypic consequence of the target perturbation in the CRISPR screen.
-    phenotypic_consequence_score: Option<f64>,
+    phenotypic_consequence_score: f64,
     /// Significance: the screen's p-value or FDR for the target.
-    resource_score: Option<f64>,
+    resource_score: f64,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
 }
@@ -129,7 +130,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceCrisprScreen>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceCrisprScreenCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceCrisprScreenCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

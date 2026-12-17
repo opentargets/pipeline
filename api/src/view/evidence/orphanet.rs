@@ -11,9 +11,10 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
+    entity::evidence::{DirectionOnTarget, DirectionOnTrait},
     query::{
         paginate::Paged,
         sort::{Sort, SortDirection},
@@ -21,7 +22,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "orphanet";
+const SOURCE: Source = source!("orphanet");
 
 // ---- model ----
 
@@ -41,7 +42,7 @@ pub struct EvidenceOrphanet {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease/phenotype label from Orphanet.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
@@ -53,13 +54,13 @@ pub struct EvidenceOrphanet {
     /// Label of the variant functional consequence.
     variant_functional_consequence_label: Option<String>,
     /// Gain or loss of function effect of the evidence on the target.
-    direction_on_target: Option<String>,
+    direction_on_target: Option<DirectionOnTarget>,
     /// Predicted direction of effect on the trait.
-    direction_on_trait: Option<String>,
+    direction_on_trait: DirectionOnTrait,
     /// Allele origins, e.g. germline or somatic.
     allele_origins: Vec<String>,
     /// Whether Orphanet has assessed the association.
-    confidence: Option<String>,
+    confidence: String,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
 }
@@ -111,7 +112,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceOrphanet>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceOrphanetCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceOrphanetCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

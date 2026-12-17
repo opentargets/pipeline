@@ -7,7 +7,7 @@ WITH
     -- The maximum value a harmonic sum can have is π²/6 = 1.6449 we use this for normalization to [0, 1].
     {max_hs} AS max_hs_score,
     -- Compute an array of tuples (`datasourceId`, `normalized_score`, `weighted_normalized_score`) and sort by the `weighted_normalized_score` descending.
-    arrayReverseSort(x -> x.3, groupArray((datasourceId, datasource_score / max_hs_score, (datasource_score * datasource_weight) / max_hs_score))) AS datasource_scores_pre_hs,
+    arrayReverseSort(x -> x.3, groupArray((toString(datasourceId), datasource_score / max_hs_score, (datasource_score * datasource_weight) / max_hs_score))) AS datasource_scores_pre_hs,
     -- Enumerate `datasource_scores_pre_hs` then computes a harmonic decay and puts it into a tuple (`datasourceId`, `normalized_score`, `weighted_normalized_score / rank²`).
     arrayMap((s, r) -> (s.1, s.2, s.3 / pow(r, 2)), datasource_scores_pre_hs, arrayEnumerate(datasource_scores_pre_hs)) AS datasource_scores_with_hs,
     -- Makes a tuple (`datasourceId`, `normalized_score`), that will become the scores per datasource in each `B` row.
@@ -17,7 +17,7 @@ WITH
     -- If we are ordering by one of the datasources, return its score. If not present, ArrayFirst returns 0.0.
     arrayFirst(x -> x.1 = '{sort_datasource}', datasource_scores).2 AS score_indexed,
     -- Tuples (`datatypeId`, `normalized_score`) for every datasource in the row, unweighted.
-    groupArray((datatypeId, datasource_score / max_hs_score)) AS datatype_pairs,
+    groupArray((toString(datatypeId), datasource_score / max_hs_score)) AS datatype_pairs,
     -- Per datatype: harmonic sum of its datasources' normalized scores (sorted descending, i-th
     -- divided by i²), divided by the largest harmonic sum that many datasources can reach so the
     -- result stays in [0, 1]. Datasource weights are not applied, matching the previous API.
@@ -57,7 +57,7 @@ FROM (
                 arrayEnumerate(s)  -- arrayEnumerate(s) just generates a rank (1, 2, 3, 4... of the length of the number of evidence rows).
             )
         ) AS datasource_score,
-        mapFromArrays([{datasources}], [{weights}])[datasourceId] AS datasource_weight  -- Adds the policy weigthts for each datasource
+        mapFromArrays([{datasources}], [{weights}])[toString(datasourceId)] AS datasource_weight  -- Adds the policy weigthts for each datasource
 
     -- The output of this inner query. `b_indirect` becomes `B` again as we've already done the indirect scoring propagation.
     SELECT b_indirect AS B, datasourceId, any(datatypeId) AS datatypeId, datasource_score, datasource_weight

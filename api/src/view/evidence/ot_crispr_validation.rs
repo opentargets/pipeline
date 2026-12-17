@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::{Assay, DiseaseCellLine, NameDescription},
@@ -23,7 +23,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "ot_crispr_validation";
+const SOURCE: Source = source!("ot_crispr_validation");
 
 // ---- model ----
 
@@ -47,13 +47,13 @@ pub struct EvidenceOtCrisprValidation {
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// OTAR project code of the validation project, e.g. `OTAR2059`.
-    project_id: Option<String>,
+    project_id: String,
     /// OTAR project code of the primary project the target comes from.
-    primary_project_id: Option<String>,
+    primary_project_id: String,
     /// Whether the target was a hit in the primary project's screen.
-    primary_project_hit: Option<bool>,
+    primary_project_hit: bool,
     /// Description of the validation experiment.
-    study_overview: Option<String>,
+    study_overview: String,
     /// Cancer cell lines the target was validated in.
     disease_cell_lines: Vec<DiseaseCellLine>,
     /// Biomarkers of the cell lines.
@@ -63,9 +63,9 @@ pub struct EvidenceOtCrisprValidation {
     /// Validation lab assessments, e.g. `No evidence of toxicity`.
     assessments: Vec<String>,
     /// Effect size of the target perturbation.
-    resource_score: Option<f64>,
+    resource_score: f64,
     /// Release version of the validation data.
-    release_version: Option<String>,
+    release_version: String,
 }
 
 impl Table for EvidenceOtCrisprValidation {
@@ -120,7 +120,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceOtCrisprValidation>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceOtCrisprValidationCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceOtCrisprValidationCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

@@ -2,8 +2,8 @@
 //! together.
 //!
 //! The table has no sort or search, so the view counts and pages straight from
-//! `evidence_by_disease_and_target` (always by score, highest first) and reads full rows from
-//! `evidence` for the page only. Europe PMC has the biggest scopes of any datasource (177k rows
+//! the Europe PMC index table (always by score, highest first) and reads full rows for the page
+//! only. Europe PMC has the biggest scopes of any datasource (177k rows
 //! for diabetes + INS), which the generic shape can't count in time.
 
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ use clickhouse::Row;
 use derive_more::From;
 use serde::Deserialize;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::EvidenceTextMiningSentence,
@@ -27,7 +27,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "europepmc";
+const SOURCE: Source = source!("europepmc");
 
 // ---- model ----
 
@@ -59,22 +59,22 @@ pub struct EvidenceEuropePmc {
     /// Sentences of the publication in which the target and the disease were found.
     text_mining_sentences: Vec<EvidenceTextMiningSentence>,
     /// Score from Europe PMC: the text-mining confidence of the target/disease co-occurrence.
-    resource_score: Option<f64>,
+    resource_score: f64,
 }
 
 impl Table for EvidenceEuropePmc {
     type Col = EvidenceEuropePmcCol;
-    const NAME: &'static str = "evidence_by_disease_and_target";
+    const NAME: &'static str = SOURCE.index;
     const TIE_BREAKER: &'static str = "id";
     const ROW_SOURCE: Option<&'static str> =
         Some(include_str!("../../sql/evidence/europe_pmc.sql"));
 }
 
-// Columns of `evidence_by_disease_and_target`; the sort one is in the row source too.
+// Columns of `evidence_europepmc_by_disease_and_target_view`; the sort one is in the row source
+// too.
 columns!(EvidenceEuropePmcCol {
     Id           => "id"           : Str,
     Score        => "score"        : F64,
-    DatasourceId => "datasourceId" : Str,
     DiseaseId    => "diseaseId"    : Str,
     TargetId     => "targetId"     : Str,
 });
@@ -95,12 +95,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceEuropePmc>> {
         use EvidenceEuropePmcCol as C;
         Ok(PageSpec {
-            filters: self.scope.index_filters(
-                C::DatasourceId,
-                C::DiseaseId,
-                C::TargetId,
-                DATASOURCE,
-            )?,
+            filters: self.scope.index_filters(C::DiseaseId, C::TargetId)?,
             // Not exposed: always by score, highest first. `TIE_BREAKER` follows.
             order_by: OrderBy::each(&[C::Score], SortDirection::Descending),
             offset: u64::from(self.index) * u64::from(self.size),

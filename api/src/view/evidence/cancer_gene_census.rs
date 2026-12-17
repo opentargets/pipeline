@@ -11,7 +11,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     query::{
@@ -21,7 +21,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "cancer_gene_census";
+const SOURCE: Source = source!("cancer_gene_census");
 
 // ---- model ----
 
@@ -30,15 +30,15 @@ const DATASOURCE: &str = "cancer_gene_census";
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceCancerGeneCensusMutation {
     /// Sequence Ontology identifier of the functional consequence.
-    functional_consequence_id: Option<String>,
+    functional_consequence_id: String,
     /// Label of the functional consequence, the mutation type.
     functional_consequence_label: Option<String>,
     /// Number of samples with a mutation in the target.
-    number_mutated_samples: Option<u32>,
+    number_mutated_samples: u32,
     /// Number of samples tested.
-    number_samples_tested: Option<u32>,
+    number_samples_tested: u32,
     /// Number of mutated samples with this mutation type.
-    number_samples_with_mutation_type: Option<u32>,
+    number_samples_with_mutation_type: u32,
 }
 
 /// A Cancer Gene Census evidence, as shown in the evidence page's Cancer Gene Census table.
@@ -114,7 +114,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceCancerGeneCensus>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceCancerGeneCensusCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceCancerGeneCensusCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

@@ -11,7 +11,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     query::{
@@ -21,7 +21,9 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "uniprot_variants";
+const SOURCE: Source = source!("uniprot_variants");
+/// The rows, with their joined columns. Also read by [`super::by_variant`].
+pub(super) const ROW_SQL: &str = include_str!("../../sql/evidence/uniprot_variants.sql");
 
 // ---- model ----
 
@@ -42,13 +44,13 @@ pub struct EvidenceUniprotVariants {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Reported protein: the `UniProt` accession of the target in the source.
-    target_from_source_id: Option<String>,
+    target_from_source_id: String,
     /// Identifier of the variant.
     variant_id: Option<String>,
     /// HGVS identifier of the variant.
@@ -62,14 +64,14 @@ pub struct EvidenceUniprotVariants {
     /// Label of the variant's most severe consequence.
     variant_consequence_label: Option<String>,
     /// Confidence of the disease/target relationship reported by `UniProt`.
-    confidence: Option<String>,
+    confidence: String,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
 }
 
 impl Table for EvidenceUniprotVariants {
     type Col = EvidenceUniprotVariantsCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/uniprot_variants.sql");
+    const NAME: &'static str = ROW_SQL;
     const TIE_BREAKER: &'static str = "id";
 }
 
@@ -118,7 +120,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceUniprotVariants>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceUniprotVariantsCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceUniprotVariantsCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

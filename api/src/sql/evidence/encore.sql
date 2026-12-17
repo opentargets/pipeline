@@ -22,5 +22,5 @@
     arraySum(r -> if(ifNull(r.isValidated, false), 1., 0.1), e.validationReadouts)
       AS validationLabAssessmentRank,
     e.releaseVersion AS releaseVersion
-  FROM evidence AS e
+  FROM evidence_encore_view AS e
 )

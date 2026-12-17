@@ -31,6 +31,6 @@
     e.confidence AS confidence,
     e.literature AS literature,
     e.cohortPhenotypes AS cohortPhenotypes
-  FROM evidence AS e
-  LEFT JOIN variants AS v ON v.variantId = ifNull(e.variantId, '')
+  FROM evidence_eva_view AS e
+  LEFT JOIN variant_view AS v ON v.variantId = ifNull(e.variantId, '')
 )

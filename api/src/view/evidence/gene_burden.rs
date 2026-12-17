@@ -9,9 +9,10 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
+    entity::evidence::{DirectionOnTarget, DirectionOnTrait},
     query::{
         paginate::Paged,
         sort::{Sort, SortDirection},
@@ -19,7 +20,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "gene_burden";
+const SOURCE: Source = source!("gene_burden");
 
 // ---- model ----
 
@@ -39,45 +40,43 @@ pub struct EvidenceGeneBurden {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Target ID in resource of origin.
-    target_from_source_id: Option<String>,
+    target_from_source_id: String,
     /// Release version of the source data.
     release_version: Option<String>,
     /// URLs of linked external resources.
     urls: Vec<String>,
     /// Gain or loss of function effect of the evidence on the target.
-    direction_on_target: Option<String>,
+    direction_on_target: DirectionOnTarget,
     /// Predicted direction of effect on the trait.
-    direction_on_trait: Option<String>,
+    direction_on_trait: Option<DirectionOnTrait>,
     /// Inheritance patterns.
     allelic_requirements: Vec<String>,
-    /// Identifier of the study generating the data.
-    study_id: Option<String>,
     /// Genetic origin of the population.
     ancestry: Option<String>,
     /// Identifier of the ancestry in the HANCESTRO ontology [bioregistry:hancestro].
     ancestry_id: Option<String>,
     /// Score provided by the datasource indicating the strength of the association.
-    resource_score: Option<f64>,
+    resource_score: f64,
     /// Identifier of the studied cohort.
     cohort_id: Option<String>,
     /// Identifier of the project that generated the data.
     project_id: Option<String>,
     /// Statistical method (model) used to calculate the association.
-    statistical_method: Option<String>,
+    statistical_method: String,
     /// Overview of the statistical method used to calculate the association.
-    statistical_method_overview: Option<String>,
+    statistical_method_overview: String,
     /// Number of cases in the case-control study.
     study_cases: Option<u32>,
     /// Number of cases that carry at least one allele of the qualifying variant.
     study_cases_with_qualifying_variants: Option<u32>,
     /// Sample size of the study.
-    study_sample_size: Option<u32>,
+    study_sample_size: u32,
     /// Size of effect captured as odds ratio.
     odds_ratio: Option<f64>,
     /// Lower value of the confidence interval for the odds ratio.
@@ -91,9 +90,9 @@ pub struct EvidenceGeneBurden {
     /// Upper value of the confidence interval for beta.
     beta_confidence_interval_upper: Option<f64>,
     /// Mantissa of the p-value.
-    p_value_mantissa: Option<f64>,
+    p_value_mantissa: f64,
     /// Exponent of the p-value.
-    p_value_exponent: Option<i32>,
+    p_value_exponent: i32,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
 }
@@ -156,7 +155,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceGeneBurden>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceGeneBurdenCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceGeneBurdenCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

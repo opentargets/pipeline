@@ -11,7 +11,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     query::{
@@ -21,7 +21,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "clingen";
+const SOURCE: Source = source!("clingen");
 
 // ---- model ----
 
@@ -41,13 +41,13 @@ pub struct EvidenceClinGen {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease/phenotype label from ClinGen.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Allelic requirements, e.g. AD (autosomal dominant) or AR (autosomal recessive).
     allelic_requirements: Vec<String>,
     /// ClinGen classification of the gene-disease validity, e.g. Definitive or Limited.
-    confidence: Option<String>,
+    confidence: String,
 }
 
 impl Table for EvidenceClinGen {
@@ -96,7 +96,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceClinGen>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceClinGenCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceClinGenCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

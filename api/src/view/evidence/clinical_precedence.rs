@@ -12,9 +12,13 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
+    entity::{
+        clinical_report::ClinicalStage,
+        evidence::{DirectionOnTarget, DirectionOnTrait},
+    },
     query::{
         paginate::Paged,
         sort::{Sort, SortDirection},
@@ -22,7 +26,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "clinical_precedence";
+const SOURCE: Source = source!("clinical_precedence");
 
 // ---- model ----
 
@@ -46,7 +50,7 @@ pub struct EvidenceClinicalPrecedence {
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Identifier of the drug or clinical candidate [bioregistry:chembl].
-    drug_id: Option<String>,
+    drug_id: String,
     /// Name of the drug or clinical candidate.
     drug_name: Option<String>,
     /// Identifiers of all the targets in the drug's mechanisms of action.
@@ -55,16 +59,16 @@ pub struct EvidenceClinicalPrecedence {
     drug_target_symbols: Vec<String>,
     /// Gain or loss of function effect of the evidence on the target resulting from genetic
     /// variants, pharmacological modulation, or other perturbations.
-    direction_on_target: Option<String>,
+    direction_on_target: Option<DirectionOnTarget>,
     /// Predicted direction of effect on the trait.
-    direction_on_trait: Option<String>,
+    direction_on_trait: DirectionOnTrait,
     /// Clinical stage of the drug-disease pair.
-    clinical_stage: Option<String>,
+    clinical_stage: ClinicalStage,
     #[allow(dead_code, reason = "read only to keep the column order")]
     #[graphql(skip)]
     clinical_stage_rank: u64,
     /// Identifier of the clinical report.
-    clinical_report_id: Option<String>,
+    clinical_report_id: String,
     /// Start date of study in a YYYY-MM-DD format.
     study_start_date: Option<String>,
 }
@@ -127,7 +131,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceClinicalPrecedence>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceClinicalPrecedenceCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceClinicalPrecedenceCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

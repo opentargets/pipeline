@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::{DiseaseCellLine, NameDescription},
@@ -23,7 +23,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "encore";
+const SOURCE: Source = source!("encore");
 
 // ---- model ----
 
@@ -47,35 +47,35 @@ pub struct EvidenceEncore {
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Role of the target in the screen: `Library`, `Anchor`, `Paralog` or `GIControl`.
-    target_role: Option<String>,
+    target_role: String,
     /// Symbol of the target's interaction partner in the gene pair, as reported by the source.
-    interacting_target_from_source_id: Option<String>,
+    interacting_target_from_source_id: String,
     /// Role of the interacting target in the screen: `Library`, `Anchor`, `Paralog` or
     /// `GIControl`.
-    interacting_target_role: Option<String>,
+    interacting_target_role: String,
     /// OTAR project code, e.g. `OTAR2062`.
-    project_id: Option<String>,
+    project_id: String,
     /// Cancer cell lines screened.
     disease_cell_lines: Vec<DiseaseCellLine>,
     /// Biomarkers of the cell lines.
     biomarker_list: Vec<NameDescription>,
     /// Log fold change of the cell count. Negative means an excess of cell death.
-    phenotypic_consequence_log_fold_change: Option<f64>,
+    phenotypic_consequence_log_fold_change: f64,
     /// P-value of the cell count log fold change.
-    phenotypic_consequence_p_value: Option<f64>,
+    phenotypic_consequence_p_value: f64,
     /// Z-normalised HSA score of the synergy between the gene pair.
-    genetic_interaction_score: Option<f64>,
+    genetic_interaction_score: f64,
     /// Type of the genetic interaction, e.g. `antagonistic`.
-    genetic_interaction_type: Option<String>,
+    genetic_interaction_type: String,
     /// Statistical method of the genetic interaction score, e.g. `HSA_Z`.
-    statistical_method: Option<String>,
+    statistical_method: String,
     /// Validation lab readouts of the gene pair. Empty if it wasn't screened.
     validation_readouts: Vec<EvidenceValidationReadout>,
     #[allow(dead_code, reason = "read only to keep the column order")]
     #[graphql(skip)]
     validation_lab_assessment_rank: f64,
     /// Release version of the ENCORE data.
-    release_version: Option<String>,
+    release_version: String,
 }
 
 /// A validation lab readout of an ENCORE gene pair.
@@ -83,13 +83,13 @@ pub struct EvidenceEncore {
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceValidationReadout {
     /// HSA value measured by the readout.
-    hsa_value: Option<f64>,
+    hsa_value: f64,
     /// Whether the readout validated the interaction.
-    is_validated: Option<bool>,
+    is_validated: bool,
     /// Readout method, e.g. `CTG`, `CellTox` or `Confluence`.
-    readout_method_name: Option<String>,
+    readout_method_name: String,
     /// Validation screen, e.g. `V2`.
-    screen: Option<String>,
+    screen: String,
 }
 
 impl Table for EvidenceEncore {
@@ -143,7 +143,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceEncore>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceEncoreCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceEncoreCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

@@ -2,8 +2,7 @@
 //! the disease.
 //!
 //! The table has no sort or search, so the view counts and pages straight from
-//! `evidence_by_disease_and_target` (always by score, highest first) and reads full `evidence`
-//! rows for the page only.
+//! the IMPC index table (always by score, highest first) and reads full rows for the page only.
 
 use std::collections::HashMap;
 
@@ -15,10 +14,10 @@ use clickhouse::Row;
 use derive_more::From;
 use serde::Deserialize;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
-    entity::evidence::LabelledElement,
+    entity::evidence::{DirectionOnTarget, DirectionOnTrait, LabelledElement},
     query::{
         paginate::Paged,
         sort::SortDirection,
@@ -26,7 +25,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "impc";
+const SOURCE: Source = source!("impc");
 
 // ---- model ----
 
@@ -46,23 +45,23 @@ pub struct EvidenceImpc {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Symbol of the target orthologue in the animal model.
-    target_in_model: Option<String>,
+    target_in_model: String,
     /// Gain or loss of function effect of the evidence on the target.
-    direction_on_target: Option<String>,
+    direction_on_target: DirectionOnTarget,
     /// Predicted direction of effect on the trait.
-    direction_on_trait: Option<String>,
+    direction_on_trait: DirectionOnTrait,
     /// Identifier of the animal model (e.g. an MGI model ID).
     biological_model_id: Option<String>,
     /// Genetic background of the animal model (e.g. a mouse strain).
-    biological_model_genetic_background: Option<String>,
+    biological_model_genetic_background: String,
     /// Allelic composition of the animal model.
-    biological_model_allelic_composition: Option<String>,
+    biological_model_allelic_composition: String,
     /// Phenotypes observed in the animal model.
     disease_model_associated_model_phenotypes: Vec<LabelledElement>,
     /// Human phenotypes of the disease that match the animal model's phenotypes.
@@ -71,16 +70,15 @@ pub struct EvidenceImpc {
 
 impl Table for EvidenceImpc {
     type Col = EvidenceImpcCol;
-    const NAME: &'static str = "evidence_by_disease_and_target";
+    const NAME: &'static str = SOURCE.index;
     const TIE_BREAKER: &'static str = "id";
     const ROW_SOURCE: Option<&'static str> = Some(include_str!("../../sql/evidence/impc.sql"));
 }
 
-// Columns of `evidence_by_disease_and_target`; the sort one is in the row source too.
+// Columns of `evidence_impc_by_disease_and_target_view`; the sort one is in the row source too.
 columns!(EvidenceImpcCol {
     Id           => "id"           : Str,
     Score        => "score"        : F64,
-    DatasourceId => "datasourceId" : Str,
     DiseaseId    => "diseaseId"    : Str,
     TargetId     => "targetId"     : Str,
 });
@@ -101,12 +99,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceImpc>> {
         use EvidenceImpcCol as C;
         Ok(PageSpec {
-            filters: self.scope.index_filters(
-                C::DatasourceId,
-                C::DiseaseId,
-                C::TargetId,
-                DATASOURCE,
-            )?,
+            filters: self.scope.index_filters(C::DiseaseId, C::TargetId)?,
             // Not exposed: always by score, highest first. `TIE_BREAKER` follows.
             order_by: OrderBy::each(&[C::Score], SortDirection::Descending),
             offset: u64::from(self.index) * u64::from(self.size),

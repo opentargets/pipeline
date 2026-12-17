@@ -2,9 +2,9 @@
 //! disease.
 //!
 //! The table only sorts by score and has no search, so the view counts and pages straight from
-//! `evidence_by_disease_and_target` and reads full rows (`evidence` + `variants`) for the page
-//! only. Big scopes (TTN + nervous system disorder, 72k rows) stay well under a second; the
-//! generic shape read every candidate row twice and took 10s.
+//! the EVA index table and reads full rows (with the variant) for the page only. Big scopes (TTN +
+//! nervous system disorder, 72k rows) stay well under a second; the generic shape read every
+//! candidate row twice and took 10s.
 
 use std::collections::HashMap;
 
@@ -16,10 +16,13 @@ use clickhouse::Row;
 use derive_more::From;
 use serde::Deserialize;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
-    entity::variant::Chromosome,
+    entity::{
+        evidence::{DirectionOnTarget, DirectionOnTrait},
+        variant::Chromosome,
+    },
     query::{
         paginate::Paged,
         sort::{Sort, SortDirection},
@@ -27,7 +30,9 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "eva";
+const SOURCE: Source = source!("eva");
+/// The rows, with their joined columns. Also read by [`super::by_variant`].
+pub(super) const ROW_SQL: &str = include_str!("../../sql/evidence/eva.sql");
 
 // ---- model ----
 
@@ -47,7 +52,7 @@ pub struct EvidenceEva {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Identifier of the variant, as `chromosome_position_ref_alt`.
@@ -65,15 +70,15 @@ pub struct EvidenceEva {
     /// dbSNP rsID of the variant.
     variant_rs_id: Option<String>,
     /// `ClinVar` record (RCV) identifier.
-    study_id: Option<String>,
+    study_id: String,
     /// Sequence Ontology identifier of the variant's functional consequence.
-    variant_functional_consequence_id: Option<String>,
+    variant_functional_consequence_id: String,
     /// Sequence Ontology label of the variant's functional consequence.
     variant_functional_consequence_label: Option<String>,
     /// Gain or loss of function effect of the evidence on the target.
-    direction_on_target: Option<String>,
+    direction_on_target: Option<DirectionOnTarget>,
     /// Predicted direction of effect on the trait.
-    direction_on_trait: Option<String>,
+    direction_on_trait: Option<DirectionOnTrait>,
     /// Clinical significances of the variant.
     clinical_significances: Vec<String>,
     /// Inheritance patterns.
@@ -81,7 +86,7 @@ pub struct EvidenceEva {
     /// Origins of the variant allele.
     allele_origins: Vec<String>,
     /// `ClinVar` review status.
-    confidence: Option<String>,
+    confidence: String,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
     /// Phenotypes of the cohort, from the source.
@@ -90,16 +95,15 @@ pub struct EvidenceEva {
 
 impl Table for EvidenceEva {
     type Col = EvidenceEvaCol;
-    const NAME: &'static str = "evidence_by_disease_and_target";
+    const NAME: &'static str = SOURCE.index;
     const TIE_BREAKER: &'static str = "id";
-    const ROW_SOURCE: Option<&'static str> = Some(include_str!("../../sql/evidence/eva.sql"));
+    const ROW_SOURCE: Option<&'static str> = Some(ROW_SQL);
 }
 
-// Columns of `evidence_by_disease_and_target`; the sort ones are in the row source too.
+// Columns of `evidence_eva_by_disease_and_target_view`; the sort ones are in the row source too.
 columns!(EvidenceEvaCol {
     Id           => "id"           : Str,
     Score        => "score"        : F64,
-    DatasourceId => "datasourceId" : Str,
     DiseaseId    => "diseaseId"    : Str,
     TargetId     => "targetId"     : Str,
 });
@@ -128,12 +132,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceEva>> {
         use EvidenceEvaCol as C;
         Ok(PageSpec {
-            filters: self.scope.index_filters(
-                C::DatasourceId,
-                C::DiseaseId,
-                C::TargetId,
-                DATASOURCE,
-            )?,
+            filters: self.scope.index_filters(C::DiseaseId, C::TargetId)?,
             order_by: self
                 .sort
                 .iter()

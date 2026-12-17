@@ -11,9 +11,10 @@ use async_graphql::{Context, Error, Object, Result};
 use crate::query::{
     paginate::{Page, Paged, page_complexity},
     sort::{Sort, UniqueSortKeys},
-    sql::{Column, Filter, Op, Value},
+    sql::{Column, Filter, Value},
 };
 
+pub mod by_variant;
 pub mod cancer_biomarkers;
 pub mod cancer_gene_census;
 pub mod clingen;
@@ -41,16 +42,38 @@ pub mod reactome;
 pub mod uniprot_literature;
 pub mod uniprot_variants;
 
-/// Evidence ids for the scope's targets and diseases, read from the index table so `evidence` is
-/// looked up by key. Binds: datasource, disease ids (expanded to their ontology descendants),
-/// target ids.
-const INDIRECT_EVIDENCE_IDS: &str = "SELECT id FROM evidence_by_disease_and_target \
-     WHERE datasourceId = ? \
-     AND diseaseId IN (SELECT arrayJoin(arrayConcat(descendants, [id])) FROM disease_view WHERE id IN ?) \
-     AND targetId IN ?";
-/// As [`INDIRECT_EVIDENCE_IDS`], for the given diseases only.
-const DIRECT_EVIDENCE_IDS: &str = "SELECT id FROM evidence_by_disease_and_target \
-     WHERE datasourceId = ? AND diseaseId IN ? AND targetId IN ?";
+/// One datasource's pos tables: its rows and its `(diseaseId, targetId, score)` index.
+pub struct Source {
+    /// `evidence_<source>_by_disease_and_target_view`.
+    pub index: &'static str,
+    /// Ids for the scope's targets and diseases, expanded to their ontology descendants. Binds:
+    /// disease ids, target ids.
+    indirect_ids: &'static str,
+    /// As `indirect_ids`, for the given diseases only.
+    direct_ids: &'static str,
+}
+
+/// The [`Source`] of pos's `evidence_<source>_*` tables.
+macro_rules! source {
+    ($name:literal) => {
+        $crate::view::evidence::Source {
+            index: concat!("evidence_", $name, "_by_disease_and_target_view"),
+            indirect_ids: concat!(
+                "SELECT id FROM evidence_",
+                $name,
+                "_by_disease_and_target_view WHERE diseaseId IN \
+                 (SELECT arrayJoin(arrayConcat(descendants, [id])) FROM disease_view WHERE id IN ?) \
+                 AND targetId IN ?"
+            ),
+            direct_ids: concat!(
+                "SELECT id FROM evidence_",
+                $name,
+                "_by_disease_and_target_view WHERE diseaseId IN ? AND targetId IN ?"
+            ),
+        }
+    };
+}
+pub(crate) use source;
 
 /// The diseases plus their ontology descendants. Bind: disease ids.
 const DISEASES_AND_DESCENDANTS: &str =
@@ -89,25 +112,20 @@ impl EvidenceScope {
     #[must_use]
     pub fn is_empty(&self) -> bool { self.efo_ids.is_empty() || self.ensembl_ids.is_empty() }
 
-    /// `id_col IN (...)` keeping only `datasource`'s evidence for this scope.
+    /// `id_col IN (...)` keeping only `source`'s evidence for this scope.
     ///
     /// # Errors
     /// Never in practice; the subqueries and their binds are fixed here.
-    pub fn candidate_filter<C: Column>(
-        &self,
-        id_col: C,
-        datasource: &'static str,
-    ) -> Result<Filter<C>> {
+    pub fn candidate_filter<C: Column>(&self, id_col: C, source: &Source) -> Result<Filter<C>> {
         let subquery = if self.enable_indirect {
-            INDIRECT_EVIDENCE_IDS
+            source.indirect_ids
         } else {
-            DIRECT_EVIDENCE_IDS
+            source.direct_ids
         };
         Filter::in_subquery(
             id_col,
             subquery,
             vec![
-                Value::Str(datasource.to_owned()),
                 Value::StrArray(self.efo_ids.clone()),
                 Value::StrArray(self.ensembl_ids.clone()),
             ],
@@ -115,17 +133,15 @@ impl EvidenceScope {
         .map_err(Error::new)
     }
 
-    /// Filters keeping only `datasource`'s evidence for this scope, for a view whose source is
-    /// `evidence_by_disease_and_target` itself, so ClickHouse reads it by its sorting key.
+    /// Filters keeping only this scope's evidence, for a view whose source is a datasource's
+    /// index table itself, so ClickHouse reads it by its sorting key.
     ///
     /// # Errors
     /// If a column isn't `Str`.
     pub fn index_filters<C: Column>(
         &self,
-        datasource_col: C,
         disease_col: C,
         target_col: C,
-        datasource: &'static str,
     ) -> Result<Vec<Filter<C>>> {
         let disease = if self.enable_indirect {
             Filter::in_subquery(
@@ -137,8 +153,6 @@ impl EvidenceScope {
             Filter::in_str(disease_col, self.efo_ids.clone())
         };
         Ok(vec![
-            Filter::new(datasource_col, Op::Eq, Value::Str(datasource.to_owned()))
-                .map_err(Error::new)?,
             disease.map_err(Error::new)?,
             Filter::in_str(target_col, self.ensembl_ids.clone()).map_err(Error::new)?,
         ])
@@ -703,18 +717,23 @@ mod tests {
     }
 
     #[test]
-    fn both_subqueries_take_three_binds() {
+    fn both_subqueries_take_two_binds() {
+        const SOURCE: Source = source!("clinical_precedence");
+        assert_eq!(
+            SOURCE.index,
+            "evidence_clinical_precedence_by_disease_and_target_view"
+        );
         for indirect in [true, false] {
             let scope = EvidenceScope::new(vec!["d".into()], vec!["t".into()], indirect);
-            assert!(scope.candidate_filter(Id, "clinical_precedence").is_ok());
+            assert!(scope.candidate_filter(Id, &SOURCE).is_ok());
         }
     }
 
     #[test]
-    fn index_filters_are_datasource_disease_target() {
+    fn index_filters_are_disease_target() {
         for indirect in [true, false] {
             let scope = EvidenceScope::new(vec!["d".into()], vec!["t".into()], indirect);
-            assert_eq!(scope.index_filters(Id, Id, Id, "eva").unwrap().len(), 3);
+            assert_eq!(scope.index_filters(Id, Id).unwrap().len(), 2);
         }
     }
 

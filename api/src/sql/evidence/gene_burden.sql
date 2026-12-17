@@ -13,7 +13,6 @@
     e.directionOnTarget AS directionOnTarget,
     e.directionOnTrait AS directionOnTrait,
     e.allelicRequirements AS allelicRequirements,
-    e.studyId AS studyId,
     e.ancestry AS ancestry,
     e.ancestryId AS ancestryId,
     e.resourceScore AS resourceScore,
@@ -33,5 +32,5 @@
     e.pValueMantissa AS pValueMantissa,
     e.pValueExponent AS pValueExponent,
     e.literature AS literature
-  FROM evidence AS e
+  FROM evidence_gene_burden_view AS e
 )

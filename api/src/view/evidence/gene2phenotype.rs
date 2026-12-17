@@ -11,9 +11,10 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
+    entity::evidence::{DirectionOnTarget, DirectionOnTrait},
     query::{
         paginate::Paged,
         sort::{Sort, SortDirection},
@@ -21,7 +22,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "gene2phenotype";
+const SOURCE: Source = source!("gene2phenotype");
 
 // ---- model ----
 
@@ -41,27 +42,27 @@ pub struct EvidenceGene2Phenotype {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Target ID in resource of origin.
-    target_from_source_id: Option<String>,
+    target_from_source_id: String,
     /// Sequence Ontology identifier of the functional consequence.
     variant_functional_consequence_id: Option<String>,
     /// Sequence Ontology label of the functional consequence.
     variant_functional_consequence_label: Option<String>,
     /// Gain or loss of function effect of the evidence on the target.
-    direction_on_target: Option<String>,
+    direction_on_target: Option<DirectionOnTarget>,
     /// Predicted direction of effect on the trait.
-    direction_on_trait: Option<String>,
+    direction_on_trait: DirectionOnTrait,
     /// Inheritance patterns.
     allelic_requirements: Vec<String>,
     /// Gene2Phenotype panels the relationship is curated in, e.g. `DD; Ear`.
-    study_id: Option<String>,
+    study_id: String,
     /// Gene2Phenotype confidence category: limited, moderate, strong or definitive.
-    confidence: Option<String>,
+    confidence: String,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
 }
@@ -115,7 +116,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceGene2Phenotype>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceGene2PhenotypeCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceGene2PhenotypeCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

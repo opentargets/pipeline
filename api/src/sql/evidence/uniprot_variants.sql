@@ -27,6 +27,6 @@
     ) AS variantConsequenceLabel,
     e.confidence AS confidence,
     e.literature AS literature
-  FROM evidence AS e
-  LEFT JOIN variants AS v ON v.variantId = ifNull(e.variantId, '')
+  FROM evidence_uniprot_variants_view AS e
+  LEFT JOIN variant_view AS v ON v.variantId = ifNull(e.variantId, '')
 )

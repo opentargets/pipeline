@@ -44,11 +44,11 @@
     e.literature AS literature,
     e.urls AS urls
   FROM
-    evidence AS e
+    evidence_cancer_biomarkers_view AS e
     LEFT JOIN drug_view AS d ON d.id = ifNull(e.drugId, '')
-    LEFT JOIN gene_ontology AS gor ON gor.id = replaceOne(ifNull(e.drugResponse, ''), '_', ':')
-    LEFT JOIN gene_ontology AS go1
+    LEFT JOIN go_view AS gor ON gor.id = replaceOne(ifNull(e.drugResponse, ''), '_', ':')
+    LEFT JOIN go_view AS go1
       ON go1.id = replaceOne(ifNull(e.biomarkers.geneExpression[1].id, ''), '_', ':')
-    LEFT JOIN gene_ontology AS go2
+    LEFT JOIN go_view AS go2
       ON go2.id = replaceOne(ifNull(e.biomarkers.geneExpression[2].id, ''), '_', ':')
 )

@@ -1100,6 +1100,87 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
         isDirectTarget
       }
     }
+    evidenceViews {
+      eva {
+        count
+        rows {
+          id
+          score
+          diseaseId
+          diseaseName
+          diseaseFromSource
+          targetId
+          variantId
+          variantChromosome
+          variantPosition
+          variantReferenceAllele
+          variantAlternateAllele
+          variantHgvsId
+          variantRsId
+          studyId
+          variantFunctionalConsequenceId
+          variantFunctionalConsequenceLabel
+          directionOnTarget
+          directionOnTrait
+          clinicalSignificances
+          allelicRequirements
+          alleleOrigins
+          confidence
+          literature
+          cohortPhenotypes
+        }
+      }
+      evaSomatic {
+        count
+        rows {
+          id
+          score
+          diseaseId
+          diseaseName
+          diseaseFromSource
+          targetId
+          variantId
+          variantChromosome
+          variantPosition
+          variantReferenceAllele
+          variantAlternateAllele
+          variantHgvsId
+          variantRsId
+          studyId
+          variantFunctionalConsequenceId
+          variantFunctionalConsequenceLabel
+          directionOnTarget
+          directionOnTrait
+          clinicalSignificances
+          allelicRequirements
+          alleleOrigins
+          confidence
+          literature
+          cohortPhenotypes
+        }
+      }
+      uniprotVariants {
+        count
+        rows {
+          id
+          score
+          diseaseId
+          diseaseName
+          diseaseFromSource
+          targetId
+          targetApprovedSymbol
+          targetFromSourceId
+          variantId
+          variantHgvsId
+          variantRsId
+          variantAminoAcidChange
+          variantConsequenceId
+          variantConsequenceLabel
+          confidence
+          literature
+        }
+      }
+    }
   }
   variants(variantIds: [$variant]) {
     count

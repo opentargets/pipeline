@@ -13,9 +13,7 @@ use serde_repr::{Deserialize_repr, Serialize_repr};
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{
-        association::Datasource,
         credible_set, enhancer_to_gene,
-        evidence::{Evidence, EvidenceVariantKey, load_evidences_by_variant},
         pharmacogenomics::{
             Pharmacogenomics, Search as PharmacogenomicsSearch,
             SortField as PharmacogenomicsSortField, load_pharmacogenomics,
@@ -35,7 +33,10 @@ use crate::{
         paginate::{Page, Paged, capped_page_complexity, page_complexity},
         sort::{Nulls, Sort, SortDirection, SortKey, Term, UniqueSortKeys},
     },
-    view::{variant_credible_sets as vcs, variant_transcript_consequences as vtc},
+    view::{
+        evidence::by_variant::VariantEvidenceViews, variant_credible_sets as vcs,
+        variant_transcript_consequences as vtc,
+    },
 };
 
 // ---- models ----
@@ -569,27 +570,9 @@ impl Variant {
         load_pharmacogenomics(ctx, &self.pharmacogenomics_ids, sort, search, page).await
     }
 
-    /// Target-disease evidence from all data sources where this variant supports the association.
-    /// Evidence entries report associations between targets (genes or proteins) and diseases or
-    /// phenotypes, scored according to confidence in the association.
-    async fn evidences(
-        &self,
-        ctx: &Context<'_>,
-        #[graphql(
-            default,
-            desc = "A list of datasources to narrow down the selection of evidences."
-        )]
-        datasource_ids: Vec<Datasource>,
-        #[graphql(default, desc = "Pagination for the evidence.")] page: Page,
-    ) -> async_graphql::Result<Paged<Evidence>> {
-        let all = load_evidences_by_variant(
-            ctx,
-            EvidenceVariantKey {
-                variant_id: self.variant_id.clone(),
-                datasource_ids,
-            },
-        )
-        .await?;
-        Ok(all.query().paginate(page))
+    /// Target-disease evidence supported by this variant, one paged field per datasource that
+    /// has variant evidence.
+    async fn evidence_views(&self) -> VariantEvidenceViews {
+        VariantEvidenceViews::new(self.variant_id.clone())
     }
 }

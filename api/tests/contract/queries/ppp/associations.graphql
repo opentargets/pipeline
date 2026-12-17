@@ -80,7 +80,7 @@ query ContractAssociations($target: String!, $disease: String!) {
         yearlyEvidenceCount
       }
     }
-    associationTimeSeries_aggregationTypes: associationTimeSeries(efoId: $disease, isDirect: true, aggregationTypes: [overall, datasourceId]) {
+    associationTimeSeries_aggregationTypes: associationTimeSeries(efoId: $disease, isDirect: true, aggregationTypes: [overall, datasourceId, datatypeId]) {
       count
       rows {
         diseaseId
@@ -192,7 +192,7 @@ query ContractAssociations($target: String!, $disease: String!) {
         yearlyEvidenceCount
       }
     }
-    associationTimeSeries_aggregationTypes: associationTimeSeries(ensemblId: $target, isDirect: true, aggregationTypes: [overall, datasourceId]) {
+    associationTimeSeries_aggregationTypes: associationTimeSeries(ensemblId: $target, isDirect: true, aggregationTypes: [overall, datasourceId, datatypeId]) {
       count
       rows {
         diseaseId

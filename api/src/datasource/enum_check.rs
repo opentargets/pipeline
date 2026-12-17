@@ -9,11 +9,15 @@
 
 use strum::IntoEnumIterator;
 
+#[cfg(feature = "product-ppp")]
+use crate::entity::association_timeseries_ppp::AggregationType;
 use crate::entity::{
+    association::{Datasource, Datatype},
     clinical_report::ClinicalStage,
     disease_hpo::{HpoAspect, HpoEvidenceCode, HpoResource, HpoSex},
     drug::DrugType,
     drug_warning::DrugWarningType,
+    evidence::{DirectionOnTarget, DirectionOnTrait, EuropePmcSection},
     mechanisms_of_action::{MechanismActionType, MechanismCuration, MechanismTargetType},
     target::{
         ConstraintType, GoAspect, GoEvidenceCode, HomologyType, SafetyStudyType,
@@ -65,6 +69,24 @@ macro_rules! chromosome {
             expr: $expr,
         }
     };
+}
+
+fn datasources() -> Vec<(String, i16)> {
+    #[cfg_attr(feature = "product-ppp", expect(unused_mut, reason = "Platform adds the PPP tail"))]
+    let mut values: Vec<(String, i16)> = Datasource::iter()
+        .map(|d| (<&'static str>::from(d).to_owned(), d as i16))
+        .collect();
+    // Platform's pos keeps the PPP-only datasources in its `Enum8`; its data never holds them.
+    #[cfg(not(feature = "product-ppp"))]
+    values.extend(
+        [
+            ("encore", 21),
+            ("ot_crispr", 22),
+            ("ot_crispr_validation", 23),
+        ]
+        .map(|(name, number)| (name.to_owned(), number)),
+    );
+    values
 }
 
 /// Every (Rust enum, view expression) pair the API decodes.
@@ -133,6 +155,53 @@ pub fn bindings() -> Vec<EnumBinding> {
             HpoResource,
             "disease_phenotype_by_disease_view",
             "phenotypes.evidence.resource"
+        ),
+        EnumBinding {
+            rust: "Datasource",
+            variants: datasources,
+            table: "evidence_crispr_screen_view",
+            expr: "datasourceId",
+        },
+        binding!(Datatype, "evidence_crispr_screen_view", "datatypeId"),
+        EnumBinding {
+            rust: "Datasource",
+            variants: datasources,
+            table: "association_otf_disease_view",
+            expr: "datasourceId",
+        },
+        binding!(Datatype, "association_otf_disease_view", "datatypeId"),
+        EnumBinding {
+            rust: "Datasource",
+            variants: datasources,
+            table: "association_otf_target_view",
+            expr: "datasourceId",
+        },
+        binding!(Datatype, "association_otf_target_view", "datatypeId"),
+        #[cfg(feature = "product-ppp")]
+        binding!(
+            AggregationType,
+            "association_timeseries_view",
+            "aggregationType"
+        ),
+        binding!(
+            ClinicalStage,
+            "evidence_clinical_precedence_view",
+            "clinicalStage"
+        ),
+        binding!(
+            DirectionOnTarget,
+            "evidence_gene_burden_view",
+            "directionOnTarget"
+        ),
+        binding!(
+            DirectionOnTrait,
+            "evidence_gene_burden_view",
+            "directionOnTrait"
+        ),
+        binding!(
+            EuropePmcSection,
+            "evidence_europepmc_view",
+            "textMiningSentences.section"
         ),
     ]
 }

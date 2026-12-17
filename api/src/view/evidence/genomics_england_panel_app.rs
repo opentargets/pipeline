@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     query::{
@@ -22,7 +22,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "genomics_england";
+const SOURCE: Source = source!("genomics_england");
 
 // ---- model ----
 
@@ -48,11 +48,11 @@ pub struct EvidenceGenomicsEnglandPanelApp {
     /// Allelic requirements of the gene-disease relationship.
     allelic_requirements: Vec<String>,
     /// Identifier of the Genomics England panel, used to link to `PanelApp`.
-    panel_id: Option<String>,
+    panel_id: String,
     /// Name of the Genomics England panel.
-    panel_name: Option<String>,
+    panel_name: String,
     /// `PanelApp` gene rating: green, amber or red.
-    confidence: Option<String>,
+    confidence: String,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
     #[allow(dead_code, reason = "read only to keep the column order")]
@@ -113,7 +113,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceGenomicsEnglandPanelApp>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceGenomicsEnglandPanelAppCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceGenomicsEnglandPanelAppCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

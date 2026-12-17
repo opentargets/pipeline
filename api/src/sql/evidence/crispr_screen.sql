@@ -21,5 +21,5 @@
     e.phenotypicConsequenceScore AS phenotypicConsequenceScore,
     e.resourceScore AS resourceScore,
     e.literature AS literature
-  FROM evidence AS e
+  FROM evidence_crispr_screen_view AS e
 )

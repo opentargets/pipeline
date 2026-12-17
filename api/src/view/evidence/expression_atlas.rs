@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     query::{
@@ -22,7 +22,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "expression_atlas";
+const SOURCE: Source = source!("expression_atlas");
 
 // ---- model ----
 
@@ -41,26 +41,24 @@ pub struct EvidenceExpressionAtlas {
     disease_id: String,
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
-    /// Disease label from the original source.
-    disease_from_source: Option<String>,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Identifier of the Expression Atlas experiment.
-    study_id: Option<String>,
+    study_id: String,
     /// Description of the experiment.
-    study_overview: Option<String>,
+    study_overview: String,
     /// Experiment details: the conditions compared, e.g. `'disease' vs 'normal' in 'tissue'`.
-    contrast: Option<String>,
+    contrast: String,
     /// Experiment confidence: low, medium or high.
-    confidence: Option<String>,
+    confidence: String,
     /// Log2 fold change of the target's expression between the compared conditions.
-    log2_fold_change_value: Option<f64>,
+    log2_fold_change_value: f64,
     /// Percentile rank of the fold change among the experiment's genes.
-    log2_fold_change_percentile_rank: Option<i32>,
+    log2_fold_change_percentile_rank: u32,
     /// P-value of the differential expression.
-    resource_score: Option<f64>,
+    resource_score: f64,
 }
 
 impl Table for EvidenceExpressionAtlas {
@@ -113,7 +111,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceExpressionAtlas>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceExpressionAtlasCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceExpressionAtlasCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

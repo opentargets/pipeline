@@ -13,5 +13,5 @@
     e.literature AS literature,
     -- Ascending rating order, so `DESC` puts green first. Unknown and NULL ratings get 0.
     toUInt64(indexOf(['red', 'amber', 'green'], ifNull(e.confidence, ''))) AS confidenceRank
-  FROM evidence AS e
+  FROM evidence_genomics_england_view AS e
 )

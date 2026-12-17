@@ -59,24 +59,6 @@ type AlleleFrequency {
 }
 
 """
-Assays used in the study.
-"""
-type Assay {
-	"""
-	Description of the assay.
-	"""
-	description: String
-	"""
-	Indicates if the assay was positive or negative for the target.
-	"""
-	isHit: Boolean
-	"""
-	Short name of the assay.
-	"""
-	shortName: String
-}
-
-"""
 Sort types. Contain the sort field and direction.
 """
 input AssociationSort {
@@ -220,28 +202,6 @@ type BiologicalModels {
 	References related to the mouse model [bioregistry:pubmed].
 	"""
 	literature: [String!]!
-}
-
-type BiomarkerGeneExpression {
-	"""
-	Raw gene expression annotation from the source.
-	"""
-	name: String
-	id: GeneOntology
-}
-
-"""
-List of biomarkers.
-"""
-type Biomarkers {
-	"""
-	List of gene expression altering biomarkers.
-	"""
-	geneExpression: [BiomarkerGeneExpression!]!
-	"""
-	List of genetic variation biomarkers.
-	"""
-	geneticVariation: [GeneticVariation!]!
 }
 
 """
@@ -1560,6 +1520,10 @@ enum CredibleSetVariantsSortField {
 
 """
 Represents a datasource for association scoring.
+
+Decoded by pos's `Enum8` number, serialised by name (for SQL binds), and parsed by name with
+`FromStr`. The discriminants are the `Enum8` numbers; the variants keep their own order, which
+is the order associations list them in.
 """
 enum Datasource {
 	"""
@@ -1720,6 +1684,23 @@ input DatasourcePolicyOverride {
 }
 
 """
+Datatype, a group of datasources.
+"""
+enum Datatype {
+	affected_pathway
+	animal_model
+	clinical
+	genetic_association
+	genetic_literature
+	known_drug
+	literature
+	ot_partner
+	ot_validation_lab
+	rna_expression
+	somatic_mutation
+}
+
+"""
 Cross-references for the variant in different databases.
 """
 type DbXref {
@@ -1754,6 +1735,34 @@ The result of a paginated query, containing the total number of items and the it
 type DepMapEssentialityPage {
 	count: Int!
 	rows: [DepMapEssentiality!]!
+}
+
+"""
+Whether the evidence's effect on the target is a gain or a loss of function.
+"""
+enum DirectionOnTarget {
+	"""
+	Gain of function.
+	"""
+	GoF
+	"""
+	Loss of function.
+	"""
+	LoF
+}
+
+"""
+Whether the evidence protects from the trait or raises its risk.
+"""
+enum DirectionOnTrait {
+	"""
+	Protective.
+	"""
+	protect
+	"""
+	Raises the risk.
+	"""
+	risk
 }
 
 """
@@ -1880,20 +1889,6 @@ type Disease {
 		"""
 		page: Page! = {index: 0, size: 10}
 	): TargetAssociationPage!
-	evidences(
-		"""
-		A list of target ids to filter evidences on.
-		"""
-		ensemblIds: [String!]!,
-		"""
-		A list of datasources to narrow down the selection of evidences.
-		"""
-		datasourceIds: [Datasource!]! = [],
-		"""
-		Pagination for the evidence.
-		"""
-		page: Page! = {index: 0, size: 10}
-	): EvidencePage!
 	"""
 	Sorted, searched and paged evidence tables for this disease and the given targets, one
 	field per datasource.
@@ -2007,19 +2002,19 @@ type DiseaseCellLine {
 	"""
 	Cell type identifier in cell ontology or in cell model database.
 	"""
-	id: String
+	id: String!
 	"""
 	Name of the cell model.
 	"""
-	name: String
+	name: String!
 	"""
 	Name of the tissue from which the cells were sampled.
 	"""
-	tissue: String
+	tissue: String!
 	"""
 	Anatomical identifier of the sampled organ/tissue [bioregistry:uberon].
 	"""
-	tissueId: String
+	tissueId: String!
 }
 
 """
@@ -2772,414 +2767,21 @@ enum EntityType {
 	variant
 }
 
-type Evidence {
-	"""
-	Identifer of the disease/target evidence.
-	"""
-	id: String!
-	"""
-	Origin of the variant allele.
-	"""
-	alleleOrigins: [String!]!
-	"""
-	Inheritance patterns.
-	"""
-	allelicRequirements: [String!]!
-	"""
-	Genetic origin of a population.
-	"""
-	ancestry: String
-	"""
-	Identifier of the ancestry in the HANCESTRO ontology [bioregistry:hancestro].
-	"""
-	ancestryId: String
-	"""
-	Assays used in the study.
-	"""
-	assays: [Assay!]!
-	"""
-	Short name of the assay.
-	"""
-	assessments: [String!]!
-	"""
-	Effect size of numeric traits.
-	"""
-	beta: Float
-	"""
-	Lower value of the confidence interval.
-	"""
-	betaConfidenceIntervalLower: Float
-	"""
-	Upper value of the confidence interval.
-	"""
-	betaConfidenceIntervalUpper: Float
-	"""
-	Allelic composition of the model organism.
-	"""
-	biologicalModelAllelicComposition: String
-	"""
-	Genetic background of the model organism.
-	"""
-	biologicalModelGeneticBackground: String
-	"""
-	Identifier of the biological model (eg. in MGI).
-	"""
-	biologicalModelId: String
-	"""
-	List of biomarkers associated with the biological model.
-	"""
-	biomarkerList: [NameDescription!]!
-	"""
-	Altered characteristics that influences the disease process.
-	"""
-	biomarkerName: String
-	"""
-	List of biomarkers.
-	"""
-	biomarkers: Biomarkers!
-	"""
-	Identifier of the referenced biological material.
-	"""
-	biosamplesFromSource: [String!]!
-	"""
-	Background of the derived cell lines.
-	"""
-	cellLineBackground: String
-	"""
-	The studied cell type. Preferably the cell line ontology label.
-	"""
-	cellType: String
-	"""
-	Identifier of the clinical report.
-	"""
-	clinicalReportId: String
-	"""
-	Standard terms to define clinical significance.
-	"""
-	clinicalSignificances: [String!]!
-	"""
-	Clinical stage of the drug-disease pair.
-	"""
-	clinicalStage: String
-	"""
-	Description of the studied cohort.
-	"""
-	cohortDescription: String
-	"""
-	Identifier of the studied cohort
-	"""
-	cohortId: String
-	"""
-	Clinical features/phenotypes observed in studied individuals.
-	"""
-	cohortPhenotypes: [String!]!
-	"""
-	Short name of the studied cohort.
-	"""
-	cohortShortName: String
-	"""
-	Confidence qualifier on the reported evidence.
-	"""
-	confidence: String
-	"""
-	Experiment contrast.
-	"""
-	contrast: String
-	"""
-	Applied screening library in the CRISPR/Cas9 project.
-	"""
-	crisprScreenLibrary: String
-	"""
-	Identifer of the evidence source.
-	"""
-	datasourceId: String!
-	"""
-	Datatype of the evidence.
-	"""
-	datatypeId: String!
-	"""
-	Gain or loss of function effect of the evidence on the target resulting from genetic
-	variants, pharmacological modulation, or other perturbations.
-	"""
-	directionOnTarget: String
-	"""
-	Predicted direction of effect on the trait.
-	"""
-	directionOnTrait: String
-	"""
-	Cancer cell lines used to generate evidence.
-	"""
-	diseaseCellLines: [DiseaseCellLine!]!
-	"""
-	Disease label from the original source.
-	"""
-	diseaseFromSource: String
-	"""
-	Disease identifier from the original source.
-	"""
-	diseaseFromSourceId: String
-	"""
-	Mapped Open Targets disease identifier.
-	"""
-	diseaseFromSourceMappedId: String
-	"""
-	Human phenotypes equivalent to those observed in animal models.
-	"""
-	diseaseModelAssociatedHumanPhenotypes: [LabelledElement!]!
-	"""
-	Phenotypes observed in genetically modified animal models.
-	"""
-	diseaseModelAssociatedModelPhenotypes: [LabelledElement!]!
-	"""
-	Drug name/family in resource of origin.
-	"""
-	drugFromSource: String
-	"""
-	Earliest data for the evidence.
-	"""
-	evidenceDate: String
-	"""
-	Description of the interaction between the two genes.
-	"""
-	geneticInteractionType: String
-	"""
-	The strength of the genetic interaction. Directionality is captured as well: antagonistics
-	< 0 < cooperative.
-	"""
-	geneticInteractionScore: Float
-	"""
-	Identifer of the interacting target.
-	"""
-	interactingTargetFromSourceId: String
-	"""
-	Role of a target in the genetic interaction test.
-	"""
-	interactingTargetRole: String
-	"""
-	List of PubMed or preprint reference identifiers.
-	"""
-	literature: [String!]!
-	"""
-	Percentile of top differentially regulated genes (transcripts) within experiment.
-	"""
-	log2FoldChangePercentileRank: Int
-	"""
-	Samples with a given mutation tested.
-	"""
-	mutatedSamples: [EvidenceVariation!]!
-	"""
-	Size of effect captured as odds ratio.
-	"""
-	oddsRatio: Float
-	"""
-	Lower value of the confidence interval for odds ratio.
-	"""
-	oddsRatioConfidenceIntervalLower: Float
-	"""
-	Upper value of the confidence interval for odds ratio.
-	"""
-	oddsRatioConfidenceIntervalUpper: Float
-	"""
-	Exponent of the p-value.
-	"""
-	pValueExponent: Int
-	"""
-	Mantissa of the p-value.
-	"""
-	pValueMantissa: Float
-	"""
-	List of pooled pathways.
-	"""
-	pathways: [Pathway!]!
-	"""
-	Log 2 fold change of the cell survival.
-	"""
-	phenotypicConsequenceLogFoldChange: Float
-	"""
-	P-value of the the cell survival test.
-	"""
-	phenotypicConsequencePValue: Float
-	"""
-	Score of the phenotypic consequence of the target perturbation in the CRISPR screen.
-	"""
-	phenotypicConsequenceScore: Float
-	"""
-	If a given target was found to be a hit in the primary project.
-	"""
-	primaryProjectHit: Boolean
-	"""
-	Open Targets project identifier of the primary project.
-	"""
-	primaryProjectId: String
-	"""
-	Description of the project that generated the data.
-	"""
-	projectDescription: String
-	"""
-	The identifer of the project that generated the data.
-	"""
-	projectId: String
-	"""
-	Date of the earliest publication supporting the evidence.
-	"""
-	publicationDate: String
-	"""
-	Last name and initials of the author of the publication that references the study.
-	"""
-	publicationFirstAuthor: String
-	"""
-	Year of publication.
-	"""
-	publicationYear: Int
-	"""
-	Evidence quality flags.
-	"""
-	qualityControls: [String!]!
-	"""
-	Pathway, gene set or reaction identifier in Reactome.
-	"""
-	reactionId: String
-	"""
-	Name of the reaction, patway or gene set in Reactome.
-	"""
-	reactionName: String
-	"""
-	Date of the release of the data in a 'YYYY-MM-DD' format.
-	"""
-	releaseDate: String
-	"""
-	Open Targets data release version
-	"""
-	releaseVersion: String
-	"""
-	Score provided by datasource indicating strength of target-disease association.
-	"""
-	resourceScore: Float
-	"""
-	Score of the evidence reflecting the strength of the disease/target relationship.
-	"""
-	score: Float!
-	"""
-	Methods to detect cancer driver genes producing significant results.
-	"""
-	significantDriverMethods: [String!]!
-	"""
-	Statistical method used to calculate the association.
-	"""
-	statisticalMethod: String
-	"""
-	Overview of the statistical method used to calculate the association.
-	"""
-	statisticalMethodOverview: String
-	"""
-	End of the distribution the target was picked from.
-	"""
-	statisticalTestTail: String
-	"""
-	Number of cases in case-control study.
-	"""
-	studyCases: Int
-	"""
-	Number of cases in case-control study that carry at least one allele of the qualifying
-	variant.
-	"""
-	studyCasesWithQualifyingVariants: Int
-	"""
-	Identifier of the study generating the data.
-	"""
-	studyId: String
-	"""
-	Description of the study.
-	"""
-	studyOverview: String
-	"""
-	Sample size of study.
-	"""
-	studySampleSize: Int
-	"""
-	Start date of study in a YYYY-MM-DD format.
-	"""
-	studyStartDate: String
-	"""
-	Target name/synonym or non HGNC symbol in resource of origin.
-	"""
-	targetFromSource: String
-	"""
-	Target ID in resource of origin (accepted sources include Ensembl gene ID, Uniprot ID, gene
-	symbol), only capital letters are accepted.
-	"""
-	targetFromSourceId: String
-	"""
-	Target name/synonym in animal model.
-	"""
-	targetInModel: String
-	"""
-	Description of target modulation event.
-	"""
-	targetModulation: String
-	"""
-	Role of a target in the genetic interaction test.
-	"""
-	targetRole: String
-	"""
-	Sentences of a publication supporting the disease/target relationship.
-	"""
-	textMiningSentences: [EvidenceTextMiningSentence!]!
-	"""
-	Categorised reason(s) why the trial was stopped.
-	"""
-	trialStopReasonCategories: [String!]!
-	"""
-	Reason why the trial was stopped, as reported.
-	"""
-	trialWhyStopped: String
-	"""
-	Reference to linked external resource (e.g. clinical trials, studies, package inserts,
-	reports, etc.).
-	"""
-	urls: [LabelledUri!]!
-	"""
-	Descriptions of variant consequences at protein level.
-	"""
-	variantAminoacidDescriptions: [String!]!
-	"""
-	Variant reference SNP cluster ID (Rsid).
-	"""
-	variantRsId: String
-	warningMessage: String @deprecated(reason: "empty")
-	"""
-	Disease for which the target is associated in this evidence.
-	"""
-	disease: Disease
-	"""
-	Credible set supporting this evidence.
-	"""
-	credibleSet: CredibleSet
-	"""
-	Variant supporting the relationship between the target and the disease.
-	"""
-	variant: Variant
-	"""
-	Target for which the disease is associated in this evidence.
-	"""
-	target: Target
-	"""
-	Drug or clinical candidate targeting the target and studied/approved for the specific
-	disease as potential indication [bioregistry:chembl].
-	"""
-	drug: Drug
-	"""
-	Observed patterns of drug response.
-	"""
-	drugResponse: Drug
-	"""
-	Sequence ontology (SO) term of the functional consequence of the variant.
-	"""
-	variantFunctionalConsequence: SequenceOntologyTerm
-	"""
-	Sequence ontology (SO) term of the functional consequence of the variant from QTL.
-	"""
-	variantFunctionalConsequenceFromQtl: SequenceOntologyTerm
+"""
+Section of a publication.
+"""
+enum EuropePmcSection {
+	abstract
+	appendix
+	case
+	concl
+	discuss
+	figure
+	intro
+	other
+	results
+	table
+	title
 }
 
 """
@@ -3208,7 +2810,7 @@ type EvidenceCancerBiomarkers {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -3220,7 +2822,7 @@ type EvidenceCancerBiomarkers {
 	"""
 	Name of the biomarker, e.g. `BRCA1 oncogenic mutation`.
 	"""
-	biomarkerName: String
+	biomarkerName: String!
 	"""
 	Genetic variation biomarkers.
 	"""
@@ -3240,11 +2842,11 @@ type EvidenceCancerBiomarkers {
 	"""
 	Reported drug: the drug label from the original source.
 	"""
-	drugFromSource: String
+	drugFromSource: String!
 	"""
 	Identifier of the drug response term (a disease or Gene Ontology term).
 	"""
-	drugResponseId: String
+	drugResponseId: String!
 	"""
 	Name of the drug response, e.g. `drug resistance`. Null if the term isn't found.
 	"""
@@ -3252,7 +2854,7 @@ type EvidenceCancerBiomarkers {
 	"""
 	Source: the level of evidence, e.g. `FDA guidelines` or `Early trials`.
 	"""
-	confidence: String
+	confidence: String!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -3270,11 +2872,11 @@ type EvidenceCancerBiomarkersGeneExpression {
 	"""
 	Raw gene expression annotation from the source, e.g. `ESR1:over`.
 	"""
-	name: String
+	name: String!
 	"""
 	Gene Ontology identifier of the expression process.
 	"""
-	id: String
+	id: String!
 	"""
 	Gene Ontology label of the expression process.
 	"""
@@ -3292,7 +2894,7 @@ type EvidenceCancerBiomarkersGeneticVariation {
 	"""
 	Name of the variant biomarker, e.g. `NF1:D1644A`.
 	"""
-	name: String
+	name: String!
 	"""
 	Sequence Ontology identifier of the functional consequence.
 	"""
@@ -3389,7 +2991,7 @@ type EvidenceCancerGeneCensusMutation {
 	"""
 	Sequence Ontology identifier of the functional consequence.
 	"""
-	functionalConsequenceId: String
+	functionalConsequenceId: String!
 	"""
 	Label of the functional consequence, the mutation type.
 	"""
@@ -3397,15 +2999,15 @@ type EvidenceCancerGeneCensusMutation {
 	"""
 	Number of samples with a mutation in the target.
 	"""
-	numberMutatedSamples: Int
+	numberMutatedSamples: Int!
 	"""
 	Number of samples tested.
 	"""
-	numberSamplesTested: Int
+	numberSamplesTested: Int!
 	"""
 	Number of mutated samples with this mutation type.
 	"""
-	numberSamplesWithMutationType: Int
+	numberSamplesWithMutationType: Int!
 }
 
 """
@@ -3490,7 +3092,7 @@ type EvidenceClinGen {
 	"""
 	Disease/phenotype label from ClinGen.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -3502,7 +3104,7 @@ type EvidenceClinGen {
 	"""
 	ClinGen classification of the gene-disease validity, e.g. Definitive or Limited.
 	"""
-	confidence: String
+	confidence: String!
 }
 
 """
@@ -3595,7 +3197,7 @@ type EvidenceClinicalPrecedence {
 	"""
 	Identifier of the drug or clinical candidate [bioregistry:chembl].
 	"""
-	drugId: String
+	drugId: String!
 	"""
 	Name of the drug or clinical candidate.
 	"""
@@ -3612,19 +3214,19 @@ type EvidenceClinicalPrecedence {
 	Gain or loss of function effect of the evidence on the target resulting from genetic
 	variants, pharmacological modulation, or other perturbations.
 	"""
-	directionOnTarget: String
+	directionOnTarget: DirectionOnTarget
 	"""
 	Predicted direction of effect on the trait.
 	"""
-	directionOnTrait: String
+	directionOnTrait: DirectionOnTrait!
 	"""
 	Clinical stage of the drug-disease pair.
 	"""
-	clinicalStage: String
+	clinicalStage: ClinicalStage!
 	"""
 	Identifier of the clinical report.
 	"""
-	clinicalReportId: String
+	clinicalReportId: String!
 	"""
 	Start date of study in a YYYY-MM-DD format.
 	"""
@@ -3726,7 +3328,7 @@ type EvidenceCrispr {
 	"""
 	Reported disease/phenotype: the disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -3742,7 +3344,7 @@ type EvidenceCrispr {
 	"""
 	Project Score priority score.
 	"""
-	resourceScore: Float
+	resourceScore: Float!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -3783,11 +3385,11 @@ type EvidenceCrisprScreen {
 	"""
 	Reported disease: the disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier the source's disease label was mapped to.
 	"""
-	diseaseFromSourceMappedId: String
+	diseaseFromSourceMappedId: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -3799,51 +3401,51 @@ type EvidenceCrisprScreen {
 	"""
 	Target label from the original source.
 	"""
-	targetFromSourceId: String
+	targetFromSourceId: String!
 	"""
 	Identifier of the data source.
 	"""
-	datasourceId: String!
+	datasourceId: Datasource!
 	"""
 	Identifier of the data type.
 	"""
-	datatypeId: String!
+	datatypeId: Datatype!
 	"""
 	Source of the screen, e.g. `crispr_brain`.
 	"""
-	projectId: String
+	projectId: String!
 	"""
 	Identifier of the screen.
 	"""
-	studyId: String
+	studyId: String!
 	"""
 	Description of the screen.
 	"""
-	studyOverview: String
+	studyOverview: String!
 	"""
 	Phenotype the screen compares.
 	"""
-	contrast: String
+	contrast: String!
 	"""
 	Cell type screened.
 	"""
-	cellType: String
+	cellType: String!
 	"""
 	CRISPR library used in the screen.
 	"""
-	crisprScreenLibrary: String
+	crisprScreenLibrary: String!
 	"""
 	Tail of the statistical test, e.g. `lower tail`.
 	"""
-	statisticalTestTail: String
+	statisticalTestTail: String!
 	"""
 	Score of the phenotypic consequence of the target perturbation in the CRISPR screen.
 	"""
-	phenotypicConsequenceScore: Float
+	phenotypicConsequenceScore: Float!
 	"""
 	Significance: the screen's p-value or FDR for the target.
 	"""
-	resourceScore: Float
+	resourceScore: Float!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -4008,7 +3610,7 @@ type EvidenceEuropePmc {
 	"""
 	Score from Europe PMC: the text-mining confidence of the target/disease co-occurrence.
 	"""
-	resourceScore: Float
+	resourceScore: Float!
 }
 
 """
@@ -4045,7 +3647,7 @@ type EvidenceEva {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -4081,11 +3683,11 @@ type EvidenceEva {
 	"""
 	`ClinVar` record (RCV) identifier.
 	"""
-	studyId: String
+	studyId: String!
 	"""
 	Sequence Ontology identifier of the variant's functional consequence.
 	"""
-	variantFunctionalConsequenceId: String
+	variantFunctionalConsequenceId: String!
 	"""
 	Sequence Ontology label of the variant's functional consequence.
 	"""
@@ -4093,11 +3695,11 @@ type EvidenceEva {
 	"""
 	Gain or loss of function effect of the evidence on the target.
 	"""
-	directionOnTarget: String
+	directionOnTarget: DirectionOnTarget
 	"""
 	Predicted direction of effect on the trait.
 	"""
-	directionOnTrait: String
+	directionOnTrait: DirectionOnTrait
 	"""
 	Clinical significances of the variant.
 	"""
@@ -4113,7 +3715,7 @@ type EvidenceEva {
 	"""
 	`ClinVar` review status.
 	"""
-	confidence: String
+	confidence: String!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -4158,7 +3760,7 @@ type EvidenceEvaSomatic {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -4194,11 +3796,11 @@ type EvidenceEvaSomatic {
 	"""
 	`ClinVar` record (RCV) identifier.
 	"""
-	studyId: String
+	studyId: String!
 	"""
 	Sequence Ontology identifier of the variant's functional consequence.
 	"""
-	variantFunctionalConsequenceId: String
+	variantFunctionalConsequenceId: String!
 	"""
 	Sequence Ontology label of the variant's functional consequence.
 	"""
@@ -4206,11 +3808,11 @@ type EvidenceEvaSomatic {
 	"""
 	Gain or loss of function effect of the evidence on the target.
 	"""
-	directionOnTarget: String
+	directionOnTarget: DirectionOnTarget
 	"""
 	Predicted direction of effect on the trait.
 	"""
-	directionOnTrait: String
+	directionOnTrait: DirectionOnTrait
 	"""
 	Clinical significances of the variant.
 	"""
@@ -4226,7 +3828,7 @@ type EvidenceEvaSomatic {
 	"""
 	`ClinVar` review status.
 	"""
-	confidence: String
+	confidence: String!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -4293,10 +3895,6 @@ type EvidenceExpressionAtlas {
 	"""
 	diseaseName: String!
 	"""
-	Disease label from the original source.
-	"""
-	diseaseFromSource: String
-	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
 	targetId: String!
@@ -4307,31 +3905,31 @@ type EvidenceExpressionAtlas {
 	"""
 	Identifier of the Expression Atlas experiment.
 	"""
-	studyId: String
+	studyId: String!
 	"""
 	Description of the experiment.
 	"""
-	studyOverview: String
+	studyOverview: String!
 	"""
 	Experiment details: the conditions compared, e.g. `'disease' vs 'normal' in 'tissue'`.
 	"""
-	contrast: String
+	contrast: String!
 	"""
 	Experiment confidence: low, medium or high.
 	"""
-	confidence: String
+	confidence: String!
 	"""
 	Log2 fold change of the target's expression between the compared conditions.
 	"""
-	log2FoldChangeValue: Float
+	log2FoldChangeValue: Float!
 	"""
 	Percentile rank of the fold change among the experiment's genes.
 	"""
-	log2FoldChangePercentileRank: Int
+	log2FoldChangePercentileRank: Int!
 	"""
 	P-value of the differential expression.
 	"""
-	resourceScore: Float
+	resourceScore: Float!
 }
 
 """
@@ -4428,7 +4026,7 @@ type EvidenceGene2Phenotype {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -4440,7 +4038,7 @@ type EvidenceGene2Phenotype {
 	"""
 	Target ID in resource of origin.
 	"""
-	targetFromSourceId: String
+	targetFromSourceId: String!
 	"""
 	Sequence Ontology identifier of the functional consequence.
 	"""
@@ -4452,11 +4050,11 @@ type EvidenceGene2Phenotype {
 	"""
 	Gain or loss of function effect of the evidence on the target.
 	"""
-	directionOnTarget: String
+	directionOnTarget: DirectionOnTarget
 	"""
 	Predicted direction of effect on the trait.
 	"""
-	directionOnTrait: String
+	directionOnTrait: DirectionOnTrait!
 	"""
 	Inheritance patterns.
 	"""
@@ -4464,11 +4062,11 @@ type EvidenceGene2Phenotype {
 	"""
 	Gene2Phenotype panels the relationship is curated in, e.g. `DD; Ear`.
 	"""
-	studyId: String
+	studyId: String!
 	"""
 	Gene2Phenotype confidence category: limited, moderate, strong or definitive.
 	"""
-	confidence: String
+	confidence: String!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -4560,7 +4158,7 @@ type EvidenceGeneBurden {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -4572,7 +4170,7 @@ type EvidenceGeneBurden {
 	"""
 	Target ID in resource of origin.
 	"""
-	targetFromSourceId: String
+	targetFromSourceId: String!
 	"""
 	Release version of the source data.
 	"""
@@ -4584,19 +4182,15 @@ type EvidenceGeneBurden {
 	"""
 	Gain or loss of function effect of the evidence on the target.
 	"""
-	directionOnTarget: String
+	directionOnTarget: DirectionOnTarget!
 	"""
 	Predicted direction of effect on the trait.
 	"""
-	directionOnTrait: String
+	directionOnTrait: DirectionOnTrait
 	"""
 	Inheritance patterns.
 	"""
 	allelicRequirements: [String!]!
-	"""
-	Identifier of the study generating the data.
-	"""
-	studyId: String
 	"""
 	Genetic origin of the population.
 	"""
@@ -4608,7 +4202,7 @@ type EvidenceGeneBurden {
 	"""
 	Score provided by the datasource indicating the strength of the association.
 	"""
-	resourceScore: Float
+	resourceScore: Float!
 	"""
 	Identifier of the studied cohort.
 	"""
@@ -4620,11 +4214,11 @@ type EvidenceGeneBurden {
 	"""
 	Statistical method (model) used to calculate the association.
 	"""
-	statisticalMethod: String
+	statisticalMethod: String!
 	"""
 	Overview of the statistical method used to calculate the association.
 	"""
-	statisticalMethodOverview: String
+	statisticalMethodOverview: String!
 	"""
 	Number of cases in the case-control study.
 	"""
@@ -4636,7 +4230,7 @@ type EvidenceGeneBurden {
 	"""
 	Sample size of the study.
 	"""
-	studySampleSize: Int
+	studySampleSize: Int!
 	"""
 	Size of effect captured as odds ratio.
 	"""
@@ -4664,11 +4258,11 @@ type EvidenceGeneBurden {
 	"""
 	Mantissa of the p-value.
 	"""
-	pValueMantissa: Float
+	pValueMantissa: Float!
 	"""
 	Exponent of the p-value.
 	"""
-	pValueExponent: Int
+	pValueExponent: Int!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -4798,15 +4392,15 @@ type EvidenceGenomicsEnglandPanelApp {
 	"""
 	Identifier of the Genomics England panel, used to link to `PanelApp`.
 	"""
-	panelId: String
+	panelId: String!
 	"""
 	Name of the Genomics England panel.
 	"""
-	panelName: String
+	panelName: String!
 	"""
 	`PanelApp` gene rating: green, amber or red.
 	"""
-	confidence: String
+	confidence: String!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -4903,7 +4497,7 @@ type EvidenceGwasCredibleSets {
 	"""
 	Identifier of the credible set supporting this evidence.
 	"""
-	credibleSetId: String
+	credibleSetId: String!
 	"""
 	Identifier of the credible set's lead variant.
 	"""
@@ -5080,7 +4674,7 @@ type EvidenceImpc {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -5092,15 +4686,15 @@ type EvidenceImpc {
 	"""
 	Symbol of the target orthologue in the animal model.
 	"""
-	targetInModel: String
+	targetInModel: String!
 	"""
 	Gain or loss of function effect of the evidence on the target.
 	"""
-	directionOnTarget: String
+	directionOnTarget: DirectionOnTarget!
 	"""
 	Predicted direction of effect on the trait.
 	"""
-	directionOnTrait: String
+	directionOnTrait: DirectionOnTrait!
 	"""
 	Identifier of the animal model (e.g. an MGI model ID).
 	"""
@@ -5108,11 +4702,11 @@ type EvidenceImpc {
 	"""
 	Genetic background of the animal model (e.g. a mouse strain).
 	"""
-	biologicalModelGeneticBackground: String
+	biologicalModelGeneticBackground: String!
 	"""
 	Allelic composition of the animal model.
 	"""
-	biologicalModelAllelicComposition: String
+	biologicalModelAllelicComposition: String!
 	"""
 	Phenotypes observed in the animal model.
 	"""
@@ -5157,7 +4751,7 @@ type EvidenceIntogen {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -5173,7 +4767,7 @@ type EvidenceIntogen {
 	"""
 	Combined p-value of the cancer driver methods.
 	"""
-	resourceScore: Float
+	resourceScore: Float!
 	"""
 	Cancer driver methods that found the target significant.
 	"""
@@ -5181,15 +4775,15 @@ type EvidenceIntogen {
 	"""
 	Identifier of the cohort.
 	"""
-	cohortId: String
+	cohortId: String!
 	"""
 	Short name of the cohort.
 	"""
-	cohortShortName: String
+	cohortShortName: String!
 	"""
 	Description of the cohort.
 	"""
-	cohortDescription: String
+	cohortDescription: String!
 }
 
 """
@@ -5207,11 +4801,11 @@ type EvidenceIntogenMutatedSamples {
 	"""
 	Number of cohort samples in which the target is mutated.
 	"""
-	numberMutatedSamples: Int
+	numberMutatedSamples: Int!
 	"""
 	Number of cohort samples tested.
 	"""
-	numberSamplesTested: Int
+	numberSamplesTested: Int!
 	"""
 	Number of cohort samples with this type of mutation.
 	"""
@@ -5303,7 +4897,7 @@ type EvidenceOrphanet {
 	"""
 	Disease/phenotype label from Orphanet.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -5327,11 +4921,11 @@ type EvidenceOrphanet {
 	"""
 	Gain or loss of function effect of the evidence on the target.
 	"""
-	directionOnTarget: String
+	directionOnTarget: DirectionOnTarget
 	"""
 	Predicted direction of effect on the trait.
 	"""
-	directionOnTrait: String
+	directionOnTrait: DirectionOnTrait!
 	"""
 	Allele origins, e.g. germline or somatic.
 	"""
@@ -5339,7 +4933,7 @@ type EvidenceOrphanet {
 	"""
 	Whether Orphanet has assessed the association.
 	"""
-	confidence: String
+	confidence: String!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -5404,14 +4998,6 @@ enum EvidenceOrphanetSortField {
 }
 
 """
-The result of a paginated query, containing the total number of items and the items.
-"""
-type EvidencePage {
-	count: Int!
-	rows: [Evidence!]!
-}
-
-"""
 A Reactome evidence, as shown in the evidence page's Reactome table.
 
 Rows are decoded by position, so field order must match the column order of
@@ -5437,7 +5023,7 @@ type EvidenceReactome {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -5449,7 +5035,7 @@ type EvidenceReactome {
 	"""
 	Reported target: the `UniProt` accession from the source.
 	"""
-	targetFromSourceId: String
+	targetFromSourceId: String!
 	"""
 	Reactome pathways the reaction belongs to.
 	"""
@@ -5457,15 +5043,15 @@ type EvidenceReactome {
 	"""
 	Identifier of the Reactome reaction.
 	"""
-	reactionId: String
+	reactionId: String!
 	"""
 	Name of the Reactome reaction.
 	"""
-	reactionName: String
+	reactionName: String!
 	"""
 	Effect of the variants on the target, e.g. `loss_of_function`.
 	"""
-	targetModulation: String
+	targetModulation: String!
 	"""
 	Amino acid changes of the variants.
 	"""
@@ -5540,11 +5126,11 @@ type EvidenceSource {
 	"""
 	Name of the evidence datasource.
 	"""
-	datasource: String!
+	datasource: Datasource!
 	"""
 	Datatype/category of the evidence (e.g., Genetic association, Somatic, Literature).
 	"""
-	datatype: String!
+	datatype: Datatype!
 }
 
 """
@@ -5556,21 +5142,21 @@ type EvidenceTextMiningSentence {
 	"""
 	dEnd: Int!
 	"""
-	End position of the target label in the sentence.
-	"""
-	tEnd: Int!
-	"""
 	Start position of the disease label in the sentence.
 	"""
 	dStart: Int!
 	"""
+	Section of the publication the sentence was extracted from.
+	"""
+	section: EuropePmcSection!
+	"""
+	End position of the target label in the sentence.
+	"""
+	tEnd: Int!
+	"""
 	Start position of the target label in the sentence.
 	"""
 	tStart: Int!
-	"""
-	Section of the publication the sentence was extracted from.
-	"""
-	section: String!
 	"""
 	Text of the sentence with the disease/target relationship.
 	"""
@@ -5603,7 +5189,7 @@ type EvidenceUniprotLiterature {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -5615,15 +5201,11 @@ type EvidenceUniprotLiterature {
 	"""
 	Reported protein: the `UniProt` accession of the target in the source.
 	"""
-	targetFromSourceId: String
-	"""
-	Identifier of the study generating the data.
-	"""
-	studyId: String
+	targetFromSourceId: String!
 	"""
 	Confidence of the disease/target relationship reported by `UniProt`.
 	"""
-	confidence: String
+	confidence: String!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -5713,7 +5295,7 @@ type EvidenceUniprotVariants {
 	"""
 	Disease label from the original source.
 	"""
-	diseaseFromSource: String
+	diseaseFromSource: String!
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
@@ -5725,7 +5307,7 @@ type EvidenceUniprotVariants {
 	"""
 	Reported protein: the `UniProt` accession of the target in the source.
 	"""
-	targetFromSourceId: String
+	targetFromSourceId: String!
 	"""
 	Identifier of the variant.
 	"""
@@ -5753,7 +5335,7 @@ type EvidenceUniprotVariants {
 	"""
 	Confidence of the disease/target relationship reported by `UniProt`.
 	"""
-	confidence: String
+	confidence: String!
 	"""
 	List of PubMed or preprint reference identifiers.
 	"""
@@ -5823,28 +5405,6 @@ enum EvidenceUniprotVariantsSortField {
 	Variant identifier.
 	"""
 	VARIANT
-}
-
-"""
-Mutation counts for a single functional consequence, across a tested sample cohort.
-"""
-type EvidenceVariation {
-	"""
-	Number of cohort samples in which target is mutated with a mutation of any type.
-	"""
-	numberMutatedSamples: Int
-	"""
-	Number of cohort samples tested.
-	"""
-	numberSamplesTested: Int
-	"""
-	Number of cohort samples in which target is mutated with a specific mutation type.
-	"""
-	numberSamplesWithMutationType: Int
-	"""
-	Functional consequene of the pooled mutations [bioregistry:so].
-	"""
-	functionalConsequence: SequenceOntologyTerm
 }
 
 type EvidenceViews {
@@ -6332,21 +5892,6 @@ type GeneOntologyAnnotation {
 	Gene ontology term
 	"""
 	term: GeneOntology
-}
-
-"""
-List of gene expression altering biomarkers.
-"""
-type GeneticVariation {
-	"""
-	Variant identifier.
-	"""
-	id: String
-	"""
-	Name of the variant biomarker.
-	"""
-	name: String
-	functionalConsequence: SequenceOntologyTerm
 }
 
 """
@@ -7021,13 +6566,13 @@ etc.).
 """
 type LabelledUri {
 	"""
-	URL to remote resource.
-	"""
-	url: String
-	"""
 	Human readable label of the remote reference.
 	"""
-	niceName: String
+	niceName: String!
+	"""
+	URL to remote resource.
+	"""
+	url: String!
 }
 
 """
@@ -7340,20 +6885,6 @@ Format: %Y-%m-%d
 scalar NaiveDate
 
 """
-An element with name and description.
-"""
-type NameDescription {
-	"""
-	Name of the element.
-	"""
-	name: String!
-	"""
-	Description of the element.
-	"""
-	description: String!
-}
-
-"""
 A bucket for a distribution of values.
 """
 type OptBoolBucket {
@@ -7425,11 +6956,11 @@ type Pathway {
 	"""
 	Unique identifier for the pathway.
 	"""
-	id: String
+	id: String!
 	"""
 	Name of the pathway.
 	"""
-	name: String
+	name: String!
 }
 
 """
@@ -9183,22 +8714,6 @@ type Target {
 	Target-disease evidence from all data sources supporting associations between this target
 	and diseases or phenotypes. Evidence entries are reported and scored according to confidence
 	in the association.
-	"""
-	evidences(
-		"""
-		A list of disease ids to filter evidences on.
-		"""
-		efoIds: [String!]!,
-		"""
-		A list of datasources to narrow down the selection of evidences.
-		"""
-		datasourceIds: [Datasource!]! = [],
-		"""
-		Pagination for the evidence.
-		"""
-		page: Page! = {index: 0, size: 10}
-	): EvidencePage!
-	"""
 	Sorted, searched and paged evidence tables for this target and the given diseases, one
 	field per datasource.
 	"""
@@ -10082,20 +9597,10 @@ type Variant {
 		page: Page! = {index: 0, size: 10}
 	): PharmacogenomicsPage!
 	"""
-	Target-disease evidence from all data sources where this variant supports the association.
-	Evidence entries report associations between targets (genes or proteins) and diseases or
-	phenotypes, scored according to confidence in the association.
+	Target-disease evidence supported by this variant, one paged field per datasource that
+	has variant evidence.
 	"""
-	evidences(
-		"""
-		A list of datasources to narrow down the selection of evidences.
-		"""
-		datasourceIds: [Datasource!]! = [],
-		"""
-		Pagination for the evidence.
-		"""
-		page: Page! = {index: 0, size: 10}
-	): EvidencePage!
+	evidenceViews: VariantEvidenceViews!
 }
 
 """
@@ -10281,6 +9786,36 @@ type VariantEffect {
 	The target (gene/protein) on which the variant effect is interpreted.
 	"""
 	target: Target
+}
+
+type VariantEvidenceViews {
+	"""
+	`ClinVar` (EVA) germline evidence for the variant, by score, highest first.
+	"""
+	eva(
+		"""
+		Pagination for the evidence.
+		"""
+		page: Page! = {index: 0, size: 10}
+	): EvidenceEvaPage!
+	"""
+	`ClinVar` somatic (EVA somatic) evidence for the variant, by score, highest first.
+	"""
+	evaSomatic(
+		"""
+		Pagination for the evidence.
+		"""
+		page: Page! = {index: 0, size: 10}
+	): EvidenceEvaSomaticPage!
+	"""
+	UniProt curated variant evidence for the variant, by score, highest first.
+	"""
+	uniprotVariants(
+		"""
+		Pagination for the evidence.
+		"""
+		page: Page! = {index: 0, size: 10}
+	): EvidenceUniprotVariantsPage!
 }
 
 """

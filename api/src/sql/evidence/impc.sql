@@ -15,5 +15,5 @@
     e.biologicalModelAllelicComposition AS biologicalModelAllelicComposition,
     e.diseaseModelAssociatedModelPhenotypes AS diseaseModelAssociatedModelPhenotypes,
     e.diseaseModelAssociatedHumanPhenotypes AS diseaseModelAssociatedHumanPhenotypes
-  FROM evidence AS e
+  FROM evidence_impc_view AS e
 )

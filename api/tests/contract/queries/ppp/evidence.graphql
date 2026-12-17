@@ -2,273 +2,6 @@
 query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
   target(ensemblId: $target) {
     id
-    evidences(efoIds: [$disease]) {
-      count
-      rows {
-        id
-        alleleOrigins
-        allelicRequirements
-        ancestry
-        ancestryId
-        assays {
-          description
-          isHit
-          shortName
-        }
-        assessments
-        beta
-        betaConfidenceIntervalLower
-        betaConfidenceIntervalUpper
-        biologicalModelAllelicComposition
-        biologicalModelGeneticBackground
-        biologicalModelId
-        biomarkerList {
-          name
-          description
-        }
-        biomarkerName
-        biomarkers {
-          geneExpression {
-            name
-            id {
-              id
-              label
-            }
-          }
-          geneticVariation {
-            id
-            name
-            functionalConsequence {
-              id
-              label
-            }
-          }
-        }
-        biosamplesFromSource
-        cellLineBackground
-        cellType
-        clinicalReportId
-        clinicalSignificances
-        clinicalStage
-        cohortDescription
-        cohortId
-        cohortPhenotypes
-        cohortShortName
-        confidence
-        contrast
-        crisprScreenLibrary
-        datasourceId
-        datatypeId
-        directionOnTarget
-        directionOnTrait
-        diseaseCellLines {
-          id
-          name
-          tissue
-          tissueId
-        }
-        diseaseFromSource
-        diseaseFromSourceId
-        diseaseFromSourceMappedId
-        diseaseModelAssociatedHumanPhenotypes {
-          id
-          label
-        }
-        diseaseModelAssociatedModelPhenotypes {
-          id
-          label
-        }
-        drugFromSource
-        evidenceDate
-        geneticInteractionType
-        geneticInteractionScore
-        interactingTargetFromSourceId
-        interactingTargetRole
-        literature
-        log2FoldChangePercentileRank
-        mutatedSamples {
-          numberMutatedSamples
-          numberSamplesTested
-          numberSamplesWithMutationType
-          functionalConsequence {
-            id
-            label
-          }
-        }
-        oddsRatio
-        oddsRatioConfidenceIntervalLower
-        oddsRatioConfidenceIntervalUpper
-        pValueExponent
-        pValueMantissa
-        pathways {
-          id
-          name
-        }
-        phenotypicConsequenceLogFoldChange
-        phenotypicConsequencePValue
-        phenotypicConsequenceScore
-        primaryProjectHit
-        primaryProjectId
-        projectDescription
-        projectId
-        publicationDate
-        publicationFirstAuthor
-        publicationYear
-        qualityControls
-        reactionId
-        reactionName
-        releaseDate
-        releaseVersion
-        resourceScore
-        score
-        significantDriverMethods
-        statisticalMethod
-        statisticalMethodOverview
-        statisticalTestTail
-        studyCases
-        studyCasesWithQualifyingVariants
-        studyId
-        studyOverview
-        studySampleSize
-        studyStartDate
-        targetFromSource
-        targetFromSourceId
-        targetInModel
-        targetModulation
-        targetRole
-        textMiningSentences {
-          dEnd
-          tEnd
-          dStart
-          tStart
-          section
-          text
-        }
-        trialStopReasonCategories
-        trialWhyStopped
-        urls {
-          url
-          niceName
-        }
-        variantAminoacidDescriptions
-        variantRsId
-        warningMessage
-        disease {
-          id
-        }
-        credibleSet {
-          credibleSetId
-        }
-        variant {
-          variantId
-        }
-        target {
-          id
-        }
-        drug {
-          id
-        }
-        drugResponse {
-          id
-        }
-        variantFunctionalConsequence {
-          id
-          label
-        }
-        variantFunctionalConsequenceFromQtl {
-          id
-          label
-        }
-      }
-    }
-    evidences_datasourceIds: evidences(efoIds: [$disease], datasourceIds: [clinical_precedence, gwas_credible_sets, gene_burden, eva, genomics_england, gene2phenotype, uniprot_literature, uniprot_variants, orphanet, clingen, cancer_gene_census, intogen, eva_somatic, cancer_biomarkers, crispr_screen, crispr, reactome, europepmc, expression_atlas, impc, ot_crispr_validation, ot_crispr, encore]) {
-      count
-      rows {
-        id
-        alleleOrigins
-        allelicRequirements
-        ancestry
-        ancestryId
-        assessments
-        beta
-        betaConfidenceIntervalLower
-        betaConfidenceIntervalUpper
-        biologicalModelAllelicComposition
-        biologicalModelGeneticBackground
-        biologicalModelId
-        biomarkerName
-        biosamplesFromSource
-        cellLineBackground
-        cellType
-        clinicalReportId
-        clinicalSignificances
-        clinicalStage
-        cohortDescription
-        cohortId
-        cohortPhenotypes
-        cohortShortName
-        confidence
-        contrast
-        crisprScreenLibrary
-        datasourceId
-        datatypeId
-        directionOnTarget
-        directionOnTrait
-        diseaseFromSource
-        diseaseFromSourceId
-        diseaseFromSourceMappedId
-        drugFromSource
-        evidenceDate
-        geneticInteractionType
-        geneticInteractionScore
-        interactingTargetFromSourceId
-        interactingTargetRole
-        literature
-        log2FoldChangePercentileRank
-        oddsRatio
-        oddsRatioConfidenceIntervalLower
-        oddsRatioConfidenceIntervalUpper
-        pValueExponent
-        pValueMantissa
-        phenotypicConsequenceLogFoldChange
-        phenotypicConsequencePValue
-        phenotypicConsequenceScore
-        primaryProjectHit
-        primaryProjectId
-        projectDescription
-        projectId
-        publicationDate
-        publicationFirstAuthor
-        publicationYear
-        qualityControls
-        reactionId
-        reactionName
-        releaseDate
-        releaseVersion
-        resourceScore
-        score
-        significantDriverMethods
-        statisticalMethod
-        statisticalMethodOverview
-        statisticalTestTail
-        studyCases
-        studyCasesWithQualifyingVariants
-        studyId
-        studyOverview
-        studySampleSize
-        studyStartDate
-        targetFromSource
-        targetFromSourceId
-        targetInModel
-        targetModulation
-        targetRole
-        trialStopReasonCategories
-        trialWhyStopped
-        variantAminoacidDescriptions
-        variantRsId
-        warningMessage
-      }
-    }
     evidenceViews(efoIds: [$disease]) {
       clinicalPrecedence {
         count
@@ -430,7 +163,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           directionOnTarget
           directionOnTrait
           allelicRequirements
-          studyId
           ancestry
           ancestryId
           resourceScore
@@ -468,7 +200,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           directionOnTarget
           directionOnTrait
           allelicRequirements
-          studyId
           ancestry
           ancestryId
           resourceScore
@@ -506,7 +237,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           directionOnTarget
           directionOnTrait
           allelicRequirements
-          studyId
           ancestry
           ancestryId
           resourceScore
@@ -602,7 +332,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetId
           targetApprovedSymbol
           targetFromSourceId
-          studyId
           confidence
           literature
         }
@@ -618,7 +347,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetId
           targetApprovedSymbol
           targetFromSourceId
-          studyId
           confidence
           literature
         }
@@ -634,7 +362,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetId
           targetApprovedSymbol
           targetFromSourceId
-          studyId
           confidence
           literature
         }
@@ -757,7 +484,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           score
           diseaseId
           diseaseName
-          diseaseFromSource
           targetId
           targetApprovedSymbol
           studyId
@@ -776,7 +502,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           score
           diseaseId
           diseaseName
-          diseaseFromSource
           targetId
           targetApprovedSymbol
           studyId
@@ -795,7 +520,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           score
           diseaseId
           diseaseName
-          diseaseFromSource
           targetId
           targetApprovedSymbol
           studyId
@@ -885,8 +609,8 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           confidence
           literature
           urls {
-            url
             niceName
+            url
           }
         }
       }
@@ -1292,10 +1016,10 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           publicationYear
           textMiningSentences {
             dEnd
-            tEnd
             dStart
-            tStart
             section
+            tEnd
+            tStart
             text
           }
           resourceScore
@@ -1474,8 +1198,8 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
             tissueId
           }
           biomarkerList {
-            name
             description
+            name
           }
           assays {
             description
@@ -1543,8 +1267,8 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
             tissueId
           }
           biomarkerList {
-            name
             description
+            name
           }
           phenotypicConsequenceLogFoldChange
           phenotypicConsequencePValue
@@ -1609,273 +1333,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
   }
   disease(efoId: $disease) {
     id
-    evidences(ensemblIds: [$target]) {
-      count
-      rows {
-        id
-        alleleOrigins
-        allelicRequirements
-        ancestry
-        ancestryId
-        assays {
-          description
-          isHit
-          shortName
-        }
-        assessments
-        beta
-        betaConfidenceIntervalLower
-        betaConfidenceIntervalUpper
-        biologicalModelAllelicComposition
-        biologicalModelGeneticBackground
-        biologicalModelId
-        biomarkerList {
-          name
-          description
-        }
-        biomarkerName
-        biomarkers {
-          geneExpression {
-            name
-            id {
-              id
-              label
-            }
-          }
-          geneticVariation {
-            id
-            name
-            functionalConsequence {
-              id
-              label
-            }
-          }
-        }
-        biosamplesFromSource
-        cellLineBackground
-        cellType
-        clinicalReportId
-        clinicalSignificances
-        clinicalStage
-        cohortDescription
-        cohortId
-        cohortPhenotypes
-        cohortShortName
-        confidence
-        contrast
-        crisprScreenLibrary
-        datasourceId
-        datatypeId
-        directionOnTarget
-        directionOnTrait
-        diseaseCellLines {
-          id
-          name
-          tissue
-          tissueId
-        }
-        diseaseFromSource
-        diseaseFromSourceId
-        diseaseFromSourceMappedId
-        diseaseModelAssociatedHumanPhenotypes {
-          id
-          label
-        }
-        diseaseModelAssociatedModelPhenotypes {
-          id
-          label
-        }
-        drugFromSource
-        evidenceDate
-        geneticInteractionType
-        geneticInteractionScore
-        interactingTargetFromSourceId
-        interactingTargetRole
-        literature
-        log2FoldChangePercentileRank
-        mutatedSamples {
-          numberMutatedSamples
-          numberSamplesTested
-          numberSamplesWithMutationType
-          functionalConsequence {
-            id
-            label
-          }
-        }
-        oddsRatio
-        oddsRatioConfidenceIntervalLower
-        oddsRatioConfidenceIntervalUpper
-        pValueExponent
-        pValueMantissa
-        pathways {
-          id
-          name
-        }
-        phenotypicConsequenceLogFoldChange
-        phenotypicConsequencePValue
-        phenotypicConsequenceScore
-        primaryProjectHit
-        primaryProjectId
-        projectDescription
-        projectId
-        publicationDate
-        publicationFirstAuthor
-        publicationYear
-        qualityControls
-        reactionId
-        reactionName
-        releaseDate
-        releaseVersion
-        resourceScore
-        score
-        significantDriverMethods
-        statisticalMethod
-        statisticalMethodOverview
-        statisticalTestTail
-        studyCases
-        studyCasesWithQualifyingVariants
-        studyId
-        studyOverview
-        studySampleSize
-        studyStartDate
-        targetFromSource
-        targetFromSourceId
-        targetInModel
-        targetModulation
-        targetRole
-        textMiningSentences {
-          dEnd
-          tEnd
-          dStart
-          tStart
-          section
-          text
-        }
-        trialStopReasonCategories
-        trialWhyStopped
-        urls {
-          url
-          niceName
-        }
-        variantAminoacidDescriptions
-        variantRsId
-        warningMessage
-        disease {
-          id
-        }
-        credibleSet {
-          credibleSetId
-        }
-        variant {
-          variantId
-        }
-        target {
-          id
-        }
-        drug {
-          id
-        }
-        drugResponse {
-          id
-        }
-        variantFunctionalConsequence {
-          id
-          label
-        }
-        variantFunctionalConsequenceFromQtl {
-          id
-          label
-        }
-      }
-    }
-    evidences_datasourceIds: evidences(ensemblIds: [$target], datasourceIds: [clinical_precedence, gwas_credible_sets, gene_burden, eva, genomics_england, gene2phenotype, uniprot_literature, uniprot_variants, orphanet, clingen, cancer_gene_census, intogen, eva_somatic, cancer_biomarkers, crispr_screen, crispr, reactome, europepmc, expression_atlas, impc, ot_crispr_validation, ot_crispr, encore]) {
-      count
-      rows {
-        id
-        alleleOrigins
-        allelicRequirements
-        ancestry
-        ancestryId
-        assessments
-        beta
-        betaConfidenceIntervalLower
-        betaConfidenceIntervalUpper
-        biologicalModelAllelicComposition
-        biologicalModelGeneticBackground
-        biologicalModelId
-        biomarkerName
-        biosamplesFromSource
-        cellLineBackground
-        cellType
-        clinicalReportId
-        clinicalSignificances
-        clinicalStage
-        cohortDescription
-        cohortId
-        cohortPhenotypes
-        cohortShortName
-        confidence
-        contrast
-        crisprScreenLibrary
-        datasourceId
-        datatypeId
-        directionOnTarget
-        directionOnTrait
-        diseaseFromSource
-        diseaseFromSourceId
-        diseaseFromSourceMappedId
-        drugFromSource
-        evidenceDate
-        geneticInteractionType
-        geneticInteractionScore
-        interactingTargetFromSourceId
-        interactingTargetRole
-        literature
-        log2FoldChangePercentileRank
-        oddsRatio
-        oddsRatioConfidenceIntervalLower
-        oddsRatioConfidenceIntervalUpper
-        pValueExponent
-        pValueMantissa
-        phenotypicConsequenceLogFoldChange
-        phenotypicConsequencePValue
-        phenotypicConsequenceScore
-        primaryProjectHit
-        primaryProjectId
-        projectDescription
-        projectId
-        publicationDate
-        publicationFirstAuthor
-        publicationYear
-        qualityControls
-        reactionId
-        reactionName
-        releaseDate
-        releaseVersion
-        resourceScore
-        score
-        significantDriverMethods
-        statisticalMethod
-        statisticalMethodOverview
-        statisticalTestTail
-        studyCases
-        studyCasesWithQualifyingVariants
-        studyId
-        studyOverview
-        studySampleSize
-        studyStartDate
-        targetFromSource
-        targetFromSourceId
-        targetInModel
-        targetModulation
-        targetRole
-        trialStopReasonCategories
-        trialWhyStopped
-        variantAminoacidDescriptions
-        variantRsId
-        warningMessage
-      }
-    }
     evidenceViews(ensemblIds: [$target]) {
       clinicalPrecedence {
         count
@@ -2037,7 +1494,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           directionOnTarget
           directionOnTrait
           allelicRequirements
-          studyId
           ancestry
           ancestryId
           resourceScore
@@ -2075,7 +1531,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           directionOnTarget
           directionOnTrait
           allelicRequirements
-          studyId
           ancestry
           ancestryId
           resourceScore
@@ -2113,7 +1568,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           directionOnTarget
           directionOnTrait
           allelicRequirements
-          studyId
           ancestry
           ancestryId
           resourceScore
@@ -2209,7 +1663,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetId
           targetApprovedSymbol
           targetFromSourceId
-          studyId
           confidence
           literature
         }
@@ -2225,7 +1678,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetId
           targetApprovedSymbol
           targetFromSourceId
-          studyId
           confidence
           literature
         }
@@ -2241,7 +1693,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetId
           targetApprovedSymbol
           targetFromSourceId
-          studyId
           confidence
           literature
         }
@@ -2364,7 +1815,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           score
           diseaseId
           diseaseName
-          diseaseFromSource
           targetId
           targetApprovedSymbol
           studyId
@@ -2383,7 +1833,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           score
           diseaseId
           diseaseName
-          diseaseFromSource
           targetId
           targetApprovedSymbol
           studyId
@@ -2402,7 +1851,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           score
           diseaseId
           diseaseName
-          diseaseFromSource
           targetId
           targetApprovedSymbol
           studyId
@@ -2492,8 +1940,8 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           confidence
           literature
           urls {
-            url
             niceName
+            url
           }
         }
       }
@@ -2899,10 +2347,10 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           publicationYear
           textMiningSentences {
             dEnd
-            tEnd
             dStart
-            tStart
             section
+            tEnd
+            tStart
             text
           }
           resourceScore
@@ -3081,8 +2529,8 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
             tissueId
           }
           biomarkerList {
-            name
             description
+            name
           }
           assays {
             description
@@ -3150,8 +2598,8 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
             tissueId
           }
           biomarkerList {
-            name
             description
+            name
           }
           phenotypicConsequenceLogFoldChange
           phenotypicConsequencePValue
@@ -3216,271 +2664,528 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
   }
   variant(variantId: $variant) {
     variantId
-    evidences {
+    chromosome
+    position
+    referenceAllele
+    alternateAllele
+    variantEffect {
+      method
+      assessment
+      score
+      assessmentFlag
+      normalisedScore
+      target {
+        id
+      }
+    }
+    rsIds
+    dbXrefs {
+      id
+      source
+    }
+    alleleFrequencies {
+      populationName
+      alleleFrequency
+    }
+    hgvsId
+    variantDescription
+    credibleSets {
       count
       rows {
-        id
-        alleleOrigins
-        allelicRequirements
-        ancestry
-        ancestryId
-        assays {
-          description
-          isHit
-          shortName
-        }
-        assessments
-        beta
-        betaConfidenceIntervalLower
-        betaConfidenceIntervalUpper
-        biologicalModelAllelicComposition
-        biologicalModelGeneticBackground
-        biologicalModelId
-        biomarkerList {
-          name
-          description
-        }
-        biomarkerName
-        biomarkers {
-          geneExpression {
-            name
-            id {
-              id
-              label
-            }
-          }
-          geneticVariation {
-            id
-            name
-            functionalConsequence {
-              id
-              label
-            }
-          }
-        }
-        biosamplesFromSource
-        cellLineBackground
-        cellType
-        clinicalReportId
-        clinicalSignificances
-        clinicalStage
-        cohortDescription
-        cohortId
-        cohortPhenotypes
-        cohortShortName
-        confidence
-        contrast
-        crisprScreenLibrary
-        datasourceId
-        datatypeId
-        directionOnTarget
-        directionOnTrait
-        diseaseCellLines {
-          id
-          name
-          tissue
-          tissueId
-        }
-        diseaseFromSource
-        diseaseFromSourceId
-        diseaseFromSourceMappedId
-        diseaseModelAssociatedHumanPhenotypes {
-          id
-          label
-        }
-        diseaseModelAssociatedModelPhenotypes {
-          id
-          label
-        }
-        drugFromSource
-        evidenceDate
-        geneticInteractionType
-        geneticInteractionScore
-        interactingTargetFromSourceId
-        interactingTargetRole
-        literature
-        log2FoldChangePercentileRank
-        mutatedSamples {
-          numberMutatedSamples
-          numberSamplesTested
-          numberSamplesWithMutationType
-          functionalConsequence {
-            id
-            label
-          }
-        }
-        oddsRatio
-        oddsRatioConfidenceIntervalLower
-        oddsRatioConfidenceIntervalUpper
-        pValueExponent
-        pValueMantissa
-        pathways {
-          id
-          name
-        }
-        phenotypicConsequenceLogFoldChange
-        phenotypicConsequencePValue
-        phenotypicConsequenceScore
-        primaryProjectHit
-        primaryProjectId
-        projectDescription
-        projectId
-        publicationDate
-        publicationFirstAuthor
-        publicationYear
-        qualityControls
-        reactionId
-        reactionName
-        releaseDate
-        releaseVersion
-        resourceScore
-        score
-        significantDriverMethods
-        statisticalMethod
-        statisticalMethodOverview
-        statisticalTestTail
-        studyCases
-        studyCasesWithQualifyingVariants
+        credibleSetId
+      }
+    }
+    credibleSets_filter: credibleSets(filter: {studyTypes: [tuqtl, pqtl, eqtl, sqtl, sctuqtl, scpqtl, sceqtl, scsqtl, gwas]}) {
+      count
+      rows {
+        credibleSetId
         studyId
-        studyOverview
-        studySampleSize
-        studyStartDate
-        targetFromSource
-        targetFromSourceId
-        targetInModel
-        targetModulation
-        targetRole
-        textMiningSentences {
-          dEnd
-          tEnd
-          dStart
-          tStart
-          section
-          text
+        studyType
+        chromosome
+        leadVariantId
+        leadPosition
+        leadPValueMantissa
+        leadPValueExponent
+        leadBeta
+        leadStandardError
+        leadEffectAlleleFrequency
+        leadSampleSize
+        locusStart
+        locusEnd
+        locusSize
+        fineMappingMethod
+        logBayesFactor
+        confidence
+        purityMeanR2
+        purityMinR2
+        qualityControls
+        isTransQtl
+      }
+    }
+    credibleSetsView(studyTypes: [tuqtl, pqtl, eqtl, sqtl, sctuqtl, scpqtl, sceqtl, scsqtl, gwas]) {
+      count
+      rows {
+        studyType
+        variantId
+        credibleSetId
+        posteriorProbability
+        locusSize
+        pValueMantissa
+        pValueExponent
+        beta
+        fineMappingMethod
+        confidence
+        isTransQtl
+        leadVariantId
+        leadChromosome
+        leadPosition
+        leadReferenceAllele
+        leadAlternateAllele
+        studyId
+        condition
+        studyTargetId
+        studyTargetApprovedSymbol
+        biosampleId
+        biosampleName
+        traitFromSource
+        diseases {
+          id
+          name
         }
-        trialStopReasonCategories
-        trialWhyStopped
-        urls {
-          url
-          niceName
+        diseaseTherapeuticAreas {
+          id
+          name
         }
-        variantAminoacidDescriptions
-        variantRsId
-        warningMessage
-        disease {
+        topL2GGeneId
+        topL2GApprovedSymbol
+        topL2GScore
+      }
+    }
+    credibleSetsView_sort: credibleSetsView(studyTypes: [tuqtl, pqtl, eqtl, sqtl, sctuqtl, scpqtl, sceqtl, scsqtl, gwas], sort: [{key: TOP_L2G_SCORE, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}, {key: LEAD_VARIANT, direction: ASCENDING}, {key: BETA, direction: ASCENDING}, {key: POSTERIOR_PROBABILITY, direction: ASCENDING}, {key: CREDIBLE_SET_SIZE, direction: ASCENDING}]) {
+      count
+      rows {
+        studyType
+        variantId
+        credibleSetId
+        posteriorProbability
+        locusSize
+        pValueMantissa
+        pValueExponent
+        beta
+        fineMappingMethod
+        confidence
+        isTransQtl
+        leadVariantId
+        leadChromosome
+        leadPosition
+        leadReferenceAllele
+        leadAlternateAllele
+        studyId
+        condition
+        studyTargetId
+        studyTargetApprovedSymbol
+        biosampleId
+        biosampleName
+        traitFromSource
+        topL2GGeneId
+        topL2GApprovedSymbol
+        topL2GScore
+      }
+    }
+    credibleSetsView_search: credibleSetsView(studyTypes: [tuqtl, pqtl, eqtl, sqtl, sctuqtl, scpqtl, sceqtl, scsqtl, gwas], search: {text: "a", fields: [CREDIBLE_SET_ID, STUDY_ID, LEAD_VARIANT_ID, FINE_MAPPING_METHOD, TRAIT_FROM_SOURCE, CONDITION, STUDY_TARGET_ID, STUDY_TARGET_APPROVED_SYMBOL, BIOSAMPLE_ID, BIOSAMPLE_NAME, TOP_L2G_APPROVED_SYMBOL, DISEASE_IDS, DISEASE_NAMES]}) {
+      count
+      rows {
+        studyType
+        variantId
+        credibleSetId
+        posteriorProbability
+        locusSize
+        pValueMantissa
+        pValueExponent
+        beta
+        fineMappingMethod
+        confidence
+        isTransQtl
+        leadVariantId
+        leadChromosome
+        leadPosition
+        leadReferenceAllele
+        leadAlternateAllele
+        studyId
+        condition
+        studyTargetId
+        studyTargetApprovedSymbol
+        biosampleId
+        biosampleName
+        traitFromSource
+        topL2GGeneId
+        topL2GApprovedSymbol
+        topL2GScore
+      }
+    }
+    transcriptConsequences {
+      aminoAcidChange
+      uniprotAccessions
+      isEnsemblCanonical
+      codons
+      distanceFromFootprint
+      distanceFromTss
+      impact
+      transcriptId
+      lofteePrediction
+      transcriptIndex
+      consequenceScore
+      target {
+        id
+      }
+      variantConsequences {
+        id
+        label
+      }
+    }
+    transcriptConsequences_sort: transcriptConsequences(sort: [{key: TARGET_APPROVED_SYMBOL, direction: ASCENDING}, {key: DISTANCE_FROM_FOOTPRINT, direction: ASCENDING}, {key: DISTANCE_FROM_TSS, direction: ASCENDING}]) {
+      aminoAcidChange
+      uniprotAccessions
+      isEnsemblCanonical
+      codons
+      distanceFromFootprint
+      distanceFromTss
+      impact
+      transcriptId
+      lofteePrediction
+      transcriptIndex
+      consequenceScore
+    }
+    transcriptConsequencesView {
+      count
+      rows {
+        variantId
+        aminoAcidChange
+        uniprotAccessions
+        isEnsemblCanonical
+        codons
+        distanceFromFootprint
+        distanceFromTss
+        impact
+        transcriptId
+        lofteePrediction
+        transcriptIndex
+        consequenceScore
+        target {
           id
         }
-        credibleSet {
-          credibleSetId
+        variantConsequences {
+          id
+          label
         }
-        variant {
-          variantId
+      }
+    }
+    transcriptConsequencesView_sort: transcriptConsequencesView(sort: [{key: TARGET_APPROVED_SYMBOL, direction: ASCENDING}, {key: DISTANCE_FROM_FOOTPRINT, direction: ASCENDING}, {key: DISTANCE_FROM_TSS, direction: ASCENDING}, {key: TRANSCRIPT_INDEX, direction: ASCENDING}]) {
+      count
+      rows {
+        variantId
+        aminoAcidChange
+        uniprotAccessions
+        isEnsemblCanonical
+        codons
+        distanceFromFootprint
+        distanceFromTss
+        impact
+        transcriptId
+        lofteePrediction
+        transcriptIndex
+        consequenceScore
+      }
+    }
+    transcriptConsequencesView_search: transcriptConsequencesView(search: {text: "a", fields: [TARGET_APPROVED_SYMBOL, VARIANT_CONSEQUENCE_LABELS, IMPACT]}) {
+      count
+      rows {
+        variantId
+        aminoAcidChange
+        uniprotAccessions
+        isEnsemblCanonical
+        codons
+        distanceFromFootprint
+        distanceFromTss
+        impact
+        transcriptId
+        lofteePrediction
+        transcriptIndex
+        consequenceScore
+      }
+    }
+    mostSevereConsequence {
+      id
+      label
+    }
+    proteinCodingCoordinates {
+      count
+      rows {
+        uniprotAccessions
+        aminoAcidPosition
+        alternateAminoAcid
+        referenceAminoAcid
+        variantFunctionalConsequenceIds
+        variantEffect
+        datasources {
+          datasourceCount
+          datasourceId
+          datasourceNiceName
+        }
+        therapeuticAreas
+        diseases {
+          id
         }
         target {
           id
         }
-        drug {
+        variant {
+          variantId
+        }
+        variantConsequences {
+          id
+          label
+        }
+      }
+    }
+    enhancerToGene {
+      count
+      rows {
+        chromosome
+        start
+        end
+        biosampleFromSourceId
+        intervalType
+        distanceToTss
+        score
+        resourceScore {
+          name
+          value
+        }
+        datasourceId
+        pmid
+        studyId
+        qualityControls
+        biosample {
+          biosampleId
+          biosampleName
+          description
+          xrefs
+          synonyms
+          parents
+          ancestors
+          children
+          descendants
+        }
+        target {
           id
         }
-        drugResponse {
+      }
+    }
+    enhancerToGene_sort: enhancerToGene(sort: [{key: INTERVAL_TYPE, direction: ASCENDING}, {key: DISTANCE_TO_TSS, direction: ASCENDING}, {key: INTERVAL_SIZE, direction: ASCENDING}, {key: SCORE, direction: ASCENDING}]) {
+      count
+      rows {
+        chromosome
+        start
+        end
+        biosampleFromSourceId
+        intervalType
+        distanceToTss
+        score
+        datasourceId
+        pmid
+        studyId
+        qualityControls
+      }
+    }
+    enhancerToGene_search: enhancerToGene(search: {text: "a", fields: [TARGET_APPROVED_SYMBOL, BIOSAMPLE_ID, BIOSAMPLE_NAME, INTERVAL_TYPE, STUDY_ID]}) {
+      count
+      rows {
+        chromosome
+        start
+        end
+        biosampleFromSourceId
+        intervalType
+        distanceToTss
+        score
+        datasourceId
+        pmid
+        studyId
+        qualityControls
+      }
+    }
+    pharmacogenomics {
+      count
+      rows {
+        datasourceId
+        datatypeId
+        drugs {
+          drugId
+          drugFromSource
+          drug {
+            id
+          }
+        }
+        evidenceLevel
+        genotype
+        genotypeAnnotationText
+        genotypeId
+        haplotypeFromSourceId
+        haplotypeId
+        literature
+        pgxCategory
+        phenotypeFromSourceId
+        phenotypeText
+        variantAnnotation {
+          baseAlleleOrGenotype
+          comparisonAlleleOrGenotype
+          directionality
+          effect
+          effectDescription
+          effectType
+          entity
+          literature
+        }
+        studyId
+        targetFromSourceId
+        variantFunctionalConsequenceId
+        variantRsId
+        variantId
+        isDirectTarget
+        target {
           id
         }
         variantFunctionalConsequence {
           id
           label
         }
-        variantFunctionalConsequenceFromQtl {
-          id
-          label
-        }
       }
     }
-    evidences_datasourceIds: evidences(datasourceIds: [clinical_precedence, gwas_credible_sets, gene_burden, eva, genomics_england, gene2phenotype, uniprot_literature, uniprot_variants, orphanet, clingen, cancer_gene_census, intogen, eva_somatic, cancer_biomarkers, crispr_screen, crispr, reactome, europepmc, expression_atlas, impc, ot_crispr_validation, ot_crispr, encore]) {
+    pharmacogenomics_sort: pharmacogenomics(sort: [{key: EVIDENCE_LEVEL, direction: ASCENDING}]) {
       count
       rows {
-        id
-        alleleOrigins
-        allelicRequirements
-        ancestry
-        ancestryId
-        assessments
-        beta
-        betaConfidenceIntervalLower
-        betaConfidenceIntervalUpper
-        biologicalModelAllelicComposition
-        biologicalModelGeneticBackground
-        biologicalModelId
-        biomarkerName
-        biosamplesFromSource
-        cellLineBackground
-        cellType
-        clinicalReportId
-        clinicalSignificances
-        clinicalStage
-        cohortDescription
-        cohortId
-        cohortPhenotypes
-        cohortShortName
-        confidence
-        contrast
-        crisprScreenLibrary
         datasourceId
         datatypeId
-        directionOnTarget
-        directionOnTrait
-        diseaseFromSource
-        diseaseFromSourceId
-        diseaseFromSourceMappedId
-        drugFromSource
-        evidenceDate
-        geneticInteractionType
-        geneticInteractionScore
-        interactingTargetFromSourceId
-        interactingTargetRole
+        evidenceLevel
+        genotype
+        genotypeAnnotationText
+        genotypeId
+        haplotypeFromSourceId
+        haplotypeId
         literature
-        log2FoldChangePercentileRank
-        oddsRatio
-        oddsRatioConfidenceIntervalLower
-        oddsRatioConfidenceIntervalUpper
-        pValueExponent
-        pValueMantissa
-        phenotypicConsequenceLogFoldChange
-        phenotypicConsequencePValue
-        phenotypicConsequenceScore
-        primaryProjectHit
-        primaryProjectId
-        projectDescription
-        projectId
-        publicationDate
-        publicationFirstAuthor
-        publicationYear
-        qualityControls
-        reactionId
-        reactionName
-        releaseDate
-        releaseVersion
-        resourceScore
-        score
-        significantDriverMethods
-        statisticalMethod
-        statisticalMethodOverview
-        statisticalTestTail
-        studyCases
-        studyCasesWithQualifyingVariants
+        pgxCategory
+        phenotypeFromSourceId
+        phenotypeText
         studyId
-        studyOverview
-        studySampleSize
-        studyStartDate
-        targetFromSource
         targetFromSourceId
-        targetInModel
-        targetModulation
-        targetRole
-        trialStopReasonCategories
-        trialWhyStopped
-        variantAminoacidDescriptions
+        variantFunctionalConsequenceId
         variantRsId
-        warningMessage
+        variantId
+        isDirectTarget
+      }
+    }
+    pharmacogenomics_search: pharmacogenomics(search: {text: "a", fields: [GENOTYPE_ID, TARGET_APPROVED_SYMBOL, DRUG_IDS, DRUG_FROM_SOURCES, GENOTYPE_ANNOTATION_TEXT, PHENOTYPE_TEXT, PGX_CATEGORY, EVIDENCE_LEVEL]}) {
+      count
+      rows {
+        datasourceId
+        datatypeId
+        evidenceLevel
+        genotype
+        genotypeAnnotationText
+        genotypeId
+        haplotypeFromSourceId
+        haplotypeId
+        literature
+        pgxCategory
+        phenotypeFromSourceId
+        phenotypeText
+        studyId
+        targetFromSourceId
+        variantFunctionalConsequenceId
+        variantRsId
+        variantId
+        isDirectTarget
+      }
+    }
+    evidenceViews {
+      eva {
+        count
+        rows {
+          id
+          score
+          diseaseId
+          diseaseName
+          diseaseFromSource
+          targetId
+          variantId
+          variantChromosome
+          variantPosition
+          variantReferenceAllele
+          variantAlternateAllele
+          variantHgvsId
+          variantRsId
+          studyId
+          variantFunctionalConsequenceId
+          variantFunctionalConsequenceLabel
+          directionOnTarget
+          directionOnTrait
+          clinicalSignificances
+          allelicRequirements
+          alleleOrigins
+          confidence
+          literature
+          cohortPhenotypes
+        }
+      }
+      evaSomatic {
+        count
+        rows {
+          id
+          score
+          diseaseId
+          diseaseName
+          diseaseFromSource
+          targetId
+          variantId
+          variantChromosome
+          variantPosition
+          variantReferenceAllele
+          variantAlternateAllele
+          variantHgvsId
+          variantRsId
+          studyId
+          variantFunctionalConsequenceId
+          variantFunctionalConsequenceLabel
+          directionOnTarget
+          directionOnTrait
+          clinicalSignificances
+          allelicRequirements
+          alleleOrigins
+          confidence
+          literature
+          cohortPhenotypes
+        }
+      }
+      uniprotVariants {
+        count
+        rows {
+          id
+          score
+          diseaseId
+          diseaseName
+          diseaseFromSource
+          targetId
+          targetApprovedSymbol
+          targetFromSourceId
+          variantId
+          variantHgvsId
+          variantRsId
+          variantAminoAcidChange
+          variantConsequenceId
+          variantConsequenceLabel
+          confidence
+          literature
+        }
       }
     }
   }

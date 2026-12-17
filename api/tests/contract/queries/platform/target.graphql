@@ -969,273 +969,6 @@ query ContractTarget($target: String!, $disease: String!) {
             targetInModelMgiId
           }
         }
-        evidences(efoIds: [$disease]) {
-          count
-          rows {
-            id
-            alleleOrigins
-            allelicRequirements
-            ancestry
-            ancestryId
-            assays {
-              description
-              isHit
-              shortName
-            }
-            assessments
-            beta
-            betaConfidenceIntervalLower
-            betaConfidenceIntervalUpper
-            biologicalModelAllelicComposition
-            biologicalModelGeneticBackground
-            biologicalModelId
-            biomarkerList {
-              name
-              description
-            }
-            biomarkerName
-            biomarkers {
-              geneExpression {
-                name
-                id {
-                  id
-                  label
-                }
-              }
-              geneticVariation {
-                id
-                name
-                functionalConsequence {
-                  id
-                  label
-                }
-              }
-            }
-            biosamplesFromSource
-            cellLineBackground
-            cellType
-            clinicalReportId
-            clinicalSignificances
-            clinicalStage
-            cohortDescription
-            cohortId
-            cohortPhenotypes
-            cohortShortName
-            confidence
-            contrast
-            crisprScreenLibrary
-            datasourceId
-            datatypeId
-            directionOnTarget
-            directionOnTrait
-            diseaseCellLines {
-              id
-              name
-              tissue
-              tissueId
-            }
-            diseaseFromSource
-            diseaseFromSourceId
-            diseaseFromSourceMappedId
-            diseaseModelAssociatedHumanPhenotypes {
-              id
-              label
-            }
-            diseaseModelAssociatedModelPhenotypes {
-              id
-              label
-            }
-            drugFromSource
-            evidenceDate
-            geneticInteractionType
-            geneticInteractionScore
-            interactingTargetFromSourceId
-            interactingTargetRole
-            literature
-            log2FoldChangePercentileRank
-            mutatedSamples {
-              numberMutatedSamples
-              numberSamplesTested
-              numberSamplesWithMutationType
-              functionalConsequence {
-                id
-                label
-              }
-            }
-            oddsRatio
-            oddsRatioConfidenceIntervalLower
-            oddsRatioConfidenceIntervalUpper
-            pValueExponent
-            pValueMantissa
-            pathways {
-              id
-              name
-            }
-            phenotypicConsequenceLogFoldChange
-            phenotypicConsequencePValue
-            phenotypicConsequenceScore
-            primaryProjectHit
-            primaryProjectId
-            projectDescription
-            projectId
-            publicationDate
-            publicationFirstAuthor
-            publicationYear
-            qualityControls
-            reactionId
-            reactionName
-            releaseDate
-            releaseVersion
-            resourceScore
-            score
-            significantDriverMethods
-            statisticalMethod
-            statisticalMethodOverview
-            statisticalTestTail
-            studyCases
-            studyCasesWithQualifyingVariants
-            studyId
-            studyOverview
-            studySampleSize
-            studyStartDate
-            targetFromSource
-            targetFromSourceId
-            targetInModel
-            targetModulation
-            targetRole
-            textMiningSentences {
-              dEnd
-              tEnd
-              dStart
-              tStart
-              section
-              text
-            }
-            trialStopReasonCategories
-            trialWhyStopped
-            urls {
-              url
-              niceName
-            }
-            variantAminoacidDescriptions
-            variantRsId
-            warningMessage
-            disease {
-              id
-            }
-            credibleSet {
-              credibleSetId
-            }
-            variant {
-              variantId
-            }
-            target {
-              id
-            }
-            drug {
-              id
-            }
-            drugResponse {
-              id
-            }
-            variantFunctionalConsequence {
-              id
-              label
-            }
-            variantFunctionalConsequenceFromQtl {
-              id
-              label
-            }
-          }
-        }
-        evidences_datasourceIds: evidences(efoIds: [$disease], datasourceIds: [clinical_precedence, gwas_credible_sets, gene_burden, eva, genomics_england, gene2phenotype, uniprot_literature, uniprot_variants, orphanet, clingen, cancer_gene_census, intogen, eva_somatic, cancer_biomarkers, crispr_screen, crispr, reactome, europepmc, expression_atlas, impc]) {
-          count
-          rows {
-            id
-            alleleOrigins
-            allelicRequirements
-            ancestry
-            ancestryId
-            assessments
-            beta
-            betaConfidenceIntervalLower
-            betaConfidenceIntervalUpper
-            biologicalModelAllelicComposition
-            biologicalModelGeneticBackground
-            biologicalModelId
-            biomarkerName
-            biosamplesFromSource
-            cellLineBackground
-            cellType
-            clinicalReportId
-            clinicalSignificances
-            clinicalStage
-            cohortDescription
-            cohortId
-            cohortPhenotypes
-            cohortShortName
-            confidence
-            contrast
-            crisprScreenLibrary
-            datasourceId
-            datatypeId
-            directionOnTarget
-            directionOnTrait
-            diseaseFromSource
-            diseaseFromSourceId
-            diseaseFromSourceMappedId
-            drugFromSource
-            evidenceDate
-            geneticInteractionType
-            geneticInteractionScore
-            interactingTargetFromSourceId
-            interactingTargetRole
-            literature
-            log2FoldChangePercentileRank
-            oddsRatio
-            oddsRatioConfidenceIntervalLower
-            oddsRatioConfidenceIntervalUpper
-            pValueExponent
-            pValueMantissa
-            phenotypicConsequenceLogFoldChange
-            phenotypicConsequencePValue
-            phenotypicConsequenceScore
-            primaryProjectHit
-            primaryProjectId
-            projectDescription
-            projectId
-            publicationDate
-            publicationFirstAuthor
-            publicationYear
-            qualityControls
-            reactionId
-            reactionName
-            releaseDate
-            releaseVersion
-            resourceScore
-            score
-            significantDriverMethods
-            statisticalMethod
-            statisticalMethodOverview
-            statisticalTestTail
-            studyCases
-            studyCasesWithQualifyingVariants
-            studyId
-            studyOverview
-            studySampleSize
-            studyStartDate
-            targetFromSource
-            targetFromSourceId
-            targetInModel
-            targetModulation
-            targetRole
-            trialStopReasonCategories
-            trialWhyStopped
-            variantAminoacidDescriptions
-            variantRsId
-            warningMessage
-          }
-        }
         evidenceViews(efoIds: [$disease]) {
           clinicalPrecedence {
             count
@@ -1397,7 +1130,6 @@ query ContractTarget($target: String!, $disease: String!) {
               directionOnTarget
               directionOnTrait
               allelicRequirements
-              studyId
               ancestry
               ancestryId
               resourceScore
@@ -1435,7 +1167,6 @@ query ContractTarget($target: String!, $disease: String!) {
               directionOnTarget
               directionOnTrait
               allelicRequirements
-              studyId
               ancestry
               ancestryId
               resourceScore
@@ -1473,7 +1204,6 @@ query ContractTarget($target: String!, $disease: String!) {
               directionOnTarget
               directionOnTrait
               allelicRequirements
-              studyId
               ancestry
               ancestryId
               resourceScore
@@ -1569,7 +1299,6 @@ query ContractTarget($target: String!, $disease: String!) {
               targetId
               targetApprovedSymbol
               targetFromSourceId
-              studyId
               confidence
               literature
             }
@@ -1585,7 +1314,6 @@ query ContractTarget($target: String!, $disease: String!) {
               targetId
               targetApprovedSymbol
               targetFromSourceId
-              studyId
               confidence
               literature
             }
@@ -1601,7 +1329,6 @@ query ContractTarget($target: String!, $disease: String!) {
               targetId
               targetApprovedSymbol
               targetFromSourceId
-              studyId
               confidence
               literature
             }
@@ -1724,7 +1451,6 @@ query ContractTarget($target: String!, $disease: String!) {
               score
               diseaseId
               diseaseName
-              diseaseFromSource
               targetId
               targetApprovedSymbol
               studyId
@@ -1743,7 +1469,6 @@ query ContractTarget($target: String!, $disease: String!) {
               score
               diseaseId
               diseaseName
-              diseaseFromSource
               targetId
               targetApprovedSymbol
               studyId
@@ -1762,7 +1487,6 @@ query ContractTarget($target: String!, $disease: String!) {
               score
               diseaseId
               diseaseName
-              diseaseFromSource
               targetId
               targetApprovedSymbol
               studyId
@@ -1852,8 +1576,8 @@ query ContractTarget($target: String!, $disease: String!) {
               confidence
               literature
               urls {
-                url
                 niceName
+                url
               }
             }
           }
@@ -2259,10 +1983,10 @@ query ContractTarget($target: String!, $disease: String!) {
               publicationYear
               textMiningSentences {
                 dEnd
-                tEnd
                 dStart
-                tStart
                 section
+                tEnd
+                tStart
                 text
               }
               resourceScore

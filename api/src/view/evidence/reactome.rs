@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::Pathway,
@@ -23,7 +23,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "reactome";
+const SOURCE: Source = source!("reactome");
 
 // ---- model ----
 
@@ -43,21 +43,21 @@ pub struct EvidenceReactome {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
     target_approved_symbol: String,
     /// Reported target: the `UniProt` accession from the source.
-    target_from_source_id: Option<String>,
+    target_from_source_id: String,
     /// Reactome pathways the reaction belongs to.
     pathways: Vec<Pathway>,
     /// Identifier of the Reactome reaction.
-    reaction_id: Option<String>,
+    reaction_id: String,
     /// Name of the Reactome reaction.
-    reaction_name: Option<String>,
+    reaction_name: String,
     /// Effect of the variants on the target, e.g. `loss_of_function`.
-    target_modulation: Option<String>,
+    target_modulation: String,
     /// Amino acid changes of the variants.
     variant_aminoacid_descriptions: Vec<String>,
     /// List of PubMed or preprint reference identifiers.
@@ -114,7 +114,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceReactome>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceReactomeCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceReactomeCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {

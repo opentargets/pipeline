@@ -8,8 +8,7 @@
     e.targetId AS targetId,
     dictGet('target_symbols', 'approvedSymbol', e.targetId) AS targetApprovedSymbol,
     e.targetFromSourceId AS targetFromSourceId,
-    e.studyId AS studyId,
     e.confidence AS confidence,
     e.literature AS literature
-  FROM evidence AS e
+  FROM evidence_uniprot_literature_view AS e
 )

@@ -21,12 +21,11 @@ use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{
         association::{
-            AssociationArguments, AssociationSort, DISEASE_INDIRECT_WEIGHT_DEFAULT, Datasource,
+            AssociationArguments, AssociationSort, DISEASE_INDIRECT_WEIGHT_DEFAULT,
             DatasourcePolicyOverride, EntityWithAssociations, TargetAssociation, load_associations,
         },
         clinical_indication::{self, ClinicalIndication, load_clinical_indications_from_disease},
         disease_hpo::{DiseasePhenotype, DiseasePhenotypeLoader},
-        evidence::{Evidence, EvidenceKey, load_evidences},
         publication::{Publication, PublicationArguments, load_publications},
         search_facet::FacetEntity,
         similar_entity::{SimilarEntityArguments, Similarity, load_similar_entities},
@@ -117,7 +116,7 @@ impl Disease {
 }
 
 impl EntityWithAssociations for Disease {
-    const TABLE: &'static str = "associations_otf_disease";
+    const TABLE: &'static str = "association_otf_disease_view";
     // Targets never roll up, so match on the row; `searchB` is already lowercased
     // "id approvedName approvedSymbol".
     const B_TABLE: Option<&'static str> = None;
@@ -490,30 +489,6 @@ impl Disease {
             },
         )
         .await
-    }
-
-    #[graphql(complexity = "page_complexity(page, child_complexity)")]
-    async fn evidences(
-        &self,
-        ctx: &Context<'_>,
-        #[graphql(desc = "A list of target ids to filter evidences on.")] ensembl_ids: Vec<String>,
-        #[graphql(
-            default,
-            desc = "A list of datasources to narrow down the selection of evidences."
-        )]
-        datasource_ids: Vec<Datasource>,
-        #[graphql(default, desc = "Pagination for the evidence.")] page: Page,
-    ) -> async_graphql::Result<Paged<Evidence>> {
-        let all = load_evidences(
-            ctx,
-            EvidenceKey {
-                efo_ids: vec![self.id.clone()],
-                ensembl_ids,
-                datasource_ids,
-            },
-        )
-        .await?;
-        Ok(all.query().paginate(page))
     }
 
     /// Sorted, searched and paged evidence tables for this disease and the given targets, one

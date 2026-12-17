@@ -29,5 +29,5 @@
     ifNull(e.mutatedSamples[1].numberMutatedSamples, 0)
       / greatest(ifNull(e.mutatedSamples[1].numberSamplesTested, 0), 1) AS mutatedSamplesRatio,
     e.literature AS literature
-  FROM evidence AS e
+  FROM evidence_cancer_gene_census_view AS e
 )

@@ -24,7 +24,7 @@
     s.publicationDate AS publicationDate,
     s.pubmedId AS pubmedId,
     s.nSamples AS nSamples
-  FROM evidence AS e
-  LEFT JOIN credible_sets AS c ON c.credibleSetId = ifNull(e.studyLocusId, '')
-  LEFT JOIN studies AS s ON s.studyId = c.studyId
+  FROM evidence_gwas_credible_sets_view AS e
+  LEFT JOIN credible_set_view AS c ON c.credibleSetId = ifNull(e.studyLocusId, '')
+  LEFT JOIN study_view AS s ON s.studyId = c.studyId
 )

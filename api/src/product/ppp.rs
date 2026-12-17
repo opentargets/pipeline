@@ -21,7 +21,6 @@ use crate::{
         drug::{DrugLoader, DrugQuery},
         drug_warning::DrugWarningLoader,
         enhancer_to_gene::EnhancerToGeneLoader,
-        evidence::{EvidenceLoader, EvidenceVariantLoader},
         evidence_source::EvidenceSourceQuery,
         gene_ontology::GeneOntologyLoader,
         hpo::HpoLoader,
@@ -55,6 +54,7 @@ use crate::{
         credible_set_variants::CredibleSetVariantsLoader,
         disease_studies::DiseaseStudiesLoader,
         evidence::{
+            by_variant::{EvaByVariantLoader, EvaSomaticByVariantLoader, UniprotVariantsByVariantLoader},
             cancer_biomarkers::EvidenceCancerBiomarkersLoader,
             cancer_gene_census::EvidenceCancerGeneCensusLoader, clingen::EvidenceClinGenLoader,
             clinical_precedence::EvidenceClinicalPrecedenceLoader, crispr::EvidenceCrisprLoader,
@@ -118,8 +118,6 @@ impl Product for Ppp {
             .data(loader::<DrugLoader>(ch))
             .data(loader::<DrugWarningLoader>(ch))
             .data(loader::<EnhancerToGeneLoader>(ch))
-            .data(loader::<EvidenceLoader>(ch))
-            .data(loader::<EvidenceVariantLoader>(ch))
             .data(loader::<GeneOntologyLoader>(ch))
             .data(loader::<HpoLoader>(ch))
             .data(loader::<InteractionLoader>(ch))
@@ -148,6 +146,9 @@ impl Product for Ppp {
             .data(loader::<EvidenceClinGenLoader>(ch))
             .data(loader::<EvidenceCancerGeneCensusLoader>(ch))
             .data(loader::<EvidenceEvaLoader>(ch))
+            .data(loader::<EvaByVariantLoader>(ch))
+            .data(loader::<EvaSomaticByVariantLoader>(ch))
+            .data(loader::<UniprotVariantsByVariantLoader>(ch))
             .data(loader::<EvidenceExpressionAtlasLoader>(ch))
             .data(loader::<EvidenceReactomeLoader>(ch))
             .data(loader::<EvidenceCrisprLoader>(ch))

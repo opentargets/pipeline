@@ -16,5 +16,5 @@
     e.assessments AS assessments,
     e.resourceScore AS resourceScore,
     e.releaseVersion AS releaseVersion
-  FROM evidence AS e
+  FROM evidence_ot_crispr_validation_view AS e
 )

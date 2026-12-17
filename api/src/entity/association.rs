@@ -3,7 +3,8 @@ use std::{collections::HashSet, f64::consts::PI, marker::PhantomData};
 use async_graphql::{ComplexObject, Context, Enum, InputObject, OutputType, SimpleObject};
 use clickhouse::Row;
 use serde::{Deserialize, Serialize};
-use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
+use serde_repr::Deserialize_repr;
+use strum::{EnumIter, EnumString, IntoEnumIterator, IntoStaticStr};
 use tracing::instrument;
 
 use crate::{
@@ -53,9 +54,25 @@ fn quoted_set<S: AsRef<str>>(items: &[S]) -> String {
 // * Contains the data sources for evidences.
 
 /// Represents a datasource for association scoring.
+///
+/// Decoded by pos's `Enum8` number, serialised by name (for SQL binds), and parsed by name with
+/// `FromStr`. The discriminants are the `Enum8` numbers; the variants keep their own order, which
+/// is the order associations list them in.
 #[derive(
-    Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash, Enum, EnumIter, IntoStaticStr,
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize_repr,
+    Eq,
+    PartialEq,
+    Hash,
+    Enum,
+    EnumIter,
+    IntoStaticStr,
+    EnumString,
 )]
+#[repr(i8)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 #[graphql(rename_items = "snake_case")]
@@ -64,86 +81,86 @@ pub enum Datasource {
     /// indicated for the disease (approved or in development); inferred from clinical reports +
     /// drug MoA data.
     /// See <https://platform-docs.opentargets.org/evidence#clinical-precedence>.
-    ClinicalPrecedence,
+    ClinicalPrecedence = 1,
     /// Target-disease relationships from GWAS-significant signals, fine-mapped, colocalised against
     /// molQTL, and scored by the Locus-to-Gene (L2G) ML method; evidence is any credible set with
     /// L2G > 0.05.
     /// See <https://platform-docs.opentargets.org/evidence#gwas-associations>.
-    GwasCredibleSets,
+    GwasCredibleSets = 2,
     /// Gene–phenotype relationships observed in gene-level association tests using rare variant
     /// collapsing analyses.
     /// See <https://platform-docs.opentargets.org/evidence#gene-burden>.
-    GeneBurden,
+    GeneBurden = 3,
     /// Germline variant-phenotype relationships from ClinVar (NIH archive), the germline subset;
     /// each evidence captures a single RCV record.
     /// See <https://platform-docs.opentargets.org/evidence#clinvar>.
-    Eva,
+    Eva = 4,
     /// Gene-disease relationships from Genomics England PanelApp expert-reviewed gene panels.
     /// See <https://platform-docs.opentargets.org/evidence#genomics-england-gel-panelapp>.
-    GenomicsEngland,
+    GenomicsEngland = 5,
     /// Gene-disease relationships from Gene2Phenotype (G2P), literature-curated by expert clinical
     /// geneticist panels.
     /// See <https://platform-docs.opentargets.org/evidence#gene2phenotype>.
     #[serde(rename = "gene2phenotype")]
     #[strum(serialize = "gene2phenotype")]
     #[graphql(name = "gene2phenotype")]
-    Gene2Phenotype,
+    Gene2Phenotype = 6,
     /// UniProt-curated target-disease relationships from publications supporting a protein's
     /// involvement in disease, aggregated per evidence.
     /// See <https://platform-docs.opentargets.org/evidence#uniprot-literature>.
-    UniprotLiterature,
+    UniprotLiterature = 7,
     /// UniProt-curated variants known to alter protein function in disease, aggregated from
     /// supporting publications.
     /// See <https://platform-docs.opentargets.org/evidence#uniprot-curated-variants>.
-    UniprotVariants,
+    UniprotVariants = 8,
     /// Orphanet gene-disease associations for rare disorders of genetic origin, with relationship
     /// classification, mutation type, and supporting references.
     /// See <https://platform-docs.opentargets.org/evidence#orphanet>.
-    Orphanet,
+    Orphanet = 9,
     /// ClinGen gene-disease validity curation: evaluates the strength of evidence for a gene
     /// causing a disease, classified via a semi-quantitative framework.
     /// See <https://platform-docs.opentargets.org/evidence#clingen>.
-    Clingen,
+    Clingen = 10,
     /// Cancer Gene Census (CGC, part of COSMIC): curated genes with mutations causally implicated
     /// in cancer, aggregated per target-disease.
     /// See <https://platform-docs.opentargets.org/evidence#cancer-gene-census>.
-    CancerGeneCensus,
+    CancerGeneCensus = 11,
     /// IntOGen consensus cancer driver genes from harmonised tumour sequencing (PCAWG and others);
     /// each evidence is a significant driver in one cohort.
     /// See <https://platform-docs.opentargets.org/evidence#intogen>.
-    Intogen,
+    Intogen = 12,
     /// Somatic variant-phenotype relationships from ClinVar (NIH archive), the somatic subset; each
     /// evidence captures a single RCV record.
     /// See <https://platform-docs.opentargets.org/evidence#clinvar-somatic>.
-    EvaSomatic,
+    EvaSomatic = 13,
     /// Expert-curated cancer biomarkers of drug sensitivity, resistance, and toxicity from Cancer
     /// Genome Interpreter, by cancer type.
     /// See <https://platform-docs.opentargets.org/evidence#cancer-biomarkers>.
-    CancerBiomarkers,
+    CancerBiomarkers = 14,
     /// Target-disease evidence from genome-wide CRISPRi/a/KO functional genomics screens in human
     /// brain cell types (CRISPRbrain), linking cell types to diseases.
     /// See <https://platform-docs.opentargets.org/evidence#crispr-screens>.
-    CrisprScreen,
+    CrisprScreen = 15,
     /// Cancer target dependencies from whole-genome CRISPR-Cas9 fitness screens in cell lines
     /// (Project Score, Sanger), mapped to tumours; targets scoring ≥ 36.0.
     /// See <https://platform-docs.opentargets.org/evidence#project-score>.
-    Crispr,
+    Crispr = 16,
     /// Reactome-curated reaction pathways affected by disease, linking target to disease via
     /// protein-coding mutation or altered expression.
     /// See <https://platform-docs.opentargets.org/evidence#reactome>.
-    Reactome,
+    Reactome = 17,
     /// Target-disease co-occurrences mined from Europe PMC literature via deep-learning NER,
     /// aggregated per publication with a confidence assessment.
     /// See <https://platform-docs.opentargets.org/evidence#europe-pmc>.
-    Europepmc,
+    Europepmc = 18,
     /// Target-disease evidence from differentially expressed genes (disease vs control) in EMBL-EBI
     /// Expression Atlas; each study contrast is one evidence.
     /// See <https://platform-docs.opentargets.org/evidence#expression-atlas>.
-    ExpressionAtlas,
+    ExpressionAtlas = 19,
     /// Target-disease evidence from mouse knockout genotype-phenotype associations (IMPC), scored
     /// by human-mouse phenotypic similarity (PhenoDigm).
     /// See <https://platform-docs.opentargets.org/evidence#impc>.
-    Impc,
+    Impc = 20,
     /// Pre-publication orthogonal validation of primary project target-disease evidence performed
     /// by the Open Targets Validation Lab.
     ///
@@ -151,12 +168,12 @@ pub enum Datasource {
     ///
     /// See <https://home.opentargets.org/OTAR2059>.
     #[cfg(feature = "product-ppp")]
-    OtCrisprValidation,
+    OtCrisprValidation = 23,
     /// Pre-publication target-disease evidence derived from Open Targets CRISPR screenings.
     ///
     /// **PPP-Only data source**.
     #[cfg(feature = "product-ppp")]
-    OtCrispr,
+    OtCrispr = 22,
     /// Target-disease evidence derived from dual CRISPR screenings performed in cancer cell
     /// lines.
     ///
@@ -164,7 +181,39 @@ pub enum Datasource {
     ///
     /// See <https://home.opentargets.org/OTAR2062>.
     #[cfg(feature = "product-ppp")]
-    Encore,
+    Encore = 21,
+}
+
+/// Datatype, a group of datasources.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize_repr,
+    Eq,
+    PartialEq,
+    Hash,
+    Enum,
+    EnumIter,
+    IntoStaticStr,
+)]
+#[repr(i8)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[graphql(rename_items = "snake_case")]
+pub enum Datatype {
+    AffectedPathway = 1,
+    AnimalModel = 2,
+    Clinical = 3,
+    GeneticAssociation = 4,
+    GeneticLiterature = 5,
+    KnownDrug = 6,
+    Literature = 7,
+    OtPartner = 8,
+    OtValidationLab = 9,
+    RnaExpression = 10,
+    SomaticMutation = 11,
 }
 
 impl AsRef<str> for Datasource {
@@ -568,9 +617,9 @@ impl AotfSql {
         if requirements.is_empty() {
             return String::new();
         }
-        // groupArray(datasourceId) at `GROUP BY B` = every datasource the bucket
+        // groupArray(toString(datasourceId)) at `GROUP BY B` = every datasource the bucket
         // holds post-roll-up. hasAny = "has ≥1 of required" (matches old `IN`).
-        format!("HAVING hasAny(groupArray(datasourceId), [{requirements}])")
+        format!("HAVING hasAny(groupArray(toString(datasourceId)), [{requirements}])")
     }
 
     #[must_use]

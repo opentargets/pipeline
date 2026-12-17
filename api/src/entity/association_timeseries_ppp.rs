@@ -8,9 +8,10 @@ use clickhouse::Row;
 use derive_more::From;
 use moka::future::Cache;
 use serde::{Deserialize, Deserializer};
+use serde_repr::Deserialize_repr;
 
 use crate::{
-    datasource::clickhouse::{ClickHouse, enum_by_name, from_string},
+    datasource::clickhouse::ClickHouse,
     entity::association::Datasource,
     query::{
         QueryExt,
@@ -22,14 +23,30 @@ use crate::{
 // ---- models ----
 
 ///  Type of aggregation used to calculate the yearly evidence count.
-#[derive(Debug, Clone, Copy, Hash, Eq, PartialEq, Ord, PartialOrd, Enum, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Hash,
+    Eq,
+    PartialEq,
+    Ord,
+    PartialOrd,
+    Enum,
+    Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
 #[graphql(rename_items = "camelCase")]
+#[strum(serialize_all = "camelCase")]
 pub enum AggregationType {
     /// Aggregates all the evidence of all datasources into an overall score.
-    Overall,
+    Overall = 1,
     /// Aggregates the evidence of each datasource separately.
-    DatasourceId,
+    DatasourceId = 2,
+    /// Aggregates the evidence of each datatype separately. pts's time series has no such rows.
+    DatatypeId = 3,
 }
 
 /// Deserialize a `Datasource` from a `String` column, allowing `None` values.
@@ -43,7 +60,13 @@ where
     if s == "None" {
         return Ok(None);
     }
-    enum_by_name(s).map(Some)
+    let parsed = s.parse().map(Some);
+    // The shape check traces with an empty string, which names no datasource.
+    #[cfg(feature = "shape-check")]
+    if parsed.is_err() && crate::datasource::shape::tracing() {
+        return Ok(None);
+    }
+    parsed.map_err(serde::de::Error::custom)
 }
 
 /// Association time series entry for a target-disease association.
@@ -55,7 +78,6 @@ pub struct AssociationTimeseries {
     /// Ensembl ID of the association target.
     target_id: String,
     /// Type of aggregation used to calculate the yearly evidence count.
-    #[serde(deserialize_with = "from_string")]
     aggregation_type: AggregationType,
     /// Datasource identifier of the aggregation: eg. `gwas_credible_set` or `None` if the
     /// aggregation is by overall score.
@@ -108,7 +130,9 @@ impl CachedLoader for AssociationTimeseriesLoader {
             .collect();
         let rows = self
             .ch
-            .query("SELECT ?fields FROM association_time_series WHERE (diseaseId, targetId) IN ?")
+            .query(
+                "SELECT ?fields FROM association_timeseries_view WHERE (diseaseId, targetId) IN ?",
+            )
             .bind(pairs)
             .fetch_all::<AssociationTimeseries>()
             .await?;

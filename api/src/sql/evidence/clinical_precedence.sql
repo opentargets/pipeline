@@ -40,7 +40,7 @@
     e.clinicalReportId AS clinicalReportId,
     e.studyStartDate AS studyStartDate
   FROM
-    evidence AS e
+    evidence_clinical_precedence_view AS e
     LEFT JOIN drug_view AS d ON d.id = ifNull(e.drugId, '')
     LEFT JOIN drug_mechanism_of_action_by_drug_view AS m ON m.chemblId = ifNull(e.drugId, '')
 )

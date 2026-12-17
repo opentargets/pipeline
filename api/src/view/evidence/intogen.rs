@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::EvidenceScope;
+use super::{EvidenceScope, Source, source};
 use crate::{
     datasource::clickhouse::ClickHouse,
     query::{
@@ -22,7 +22,7 @@ use crate::{
     },
 };
 
-const DATASOURCE: &str = "intogen";
+const SOURCE: Source = source!("intogen");
 
 // ---- model ----
 
@@ -36,9 +36,9 @@ pub struct MutationCounts {
     /// Sequence Ontology label of the functional consequence.
     functional_consequence_label: Option<String>,
     /// Number of cohort samples in which the target is mutated.
-    number_mutated_samples: Option<u32>,
+    number_mutated_samples: u32,
     /// Number of cohort samples tested.
-    number_samples_tested: Option<u32>,
+    number_samples_tested: u32,
     /// Number of cohort samples with this type of mutation.
     number_samples_with_mutation_type: Option<u32>,
 }
@@ -59,7 +59,7 @@ pub struct EvidenceIntogen {
     /// Name of the disease. Empty if the disease isn't found.
     disease_name: String,
     /// Disease label from the original source.
-    disease_from_source: Option<String>,
+    disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
     /// Approved symbol of the target. Empty if the target isn't found.
@@ -67,15 +67,15 @@ pub struct EvidenceIntogen {
     /// Mutated and tested samples in the cohort.
     mutated_samples: Vec<MutationCounts>,
     /// Combined p-value of the cancer driver methods.
-    resource_score: Option<f64>,
+    resource_score: f64,
     /// Cancer driver methods that found the target significant.
     significant_driver_methods: Vec<String>,
     /// Identifier of the cohort.
-    cohort_id: Option<String>,
+    cohort_id: String,
     /// Short name of the cohort.
-    cohort_short_name: Option<String>,
+    cohort_short_name: String,
     /// Description of the cohort.
-    cohort_description: Option<String>,
+    cohort_description: String,
 }
 
 impl Table for EvidenceIntogen {
@@ -125,7 +125,7 @@ impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<EvidenceIntogen>> {
         let mut filters = vec![
             self.scope
-                .candidate_filter(EvidenceIntogenCol::Id, DATASOURCE)?,
+                .candidate_filter(EvidenceIntogenCol::Id, &SOURCE)?,
         ];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
