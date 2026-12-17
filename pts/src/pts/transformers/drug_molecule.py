@@ -19,8 +19,7 @@ from pts.schemas.drug_molecule import drug_molecule_schema
 from pts.task_outputs import writes
 from pts.transformers.clinical_mira import (
     ClinicalStageCategory,
-    stage_name_from_rank,
-    stage_rank_for_max,
+    stage_for_max,
 )
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.quality_flags import valid_rows
@@ -239,8 +238,7 @@ def compute_max_phase_per_drug(clinical_report: pl.DataFrame) -> pl.DataFrame:
         )
         .filter(pl.col('id').is_not_null())
         .group_by('id')
-        .agg(stage_rank_for_max(pl.col('clinicalStage')).min().alias('bestRank'))
-        .select('id', maximumClinicalStage=stage_name_from_rank(pl.col('bestRank')))
+        .agg(maximumClinicalStage=stage_for_max(pl.col('clinicalStage')).max().cast(pl.String))
     )
 
 
@@ -266,8 +264,7 @@ def roll_up_to_parents(stages: pl.DataFrame, molecules: pl.DataFrame) -> pl.Data
         pl
         .concat([stages, to_parent])
         .group_by('id')
-        .agg(stage_rank_for_max(pl.col('maximumClinicalStage')).min().alias('bestRank'))
-        .select('id', maximumClinicalStage=stage_name_from_rank(pl.col('bestRank')))
+        .agg(maximumClinicalStage=stage_for_max(pl.col('maximumClinicalStage')).max().cast(pl.String))
     )
 
 
@@ -304,8 +301,7 @@ def _process_clinical_report_indications(
     per_indication = (
         exploded
         .group_by('drugId', 'diseaseId')
-        .agg(stage_rank_for_max(pl.col('clinicalStage')).min().alias('bestRank'))
-        .with_columns(maxClinicalStage=stage_name_from_rank(pl.col('bestRank')))
+        .agg(maxClinicalStage=stage_for_max(pl.col('clinicalStage')).max().cast(pl.String))
     )
 
     # only the space character is stripped from the name: a bare `strip_chars()` would

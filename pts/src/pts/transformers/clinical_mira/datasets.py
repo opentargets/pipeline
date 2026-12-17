@@ -1,9 +1,11 @@
 """Clinical report, clinical indication and LLM extraction datasets."""
 
 from collections.abc import Callable
+from typing import get_args
 
 import polars as pl
 import polars_hash as plh
+from ot_datamodels.vocabularies import ClinicalStage
 
 from pts.transformers.clinical_mira.helpers import sanitise_text
 from pts.transformers.clinical_mira.schemas import (
@@ -15,49 +17,23 @@ from pts.transformers.clinical_mira.schemas import (
     validate_schema,
 )
 
-# Category ranking for Maximum Clinical Development Status
-CATEGORY_RANKS = {
-    ClinicalStageCategory.WITHDRAWAL: 1,
-    ClinicalStageCategory.PHASE_4: 2,
-    ClinicalStageCategory.APPROVAL: 3,
-    ClinicalStageCategory.PREAPPROVAL: 4,
-    ClinicalStageCategory.PHASE_3: 5,
-    ClinicalStageCategory.PHASE_2_3: 6,
-    ClinicalStageCategory.PHASE_2: 7,
-    ClinicalStageCategory.PHASE_1_2: 8,
-    ClinicalStageCategory.PHASE_1: 9,
-    ClinicalStageCategory.EARLY_PHASE_1: 10,
-    ClinicalStageCategory.IND: 11,
-    ClinicalStageCategory.PRECLINICAL: 12,
-    ClinicalStageCategory.UNKNOWN: 13,
-}
-
-CATEGORY_RANKS_STR = {k.value: v for k, v in CATEGORY_RANKS.items()}
-RANK_TO_CATEGORY_STR = {v: k.value for k, v in CATEGORY_RANKS.items()}
-
+# The ClinicalStage vocabulary runs least to most advanced, so its Enum sorts stages by how far they got
+STAGE_ORDER = pl.Enum(list(get_args(ClinicalStage)))
 # A maximum stage reads WITHDRAWAL and PHASE_4 as APPROVAL
 STAGE_FOR_MAX_MAPPING = {
     ClinicalStageCategory.WITHDRAWAL.value: ClinicalStageCategory.APPROVAL.value,
     ClinicalStageCategory.PHASE_4.value: ClinicalStageCategory.APPROVAL.value,
 }
-DEFAULT_STAGE_RANK = CATEGORY_RANKS[ClinicalStageCategory.UNKNOWN]
 
 
-def stage_rank_for_max(stage: pl.Expr) -> pl.Expr:
-    """Rank a clinical stage for a maximum, folding WITHDRAWAL and PHASE_4 into APPROVAL.
-
-    A lower rank is a more advanced stage. Unrecognised and null stages rank as UNKNOWN.
-    """
-    return stage.replace(STAGE_FOR_MAX_MAPPING).replace_strict(
-        CATEGORY_RANKS_STR, default=DEFAULT_STAGE_RANK, return_dtype=pl.Int64
-    )
+def clinical_stage(stage: pl.Expr) -> pl.Expr:
+    """A stage as the ``STAGE_ORDER`` Enum, which compares by stage. Unrecognised and null stages are UNKNOWN."""
+    return stage.cast(pl.String).cast(STAGE_ORDER, strict=False).fill_null(ClinicalStageCategory.UNKNOWN.value)
 
 
-def stage_name_from_rank(rank: pl.Expr) -> pl.Expr:
-    """Map a stage rank back to its name; an unknown rank is UNKNOWN."""
-    return rank.replace_strict(
-        RANK_TO_CATEGORY_STR, default=ClinicalStageCategory.UNKNOWN.value, return_dtype=pl.String
-    )
+def stage_for_max(stage: pl.Expr) -> pl.Expr:
+    """A stage as :func:`clinical_stage` gives it, with WITHDRAWAL and PHASE_4 folded into APPROVAL."""
+    return clinical_stage(stage.cast(pl.String).replace(STAGE_FOR_MAX_MAPPING))
 
 
 # Clinical status harmonization constants
@@ -224,10 +200,7 @@ class ClinicalReport:
         return (
             df
             .with_columns(
-                clinicalStageRank=pl.col('clinicalStage').replace_strict(
-                    CATEGORY_RANKS_STR,
-                    default=CATEGORY_RANKS_STR[ClinicalStageCategory.UNKNOWN.value],
-                ),
+                clinicalStageOrder=clinical_stage(pl.col('clinicalStage')),
                 providerPriority=pl.struct(['provider', 'source']).map_elements(
                     lambda r: (
                         0
@@ -237,9 +210,9 @@ class ClinicalReport:
                     return_dtype=pl.Int8,
                 ),
             )
-            .sort(['id', 'clinicalStageRank', 'providerPriority'])
+            .sort(['id', 'clinicalStageOrder', 'providerPriority'], descending=[False, True, False])
             .unique(subset=['id'], keep='first')
-            .drop('clinicalStageRank', 'providerPriority')
+            .drop('clinicalStageOrder', 'providerPriority')
         )
 
 
@@ -279,18 +252,6 @@ class ClinicalIndication:
                 .unnest(['drugs', 'diseases'])
                 .rename({'id': 'clinicalReportId'})
                 .with_columns(
-                    clinicalStageForMax=pl
-                    .when(
-                        pl.col('clinicalStage').is_in([
-                            ClinicalStageCategory.WITHDRAWAL.value,
-                            ClinicalStageCategory.PHASE_4.value,
-                            ClinicalStageCategory.APPROVAL.value,
-                        ])
-                    )
-                    .then(pl.lit(ClinicalStageCategory.APPROVAL.value))
-                    .otherwise(pl.col('clinicalStage')),
-                )
-                .with_columns(
                     # Create hash to use as primary key (no studyId in this case)
                     id=plh.concat_str(
                         pl.coalesce(pl.col('drugId'), pl.col('drugFromSource')),
@@ -298,18 +259,13 @@ class ClinicalIndication:
                     ).chash.sha2_256(),
                     drugName=pl.coalesce(pl.col('drugId'), pl.col('drugFromSource')),
                     diseaseName=pl.coalesce(pl.col('diseaseId'), pl.col('diseaseFromSource')),
-                    # Map clinicalStage to rank for sorting
-                    clinicalStageRank=pl.col('clinicalStageForMax').replace_strict(
-                        CATEGORY_RANKS_STR,
-                        default=CATEGORY_RANKS[ClinicalStageCategory.UNKNOWN],
-                    ),
+                    clinicalStageForMax=stage_for_max(pl.col('clinicalStage')),
                 )
-                .sort('clinicalStageRank')
+                .sort('clinicalStageForMax', descending=True)
                 .group_by(cls.AGGREGATION_FIELDS, maintain_order=True)
                 .agg(
                     pl.col('clinicalReportId').unique().alias('clinicalReportIds'),
-                    # Get the maximum clinical stage (minimum rank = highest priority)
-                    pl.col('clinicalStageForMax').first().alias('maxClinicalStage'),
+                    pl.col('clinicalStageForMax').first().cast(pl.String).alias('maxClinicalStage'),
                 )
             ),
         )
