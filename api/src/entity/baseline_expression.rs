@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_graphql::{
-    ComplexObject, Context, SimpleObject,
+    ComplexObject, Context, Enum, SimpleObject,
     dataloader::{DataLoader, Loader},
 };
 use clickhouse::Row;
@@ -10,11 +10,68 @@ use serde::Deserialize;
 
 use crate::{
     datasource::clickhouse::ClickHouse,
-    entity::biosample::{Biosample, load_biosample_by_id},
+    entity::{
+        biosample::{Biosample, load_biosample_by_id},
+        label::Label,
+    },
     query::paginate::{Page, Paged},
 };
 
 // ---- models ----
+
+/// Resource a baseline expression measurement comes from.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    Enum,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+pub enum BaselineExpressionDatasource {
+    /// Database of Immune Cell Expression.
+    #[graphql(name = "DICE")]
+    #[strum(serialize = "DICE")]
+    Dice = 1,
+    /// PRIDE proteomics database.
+    #[graphql(name = "PRIDE")]
+    #[strum(serialize = "PRIDE")]
+    Pride = 2,
+    /// Genotype-Tissue Expression project.
+    #[graphql(name = "gtex")]
+    #[strum(serialize = "gtex")]
+    Gtex = 3,
+    /// Tabula Sapiens single-cell atlas.
+    #[graphql(name = "tabula_sapiens")]
+    #[strum(serialize = "tabula_sapiens")]
+    TabulaSapiens = 4,
+}
+
+/// Kind of assay behind a baseline expression measurement. Served as its name, which is not a
+/// GraphQL name.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+pub enum BaselineExpressionDatatype {
+    #[strum(serialize = "bulk rna-seq")]
+    BulkRnaSeq = 1,
+    #[strum(serialize = "mass-spectrometry proteomics")]
+    MassSpectrometryProteomics = 2,
+    #[strum(serialize = "scrna-seq")]
+    ScRnaSeq = 3,
+}
 
 /// Aggregated expression data generated from RNA-seq and mass spectrometry proteomic data.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
@@ -53,9 +110,9 @@ pub struct BaselineExpression {
     /// Measure of how specific expression is to a biosample.
     specificity_score: Option<f64>,
     /// Origin of expression data.
-    datasource_id: String,
+    datasource_id: BaselineExpressionDatasource,
     /// Type of expression data.
-    datatype_id: String,
+    datatype_id: Label<BaselineExpressionDatatype>,
     /// Unit for the target expression.
     unit: String,
     /// Quality control flags or notes for baseline expression.
@@ -98,8 +155,28 @@ impl Loader<(String, Page)> for BaselineExpressionLoader {
         ? as q_limit,
         CAST(? AS UInt64) AS query_id,
         filtered AS (
-            SELECT *
-            FROM baseline_expression
+            -- In `BaselineExpression`'s field order.
+            SELECT
+                targetId,
+                targetFromSourceId,
+                tissueBiosampleId,
+                tissueBiosampleParentId,
+                tissueBiosampleFromSource,
+                celltypeBiosampleId,
+                celltypeBiosampleParentId,
+                celltypeBiosampleFromSource,
+                min,
+                q1,
+                median,
+                q3,
+                max,
+                distribution_score AS distributionScore,
+                specificity_score AS specificityScore,
+                datasourceId,
+                datatypeId,
+                unit,
+                qualityControls
+            FROM baseline_expression_view
             WHERE targetId IN q_targetIds
         ),
         (

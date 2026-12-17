@@ -189,7 +189,7 @@ type BaselineExpression {
 	"""
 	Origin of expression data.
 	"""
-	datasourceId: String!
+	datasourceId: BaselineExpressionDatasource!
 	"""
 	Type of expression data.
 	"""
@@ -218,6 +218,28 @@ type BaselineExpression {
 	Cell type biosample parent reported by study.
 	"""
 	celltypeBiosampleParent: Biosample
+}
+
+"""
+Resource a baseline expression measurement comes from.
+"""
+enum BaselineExpressionDatasource {
+	"""
+	Database of Immune Cell Expression.
+	"""
+	DICE
+	"""
+	PRIDE proteomics database.
+	"""
+	PRIDE
+	"""
+	Genotype-Tissue Expression project.
+	"""
+	gtex
+	"""
+	Tabula Sapiens single-cell atlas.
+	"""
+	tabula_sapiens
 }
 
 """
@@ -2678,13 +2700,13 @@ Drug with drug identifiers.
 """
 type DrugWithIdentifiers {
 	"""
-	Drug or clinical candidate identifier.
-	"""
-	drugId: String!
-	"""
 	Drug identifier from the original data source.
 	"""
 	drugFromSource: String!
+	"""
+	Drug or clinical candidate identifier.
+	"""
+	drugId: String
 	"""
 	Drug or clinical candidate entity.
 	"""
@@ -2717,7 +2739,7 @@ type EnhancerToGene {
 	"""
 	Type of regulatory region (e.g., enhancer, promoter).
 	"""
-	intervalType: String!
+	intervalType: IntervalType!
 	"""
 	Distance from the regulatory region to the transcription start site.
 	"""
@@ -2733,7 +2755,7 @@ type EnhancerToGene {
 	"""
 	Identifier of the data source providing the regulatory region to gene prediction.
 	"""
-	datasourceId: String!
+	datasourceId: EnhancerToGeneDatasource!
 	"""
 	PubMed identifier for the study providing the evidence [bioregistry:pubmed].
 	"""
@@ -2754,6 +2776,16 @@ type EnhancerToGene {
 	Predicted gene (target).
 	"""
 	target: Target
+}
+
+"""
+Resource an enhancer-to-gene link comes from.
+"""
+enum EnhancerToGeneDatasource {
+	"""
+	ENCODE-rE2G enhancer-to-gene predictions.
+	"""
+	E2G
 }
 
 """
@@ -6536,6 +6568,32 @@ type InteractionSpeciesB {
 }
 
 """
+Kind of genomic interval linked to a gene.
+"""
+enum IntervalType {
+	"""
+	Genic.
+	"""
+	genic
+	"""
+	Intergenic.
+	"""
+	intergenic
+	"""
+	Promoter.
+	"""
+	promoter
+	"""
+	Enhancer.
+	"""
+	enhancer
+	"""
+	Intragenic.
+	"""
+	intragenic
+}
+
+"""
 Relevance of a publication to one of the queried ids.
 """
 type KeywordRelevance {
@@ -6974,13 +7032,17 @@ Mouse phenotype information linking human targets to observed phenotypes in mous
 """
 type MousePhenotype {
 	"""
-	Container for all biological model-related attributes.
+	Name of the target gene as represented in the mouse model.
 	"""
-	biologicalModels: [BiologicalModels!]!
+	targetInModel: String!
 	"""
-	Container for phenotype class-related attributes.
+	MGI identifier for the target gene in the mouse model [bioregistry:mgi].
 	"""
-	modelPhenotypeClasses: [ModelPhenotypeClasses!]!
+	targetInModelMgiId: String!
+	"""
+	Ensembl identifier for the target gene in the mouse model.
+	"""
+	targetInModelEnsemblId: String!
 	"""
 	Identifier for the specific phenotype observed in the model [bioregistry:mp].
 	"""
@@ -6990,17 +7052,13 @@ type MousePhenotype {
 	"""
 	modelPhenotypeLabel: String!
 	"""
-	Name of the target gene as represented in the mouse model.
+	Container for all biological model-related attributes.
 	"""
-	targetInModel: String!
+	biologicalModels: [BiologicalModels!]!
 	"""
-	Ensembl identifier for the target gene in the mouse model.
+	Container for phenotype class-related attributes.
 	"""
-	targetInModelEnsemblId: String
-	"""
-	MGI identifier for the target gene in the mouse model [bioregistry:mgi].
-	"""
-	targetInModelMgiId: String!
+	modelPhenotypeClasses: [ModelPhenotypeClasses!]!
 }
 
 """
@@ -7102,6 +7160,44 @@ type Pathway {
 }
 
 """
+Resource a pharmacogenomics annotation comes from.
+"""
+enum PgxDatasource {
+	"""
+	`ClinPGx`.
+	"""
+	clinpgx
+}
+
+"""
+Kind of pharmacogenomics annotation.
+"""
+enum PgxDatatype {
+	"""
+	A clinical annotation.
+	"""
+	clinical_annotation
+}
+
+"""
+Kind of effect a variant annotation reports.
+"""
+enum PgxEffectType {
+	"""
+	Effect on a drug.
+	"""
+	drug
+	"""
+	Functional effect.
+	"""
+	functional
+	"""
+	Effect on a phenotype.
+	"""
+	phenotype
+}
+
+"""
 Pharmacogenomics data linking genetic variants to drug responses. Data is integrated from
 sources including ClinPGx.
 """
@@ -7109,11 +7205,11 @@ type Pharmacogenomics {
 	"""
 	Identifier for the data provider.
 	"""
-	datasourceId: String!
+	datasourceId: PgxDatasource!
 	"""
 	Classification of the type of pharmacogenomic data (e.g., `clinical_annotation`).
 	"""
-	datatypeId: String!
+	datatypeId: PgxDatatype!
 	"""
 	List of drugs or clinical candidates associated with the pharmacogenomic data.
 	"""
@@ -7125,11 +7221,11 @@ type Pharmacogenomics {
 	"""
 	Genetic variant configuration.
 	"""
-	genotype: String
+	genotype: String!
 	"""
 	Explanation of the genotype's clinical significance.
 	"""
-	genotypeAnnotationText: String
+	genotypeAnnotationText: String!
 	"""
 	Identifier for the specific genetic variant combination (e.g., `1_1500_A_A,T`).
 	"""
@@ -7166,7 +7262,7 @@ type Pharmacogenomics {
 	"""
 	Identifier of the study providing the pharmacogenomic evidence.
 	"""
-	studyId: String
+	studyId: String!
 	"""
 	Target (gene/protein) identifier as reported by the data source.
 	"""
@@ -9856,7 +9952,7 @@ type VariantAnnotation {
 	"""
 	Allele or genotype in the base case.
 	"""
-	baseAlleleOrGenotype: String
+	baseAlleleOrGenotype: String!
 	"""
 	Allele or genotype in the comparison case.
 	"""
@@ -9872,19 +9968,16 @@ type VariantAnnotation {
 	"""
 	Summary of the impact of the allele on the drug response.
 	"""
-	effectDescription: String
+	effectDescription: String!
 	"""
 	Type of effect.
 	"""
-	effectType: String
+	effectType: PgxEffectType!
 	"""
 	Entity affected by the effect.
 	"""
 	entity: String
-	"""
-	PubMed identifier (PMID) of the literature entry.
-	"""
-	literature: String
+	literature: String!
 }
 
 """

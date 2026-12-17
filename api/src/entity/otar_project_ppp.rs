@@ -23,21 +23,20 @@ pub struct OtarProjects {
 /// Open Targets (OTAR) project information associated with a disease. Data only available in
 /// Partner Platform Preview (PPP).
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
-#[serde(rename_all = "camelCase")]
 pub struct OtarProject {
     /// OTAR project code identifier.
     otar_code: String,
     /// Status of the OTAR project.
-    status: Option<String>,
+    status: String,
     #[allow(clippy::struct_field_names)]
     /// Name of the OTAR project.
-    project_name: Option<String>,
-    /// Reference or citation for the OTAR project.
-    reference: String,
+    project_name: String,
     /// Whether the project integrates data in the Open Targets Partner Preview (PPP).
     #[graphql(name = "integratesInPPP")]
     #[serde(rename = "integrates_data_PPP")]
-    integrates_data_ppp: Option<bool>,
+    integrates_data_ppp: bool,
+    /// Reference or citation for the OTAR project.
+    reference: String,
 }
 
 // ---- loaders ----
@@ -54,7 +53,7 @@ impl Loader<String> for OtarProjectsLoader {
     async fn load(&self, key: &[String]) -> Result<HashMap<String, Self::Value>, Self::Error> {
         let rows: Vec<OtarProjects> = self
             .ch
-            .query("SELECT ?fields FROM otar_projects WHERE efo_id IN ?")
+            .query("SELECT ?fields FROM otar_view WHERE efo_id IN ?")
             .bind(key)
             .fetch_all()
             .await?;

@@ -1003,8 +1003,8 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
         datasourceId
         datatypeId
         drugs {
-          drugId
           drugFromSource
+          drugId
           drug {
             id
           }

@@ -13,6 +13,7 @@ use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{
         drug::{Drug, load_drug},
+        label::Label,
         sequence_ontology::{SequenceOntologyTerm, load_sequence_ontology_one},
         target::{Target, load_target},
     },
@@ -25,15 +26,131 @@ use crate::{
 
 // ---- models ----
 
+/// Resource a pharmacogenomics annotation comes from.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    Enum,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+#[graphql(rename_items = "lowercase")]
+#[strum(serialize_all = "lowercase")]
+pub enum PgxDatasource {
+    /// `ClinPGx`.
+    Clinpgx = 1,
+}
+
+/// Kind of pharmacogenomics annotation.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    Enum,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+#[graphql(rename_items = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum PgxDatatype {
+    /// A clinical annotation.
+    ClinicalAnnotation = 1,
+}
+
+/// Level of evidence of a pharmacogenomics annotation. Served as its name, which is not a GraphQL
+/// name.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+pub enum PgxEvidenceLevel {
+    #[strum(serialize = "1A")]
+    Level1A = 1,
+    #[strum(serialize = "1B")]
+    Level1B = 2,
+    #[strum(serialize = "2A")]
+    Level2A = 3,
+    #[strum(serialize = "2B")]
+    Level2B = 4,
+    #[strum(serialize = "3")]
+    Level3 = 5,
+    #[strum(serialize = "4")]
+    Level4 = 6,
+}
+
+/// Category of a pharmacogenomics annotation. Served as its name: `metabolism/pk` is not a
+/// GraphQL name.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+#[strum(serialize_all = "lowercase")]
+pub enum PgxCategory {
+    Dosage = 1,
+    Efficacy = 2,
+    #[strum(serialize = "metabolism/pk")]
+    MetabolismPk = 3,
+    Other = 4,
+    Pd = 5,
+    Toxicity = 6,
+}
+
+/// Kind of effect a variant annotation reports.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    Enum,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+#[graphql(rename_items = "lowercase")]
+#[strum(serialize_all = "lowercase")]
+pub enum PgxEffectType {
+    /// Effect on a drug.
+    Drug = 1,
+    /// Functional effect.
+    Functional = 2,
+    /// Effect on a phenotype.
+    Phenotype = 3,
+}
+
 /// Drug with drug identifiers.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
 pub struct DrugWithIdentifiers {
-    /// Drug or clinical candidate identifier.
-    drug_id: String,
     /// Drug identifier from the original data source.
     drug_from_source: String,
+    /// Drug or clinical candidate identifier.
+    drug_id: Option<String>,
 }
 
 /// Genetic variants influencing individual drug responses. Pharmacogenetics data is integrated from
@@ -42,7 +159,7 @@ pub struct DrugWithIdentifiers {
 #[serde(rename_all = "camelCase")]
 pub struct VariantAnnotation {
     /// Allele or genotype in the base case.
-    base_allele_or_genotype: Option<String>,
+    base_allele_or_genotype: String,
     /// Allele or genotype in the comparison case.
     comparison_allele_or_genotype: Option<String>,
     /// Indicates in which direction the genetic variant increases or decreases drug response.
@@ -50,13 +167,16 @@ pub struct VariantAnnotation {
     /// Allele observed effect.
     effect: Option<String>,
     /// Summary of the impact of the allele on the drug response.
-    effect_description: Option<String>,
+    effect_description: String,
     /// Type of effect.
-    effect_type: Option<String>,
+    effect_type: PgxEffectType,
     /// Entity affected by the effect.
     entity: Option<String>,
     /// PubMed identifier (PMID) of the literature entry.
-    literature: Option<String>,
+    #[graphql(skip)]
+    #[allow(dead_code, reason = "read only to keep the column order")]
+    id: String,
+    literature: String,
 }
 
 /// Pharmacogenomics data linking genetic variants to drug responses. Data is integrated from
@@ -64,23 +184,24 @@ pub struct VariantAnnotation {
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
+#[allow(clippy::struct_field_names)]
 pub struct Pharmacogenomics {
     /// Row key, used only to keep paging stable.
     #[graphql(skip)]
     #[allow(dead_code, reason = "read only to keep the column order")]
-    row_id: u64,
+    pharmacogenomics_id: u64,
     /// Identifier for the data provider.
-    datasource_id: String,
+    datasource_id: PgxDatasource,
     /// Classification of the type of pharmacogenomic data (e.g., `clinical_annotation`).
-    datatype_id: String,
+    datatype_id: PgxDatatype,
     /// List of drugs or clinical candidates associated with the pharmacogenomic data.
     drugs: Vec<DrugWithIdentifiers>,
     /// Strength of the scientific support for the variant/drug response.
-    evidence_level: String,
+    evidence_level: Label<PgxEvidenceLevel>,
     /// Genetic variant configuration.
-    genotype: Option<String>,
+    genotype: String,
     /// Explanation of the genotype's clinical significance.
-    genotype_annotation_text: Option<String>,
+    genotype_annotation_text: String,
     /// Identifier for the specific genetic variant combination (e.g., `1_1500_A_A,T`).
     genotype_id: Option<String>,
     /// Haplotype ID in the ClinPGx dataset.
@@ -91,7 +212,7 @@ pub struct Pharmacogenomics {
     /// PubMed identifier (PMID) of the literature entry [bioregistry:pubmed].
     literature: Vec<String>,
     /// Classification of the drug response type (e.g., Toxicity).
-    pgx_category: String,
+    pgx_category: Label<PgxCategory>,
     /// Phenotype identifier from the source.
     phenotype_from_source_id: Option<String>,
     /// Description of the phenotype associated with the variant.
@@ -99,7 +220,7 @@ pub struct Pharmacogenomics {
     /// Annotation details about the variant effect on drug response.
     variant_annotation: Vec<VariantAnnotation>,
     /// Identifier of the study providing the pharmacogenomic evidence.
-    study_id: Option<String>,
+    study_id: String,
     /// Target (gene/protein) identifier as reported by the data source.
     target_from_source_id: Option<String>,
     /// The sequence ontology identifier of the consequence of the variant based on Ensembl VEP in
@@ -154,18 +275,21 @@ impl Pharmacogenomics {
 impl DrugWithIdentifiers {
     ///Drug or clinical candidate entity.
     async fn drug(&self, ctx: &Context<'_>) -> Result<Option<Drug>> {
-        load_drug(ctx, self.drug_id.clone()).await
+        match &self.drug_id {
+            Some(drug_id) => load_drug(ctx, drug_id.clone()).await,
+            None => Ok(None),
+        }
     }
 }
 
 impl Table for Pharmacogenomics {
     type Col = PgxCol;
     const NAME: &'static str = include_str!("../sql/pharmacogenomics.sql");
-    const TIE_BREAKER: &'static str = "rowId";
+    const TIE_BREAKER: &'static str = "pharmacogenomicsId";
 }
 
 columns!(PgxCol {
-    RowId                             => "rowId"                             : U64,
+    PharmacogenomicsId                => "pharmacogenomicsId"                : U64,
     VariantRsId                       => "variantRsId"                       : Str,
     GenotypeId                        => "genotypeId"                        : Str,
     HaplotypeId                       => "haplotypeId"                       : Str,
@@ -198,7 +322,7 @@ pub struct QueryParams {
 impl QueryParams {
     fn to_spec(&self) -> Result<PageSpec<Pharmacogenomics>> {
         let mut filters =
-            vec![Filter::in_u64(PgxCol::RowId, self.ids.clone()).map_err(Error::new)?];
+            vec![Filter::in_u64(PgxCol::PharmacogenomicsId, self.ids.clone()).map_err(Error::new)?];
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

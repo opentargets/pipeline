@@ -16,6 +16,6 @@
         i.speciesA AS speciesA,
         i.speciesB AS speciesB,
         i.evidences AS evidences
-    FROM interaction AS t
+    FROM interaction_view AS t
     ARRAY JOIN t.interactions AS i, arrayEnumerate(t.interactions) AS idx
 )

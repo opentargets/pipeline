@@ -80,7 +80,7 @@ impl CachedLoader for SequenceOntologyTermLoader {
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
         self.ch
-            .query("SELECT ?fields FROM sequence_ontology WHERE id IN ?")
+            .query("SELECT ?fields FROM so_view WHERE id IN ?")
             .bind(misses)
             .fetch_all::<SequenceOntologyTerm>()
             .await

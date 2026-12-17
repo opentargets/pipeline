@@ -13,6 +13,7 @@ use strum::IntoEnumIterator;
 use crate::entity::association_timeseries_ppp::AggregationType;
 use crate::entity::{
     association::{Datasource, Datatype},
+    baseline_expression::{BaselineExpressionDatasource, BaselineExpressionDatatype},
     clinical_report::{
         ClinicalReportType, ClinicalSource, ClinicalStage, Origin, Provider, TrialAgencyClass,
         TrialLiteratureType, TrialOverallStatus, TrialPhase, TrialPrimaryPurpose,
@@ -22,9 +23,12 @@ use crate::entity::{
     disease_hpo::{HpoAspect, HpoEvidenceCode, HpoResource, HpoSex},
     drug::DrugType,
     drug_warning::DrugWarningType,
+    enhancer_to_gene::{EnhancerToGeneDatasource, IntervalType},
     evidence::{DirectionOnTarget, DirectionOnTrait, EuropePmcSection},
+    interaction::InteractionSourceDatabase,
     locus::LocusQualityControl,
     mechanisms_of_action::{MechanismActionType, MechanismCuration, MechanismTargetType},
+    pharmacogenomics::{PgxCategory, PgxDatasource, PgxDatatype, PgxEffectType, PgxEvidenceLevel},
     study::{LdPopulation, StudyType},
     target::{
         ConstraintType, GoAspect, GoEvidenceCode, HomologyType, SafetyStudyType,
@@ -320,6 +324,42 @@ pub fn bindings() -> Vec<EnumBinding> {
         chromosome!("study_credible_set_view", "leadChromosome"),
         chromosome!("target_credible_set_view", "leadChromosome"),
         chromosome!("variant_credible_set_view", "leadChromosome"),
+        binding!(
+            BaselineExpressionDatasource,
+            "baseline_expression_view",
+            "datasourceId"
+        ),
+        binding!(
+            BaselineExpressionDatatype,
+            "baseline_expression_view",
+            "datatypeId"
+        ),
+        binding!(
+            EnhancerToGeneDatasource,
+            "enhancer_to_gene_view",
+            "datasourceId"
+        ),
+        binding!(IntervalType, "enhancer_to_gene_view", "intervalType"),
+        binding!(
+            InteractionSourceDatabase,
+            "interaction_view",
+            "interactions.sourceDatabase"
+        ),
+        binding!(
+            InteractionSourceDatabase,
+            "interaction_evidence_view",
+            "interactionResources.sourceDatabase"
+        ),
+        binding!(PgxDatasource, "pharmacogenomics_view", "datasourceId"),
+        binding!(PgxDatatype, "pharmacogenomics_view", "datatypeId"),
+        binding!(PgxEvidenceLevel, "pharmacogenomics_view", "evidenceLevel"),
+        binding!(PgxCategory, "pharmacogenomics_view", "pgxCategory"),
+        binding!(
+            PgxEffectType,
+            "pharmacogenomics_view",
+            "variantAnnotation.effectType"
+        ),
+        chromosome!("enhancer_to_gene_view", "chromosome"),
     ]
 }
 

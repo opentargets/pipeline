@@ -115,16 +115,16 @@ FROM (
     SELECT                                                      -- FIRST: Builds the intersection of publications mentioning id + additional ids
         pmid,                                                   -- One row per publication
         any(pmcid) AS pmcid,
-        any(year) AS year,
-        any(month) AS month,
+        any(assumeNotNull(year)) AS year,                       -- Not null: the WHERE keeps dated rows
+        any(assumeNotNull(month)) AS month,                     -- Null only with year
         min(relevance) AS min_relevance,                        -- Weakest match across the ids
         sum(relevance) AS sum_relevance,                        -- Total match, breaks ties
         groupArray((keywordId, relevance)) AS relevances        -- Per-id relevance
-    FROM literature_entity_lut
+    FROM literature_entity_lut_view
     WHERE keywordId IN ?                                        -- Any row whose keyword is one of the ids
       -- TEMPORARY until the data is fixed (opentargets/issues#4719): undated publications are
       -- stored as year 0 and some are dated in the future, which breaks `earliestPubYear`.
-      AND literature_entity_lut.year BETWEEN 1 AND toYear(now())
+      AND literature_entity_lut_view.year BETWEEN 1 AND toYear(now())
     GROUP BY pmid
     HAVING uniqExact(keywordId) = ?                             -- Intersection: only pmids matched by EVERY id
 )

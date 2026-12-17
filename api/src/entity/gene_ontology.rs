@@ -74,7 +74,7 @@ impl CachedLoader for GeneOntologyLoader {
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
         self.ch
-            .query("SELECT ?fields FROM gene_ontology WHERE id IN ?")
+            .query("SELECT ?fields FROM go_view WHERE id IN ?")
             .bind(misses)
             .fetch_all::<GeneOntology>()
             .await

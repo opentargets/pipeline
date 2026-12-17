@@ -9,6 +9,7 @@ platform,Evidence was removed.,Query the per-source types under evidenceViews in
 platform,EvidencePage was removed.,Query the per-source types under evidenceViews instead,#537
 platform,EvidenceVariation was removed.,None: only the removed evidences reached it; evidenceViews has its own types,#537
 platform,Field AlleleFrequency.populationName changed type from String to AlleleFrequencyPopulation!.,None at runtime: values are the same strings; typed clients see an enum instead of String; it is never null,#539
+platform,Field BaselineExpression.datasourceId changed type from String! to BaselineExpressionDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 platform,Field ClinicalIndication.maxClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting by stage now follows the datamodels stage order,#538
 platform,Field ClinicalReport.evidenceType changed type from String to ClinicalReportType!.,None at runtime: values are the same strings; typed clients see an enum instead of String; it is never null,#538
 platform,Field ClinicalReport.trialOverallStatus changed type from String to TrialOverallStatus.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
@@ -23,6 +24,9 @@ platform,Field Disease.directLocationIds was removed.,Stop querying it: pos no l
 platform,Field Disease.evidences was removed.,"Query evidenceViews.<source> for each datasource instead; the webapp's Orphanet, ClinGen, Genomics England and UniProt variants evidence sections and the API page's IntOGen example still use evidences",#537
 platform,Field Disease.indirectLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
 platform,Field Drug.maximumClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting drugs by stage now follows stage order instead of the alphabet,#535
+platform,Field DrugWithIdentifiers.drugId changed type from String! to String.,Handle a null drugId: pos keeps pharmacogenomics drugs reported without a ChEMBL id (drugFromSource only),#540
+platform,Field EnhancerToGene.datasourceId changed type from String! to EnhancerToGeneDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
+platform,Field EnhancerToGene.intervalType changed type from String! to IntervalType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 platform,Field EvidenceClinicalPrecedence.clinicalStage changed type from String to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceClinicalPrecedence.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceClinicalPrecedence.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
@@ -51,6 +55,8 @@ platform,Field GeneOntologyAnnotation.evidence changed type from String! to GoEv
 platform,Field Homologue.homologyType changed type from String! to HomologyType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 platform,Field Homologue.isHighConfidence changed type from String to Boolean.,Read a Boolean (true/false) instead of a string flag,#533
 platform,Field LdPopulationStructure.ldPopulation changed type from String! to LdPopulation!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#539
+platform,Field Pharmacogenomics.datasourceId changed type from String! to PgxDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
+platform,Field Pharmacogenomics.datatypeId changed type from String! to PgxDatatype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 platform,Field PhenotypeEvidence.aspect changed type from String to HpoAspect!.,None at runtime: values are the same strings; typed clients see an enum instead of String; never null,#535
 platform,Field PhenotypeEvidence.evidenceType changed type from String to HpoEvidenceCode!.,None at runtime: values are the same strings; typed clients see an enum instead of String; never null,#535
 platform,Field PhenotypeEvidence.resource changed type from String! to HpoResource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#535
@@ -65,6 +71,7 @@ platform,Field TrialLiterature.id changed type from String! to String.,Handle a 
 platform,Field TrialLiterature.referenceType changed type from String! to TrialLiteratureType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
 platform,Field TrialSponsor.agencyClass changed type from String to TrialAgencyClass.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
 platform,Field Variant.evidences was removed.,"Query evidenceViews { eva, evaSomatic, uniprotVariants } instead; the webapp's variant EVA and UniProt variants sections and their summaries still use evidences",#537
+platform,Field VariantAnnotation.effectType changed type from String to PgxEffectType!.,None at runtime: values are the same strings; typed clients see an enum instead of String; it is never null,#540
 platform,Field VariantTranscriptConsequence.lofteePrediction changed type from String to LofteePrediction.,None at runtime: values are the same strings; typed clients see an enum instead of String,#539
 platform,GeneticVariation was removed.,None: only the removed evidences reached it; evidenceViews has its own types,#537
 platform,NameDescription was removed.,None: only the removed evidences reached it on Platform,#537
@@ -75,6 +82,7 @@ ppp,Evidence was removed.,Query the per-source types under evidenceViews instead
 ppp,EvidencePage was removed.,Query the per-source types under evidenceViews instead,#537
 ppp,EvidenceVariation was removed.,None: only the removed evidences reached it; evidenceViews has its own types,#537
 ppp,Field AlleleFrequency.populationName changed type from String to AlleleFrequencyPopulation!.,None at runtime: values are the same strings; typed clients see an enum instead of String; it is never null,#539
+ppp,Field BaselineExpression.datasourceId changed type from String! to BaselineExpressionDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 ppp,Field ClinicalIndication.maxClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting by stage now follows the datamodels stage order,#538
 ppp,Field ClinicalReport.evidenceType changed type from String to ClinicalReportType!.,None at runtime: values are the same strings; typed clients see an enum instead of String; it is never null,#538
 ppp,Field ClinicalReport.trialOverallStatus changed type from String to TrialOverallStatus.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
@@ -88,6 +96,9 @@ ppp,Field Disease.directLocationIds was removed.,Stop querying it: pos no longer
 ppp,Field Disease.evidences was removed.,"Query evidenceViews.<source> for each datasource instead; the webapp's Orphanet, ClinGen, Genomics England and UniProt variants evidence sections and the API page's IntOGen example still use evidences",#537
 ppp,Field Disease.indirectLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
 ppp,Field Drug.maximumClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting drugs by stage now follows stage order instead of the alphabet,#535
+ppp,Field DrugWithIdentifiers.drugId changed type from String! to String.,Handle a null drugId: pos keeps pharmacogenomics drugs reported without a ChEMBL id (drugFromSource only),#540
+ppp,Field EnhancerToGene.datasourceId changed type from String! to EnhancerToGeneDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
+ppp,Field EnhancerToGene.intervalType changed type from String! to IntervalType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 ppp,Field EvidenceClinicalPrecedence.clinicalStage changed type from String to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceClinicalPrecedence.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceClinicalPrecedence.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
@@ -116,6 +127,8 @@ ppp,Field GeneOntologyAnnotation.evidence changed type from String! to GoEvidenc
 ppp,Field Homologue.homologyType changed type from String! to HomologyType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 ppp,Field Homologue.isHighConfidence changed type from String to Boolean.,Read a Boolean (true/false) instead of a string flag,#533
 ppp,Field LdPopulationStructure.ldPopulation changed type from String! to LdPopulation!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#539
+ppp,Field Pharmacogenomics.datasourceId changed type from String! to PgxDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
+ppp,Field Pharmacogenomics.datatypeId changed type from String! to PgxDatatype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 ppp,Field PhenotypeEvidence.aspect changed type from String to HpoAspect!.,None at runtime: values are the same strings; typed clients see an enum instead of String; never null,#535
 ppp,Field PhenotypeEvidence.evidenceType changed type from String to HpoEvidenceCode!.,None at runtime: values are the same strings; typed clients see an enum instead of String; never null,#535
 ppp,Field PhenotypeEvidence.resource changed type from String! to HpoResource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#535
@@ -129,5 +142,6 @@ ppp,Field TrialLiterature.id changed type from String! to String.,Handle a null 
 ppp,Field TrialLiterature.referenceType changed type from String! to TrialLiteratureType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
 ppp,Field TrialSponsor.agencyClass changed type from String to TrialAgencyClass.,None at runtime: values are the same strings; typed clients see an enum instead of String,#538
 ppp,Field Variant.evidences was removed.,"Query evidenceViews { eva, evaSomatic, uniprotVariants } instead; the webapp's variant EVA and UniProt variants sections and their summaries still use evidences",#537
+ppp,Field VariantAnnotation.effectType changed type from String to PgxEffectType!.,None at runtime: values are the same strings; typed clients see an enum instead of String; it is never null,#540
 ppp,Field VariantTranscriptConsequence.lofteePrediction changed type from String to LofteePrediction.,None at runtime: values are the same strings; typed clients see an enum instead of String,#539
 ppp,GeneticVariation was removed.,None: only the removed evidences reached it; evidenceViews has its own types,#537

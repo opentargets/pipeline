@@ -207,6 +207,11 @@ query ContractTarget($target: String!, $disease: String!) {
     mousePhenotypes {
       count
       rows {
+        targetInModel
+        targetInModelMgiId
+        targetInModelEnsemblId
+        modelPhenotypeId
+        modelPhenotypeLabel
         biologicalModels {
           allelicComposition
           geneticBackground
@@ -217,11 +222,6 @@ query ContractTarget($target: String!, $disease: String!) {
           id
           label
         }
-        modelPhenotypeId
-        modelPhenotypeLabel
-        targetInModel
-        targetInModelEnsemblId
-        targetInModelMgiId
       }
     }
     baselineExpression {
@@ -445,8 +445,8 @@ query ContractTarget($target: String!, $disease: String!) {
         datasourceId
         datatypeId
         drugs {
-          drugId
           drugFromSource
+          drugId
           drug {
             id
           }
@@ -959,6 +959,11 @@ query ContractTarget($target: String!, $disease: String!) {
         mousePhenotypes {
           count
           rows {
+            targetInModel
+            targetInModelMgiId
+            targetInModelEnsemblId
+            modelPhenotypeId
+            modelPhenotypeLabel
             biologicalModels {
               allelicComposition
               geneticBackground
@@ -969,11 +974,6 @@ query ContractTarget($target: String!, $disease: String!) {
               id
               label
             }
-            modelPhenotypeId
-            modelPhenotypeLabel
-            targetInModel
-            targetInModelEnsemblId
-            targetInModelMgiId
           }
         }
         evidenceViews(efoIds: [$disease]) {
@@ -2620,8 +2620,8 @@ query ContractTarget($target: String!, $disease: String!) {
             datasourceId
             datatypeId
             drugs {
-              drugId
               drugFromSource
+              drugId
               drug {
                 id
               }

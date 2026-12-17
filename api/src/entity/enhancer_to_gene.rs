@@ -24,6 +24,54 @@ use crate::{
 
 // ---- models ----
 
+/// Kind of genomic interval linked to a gene.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    Enum,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+#[graphql(rename_items = "lowercase")]
+#[strum(serialize_all = "lowercase")]
+pub enum IntervalType {
+    /// Genic.
+    Genic = 1,
+    /// Intergenic.
+    Intergenic = 2,
+    /// Promoter.
+    Promoter = 3,
+    /// Enhancer.
+    Enhancer = 4,
+    /// Intragenic.
+    Intragenic = 5,
+}
+
+/// Resource an enhancer-to-gene link comes from.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    Enum,
+    serde_repr::Deserialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
+)]
+#[repr(i8)]
+pub enum EnhancerToGeneDatasource {
+    /// ENCODE-rE2G enhancer-to-gene predictions.
+    #[graphql(name = "E2G")]
+    #[strum(serialize = "E2G")]
+    E2g = 1,
+}
+
 ///Score from a specific datasource.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
@@ -31,7 +79,7 @@ pub struct ResourceScore {
     /// Name of the resource providing the score.
     name: String,
     /// Score value from the resource.
-    value: f64,
+    value: f32,
 }
 
 ///Regulatory enhancer/promoter regions to gene (target) predictions for
@@ -56,15 +104,15 @@ pub struct EnhancerToGene {
     /// Identifier of the biosample defined by the datasource provider.
     biosample_from_source_id: Option<String>,
     /// Type of regulatory region (e.g., enhancer, promoter).
-    interval_type: String,
+    interval_type: IntervalType,
     /// Distance from the regulatory region to the transcription start site.
-    distance_to_tss: i32,
+    distance_to_tss: u32,
     /// Combined score for the enhancer/promoter region to gene prediction.
     score: f64,
     /// Scores from individual resources used in prediction.
     resource_score: Vec<ResourceScore>,
     /// Identifier of the data source providing the regulatory region to gene prediction.
-    datasource_id: String,
+    datasource_id: EnhancerToGeneDatasource,
     /// PubMed identifier for the study providing the evidence [bioregistry:pubmed].
     pmid: String,
     /// Identifier of the study providing the experimental data.
@@ -110,7 +158,8 @@ columns!(E2gCol {
     TargetApprovedSymbol => "targetApprovedSymbol" : Str,
     BiosampleId          => "biosampleId"          : Str,
     BiosampleName        => "biosampleDisplayName" : Str,
-    IntervalType         => "intervalType"         : Str,
+    // Enum8: sorted by name, as when it was a string.
+    IntervalType         => "toString(intervalType)" : Str,
     StudyId              => "studyId"              : Str,
     DistanceToTss        => "distanceToTss"        : I64,
     // Both ends are inclusive.

@@ -58,7 +58,7 @@ impl CachedLoader for TargetPrioritisationsLoader {
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
         self.ch
-            .query("SELECT ?fields FROM target_prioritisation WHERE targetId IN ?")
+            .query("SELECT ?fields FROM target_prioritisation_view WHERE targetId IN ?")
             .bind(misses)
             .fetch_all::<TargetPrioritisations>()
             .await

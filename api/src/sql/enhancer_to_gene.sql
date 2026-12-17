@@ -29,5 +29,5 @@
       ''
     ) AS biosampleDisplayName
   FROM
-    enhancer_to_gene AS e
+    enhancer_to_gene_view AS e
 )

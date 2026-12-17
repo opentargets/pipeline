@@ -29,8 +29,11 @@ impl InteractionResourceQuery {
         ctx: &Context<'_>,
     ) -> async_graphql::Result<Vec<InteractionResource>> {
         let ch = ctx.data_unchecked::<ClickHouse>();
-        let sql = "SELECT DISTINCT interactionResources.databaseVersion, interactionResources.sourceDatabase
-        FROM interaction_evidence_log";
+        let sql = "SELECT DISTINCT
+            interactionResources.databaseVersion AS databaseVersion,
+            -- An Enum8 here, a String in `interaction_view`'s evidences.
+            toString(interactionResources.sourceDatabase) AS sourceDatabase
+        FROM interaction_evidence_view";
         Ok(ch.query(sql).fetch_all::<InteractionResource>().await?)
     }
 }

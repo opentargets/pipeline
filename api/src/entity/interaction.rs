@@ -26,10 +26,23 @@ use crate::{
 
 /// Source database reporting the molecular interaction.
 #[derive(
-    Debug, Clone, Copy, Hash, Eq, PartialEq, Ord, PartialOrd, Enum, Deserialize_repr, Serialize_repr,
+    Debug,
+    Clone,
+    Copy,
+    Hash,
+    Eq,
+    PartialEq,
+    Ord,
+    PartialOrd,
+    Enum,
+    Deserialize_repr,
+    Serialize_repr,
+    strum::EnumIter,
+    strum::IntoStaticStr,
 )]
 #[repr(i8)]
 #[graphql(rename_items = "lowercase")]
+#[strum(serialize_all = "lowercase")]
 pub enum InteractionSourceDatabase {
     /// IntAct: <https://www.ebi.ac.uk/intact/>.
     Intact = 1,
@@ -206,7 +219,7 @@ impl QueryParams {
 
     fn to_spec(&self) -> Result<PageSpec<Interaction>> {
         use InteractionCol as C;
-        // The key of the EmbeddedRocksDB `interaction` table.
+        // The key of the EmbeddedRocksDB `interaction_view` table.
         let mut filters = vec![
             Filter::new(C::TargetA, Op::Eq, Value::Str(self.target_id.clone()))
                 .map_err(Error::new)?,

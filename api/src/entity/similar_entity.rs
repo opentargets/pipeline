@@ -22,7 +22,7 @@ use crate::{
 
 /// Entity category this similarity refers to (`Target`, `Disease` or `Drug`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Enum)]
-#[serde(try_from = "String")]
+#[serde(rename_all = "lowercase")]
 pub enum Category {
     /// The similarity refers to a `Target` entity.
     Target,
@@ -44,25 +44,13 @@ pub enum SimilarityUnion {
     Disease(Disease),
 }
 
-impl TryFrom<String> for Category {
-    type Error = String;
-
-    fn try_from(s: String) -> Result<Self, Self::Error> {
-        match s.as_str() {
-            "target" => Ok(Self::Target),
-            "drug" => Ok(Self::Drug),
-            "disease" => Ok(Self::Disease),
-            _ => Err(format!("unknown category: {s}")),
-        }
-    }
-}
-
 /// Semantic similarity score between labels, used to suggest related entities.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
 pub struct Similarity {
     /// Entity category this similarity refers to (`Target`, `Disease` or `Drug`).
+    #[serde(deserialize_with = "crate::datasource::clickhouse::from_string")]
     category: Category,
     /// Identifier of the similar entity (e.g., Ensembl, EFO, ChEMBL ID).
     #[graphql(name = "id")]
@@ -109,8 +97,8 @@ impl Loader<SimilarEntityKey> for SimilarEntityLoader {
             CAST(?, 'Array(String)') AS entities,
             ? AS threshold,
             ? AS key_idx,
-            (SELECT sumForEach(vector) FROM ml_w2v PREWHERE word IN ids) AS vv,
-            (SELECT count() FROM ml_w2v PREWHERE word = id) AS total,
+            (SELECT sumForEach(vector) FROM literature_vector_view PREWHERE word IN ids) AS vv,
+            (SELECT count() FROM literature_vector_view PREWHERE word = id) AS id_rows,
             sqrt(arraySum(x -> x * x, vv)) AS vvnorm,
             if(
                 vvnorm != 0 AND norm != 0,
@@ -118,11 +106,15 @@ impl Loader<SimilarEntityKey> for SimilarEntityLoader {
                 0.0
             ) AS similarity
         SELECT
-            CAST(key_idx, 'UInt64'),
-            count(),
-            arraySlice(arraySort(x -> (-x.3, x.2), groupArray((category, word, similarity))), ?, ?)
-        FROM ml_w2v
-        PREWHERE total > 0 AND (empty(entities) OR has(entities, category))
+            CAST(key_idx, 'UInt64') AS idIdx,
+            count() AS total,
+            arraySlice(
+                arraySort(x -> (-x.3, x.2), groupArray((category, word, similarity))),
+                ?,
+                ?
+            ) AS similarities
+        FROM literature_vector_view
+        PREWHERE id_rows > 0 AND (empty(entities) OR has(entities, category))
         WHERE similarity >= threshold";
 
         let sql = vec![QUERY; keys.len()].join(" UNION ALL ");

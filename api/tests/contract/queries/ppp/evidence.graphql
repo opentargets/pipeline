@@ -3020,8 +3020,8 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
         datasourceId
         datatypeId
         drugs {
-          drugId
           drugFromSource
+          drugId
           drug {
             id
           }

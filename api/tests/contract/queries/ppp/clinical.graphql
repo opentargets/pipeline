@@ -237,8 +237,8 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
         datasourceId
         datatypeId
         drugs {
-          drugId
           drugFromSource
+          drugId
           drug {
             id
           }
