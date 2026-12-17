@@ -24,10 +24,14 @@ protein-function annotations and provenance columns; the published dataset uses 
 
 - **0, common variants**: a GWAS credible set colocalising (COLOC H4 > 0.7) with an eQTL, single-cell eQTL
   or pQTL credible set of a protein-coding gene in blood, blood plasma or a haematopoietic cell type
-  (`biosample` ancestors). The GWAS lead is the variant; `yc` is its rescaled effect in the GWAS
-  (`credible_set_variant.rescaledAbsBeta`, signed), `xc` the QTL lead's reported effect in the QTL study.
-  The two leads are in LD but need not be the same variant: the platform does not carry the GWAS lead's
-  effect inside the QTL study, which the standalone pipeline used.
+  (`biosample` ancestors). The GWAS lead is the variant; `yc` is its rescaled effect in the GWAS and `xc`
+  the rescaled effect of the same allele on the QTL trait. Rescaled magnitudes
+  (`credible_set_variant.rescaledAbsBeta`) take the sign of the reported, marginal beta, with
+  `rescaledDirection` as the fallback for sources without one. When the GWAS lead is a member of the QTL
+  credible set, `xc` is its own effect there. Otherwise the QTL lead's magnitude is used, signed so that
+  the slope has the sign of the colocalisation's `betaRatioSignAverage` (the leads can sit on opposite
+  haplotypes, which flips the sign of a naive ratio), and the colocalisation is dropped when that average
+  is missing or below 0.8 in absolute value. `xcVariantId` records which variant's effect was used.
 - **1, rare variants**: AstraZeneca ExWAS associations, `yc = log(OR)`, phenotypes mapped to EFO with the
   OnToma label lookup (86% of the portal's phenotype strings map; the standalone pipeline used a private
   curation file).
@@ -65,5 +69,5 @@ the cluster's `PTS_EXTRAS: vidra` metadata. A change to a `.stan` file needs a n
 The standalone pipeline's validation set (`scripts/validation/validation_set.csv` in the VIDRA repo, 2,201
 gene-disease pairs) is the comparison set for a port run: `vidra_bayes` takes a `genes` setting (a text
 file of gene ids) to restrict a run. Differences to expect against the published VIDRA run: rows lost
-where a GWAS lead has no rescaled effect (33% of PICS top hits), the QTL-lead `xc` semantics, and the new
+where a GWAS lead has no rescaled effect, rows whose QTL effect cannot be aligned to the GWAS lead, and the new
 annotation set.

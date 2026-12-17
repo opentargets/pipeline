@@ -5,8 +5,9 @@ table (`GsourceLab`, see `vidra_utils.constants`):
 
 - common variants (0): a GWAS credible set colocalising (COLOC H4 above the threshold) with an
   eQTL or pQTL credible set of the gene. The GWAS lead is the row's variant; `yc` is its rescaled
-  effect in the GWAS, `xc` the QTL lead's reported effect in the QTL study (the two leads are in
-  LD but need not be the same variant);
+  effect in the GWAS and `xc` the rescaled effect of the same allele on the QTL trait (see
+  `common_variants`). Rescaled magnitudes take the sign of the reported beta
+  (`signed_rescaled_effect`);
 - rare variants (1): AstraZeneca ExWAS associations, `yc = log(OR)`;
 - ClinVar variants (2): EVA evidence with a clinical significance score and no effect size;
 - coding GWAS variants (3): genome-wide significant GWAS leads with a coding consequence on the
@@ -84,6 +85,9 @@ class VidraInputSettings(BaseModel):
 
     coloc_h4_threshold: float = Field(default=0.7, ge=0, le=1)
     """A GWAS and a QTL credible set colocalise when COLOC's H4 exceeds this."""
+    coloc_beta_sign_min: float = Field(default=0.8, ge=0, le=1)
+    """When the GWAS lead is not in the QTL credible set, the QTL lead's effect is aligned to it by the
+    sign of `betaRatioSignAverage`, and only when its absolute value is at least this."""
     gwas_p_value_threshold: float = Field(default=5e-8, gt=0, le=1)
     """Coding GWAS leads are kept at or below this p-value."""
     qtl_study_types: dict[str, int] = Field(default_factory=lambda: {'eqtl': 0, 'sceqtl': 0, 'pqtl': 1})
@@ -175,11 +179,49 @@ def log10_p_value(mantissa: str = 'pValueMantissa', exponent: str = 'pValueExpon
     return f.log10(f.col(mantissa).cast('double')) + f.col(exponent).cast('double')
 
 
-def lead_statistics(credible_set: DataFrame, credible_set_variant: DataFrame) -> DataFrame:
+def signed_rescaled_effect() -> f.Column:
+    """The rescaled effect with the sign of the reported (marginal) beta.
+
+    The rescaled magnitude comes from the marginal p-value, so its sign is taken from the marginal
+    `reportedBeta`; `rescaledDirection`, which prefers the conditional effect, is the fallback for
+    sources without a reported beta (BigBrain). Null without a rescaled magnitude.
+
+    Examples:
+        >>> columns = ['reportedBeta', 'rescaledAbsBeta', 'rescaledDirection']
+        >>> rows = [(-0.2, 0.3, 1), (None, 0.3, -1), (0.0, 0.3, -1), (0.2, None, 1)]
+        >>> frame = spark.createDataFrame(rows, 'reportedBeta double, rescaledAbsBeta double, rescaledDirection int')
+        >>> [r[0] for r in frame.select(signed_rescaled_effect()).collect()]
+        [-0.3, -0.3, -0.3, None]
+    """
+    reported = f.col('reportedBeta').cast('double')
+    has_sign = reported.isNotNull() & ~f.isnan(reported) & (reported != 0)
+    sign = f.when(has_sign, f.signum(reported)).otherwise(f.col('rescaledDirection').cast('double'))
+    return sign * f.col('rescaledAbsBeta').cast('double')
+
+
+def variant_statistics(credible_set_variant: DataFrame) -> DataFrame:
+    """Every credible set variant with its statistics in that set.
+
+    Columns: `credibleSetId`, `variantId`, `log10PValue`, `reportedBeta`, `reportedStandardError`,
+    `rescaledBeta` (`signed_rescaled_effect`) and `rescaledStandardError`.
+    """
+    return credible_set_variant.select(
+        'credibleSetId',
+        'variantId',
+        log10_p_value().alias('log10PValue'),
+        f.col('reportedBeta').cast('double').alias('reportedBeta'),
+        f.col('reportedStandardError').cast('double').alias('reportedStandardError'),
+        signed_rescaled_effect().alias('rescaledBeta'),
+        f.col('rescaledStandardError').cast('double').alias('rescaledStandardError'),
+    )
+
+
+def lead_statistics(credible_set: DataFrame, statistics: DataFrame) -> DataFrame:
     """The lead variant of every credible set with its statistics in that set.
 
-    Columns: `credibleSetId`, `studyId`, `studyType`, `leadVariantId`, `log10PValue`, `reportedBeta`,
-    `reportedStandardError`, `rescaledBeta` (signed) and `rescaledStandardError`.
+    `statistics` is `variant_statistics`. Columns: `credibleSetId`, `studyId`, `studyType`,
+    `leadVariantId`, `log10PValue`, `reportedBeta`, `reportedStandardError`, `rescaledBeta` and
+    `rescaledStandardError`.
 
     Examples:
         >>> sets = spark.createDataFrame([('cs1', 's1', 'gwas', 'v1')], ['id', 'studyId', 'studyType', 'leadVariantId'])
@@ -190,9 +232,9 @@ def lead_statistics(credible_set: DataFrame, credible_set_variant: DataFrame) ->
         >>> lead = ('cs1', 'v1', 2.0, -10, 0.3, 0.05, 0.25, 0.04, -1)
         >>> rows = [lead, ('cs1', 'v2', 1.0, -8, None, None, None, None, None)]
         >>> variants = spark.createDataFrame(rows, columns)
-        >>> row = lead_statistics(sets, variants).collect()[0]
+        >>> row = lead_statistics(sets, variant_statistics(variants)).collect()[0]
         >>> (row.leadVariantId, round(row.log10PValue, 3), row.rescaledBeta)
-        ('v1', -9.699, -0.25)
+        ('v1', -9.699, 0.25)
     """
     leads = credible_set.select(
         f.col('id').alias('credibleSetId'),
@@ -200,16 +242,9 @@ def lead_statistics(credible_set: DataFrame, credible_set_variant: DataFrame) ->
         f.col('studyType').cast('string').alias('studyType'),
         'leadVariantId',
     )
-    statistics = credible_set_variant.select(
-        'credibleSetId',
-        f.col('variantId').alias('leadVariantId'),
-        log10_p_value().alias('log10PValue'),
-        f.col('reportedBeta').cast('double').alias('reportedBeta'),
-        f.col('reportedStandardError').cast('double').alias('reportedStandardError'),
-        (f.col('rescaledDirection').cast('double') * f.col('rescaledAbsBeta').cast('double')).alias('rescaledBeta'),
-        f.col('rescaledStandardError').cast('double').alias('rescaledStandardError'),
+    return leads.join(
+        statistics.withColumnRenamed('variantId', 'leadVariantId'), on=['credibleSetId', 'leadVariantId'], how='left'
     )
-    return leads.join(statistics, on=['credibleSetId', 'leadVariantId'], how='left')
 
 
 # ----------------------------------------------------------------------------------------------
@@ -245,11 +280,12 @@ def qtl_credible_sets(
     biosamples: DataFrame | None,
     settings: VidraInputSettings,
 ) -> DataFrame:
-    """QTL credible sets of protein-coding genes with their lead's effect in the QTL study.
+    """QTL credible sets of protein-coding genes with their lead's rescaled effect in the QTL study.
 
     Columns: `qtlCredibleSetId`, `qtlStudyId`, `qtlVariantId`, `as_gene`, `qtlBiosampleId`, `GqtlLab`,
-    `xc`, `xcse`, `qtlLog10PValue`. Sets whose lead has no reported effect are dropped; with
-    `biosamples`, sets of other tissues are dropped too.
+    `qtlLeadBeta`, `qtlLeadStandardError`, `qtlLog10PValue`. The lead's effect may be null: the
+    effect of the GWAS lead in the set is preferred (`common_variants`). With `biosamples`, sets of
+    other tissues are dropped.
     """
     qtl_label = f.create_map(*[f.lit(x) for pair in settings.qtl_study_types.items() for x in pair])
     qtl_studies = (
@@ -269,14 +305,13 @@ def qtl_credible_sets(
     return (
         leads
         .filter(f.col('studyType').isin(list(settings.qtl_study_types)))
-        .filter(f.col('reportedBeta').isNotNull() & f.col('reportedStandardError').isNotNull())
         .select(
             f.col('credibleSetId').alias('qtlCredibleSetId'),
             f.col('studyId').alias('qtlStudyId'),
             f.col('leadVariantId').alias('qtlVariantId'),
             qtl_label[f.col('studyType')].cast('int').alias('GqtlLab'),
-            f.col('reportedBeta').alias('xc'),
-            f.col('reportedStandardError').alias('xcse'),
+            f.col('rescaledBeta').alias('qtlLeadBeta'),
+            f.col('rescaledStandardError').alias('qtlLeadStandardError'),
             f.col('log10PValue').alias('qtlLog10PValue'),
         )
         .join(qtl_studies, on='qtlStudyId', how='inner')
@@ -311,13 +346,27 @@ def common_variants(
     colocalisation: DataFrame,
     gwas: DataFrame,
     qtl: DataFrame,
+    statistics: DataFrame,
     diseases: DataFrame,
     settings: VidraInputSettings,
 ) -> DataFrame:
     """Common variant rows (`GsourceLab` 0): GWAS leads colocalising with a QTL set of the gene.
 
-    Either side of a colocalisation may be the GWAS set. One row per variant, gene and disease:
-    the colocalisation with the lowest GWAS p-value, then the lowest QTL p-value, wins.
+    Either side of a colocalisation may be the GWAS set. `yc` is the GWAS lead's effect, so `xc`
+    must be the effect of the same allele on the QTL trait:
+
+    - when the GWAS lead is a member of the QTL credible set, `xc` is its own effect there
+      (`statistics`, `variant_statistics`);
+    - otherwise the QTL lead's effect is the only one available, but its allele may sit on the other
+      haplotype of the GWAS lead's, which flips the slope. Its magnitude is kept and its sign set so
+      that the slope `yc / xc` has the sign of the colocalisation's `betaRatioSignAverage` (the
+      mean sign of the GWAS-to-QTL effect ratio over the variants both sets share, each compared
+      with itself), when that is at least `coloc_beta_sign_min` in absolute value;
+    - otherwise the colocalisation is dropped.
+
+    `xcVariantId` records the variant whose QTL effect was used. One row per variant, gene, disease
+    and QTL type: a colocalisation with the GWAS lead's own effect wins over one without, then the
+    lowest GWAS p-value, then the lowest QTL p-value.
     """
     pairs = colocalisation.filter(f.col('h4') > settings.coloc_h4_threshold).select(
         'leftLocusId', 'rightLocusId', 'h4', 'betaRatioSignAverage'
@@ -335,10 +384,35 @@ def common_variants(
             'betaRatioSignAverage',
         )
     )
+    at_gwas_lead = statistics.select(
+        f.col('credibleSetId').alias('qtlCredibleSetId'),
+        f.col('variantId').alias('variant'),
+        f.col('rescaledBeta').alias('_xcAtLead'),
+        f.col('rescaledStandardError').alias('_xcseAtLead'),
+    )
+    sign_average = f.col('betaRatioSignAverage')
+    exact = f.col('_xcAtLead').isNotNull() & f.col('_xcseAtLead').isNotNull()
+    by_sign = (
+        f.col('qtlLeadBeta').isNotNull()
+        & f.col('qtlLeadStandardError').isNotNull()
+        & (f.abs(sign_average) >= settings.coloc_beta_sign_min)
+    )
     joined = (
         oriented
         .join(gwas, on='gwasCredibleSetId', how='inner')
         .join(qtl, on='qtlCredibleSetId', how='inner')
+        .join(at_gwas_lead, on=['qtlCredibleSetId', 'variant'], how='left')
+        .withColumn('_exact', exact)
+        .withColumn(
+            'xc',
+            f
+            .when(exact, f.col('_xcAtLead'))
+            .when(by_sign, f.abs(f.col('qtlLeadBeta')) * f.signum(f.col('yc')) * f.signum(sign_average)),
+        )
+        .withColumn('xcse', f.when(exact, f.col('_xcseAtLead')).when(by_sign, f.col('qtlLeadStandardError')))
+        .withColumn('xcVariantId', f.when(exact, f.col('variant')).when(by_sign, f.col('qtlVariantId')))
+        # a row without an aligned QTL effect never wins the deduplication below
+        .filter(f.col('xc').isNotNull() & (f.col('xc') != 0))
         .join(
             diseases.select(f.col('studyId').alias('gwasStudyId'), f.col('diseaseId').alias('as_disease')),
             on='gwasStudyId',
@@ -347,6 +421,7 @@ def common_variants(
     # One row per QTL type: an eQTL and a pQTL colocalisation of the same lead are two observations
     # (the Bayesian step deduplicates on the same key).
     best = Window.partitionBy('variant', 'as_gene', 'as_disease', 'GqtlLab').orderBy(
+        f.col('_exact').desc(),
         f.col('gwasLog10PValue').asc_nulls_last(),
         f.col('qtlLog10PValue').asc_nulls_last(),
         'gwasCredibleSetId',
@@ -372,6 +447,7 @@ def common_variants(
             'qtlStudyId',
             'qtlCredibleSetId',
             'qtlVariantId',
+            'xcVariantId',
             'qtlBiosampleId',
             f.col('h4').cast('string').alias('colocH4'),
             f.col('betaRatioSignAverage').cast('string').alias('colocBetaRatioSignAverage'),
@@ -736,9 +812,8 @@ def vidra_input(source: dict[str, str], destination: str, settings: dict[str, An
     obsolete = obsolete_disease_map(session.load_data(source['disease'])).cache()
     study = session.load_data(source['study'])
     diseases = study_diseases(study, obsolete).cache()
-    leads = lead_statistics(
-        session.load_data(source['credible_set']), session.load_data(source['credible_set_variant'])
-    )
+    statistics = variant_statistics(session.load_data(source['credible_set_variant']))
+    leads = lead_statistics(session.load_data(source['credible_set']), statistics)
     variant = session.load_data(source['variant'])
     consequences = gene_consequences(variant, genes)
 
@@ -748,7 +823,8 @@ def vidra_input(source: dict[str, str], destination: str, settings: dict[str, An
         logger.info('{} biosamples pass the tissue filter', biosamples.count())
     qtl = qtl_credible_sets(leads, study, genes, biosamples, options)
     gwas = gwas_leads(leads).cache()
-    common = common_variants(session.load_data(source['colocalisation']), gwas, qtl, diseases, options).cache()
+    colocalisation = session.load_data(source['colocalisation'])
+    common = common_variants(colocalisation, gwas, qtl, statistics, diseases, options).cache()
     logger.info('{} common variant rows', common.count())
     coding = coding_gwas_variants(gwas, consequences, diseases, common, options)
     logger.info('{} coding GWAS rows', coding.count())
