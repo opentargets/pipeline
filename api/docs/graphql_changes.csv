@@ -6,7 +6,7 @@ platform,Field Constraint.constraintType changed type from String! to Constraint
 platform,Field Disease.associationTimeSeries was removed.,None: on platform the field always failed (no time series data); it stays on ppp,#533
 platform,Field Disease.directLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
 platform,Field Disease.indirectLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
-platform,Field Drug.maximumClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting drugs by stage now follows stage order,#535
+platform,Field Drug.maximumClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting drugs by stage now follows the clinical candidates' stage order (withdrawn just above unknown),#535
 platform,Field GeneOntologyAnnotation.aspect changed type from String! to GoAspect!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 platform,Field GeneOntologyAnnotation.evidence changed type from String! to GoEvidenceCode!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 platform,Field Homologue.homologyType changed type from String! to HomologyType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
@@ -21,7 +21,7 @@ platform,Field Transcript.biotype changed type from String! to TranscriptBiotype
 ppp,Field Constraint.constraintType changed type from String! to ConstraintType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 ppp,Field Disease.directLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
 ppp,Field Disease.indirectLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
-ppp,Field Drug.maximumClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting drugs by stage now follows stage order,#535
+ppp,Field Drug.maximumClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting drugs by stage now follows the clinical candidates' stage order (withdrawn just above unknown),#535
 ppp,Field GeneOntologyAnnotation.aspect changed type from String! to GoAspect!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 ppp,Field GeneOntologyAnnotation.evidence changed type from String! to GoEvidenceCode!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 ppp,Field Homologue.homologyType changed type from String! to HomologyType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533

@@ -693,7 +693,7 @@ type ClinicalSideEffectListItem {
 }
 
 """
-Clinical stage of the report. Numbered as pos's `Enum8`, in stage order.
+Clinical stage of the report.
 """
 enum ClinicalStage {
 	"""
