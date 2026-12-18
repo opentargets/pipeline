@@ -24,6 +24,9 @@ def test_the_labelled_views_are_the_evidence_views_and_the_clinical_splits() -> 
         'clinical_target_by_target_view',
         'pharmacogenomics_view',
         'variant_view',
+        'enhancer_to_gene_view',
+        'study_view',
+        'drug_mechanism_of_action_by_drug_view',
     }
 
 
@@ -46,7 +49,7 @@ def test_a_label_is_its_outputs_field_made_nullable_and_keyed_on_a_view_value(na
     paths = dict(walk(dataset_spec(model)))
     for column, (output, field, key) in model.labels.items():
         assert output.is_concrete(), column
-        assert dataset_spec(output).primary_key == ('id',), column
+        assert len(dataset_spec(output).primary_key) == 1, column
         assert key in paths and key.split('/')[0].removesuffix('[]') not in model.labels, column
         node = fields[column].node
         for _ in range(key.count('[]')):

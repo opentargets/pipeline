@@ -7,6 +7,7 @@ import pytest
 from ot_datamodels.outputs.credible_set_variant import CredibleSetVariant
 from ot_datamodels.outputs.pharmacogenomics import Pharmacogenomics
 from ot_datamodels.outputs.so import So
+from ot_datamodels.outputs.target import Target
 from ot_datamodels.outputs.variant import Variant
 from ot_datamodels.polars import to_polars_schema
 from ot_datamodels.views.variant_view import VariantView
@@ -80,11 +81,17 @@ def _so() -> pl.DataFrame:
     return pl.DataFrame([So.example | {'id': Variant.example['mostSevereConsequenceId']}])
 
 
+def _target() -> pl.DataFrame:
+    """The targets of the example's transcript consequences."""
+    ids = sorted({c['targetId'] for c in Variant.example['transcriptConsequences']})
+    return pl.DataFrame({'id': ids, 'approvedSymbol': [Target.example['approvedSymbol']] * len(ids)})
+
+
 def _labels(so: pl.DataFrame | None = None) -> dict[str, tuple[str, pl.DataFrame]]:
-    so = _so() if so is None else so
+    outputs = {'so': _so() if so is None else so, 'target': _target()}
     return {
-        column: (label.key, so.select(pl.col('id').alias(label.key), pl.col('label').alias(column)))
-        for column, label in VariantView.labels.items()
+        column: (key, outputs[output.dataset_name].select(pl.col('id').alias(key), pl.col(field).alias(column)))
+        for column, (output, field, key) in VariantView.labels.items()
     }
 
 
@@ -95,6 +102,7 @@ def _source(root: Path, variant_parts: list[pl.DataFrame], members: pl.DataFrame
         ('credible_set_variant', [members]),
         ('pharmacogenomics', [pgx]),
         ('so', [_so()]),
+        ('target', [_target()]),
     )
     for name, parts in named:
         (root / name).mkdir(parents=True)

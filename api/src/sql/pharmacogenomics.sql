@@ -22,14 +22,7 @@
     p.variantRsId AS variantRsId,
     p.variantId AS variantId,
     p.isDirectTarget AS isDirectTarget,
-    nullIf(
-      dictGet(
-        'target_symbols',
-        'approvedSymbol',
-        ifNull(p.targetFromSourceId, '')
-      ),
-      ''
-    ) AS targetApprovedSymbol,
+    p.targetApprovedSymbol AS targetApprovedSymbol,
     p.variantFunctionalConsequenceLabel AS variantFunctionalConsequenceLabel,
     arrayMap(d -> ifNull(toString(d.drugId), ''), p.drugs) AS drugIds,
     arrayMap(d -> toString(d.drugFromSource), p.drugs) AS drugFromSources

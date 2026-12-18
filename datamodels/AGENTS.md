@@ -90,7 +90,7 @@ column the output has. MergeTree on `(diseaseId, targetId, score)`, with a `by_v
 has `variantId`.
 
 A view's `labels` (`base.Label`) are the columns it adds after its output's: each a field of another output
-looked up by `id` from one of the view's columns, null when that output has no row for it. pts `copy_view` joins
+looked up by its one primary key from a view value, null when that output has no row for it. pts `copy_view` joins
 them in (`variant_view` joins its own, with the same helpers), so the API sorts and searches on them with no
 lookup. A label is the last of the view's columns, nullable,
 served LowCardinality (`tests/test_labels.py`). Ontology ids keep each vocabulary's own form so a label joins

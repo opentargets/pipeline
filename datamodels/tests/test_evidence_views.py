@@ -86,6 +86,7 @@ def _labels(source: str) -> dict:
         | (CONSEQUENCE_LABELS if source in CONSEQUENCE_SOURCES else {})
         | (DRUG_RESPONSE_LABELS if source == 'cancer_biomarkers' else {})
         | LIST_LABELS.get(source, {})
+        | ({'targetApprovedName': (Target, 'approvedName')} if source == 'orphanet' else {})
     )
 
 

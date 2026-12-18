@@ -6,8 +6,8 @@
     ifNull(e.diseaseName, '') AS diseaseName,
     e.diseaseFromSource AS diseaseFromSource,
     e.targetId AS targetId,
-    t.approvedSymbol AS targetApprovedSymbol,
-    t.approvedName AS targetApprovedName,
+    ifNull(e.targetApprovedSymbol, '') AS targetApprovedSymbol,
+    ifNull(e.targetApprovedName, '') AS targetApprovedName,
     e.variantFunctionalConsequenceId AS variantFunctionalConsequenceId,
     e.variantFunctionalConsequenceLabel AS variantFunctionalConsequenceLabel,
     e.directionOnTarget AS directionOnTarget,
@@ -16,5 +16,4 @@
     e.confidence AS confidence,
     e.literature AS literature
   FROM evidence_orphanet_view AS e
-  LEFT JOIN target_view AS t ON t.id = e.targetId
 )
