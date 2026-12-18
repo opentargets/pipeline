@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::{DiseaseCellLine, NameDescription},
@@ -22,8 +22,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, column_subset, columns},
     },
 };
-
-const SOURCE: Source = source!("encore");
 
 // ---- model ----
 
@@ -100,6 +98,8 @@ impl Table for EvidenceEncore {
 
 columns!(EvidenceEncoreCol {
     Id                      => "id"                                 : Str,
+    DiseaseId => "diseaseId" : Str,
+    TargetId => "targetId" : Str,
     ValidationLabAssessment => "validationLabAssessmentRank"        : F64,
     DiseaseName             => "diseaseName"                        : Str,
     TargetApprovedSymbol    => "targetApprovedSymbol"               : Str,
@@ -141,10 +141,9 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> Result<PageSpec<EvidenceEncore>> {
-        let mut filters = vec![
-            self.scope
-                .candidate_filter(EvidenceEncoreCol::Id, &SOURCE)?,
-        ];
+        let mut filters = self
+            .scope
+            .index_filters(EvidenceEncoreCol::DiseaseId, EvidenceEncoreCol::TargetId)?;
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     query::{
@@ -21,8 +21,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, column_subset, columns},
     },
 };
-
-const SOURCE: Source = source!("expression_atlas");
 
 // ---- model ----
 
@@ -69,6 +67,8 @@ impl Table for EvidenceExpressionAtlas {
 
 columns!(EvidenceExpressionAtlasCol {
     Id                           => "id"                           : Str,
+    DiseaseId => "diseaseId" : Str,
+    TargetId => "targetId" : Str,
     Score                        => "score"                        : F64,
     DiseaseName                  => "diseaseName"                  : Str,
     StudyId                      => "studyId"                      : Str,
@@ -109,10 +109,10 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> Result<PageSpec<EvidenceExpressionAtlas>> {
-        let mut filters = vec![
-            self.scope
-                .candidate_filter(EvidenceExpressionAtlasCol::Id, &SOURCE)?,
-        ];
+        let mut filters = self.scope.index_filters(
+            EvidenceExpressionAtlasCol::DiseaseId,
+            EvidenceExpressionAtlasCol::TargetId,
+        )?;
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

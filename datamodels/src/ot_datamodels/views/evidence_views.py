@@ -1,108 +1,74 @@
-"""The evidence views, generated per source from the `evidence_*` outputs (pts `copy_view`).
+"""The evidence views, one per source, generated from the `evidence_*` outputs (pts `evidence_view`).
 
-For each output `evidence_<source>`:
+For each output `evidence_<source>`, `evidence_<source>_view` is the whole output (a subclass of it) followed by
+`LABELS`, the disease name and target symbol of each row, MergeTree on `(diseaseId, targetId, score)`. An output with
+a `variantId` column also has the projection `by_variant`, its rows by `(variantId, score)`.
 
-* `evidence_<source>_view`, the whole output (a subclass of it), RocksDB on `id`;
-* `evidence_<source>_by_disease_and_target_view`, `datasourceId, diseaseId, targetId, score, id` of its rows
-  with a disease and a target, MergeTree on `(diseaseId, targetId, score)`;
-* `evidence_<source>_by_variant_view`, `datasourceId, variantId, score, id` of its rows with a variant, MergeTree
-  on `(variantId, score)`; only for an output with a `variantId` column.
-
-Each table holds one source, so `datasourceId` is in no sort key. Each class is bound to a module global of its
-own name, which discovery finds; the classes are listed in `EVIDENCE_VIEWS`.
+A query filtering, sorting and paging on the sort key reads the other columns for the page's rows only, so one
+table serves both the paging and the rows. Each table holds one source, so `datasourceId` is in no sort key. Each
+class is bound to a module global of its own name, which discovery finds; the classes are listed in
+`EVIDENCE_VIEWS`.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 from ot_datamodels.base import DatasetModel
 from ot_datamodels.derive import from_output
 from ot_datamodels.discovery import discover_datasets
+from ot_datamodels.outputs.disease import Disease
+from ot_datamodels.outputs.target import Target
 from ot_datamodels.serving import Serving
 
-#: the evidence outputs' ids served as LowCardinality
-_LOW_CARDINALITY = frozenset({'diseaseId', 'targetId'})
-
-#: index view suffix -> (its columns, the columns its rows are non-null in, its sort key, the title's key)
-INDEXES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], str]] = {
-    'by_disease_and_target': (
-        ('datasourceId', 'diseaseId', 'targetId', 'score', 'id'),
-        ('diseaseId', 'targetId'),
-        ('diseaseId', 'targetId', 'score'),
-        'disease and target',
-    ),
-    'by_variant': (
-        ('datasourceId', 'variantId', 'score', 'id'),
-        ('variantId',),
-        ('variantId', 'score'),
-        'variant',
-    ),
+#: the label columns, after the output's: column -> (the output, its field, the evidence column it labels); null when
+#: the label's output has no row for the id
+LABELS: Mapping[str, tuple[type[DatasetModel], str, str]] = {
+    'diseaseName': (Disease, 'name', 'diseaseId'),
+    'targetApprovedSymbol': (Target, 'approvedSymbol', 'targetId'),
 }
+
+#: the sort order of every evidence view
+ORDER_BY = ('diseaseId', 'targetId', 'score')
+
+#: the projection of an output with a `variantId` column
+BY_VARIANT = ('by_variant', ('variantId', 'score'))
+
+#: the strings served as LowCardinality: the ids and the labels
+LOW_CARDINALITY = frozenset({'diseaseId', 'targetId', *LABELS})
 
 
 def _class_name(dataset_name: str) -> str:
     return ''.join(part.capitalize() for part in dataset_name.split('_'))
 
 
-def _low_cardinality(columns: Sequence[str] | None = None) -> frozenset[str]:
-    """The LowCardinality ids among `columns` (both ids when None)."""
-    return _LOW_CARDINALITY if columns is None else _LOW_CARDINALITY & set(columns)
-
-
-def _model(name: str, bases: tuple[type, ...], namespace: dict[str, Any]) -> type[DatasetModel]:
-    cls = type(bases[0])(_class_name(name), bases, {'__module__': __name__, 'dataset_name': name, **namespace})
+def _view(output: type[DatasetModel]) -> type[DatasetModel]:
+    name = f'{output.dataset_name}_view'
+    annotations: dict[str, Any] = {
+        label: from_output(model, field, nullable=True) for label, (model, field, _) in LABELS.items()
+    }
+    projections = (BY_VARIANT,) if 'variantId' in output.model_fields else ()
+    cls = type(output)(
+        _class_name(name),
+        (output,),
+        {
+            '__module__': __name__,
+            '__doc__': f'{output.dataset_title} view.',
+            '__annotations__': annotations,
+            'dataset_name': name,
+            'dataset_title': f'{output.dataset_title} view',
+            'dataset_description': output.dataset_description,
+            'example': output.example | {label: model.example[field] for label, (model, field, _) in LABELS.items()},
+            'clickhouse': Serving(
+                engine='mergetree', order_by=ORDER_BY, projections=projections, low_cardinality=LOW_CARDINALITY
+            ),
+        },
+    )
     assert issubclass(cls, DatasetModel)
     globals()[cls.__name__] = cls
     return cls
 
 
-def _whole(output: type[DatasetModel]) -> type[DatasetModel]:
-    name = f'{output.dataset_name}_view'
-    return _model(
-        name,
-        (output,),
-        {
-            '__doc__': f'{output.dataset_title} view.',
-            'dataset_title': f'{output.dataset_title} view',
-            'dataset_description': output.dataset_description,
-            'clickhouse': Serving(engine='rocksdb', low_cardinality=_low_cardinality()),
-        },
-    )
-
-
-def _index(output: type[DatasetModel], suffix: str) -> type[DatasetModel]:
-    columns, keys, order_by, key_title = INDEXES[suffix]
-    name = f'{output.dataset_name}_{suffix}_view'
-    annotations = {
-        c: from_output(output, c, nullable=False if c in keys else None, primary_key=c == 'id') for c in columns
-    }
-    return _model(
-        name,
-        (DatasetModel,),
-        {
-            '__doc__': f'{output.dataset_title} by {key_title}.',
-            '__annotations__': annotations,
-            'dataset_title': f'{output.dataset_title} by {key_title}',
-            'dataset_description': (
-                f'The evidence ids and scores of `{output.dataset_name}` with a {key_title}, as served by {key_title}'
-            ),
-            'dataset_tags': output.dataset_tags,
-            'products': output.products,
-            'example': {c: output.example[c] for c in columns},
-            'clickhouse': Serving(engine='mergetree', order_by=order_by, low_cardinality=_low_cardinality(columns)),
-        },
-    )
-
-
-def _views() -> list[type[DatasetModel]]:
-    views = []
-    for name, output in sorted(discover_datasets().items()):
-        if not name.startswith('evidence_'):
-            continue
-        views.append(_whole(output))
-        views += [_index(output, suffix) for suffix in INDEXES if set(INDEXES[suffix][0]) <= set(output.model_fields)]
-    return views
-
-
-#: every evidence view, by source then whole copy, by disease and target, by variant
-EVIDENCE_VIEWS: tuple[type[DatasetModel], ...] = tuple(_views())
+#: every evidence view, by source
+EVIDENCE_VIEWS: tuple[type[DatasetModel], ...] = tuple(
+    _view(output) for name, output in sorted(discover_datasets().items()) if name.startswith('evidence_')
+)

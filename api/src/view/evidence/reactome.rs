@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::Pathway,
@@ -22,8 +22,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, column_subset, columns},
     },
 };
-
-const SOURCE: Source = source!("reactome");
 
 // ---- model ----
 
@@ -72,6 +70,8 @@ impl Table for EvidenceReactome {
 
 columns!(EvidenceReactomeCol {
     Id                 => "id"                 : Str,
+    DiseaseId => "diseaseId" : Str,
+    TargetId => "targetId" : Str,
     Score              => "score"              : F64,
     DiseaseName        => "diseaseName"        : Str,
     // Plain string array of the pathway names, to search.
@@ -112,10 +112,10 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> Result<PageSpec<EvidenceReactome>> {
-        let mut filters = vec![
-            self.scope
-                .candidate_filter(EvidenceReactomeCol::Id, &SOURCE)?,
-        ];
+        let mut filters = self.scope.index_filters(
+            EvidenceReactomeCol::DiseaseId,
+            EvidenceReactomeCol::TargetId,
+        )?;
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

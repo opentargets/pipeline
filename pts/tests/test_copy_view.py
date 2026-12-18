@@ -7,7 +7,8 @@ import polars as pl
 import pytest
 import yaml
 from ot_datamodels.discovery import discover_models
-from ot_datamodels.outputs.evidence_eva import EvidenceEva
+from ot_datamodels.outputs.clinical_indication import ClinicalIndication
+from ot_datamodels.outputs.disease_hpo import DiseaseHpo
 from ot_datamodels.outputs.go import Go
 from ot_datamodels.outputs.literature_entity_lut import LiteratureEntityLut
 from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS
@@ -108,7 +109,7 @@ def _destinations(task: dict[str, Any]) -> list[str]:
 def test_every_copy_task_requires_its_producer() -> None:
     tasks = _tasks()
     copies = [t for t in tasks if t.get('transformer') == 'copy_view']
-    assert len(copies) == 13 + 49 + 3
+    assert len(copies) == 13 + 3
     for copy in copies:
         view = copy['destination'].removeprefix('view/')
         assert discover_models()[view].clickhouse is not None
@@ -129,43 +130,49 @@ def test_a_rerun_replaces_the_copy(tmp_path: Path) -> None:
     assert scan_dataset(destination).collect().equals(scan_dataset(source).collect())
 
 
-def _eva(tmp_path: Path) -> str:
-    """An `evidence_eva` of two rows, the second with no variant."""
-    rows = [EvidenceEva.example, {**EvidenceEva.example, 'id': 'f' * 40, 'variantId': None}]
-    path = str(tmp_path / 'evidence_eva')
-    write_dataset(
-        conform(pl.DataFrame(rows, schema_overrides={'qualityControls': pl.List(pl.String)}), EvidenceEva), path
-    )
+def _disease_hpo(tmp_path: Path) -> str:
+    """A `disease_hpo` of two rows, the second with no description."""
+    rows = [DiseaseHpo.example, {**DiseaseHpo.example, 'id': 'HP_9999999', 'description': None}]
+    path = str(tmp_path / 'disease_hpo')
+    write_dataset(conform(pl.DataFrame(rows), DiseaseHpo), path)
+    return path
+
+
+def _clinical_indication(tmp_path: Path) -> str:
+    """A `clinical_indication` of two rows, the second with no disease."""
+    rows = [ClinicalIndication.example, {**ClinicalIndication.example, 'id': 'f' * 64, 'diseaseId': None}]
+    path = str(tmp_path / 'clinical_indication')
+    write_dataset(conform(pl.DataFrame(rows), ClinicalIndication), path)
     return path
 
 
 def test_drop_nulls_drops_the_rows_null_in_a_non_nullable_view_column(tmp_path: Path) -> None:
-    source = _eva(tmp_path)
-    destination = str(tmp_path / 'evidence_eva_by_variant_view')
+    source = _clinical_indication(tmp_path)
+    destination = str(tmp_path / 'clinical_indication_by_disease_view')
 
     copy_view(source, destination, {'drop_nulls': True}, None)
     validate(source, destination, None, None)
 
     copied = scan_dataset(destination).collect()
-    expected = scan_dataset(source).collect().filter(pl.col('variantId').is_not_null())
-    assert copied.columns == ['datasourceId', 'variantId', 'score', 'id']
+    expected = scan_dataset(source).collect().filter(pl.col('diseaseId').is_not_null())
+    assert copied.columns == ['id', 'drugId', 'diseaseId', 'maxClinicalStage', 'clinicalReportIds']
     assert copied.equals(expected.select(copied.columns))
 
 
 def test_without_drop_nulls_a_null_key_row_is_copied_and_fails_validation(tmp_path: Path) -> None:
-    source = _eva(tmp_path)
-    destination = str(tmp_path / 'evidence_eva_by_variant_view')
+    source = _clinical_indication(tmp_path)
+    destination = str(tmp_path / 'clinical_indication_by_disease_view')
 
     copy_view(source, destination, None, None)
 
     assert scan_dataset(destination).collect().height == 2
-    with pytest.raises(ValueError, match='EvidenceEvaByVariantView'):
+    with pytest.raises(ValueError, match='ClinicalIndicationByDiseaseView'):
         validate(source, destination, None, None)
 
 
 def test_drop_nulls_leaves_a_whole_copy_unchanged(tmp_path: Path) -> None:
-    source = _eva(tmp_path)
-    destination = str(tmp_path / 'evidence_eva_view')
+    source = _disease_hpo(tmp_path)
+    destination = str(tmp_path / 'disease_hpo_view')
 
     copy_view(source, destination, {'drop_nulls': True}, None)
     validate(source, destination, None, None)
@@ -174,23 +181,17 @@ def test_drop_nulls_leaves_a_whole_copy_unchanged(tmp_path: Path) -> None:
 
 
 def test_drop_nulls_must_be_a_bool(tmp_path: Path) -> None:
-    source = _eva(tmp_path)
+    source = _disease_hpo(tmp_path)
     with pytest.raises(TypeError, match='drop_nulls must be true or false'):
-        copy_view(source, str(tmp_path / 'evidence_eva_view'), {'drop_nulls': 'false'}, None)
+        copy_view(source, str(tmp_path / 'disease_hpo_view'), {'drop_nulls': 'false'}, None)
 
 
-def test_only_the_index_views_and_the_clinical_splits_drop_nulls() -> None:
+def test_only_the_clinical_splits_drop_nulls() -> None:
     copies = {t['destination'].removeprefix('view/'): t for t in _tasks() if t.get('transformer') == 'copy_view'}
     dropping = {view for view, t in copies.items() if (t.get('settings') or {}).get('drop_nulls')}
-    indexes = {m.dataset_name for m in EVIDENCE_VIEWS} - {f'{n}_view' for n in _evidence_outputs()}
-    assert dropping == indexes | {
+    assert dropping == {
         'clinical_indication_by_drug_view',
         'clinical_indication_by_disease_view',
         'clinical_target_by_target_view',
     }
-    assert len(indexes) == 26
-    assert all('settings' not in copies[f'{n}_view'] for n in _evidence_outputs())
-
-
-def _evidence_outputs() -> list[str]:
-    return [n for n in discover_models() if n.startswith('evidence_') and not n.endswith('_view')]
+    assert not {m.dataset_name for m in EVIDENCE_VIEWS} & set(copies), 'evidence_view writes the evidence views'

@@ -1,8 +1,9 @@
-//! The evidence a variant supports, one paged field per datasource with a
-//! `evidence_<source>_by_variant_view` index: EVA, EVA somatic and UniProt variants.
+//! The evidence a variant supports, one paged field per datasource with a `variantId`: EVA, EVA
+//! somatic and UniProt variants.
 //!
-//! Each counts and pages its index table by score, highest first, and reads full rows for the
-//! page only, with the same row type as that datasource's disease/target view.
+//! Each counts and pages its datasource's rows by score, highest first, with the same row type and
+//! page join as that datasource's disease/target view. ClickHouse reads them by the table's
+//! `by_variant` projection.
 
 use std::collections::HashMap;
 
@@ -24,7 +25,7 @@ use crate::{
     },
 };
 
-// Columns of every `evidence_<source>_by_variant_view`.
+// The columns every datasource's rows are filtered and sorted on.
 columns!(ByVariantCol {
     Id        => "id"        : Str,
     Score     => "score"     : F64,
@@ -60,15 +61,15 @@ impl QueryParams {
 
 /// A datasource's by-variant index, its row source and its loader.
 macro_rules! by_variant {
-    ($table:ident, $name:literal, $rows:path, $row:ty, $batch:ident, $loader:ident, $load:ident) => {
-        /// The pos index table, with the datasource's rows as the row source.
+    ($table:ident, $rows:path, $page:expr, $row:ty, $batch:ident, $loader:ident, $load:ident) => {
+        /// The datasource's rows.
         pub struct $table;
 
         impl Table for $table {
             type Col = ByVariantCol;
-            const NAME: &'static str = concat!("evidence_", $name, "_by_variant_view");
+            const NAME: &'static str = $rows;
             const TIE_BREAKER: &'static str = "id";
-            const ROW_SOURCE: Option<&'static str> = Some($rows);
+            const PAGE_JOIN: Option<&'static str> = $page;
         }
 
         /// One row of the batched query: the page of results for `keys[key]`.
@@ -116,8 +117,8 @@ macro_rules! by_variant {
 
 by_variant!(
     EvaByVariant,
-    "eva",
     eva::ROW_SQL,
+    Some(eva::PAGE_SQL),
     eva::EvidenceEva,
     EvaBatchRow,
     EvaByVariantLoader,
@@ -125,8 +126,8 @@ by_variant!(
 );
 by_variant!(
     EvaSomaticByVariant,
-    "eva_somatic",
     eva_somatic::ROW_SQL,
+    Some(eva_somatic::PAGE_SQL),
     eva_somatic::EvidenceEvaSomatic,
     EvaSomaticBatchRow,
     EvaSomaticByVariantLoader,
@@ -134,8 +135,8 @@ by_variant!(
 );
 by_variant!(
     UniprotVariantsByVariant,
-    "uniprot_variants",
     uniprot_variants::ROW_SQL,
+    None,
     uniprot_variants::EvidenceUniprotVariants,
     UniprotVariantsBatchRow,
     UniprotVariantsByVariantLoader,

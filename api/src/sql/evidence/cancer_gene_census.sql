@@ -3,9 +3,9 @@
     e.id AS id,
     e.score AS score,
     e.diseaseId AS diseaseId,
-    dictGet('disease_names', 'name', e.diseaseId) AS diseaseName,
+    ifNull(e.diseaseName, '') AS diseaseName,
     e.targetId AS targetId,
-    dictGet('target_symbols', 'approvedSymbol', e.targetId) AS targetApprovedSymbol,
+    ifNull(e.targetApprovedSymbol, '') AS targetApprovedSymbol,
     -- One entry per mutation type, with the Sequence Ontology label of the consequence.
     arrayMap(
       m -> (

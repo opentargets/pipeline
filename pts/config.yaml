@@ -788,20 +788,15 @@ steps:
         evidence: output/evidence_crispr
 
     - name: transform evidence_crispr_view
-      transformer: copy_view
-      source: output/evidence_crispr
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_crispr
+        disease: output/disease
+        target: output/target
       destination: view/evidence_crispr_view
       requires:
         - transform evidence.project_score
 
-    - name: transform evidence_crispr_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_crispr
-      destination: view/evidence_crispr_by_disease_and_target_view
-      requires:
-        - transform evidence.project_score
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_GENE_BURDEN STEP :####################################################################
@@ -836,20 +831,15 @@ steps:
         bipex_release: '2026-08-07'
 
     - name: transform evidence_gene_burden_view
-      transformer: copy_view
-      source: output/evidence_gene_burden
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_gene_burden
+        disease: output/disease
+        target: output/target
       destination: view/evidence_gene_burden_view
       requires:
         - transform evidence.gene_burden
 
-    - name: transform evidence_gene_burden_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_gene_burden
-      destination: view/evidence_gene_burden_by_disease_and_target_view
-      requires:
-        - transform evidence.gene_burden
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_CLINICAL_PRECEDENCE STEP :############################################################
@@ -873,20 +863,15 @@ steps:
           - OBSERVATIONAL_STUDY
 
     - name: transform evidence_clinical_precedence_view
-      transformer: copy_view
-      source: output/evidence_clinical_precedence
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_clinical_precedence
+        disease: output/disease
+        target: output/target
       destination: view/evidence_clinical_precedence_view
       requires:
         - transform evidence.clinical_precedence
 
-    - name: transform evidence_clinical_precedence_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_clinical_precedence
-      destination: view/evidence_clinical_precedence_by_disease_and_target_view
-      requires:
-        - transform evidence.clinical_precedence
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_CANCER_BIOMARKERS STEP :################################################################
@@ -906,20 +891,15 @@ steps:
         evidence: output/evidence_cancer_biomarkers
 
     - name: transform evidence_cancer_biomarkers_view
-      transformer: copy_view
-      source: output/evidence_cancer_biomarkers
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_cancer_biomarkers
+        disease: output/disease
+        target: output/target
       destination: view/evidence_cancer_biomarkers_view
       requires:
         - transform evidence.cancer_biomarkers
 
-    - name: transform evidence_cancer_biomarkers_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_cancer_biomarkers
-      destination: view/evidence_cancer_biomarkers_by_disease_and_target_view
-      requires:
-        - transform evidence.cancer_biomarkers
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_ORPHANET STEP :#######################################################################
@@ -938,20 +918,15 @@ steps:
         evidence: output/evidence_orphanet
 
     - name: transform evidence_orphanet_view
-      transformer: copy_view
-      source: output/evidence_orphanet
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_orphanet
+        disease: output/disease
+        target: output/target
       destination: view/evidence_orphanet_view
       requires:
         - transform evidence.orphanet
 
-    - name: transform evidence_orphanet_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_orphanet
-      destination: view/evidence_orphanet_by_disease_and_target_view
-      requires:
-        - transform evidence.orphanet
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_CLINGEN STEP :#######################################################################
@@ -969,20 +944,15 @@ steps:
         evidence: output/evidence_clingen
 
     - name: transform evidence_clingen_view
-      transformer: copy_view
-      source: output/evidence_clingen
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_clingen
+        disease: output/disease
+        target: output/target
       destination: view/evidence_clingen_view
       requires:
         - transform evidence.clingen
 
-    - name: transform evidence_clingen_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_clingen
-      destination: view/evidence_clingen_by_disease_and_target_view
-      requires:
-        - transform evidence.clingen
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_IMPC STEP :###########################################################################
@@ -1011,20 +981,15 @@ steps:
         score_cutoff: 41
 
     - name: transform evidence_impc_view
-      transformer: copy_view
-      source: output/evidence_impc
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_impc
+        disease: output/disease
+        target: output/target
       destination: view/evidence_impc_view
       requires:
         - transform evidence.impc
 
-    - name: transform evidence_impc_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_impc
-      destination: view/evidence_impc_by_disease_and_target_view
-      requires:
-        - transform evidence.impc
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE PANEL APP STEP :#######################################################################
@@ -1044,20 +1009,15 @@ steps:
         evidence: output/evidence_genomics_england
 
     - name: transform evidence_genomics_england_view
-      transformer: copy_view
-      source: output/evidence_genomics_england
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_genomics_england
+        disease: output/disease
+        target: output/target
       destination: view/evidence_genomics_england_view
       requires:
         - transform evidence.panel_app
 
-    - name: transform evidence_genomics_england_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_genomics_england
-      destination: view/evidence_genomics_england_by_disease_and_target_view
-      requires:
-        - transform evidence.panel_app
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_CRISPR_SCREENS STEP :#################################################################
@@ -1076,20 +1036,15 @@ steps:
         evidence: output/evidence_crispr_screen
 
     - name: transform evidence_crispr_screen_view
-      transformer: copy_view
-      source: output/evidence_crispr_screen
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_crispr_screen
+        disease: output/disease
+        target: output/target
       destination: view/evidence_crispr_screen_view
       requires:
         - transform evidence.crispr_screens
 
-    - name: transform evidence_crispr_screen_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_crispr_screen
-      destination: view/evidence_crispr_screen_by_disease_and_target_view
-      requires:
-        - transform evidence.crispr_screens
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_GENE2PHENOTYPE STEP :#################################################################
@@ -1114,20 +1069,15 @@ steps:
         evidence: output/evidence_gene2phenotype
 
     - name: transform evidence_gene2phenotype_view
-      transformer: copy_view
-      source: output/evidence_gene2phenotype
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_gene2phenotype
+        disease: output/disease
+        target: output/target
       destination: view/evidence_gene2phenotype_view
       requires:
         - transform evidence.gene2phenotype
 
-    - name: transform evidence_gene2phenotype_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_gene2phenotype
-      destination: view/evidence_gene2phenotype_by_disease_and_target_view
-      requires:
-        - transform evidence.gene2phenotype
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE_INTOGEN STEP :#######################################################################
@@ -1146,20 +1096,15 @@ steps:
         evidence: output/evidence_intogen
 
     - name: transform evidence_intogen_view
-      transformer: copy_view
-      source: output/evidence_intogen
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_intogen
+        disease: output/disease
+        target: output/target
       destination: view/evidence_intogen_view
       requires:
         - transform evidence.intogen
 
-    - name: transform evidence_intogen_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_intogen
-      destination: view/evidence_intogen_by_disease_and_target_view
-      requires:
-        - transform evidence.intogen
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: EVIDENCE PPP STEP :############################################################################
@@ -1176,20 +1121,15 @@ steps:
         evidence: output/evidence_ot_crispr
 
     - name: transform evidence_ot_crispr_view
-      transformer: copy_view
-      source: output/evidence_ot_crispr
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_ot_crispr
+        disease: output/disease
+        target: output/target
       destination: view/evidence_ot_crispr_view
       requires:
         - transform evidence.ot_crispr
 
-    - name: transform evidence_ot_crispr_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_ot_crispr
-      destination: view/evidence_ot_crispr_by_disease_and_target_view
-      requires:
-        - transform evidence.ot_crispr
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: ENHANCER_TO_GENE MIGRATION
@@ -1714,20 +1654,14 @@ steps:
         evidence: output/evidence_expression_atlas
 
     - name: transform evidence_expression_atlas_view
-      transformer: copy_view
-      source: output/evidence_expression_atlas
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_expression_atlas
+        disease: output/disease
+        target: output/target
       destination: view/evidence_expression_atlas_view
       requires:
         - transform evidence.expression_atlas
-
-    - name: transform evidence_expression_atlas_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_expression_atlas
-      destination: view/evidence_expression_atlas_by_disease_and_target_view
-      requires:
-        - transform evidence.expression_atlas
-      settings:
-        drop_nulls: true
 
   evidence_clinvar:
     - name: transform evidence.clinvar
@@ -1742,29 +1676,14 @@ steps:
         evidence: output/evidence_eva
 
     - name: transform evidence_eva_view
-      transformer: copy_view
-      source: output/evidence_eva
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_eva
+        disease: output/disease
+        target: output/target
       destination: view/evidence_eva_view
       requires:
         - transform evidence.clinvar
-
-    - name: transform evidence_eva_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_eva
-      destination: view/evidence_eva_by_disease_and_target_view
-      requires:
-        - transform evidence.clinvar
-      settings:
-        drop_nulls: true
-
-    - name: transform evidence_eva_by_variant_view
-      transformer: copy_view
-      source: output/evidence_eva
-      destination: view/evidence_eva_by_variant_view
-      requires:
-        - transform evidence.clinvar
-      settings:
-        drop_nulls: true
 
   evidence_clinvar_somatic:
     - name: transform evidence.clinvar_somatic
@@ -1779,29 +1698,14 @@ steps:
         evidence: output/evidence_eva_somatic
 
     - name: transform evidence_eva_somatic_view
-      transformer: copy_view
-      source: output/evidence_eva_somatic
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_eva_somatic
+        disease: output/disease
+        target: output/target
       destination: view/evidence_eva_somatic_view
       requires:
         - transform evidence.clinvar_somatic
-
-    - name: transform evidence_eva_somatic_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_eva_somatic
-      destination: view/evidence_eva_somatic_by_disease_and_target_view
-      requires:
-        - transform evidence.clinvar_somatic
-      settings:
-        drop_nulls: true
-
-    - name: transform evidence_eva_somatic_by_variant_view
-      transformer: copy_view
-      source: output/evidence_eva_somatic
-      destination: view/evidence_eva_somatic_by_variant_view
-      requires:
-        - transform evidence.clinvar_somatic
-      settings:
-        drop_nulls: true
 
   evidence_uniprot_variants:
     - name: transform evidence.uniprot_variants
@@ -1816,29 +1720,14 @@ steps:
         evidence: output/evidence_uniprot_variants
 
     - name: transform evidence_uniprot_variants_view
-      transformer: copy_view
-      source: output/evidence_uniprot_variants
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_uniprot_variants
+        disease: output/disease
+        target: output/target
       destination: view/evidence_uniprot_variants_view
       requires:
         - transform evidence.uniprot_variants
-
-    - name: transform evidence_uniprot_variants_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_uniprot_variants
-      destination: view/evidence_uniprot_variants_by_disease_and_target_view
-      requires:
-        - transform evidence.uniprot_variants
-      settings:
-        drop_nulls: true
-
-    - name: transform evidence_uniprot_variants_by_variant_view
-      transformer: copy_view
-      source: output/evidence_uniprot_variants
-      destination: view/evidence_uniprot_variants_by_variant_view
-      requires:
-        - transform evidence.uniprot_variants
-      settings:
-        drop_nulls: true
 
   evidence_uniprot_literature:
     - name: transform evidence.uniprot_literature
@@ -1853,20 +1742,14 @@ steps:
         evidence: output/evidence_uniprot_literature
 
     - name: transform evidence_uniprot_literature_view
-      transformer: copy_view
-      source: output/evidence_uniprot_literature
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_uniprot_literature
+        disease: output/disease
+        target: output/target
       destination: view/evidence_uniprot_literature_view
       requires:
         - transform evidence.uniprot_literature
-
-    - name: transform evidence_uniprot_literature_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_uniprot_literature
-      destination: view/evidence_uniprot_literature_by_disease_and_target_view
-      requires:
-        - transform evidence.uniprot_literature
-      settings:
-        drop_nulls: true
 
   evidence_reactome:
     - name: transform evidence.reactome
@@ -1881,20 +1764,14 @@ steps:
         evidence: output/evidence_reactome
 
     - name: transform evidence_reactome_view
-      transformer: copy_view
-      source: output/evidence_reactome
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_reactome
+        disease: output/disease
+        target: output/target
       destination: view/evidence_reactome_view
       requires:
         - transform evidence.reactome
-
-    - name: transform evidence_reactome_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_reactome
-      destination: view/evidence_reactome_by_disease_and_target_view
-      requires:
-        - transform evidence.reactome
-      settings:
-        drop_nulls: true
 
   evidence_europepmc:
     - name: transform evidence.europepmc
@@ -1909,20 +1786,14 @@ steps:
         evidence: output/evidence_europepmc
 
     - name: transform evidence_europepmc_view
-      transformer: copy_view
-      source: output/evidence_europepmc
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_europepmc
+        disease: output/disease
+        target: output/target
       destination: view/evidence_europepmc_view
       requires:
         - transform evidence.europepmc
-
-    - name: transform evidence_europepmc_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_europepmc
-      destination: view/evidence_europepmc_by_disease_and_target_view
-      requires:
-        - transform evidence.europepmc
-      settings:
-        drop_nulls: true
 
   evidence_cosmic:
     - name: transform evidence.cosmic
@@ -1937,20 +1808,14 @@ steps:
         evidence: output/evidence_cancer_gene_census
 
     - name: transform evidence_cancer_gene_census_view
-      transformer: copy_view
-      source: output/evidence_cancer_gene_census
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_cancer_gene_census
+        disease: output/disease
+        target: output/target
       destination: view/evidence_cancer_gene_census_view
       requires:
         - transform evidence.cosmic
-
-    - name: transform evidence_cancer_gene_census_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_cancer_gene_census
-      destination: view/evidence_cancer_gene_census_by_disease_and_target_view
-      requires:
-        - transform evidence.cosmic
-      settings:
-        drop_nulls: true
 
   evidence_encore:
     - name: transform evidence.encore
@@ -1964,20 +1829,14 @@ steps:
         evidence: output/evidence_encore
 
     - name: transform evidence_encore_view
-      transformer: copy_view
-      source: output/evidence_encore
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_encore
+        disease: output/disease
+        target: output/target
       destination: view/evidence_encore_view
       requires:
         - transform evidence.encore
-
-    - name: transform evidence_encore_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_encore
-      destination: view/evidence_encore_by_disease_and_target_view
-      requires:
-        - transform evidence.encore
-      settings:
-        drop_nulls: true
 
   evidence_validation_lab:
     - name: transform evidence.validation_lab
@@ -1991,20 +1850,15 @@ steps:
         evidence: output/evidence_ot_crispr_validation
 
     - name: transform evidence_ot_crispr_validation_view
-      transformer: copy_view
-      source: output/evidence_ot_crispr_validation
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_ot_crispr_validation
+        disease: output/disease
+        target: output/target
       destination: view/evidence_ot_crispr_validation_view
       requires:
         - transform evidence.validation_lab
 
-    - name: transform evidence_ot_crispr_validation_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_ot_crispr_validation
-      destination: view/evidence_ot_crispr_validation_by_disease_and_target_view
-      requires:
-        - transform evidence.validation_lab
-      settings:
-        drop_nulls: true
   ##################################################################################################
 
   #: ASSOCIATION_OTF STEP :#########################################################################
@@ -2205,20 +2059,14 @@ steps:
         locus_to_gene_threshold: *l2g_threshold
 
     - name: transform evidence_gwas_credible_sets_view
-      transformer: copy_view
-      source: output/evidence_gwas_credible_sets
+      transformer: evidence_view
+      source:
+        evidence: output/evidence_gwas_credible_sets
+        disease: output/disease
+        target: output/target
       destination: view/evidence_gwas_credible_sets_view
       requires:
         - transform evidence.gwas_credible_sets
-
-    - name: transform evidence_gwas_credible_sets_by_disease_and_target_view
-      transformer: copy_view
-      source: output/evidence_gwas_credible_sets
-      destination: view/evidence_gwas_credible_sets_by_disease_and_target_view
-      requires:
-        - transform evidence.gwas_credible_sets
-      settings:
-        drop_nulls: true
 
   #: BIOSAMPLE_ENRICHMENT STEP :####################################################################
   biosample_enrichment:

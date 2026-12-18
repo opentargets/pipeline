@@ -84,8 +84,9 @@ No generator exists; write the model by hand.
 A view's `dataset_name` ends in `_view`, its module is named after it and its class ends in `View`
 (`TargetView` in `views/target_view.py`); pts writes it to `view/<dataset_name>`. pts step names are
 not renamed with it (they are DAG task ids). The one exception is `views/evidence_views.py`, which generates
-the per-source evidence views from the `evidence_*` outputs (`evidence_<source>_view`, a whole copy, and its
-index views `_by_disease_and_target_view` and, for an output with `variantId`, `_by_variant_view`).
+one view per `evidence_*` output, `evidence_<source>_view`: the output followed by `LABELS`, the disease name and
+target symbol of each row, MergeTree on `(diseaseId, targetId, score)`, with a `by_variant` projection when the
+output has `variantId`.
 
 Every view declares how pos serves it, on the class:
 
@@ -99,7 +100,7 @@ class TargetView(Target):
 ```
 
 `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by` (required there,
-refused on RocksDB), the dictionaries built from the table and `low_cardinality`: the string primitives
+refused on RocksDB) and `projections` (each a name and another sort order, MergeTree only), the dictionaries built from the table and `low_cardinality`: the string primitives
 served as `LowCardinality(String)`, by `spec.walk` path (`column`, `column[]` for a list element, `column/field`
 for a struct field), such as `therapeuticAreas[]`. Every other type comes from the model: an integer's from its
 bounds or its `Literal` (above), a float's and an Enum's from its dtype. The served table is the whole view,

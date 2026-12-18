@@ -3,7 +3,7 @@
     e.id AS id,
     e.score AS score,
     e.diseaseId AS diseaseId,
-    dictGet('disease_names', 'name', e.diseaseId) AS diseaseName,
+    ifNull(e.diseaseName, '') AS diseaseName,
     e.targetId AS targetId,
     e.studyLocusId AS credibleSetId,
     c.leadVariantId AS leadVariantId,

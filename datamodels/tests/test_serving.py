@@ -17,7 +17,7 @@ def _columns(name: str) -> list[str]:
 
 
 def test_there_are_views():
-    assert len(VIEWS) == 91
+    assert len(VIEWS) == 91 - 26
 
 
 @pytest.mark.parametrize('name', sorted(VIEWS))
@@ -32,6 +32,8 @@ def test_the_engine_has_its_keys(name):
     if serving.engine == 'mergetree':
         assert serving.order_by
         assert set(serving.order_by) <= set(_columns(name))
+        for _, order_by in serving.projections:
+            assert set(order_by) <= set(_columns(name))
     else:
         assert serving.order_by == ()
         assert len(dataset_spec(VIEWS[name]).primary_key) == 1
@@ -75,6 +77,9 @@ def test_no_output_is_served_from_its_model():
     [
         ({'engine': 'mergetree'}, 'needs an order_by'),
         ({'engine': 'rocksdb', 'order_by': ('id',)}, 'takes no order_by'),
+        ({'engine': 'rocksdb', 'projections': (('p', ('id',)),)}, 'takes no projections'),
+        ({'engine': 'mergetree', 'order_by': ('id',), 'projections': (('p', ()),)}, 'a sort order each'),
+        ({'engine': 'mergetree', 'order_by': ('id',), 'projections': (('p', ('a',)), ('p', ('b',)))}, 'unique names'),
         ({'engine': 'log'}, 'unknown engine'),
     ],
 )

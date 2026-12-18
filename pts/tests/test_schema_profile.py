@@ -234,7 +234,7 @@ def test_run_folder_of_the_discovered_models() -> None:
         'clinical_target_by_target_view',
         *(m.dataset_name for m in EVIDENCE_VIEWS),
     }
-    assert len(EVIDENCE_VIEWS) == 49
+    assert len(EVIDENCE_VIEWS) == 23
     assert run_folder(models['target_view']) == 'view'
     assert run_folder(models['target']) == 'output'
 

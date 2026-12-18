@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     query::{
@@ -21,8 +21,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, column_subset, columns},
     },
 };
-
-const SOURCE: Source = source!("genomics_england");
 
 // ---- model ----
 
@@ -111,10 +109,10 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> Result<PageSpec<EvidenceGenomicsEnglandPanelApp>> {
-        let mut filters = vec![
-            self.scope
-                .candidate_filter(EvidenceGenomicsEnglandPanelAppCol::Id, &SOURCE)?,
-        ];
+        let mut filters = self.scope.index_filters(
+            EvidenceGenomicsEnglandPanelAppCol::DiseaseId,
+            EvidenceGenomicsEnglandPanelAppCol::TargetId,
+        )?;
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

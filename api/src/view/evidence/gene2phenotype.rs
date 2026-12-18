@@ -11,7 +11,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::{DirectionOnTarget, DirectionOnTrait},
@@ -21,8 +21,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, column_subset, columns},
     },
 };
-
-const SOURCE: Source = source!("gene2phenotype");
 
 // ---- model ----
 
@@ -75,6 +73,8 @@ impl Table for EvidenceGene2Phenotype {
 
 columns!(EvidenceGene2PhenotypeCol {
     Id                                => "id"                                : Str,
+    DiseaseId => "diseaseId" : Str,
+    TargetId => "targetId" : Str,
     Score                             => "score"                             : F64,
     DiseaseName                       => "diseaseName"                       : Str,
     DiseaseFromSource                 => "diseaseFromSource"                 : Str,
@@ -114,10 +114,10 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> Result<PageSpec<EvidenceGene2Phenotype>> {
-        let mut filters = vec![
-            self.scope
-                .candidate_filter(EvidenceGene2PhenotypeCol::Id, &SOURCE)?,
-        ];
+        let mut filters = self.scope.index_filters(
+            EvidenceGene2PhenotypeCol::DiseaseId,
+            EvidenceGene2PhenotypeCol::TargetId,
+        )?;
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

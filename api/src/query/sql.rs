@@ -16,16 +16,11 @@ pub trait Table: Send + Sync + 'static {
     const NAME: &'static str;
     /// Unique column used as the final ORDER BY key so OFFSET paging is stable.
     const TIE_BREAKER: &'static str;
-    /// Where to read the returned rows from, when [`Self::NAME`] only holds the columns to
-    /// filter and sort on (e.g. a narrow index table). Only the page's rows are read from it, by
-    /// [`Self::TIE_BREAKER`], so expensive columns and joins cost one page, not every candidate.
-    /// It must have the tie-breaker and every sort column. `None` returns rows from `NAME`.
-    const ROW_SOURCE: Option<&'static str> = None;
     /// Display-only columns joined onto the page's rows after filtering, sorting and paging, so a
     /// join costs one page, not every candidate. A subquery in parentheses that reads `FROM paged`
-    /// and keeps all its columns first, then appends the new ones, e.g.
-    /// `(SELECT p.*, v.x AS x FROM paged AS p LEFT JOIN v ON v.id = p.vId)`. The added columns
-    /// can't be filtered, sorted or searched on. Can't be combined with [`Self::ROW_SOURCE`].
+    /// and returns the row's columns, e.g.
+    /// `(SELECT p.*, v.x AS x FROM paged AS p LEFT JOIN v ON v.id = p.vId)`. It keeps every sort
+    /// column and the tie-breaker. The added columns can't be filtered, sorted or searched on.
     const PAGE_JOIN: Option<&'static str> = None;
 }
 
@@ -373,21 +368,10 @@ impl<T: Table> PageSpec<T> {
         order.push(format!("{} ASC", T::TIE_BREAKER));
 
         let order_by = order.join(", ");
-        const {
-            assert!(
-                T::ROW_SOURCE.is_none() || T::PAGE_JOIN.is_none(),
-                "a table can't have both ROW_SOURCE and PAGE_JOIN"
-            );
-        }
-        let tie = T::TIE_BREAKER;
-        let rows = match (T::ROW_SOURCE, T::PAGE_JOIN) {
-            (Some(source), _) => format!(
-                "(SELECT * FROM {source} WHERE {tie} IN (SELECT {tie} FROM paged) \
-                 ORDER BY {order_by})"
-            ),
+        let rows = match T::PAGE_JOIN {
             // The join doesn't keep the page's order, so sort again.
-            (None, Some(join)) => format!("(SELECT * FROM {join} ORDER BY {order_by})"),
-            (None, None) => "paged".to_string(),
+            Some(join) => format!("(SELECT * FROM {join} ORDER BY {order_by})"),
+            None => "paged".to_string(),
         };
 
         let sql = TEMPLATE
@@ -435,6 +419,8 @@ pub fn build(ch: &ClickHouse, items: &[Rendered]) -> Query {
         .enumerate()
         .fold(ch.query_uncounted(&sql).positional(), |q, (i, r)| {
             let q = q.bind(r.offset).bind(r.limit).bind(i as u64);
+            // The filter is written twice, in the count and in the page.
+            let q = r.where_binds.iter().fold(q, bind_value);
             r.where_binds.iter().fold(q, bind_value)
         })
 }
@@ -514,36 +500,6 @@ mod tests {
             "sql was:\n{}",
             r.sql
         );
-    }
-
-    #[test]
-    fn row_source_reads_only_the_page_in_order() {
-        struct Narrow;
-        impl Table for Narrow {
-            type Col = TestCol;
-            const NAME: &'static str = "narrow";
-            const TIE_BREAKER: &'static str = "id";
-            const ROW_SOURCE: Option<&'static str> = Some("wide");
-        }
-        let r = PageSpec::<Narrow> {
-            filters: vec![],
-            order_by: vec![OrderBy {
-                col: TestCol::Score,
-                dir: SortDirection::Descending,
-            }],
-            offset: 0,
-            limit: 10,
-        }
-        .render();
-        assert!(
-            r.sql.contains(
-                "FROM (SELECT * FROM wide WHERE id IN (SELECT id FROM paged) \
-                 ORDER BY score DESC, id ASC)\nGROUP BY"
-            ),
-            "sql was:\n{}",
-            r.sql
-        );
-        assert!(r.sql.contains("FROM narrow\n"), "sql was:\n{}", r.sql);
     }
 
     #[test]

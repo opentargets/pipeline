@@ -206,20 +206,25 @@ def _table_sql(model: type[DatasetModel]) -> list[str]:
     """The statements that rebuild a view's table, named `dataset_name`, from its landing table.
 
     A RocksDB table is keyed on the model's `PrimaryKey` and filled in `ROCKSDB_BUCKETS` inserts by `cityHash64` of
-    the key. A MergeTree table's primary key is its sort key; it allows a nullable key when an `order_by` column is
-    nullable and is optimised after the insert. The statements drop the table first, so a re-run leaves one copy of
-    the rows.
+    the key. A MergeTree table's primary key is its sort key; it allows a nullable key when an `order_by` or projection
+    column is nullable, gets its projections before the insert, which builds them, and is optimised after it. The
+    statements drop the table first, so a re-run leaves one copy of the rows.
     """
     serving, table, cols = _serving(model), model.dataset_name, columns(model)
     if serving.engine == 'rocksdb':
         engine = f'EmbeddedRocksDB() PRIMARY KEY {_name(_rocksdb_key(model))}'
     else:
         engine = f'MergeTree() ORDER BY ({_names(serving.order_by)})'
-        if any(t.nullable for name, t in cols if name in serving.order_by):
+        keys = {*serving.order_by, *(c for _, order_by in serving.projections for c in order_by)}
+        if any(t.nullable for name, t in cols if name in keys):
             engine += ' SETTINGS allow_nullable_key = 1'
     select = _names([name for name, _ in cols])
     insert = f'INSERT INTO {_name(table)} SELECT {select} FROM {_name(_landing_table(model))}'  # noqa: S608 quoted identifiers
     statements = [f'DROP TABLE IF EXISTS {_name(table)} SYNC', _create_table(table, cols, engine, replace=True)]
+    statements += [
+        f'ALTER TABLE {_name(table)} ADD PROJECTION {_name(name)} (SELECT * ORDER BY ({_names(order_by)}))'
+        for name, order_by in serving.projections
+    ]
     if serving.engine == 'rocksdb':
         key = _name(_rocksdb_key(model))
         statements += [f'{insert} WHERE cityHash64({key}) % {ROCKSDB_BUCKETS} = {i}' for i in range(ROCKSDB_BUCKETS)]
@@ -261,13 +266,21 @@ def _served_sql(model: type[DatasetModel]) -> list[str]:
     ]
 
 
-def _uniqueness_sql(model: type[DatasetModel]) -> str:
-    """A query that throws when the RocksDB key repeats in the view's landing table.
+def _unique_key(model: type[DatasetModel]) -> str | None:
+    """The column a view's rows are unique in: the RocksDB key, or a MergeTree view's one `PrimaryKey` column."""
+    if _serving(model).engine == 'rocksdb':
+        return _rocksdb_key(model)
+    key = dataset_spec(model).primary_key
+    return key[0] if len(key) == 1 else None
 
-    It reads the landing table: RocksDB keeps the last row of a repeated key, so the table itself never repeats one.
-    A NULL key counts as a value.
+
+def _uniqueness_sql(model: type[DatasetModel], key: str) -> str:
+    """A query that throws when the view's key repeats in its landing table.
+
+    It reads the landing table: RocksDB keeps the last row of a repeated key, so the table itself never repeats one;
+    a MergeTree table keeps every copy. A NULL key counts as a value.
     """
-    key, table = _rocksdb_key(model), model.dataset_name
+    table = model.dataset_name
     return (
         f"SELECT throwIf(count() != uniqExact(tuple({_name(key)})), 'duplicate {key} in {table}') "  # noqa: S608 declared names
         f'FROM {_name(_landing_table(model))}'
@@ -281,7 +294,8 @@ class LoadSql:
     Attributes:
         landing: the landing table the view's parquet is inserted into.
         create: drop and create the landing table.
-        checks: queries that throw when the landing rows cannot be served (a repeated RocksDB key).
+        checks: queries that throw when the landing rows cannot be served (a repeated key: the RocksDB key, or a
+            MergeTree view's one `PrimaryKey` column).
         build: build the view's table and dictionaries from the landing table, then drop it; a re-run leaves one copy.
         count: counts the served rows, where that is cheap (MergeTree); None for RocksDB.
     """
@@ -298,13 +312,16 @@ def load_sql(model: type[DatasetModel]) -> LoadSql:
 
     Raises:
         ValueError: if the model is not a served view, or a RocksDB view has not one `PrimaryKey` column.
+
+    A view with one `PrimaryKey` column is checked for a repeated key whatever its engine.
     """
     rocksdb = _serving(model).engine == 'rocksdb'
     landing = _landing_table(model)
+    key = _unique_key(model)
     return LoadSql(
         landing=landing,
         create=(f'DROP TABLE IF EXISTS {_name(landing)} SYNC', landing_ddl(model)),
-        checks=(_uniqueness_sql(model),) if rocksdb else (),
+        checks=(_uniqueness_sql(model, key),) if key else (),
         build=tuple(_served_sql(model)),
         count=None if rocksdb else f'SELECT count() FROM {_name(model.dataset_name)}',  # noqa: S608 quoted identifier
     )
@@ -339,10 +356,10 @@ def fixture_sql(model: type[DatasetModel], rows: int, seed: int = 1) -> str:
     """Inserts `rows` generated rows into the view's landing table, the same for the same `seed` on every server.
 
     Values are `generateRandom`'s (a few percent of a Nullable column NULL), except the ids: see `FIXTURE_ID_SPAN`.
-    A RocksDB view's key is unique.
+    A view's unique key (`_unique_key`) is unique.
     """
     cols = columns(model)
-    keys = {_rocksdb_key(model)} if _serving(model).engine == 'rocksdb' else set()
+    keys = {key} if (key := _unique_key(model)) else set()
     structure = ', '.join(f'{_name(name)} {render(t)}' for name, t in cols)
     literal = structure.replace('\\', '\\\\').replace("'", "\\'")
     fixed = [(name, _fixture_value(name, t, name in keys)) for name, t in cols]

@@ -14,7 +14,7 @@ use clickhouse::Row;
 use derive_more::From;
 use serde::Deserialize;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::{DirectionOnTarget, DirectionOnTrait, LabelledElement},
@@ -24,8 +24,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, columns},
     },
 };
-
-const SOURCE: Source = source!("impc");
 
 // ---- model ----
 
@@ -70,12 +68,11 @@ pub struct EvidenceImpc {
 
 impl Table for EvidenceImpc {
     type Col = EvidenceImpcCol;
-    const NAME: &'static str = SOURCE.index;
+    const NAME: &'static str = include_str!("../../sql/evidence/impc.sql");
     const TIE_BREAKER: &'static str = "id";
-    const ROW_SOURCE: Option<&'static str> = Some(include_str!("../../sql/evidence/impc.sql"));
 }
 
-// Columns of `evidence_impc_by_disease_and_target_view`; the sort one is in the row source too.
+// The columns filtered and sorted on.
 columns!(EvidenceImpcCol {
     Id           => "id"           : Str,
     Score        => "score"        : F64,
