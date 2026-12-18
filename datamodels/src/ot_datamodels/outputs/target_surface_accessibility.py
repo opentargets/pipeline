@@ -2,8 +2,9 @@
 
 Written by pts's `surfaceome.target_surface_accessibility` with `target_surface_accessibility_evidence`, which
 holds the evidence behind each row, as `interaction` and `interaction_evidence` are. The sources are the UniProt,
-HPA and GO localisation annotations of the target dataset, the Deliverome accessible surfaceome release, and the
-evidence extraction the `surfaceome_staging` DAG publishes. The fixed values of reasons, risks and claims are those
+HPA and GO localisation annotations of the target dataset; from the Deliverome accessible surfaceome release, the
+SURFY and CSPA lists it carries, its triage and its deep dive; and the evidence extraction the `surfaceome_staging`
+DAG publishes. The fixed values of reasons, risks and claims are those
 pts's `surfaceome/schemas.py` lets the model answer, adapted from accessible-surfaceome e7a1497; pts tests that the
 two agree, and Deliverome uses the same reasons.
 """
@@ -147,6 +148,8 @@ class Restriction(StructModel):
 
 ANNOTATIONS = ('uniprot', 'hpa', 'go')
 """The sources that are localisation annotations of the target dataset."""
+SURFACEOME_LISTS = ('surfy', 'cspa')
+"""The sources that only list surface proteins: a protein they do not list has no row."""
 
 
 class TargetSurfaceAccessibility(DatasetModel):
@@ -157,9 +160,11 @@ class TargetSurfaceAccessibility(DatasetModel):
     dataset_description: ClassVar[str] = (
         'Whether each source places a target protein at the cell surface, where a binder can reach it from '
         'outside the cell, one row per target and source with data. The sources are the UniProt, HPA and GO '
-        'localisation annotations of the target, the Deliverome accessible surfaceome (a language model call per '
-        'protein-coding gene, with a deeper review of part of them), and an evidence extraction in which a '
-        'language model reads Europe PMC sentences that name a candidate target and its UniProt annotation. '
+        'localisation annotations of the target; four from the Deliverome accessible surfaceome release: the '
+        'SURFY (sequence-based prediction) and CSPA (cell surface capture mass spectrometry) surfaceome lists '
+        'it compares with, its triage (a language model call per protein-coding gene) and its deep dive (a '
+        'literature review of part of them); and an evidence extraction in which a language model reads Europe '
+        'PMC sentences that name a candidate target and its UniProt annotation. '
         'The evidence behind each row is in target_surface_accessibility_evidence'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Target',)
@@ -204,6 +209,12 @@ class TargetSurfaceAccessibility(DatasetModel):
             ),
         ),
         RowCheck(
+            'lists_say_surface_only',
+            'A SURFY or CSPA row is a surface call with no reason or confidence: they list surface proteins only.',
+            ~pl.col('datasourceId').is_in(SURFACEOME_LISTS)
+            | ((pl.col('call') == 'surface') & pl.col('reason').is_null() & pl.col('confidence').is_null()),
+        ),
+        RowCheck(
             'extraction_fields_only_on_extraction',
             'topology and sentences are set on evidence_extraction rows only, and restrictions and risks are empty '
             'on every other row.',
@@ -217,9 +228,10 @@ class TargetSurfaceAccessibility(DatasetModel):
             ),
         ),
         RowCheck(
-            'deep_dive_only_on_deliverome',
-            'tier and evidenceGrade are set on deliverome rows only.',
-            (pl.col('datasourceId') == 'deliverome') | (pl.col('tier').is_null() & pl.col('evidenceGrade').is_null()),
+            'tier_only_on_the_deep_dive',
+            'tier and evidenceGrade are set on deliverome_deep_dive rows, and on no other.',
+            (pl.col('datasourceId') == 'deliverome_deep_dive')
+            == (pl.col('tier').is_not_null() & pl.col('evidenceGrade').is_not_null()),
         ),
         RowCheck(
             'extraction_read_sentences',
@@ -233,28 +245,30 @@ class TargetSurfaceAccessibility(DatasetModel):
     )
     datasourceId: Annotated[SurfaceSource, PolarsDtype(pl.Enum), PrimaryKey()] = Field(
         description=(
-            'The source: uniprot, hpa or go (the localisation annotations of the target dataset), deliverome, '
-            'or evidence_extraction'
+            'The source: uniprot, hpa or go (the localisation annotations of the target dataset); surfy, cspa, '
+            'deliverome_triage or deliverome_deep_dive (from the Deliverome release); or evidence_extraction'
         )
     )
     call: Annotated[SurfaceCall, PolarsDtype(pl.Enum)] = Field(
         description=(
             'What the source says: surface; contextual (only in some cells or states); not_surface, when the '
             'source locates the protein but not at the surface; or unclear, when UniProt gives only a membrane '
-            'with no compartment, HPA sees the protein at the surface only as an additional location, or the '
-            'extracted sentences do not settle it'
+            'with no compartment, HPA sees the protein at the surface only as an additional location, the '
+            'Deliverome deep dive tier is low or uncertain, or the extracted sentences do not settle it. SURFY '
+            'and CSPA rows are always surface. A deep dive tier of canonical or likely is surface, or contextual '
+            'when its reason is a contextual one; no is not_surface'
         )
     )
     reason: SurfaceReason | None = Field(
         description=(
-            'The mechanism behind the call (e.g. gpi_anchored, secreted_only), from Deliverome or the evidence '
-            'extraction; null for UniProt, HPA and GO'
+            'The mechanism behind the call (e.g. gpi_anchored, secreted_only), from the Deliverome triage or deep '
+            'dive or the evidence extraction; null when the source gives none or it does not fit the call'
         )
     )
     confidence: Annotated[SurfaceConfidence, PolarsDtype(pl.Enum)] | None = Field(
         description=(
-            'How directly the evidence supports the call, from Deliverome (its medium read as moderate) or the '
-            'evidence extraction; null for UniProt, HPA and GO'
+            'How directly the evidence supports the call, from the Deliverome triage (its medium read as moderate) '
+            'or deep dive, or the evidence extraction; null for the other sources'
         )
     )
     topology: Annotated[SurfaceTopology, PolarsDtype(pl.Enum)] | None = Field(
@@ -280,13 +294,17 @@ class TargetSurfaceAccessibility(DatasetModel):
     )
     tier: Annotated[DeliveromeTier, PolarsDtype(pl.Enum)] | None = Field(
         description=(
-            'The Deliverome deep dive tier (canonical, likely, low, no or uncertain); null for a gene Deliverome '
-            'did not review in depth, and on other sources'
+            'The Deliverome deep dive tier (canonical, likely, low, no or uncertain) the call is made from; '
+            'deliverome_deep_dive only. A gene Deliverome did not review in depth has no deliverome_deep_dive row'
         )
     )
     evidenceGrade: Annotated[DeliveromeEvidenceGrade, PolarsDtype(pl.Enum)] | None = Field(
-        description='The Deliverome deep dive evidence grade; null where tier is null'
+        description='The Deliverome deep dive evidence grade; deliverome_deep_dive only'
     )
     evidenceCount: Annotated[int, PolarsDtype(pl.Int32)] = Field(
-        ge=0, description='Number of rows of target_surface_accessibility_evidence behind this row'
+        ge=0,
+        description=(
+            'Number of rows of target_surface_accessibility_evidence behind this row; 0 for SURFY, CSPA and the '
+            'Deliverome deep dive, whose release gives list membership and a tier but no text'
+        ),
     )

@@ -7,8 +7,13 @@ It writes ``target_surface_accessibility``, one row per target and source with d
 * uniprot and hpa: every location in the target's ``subcellularLocations``; a location counts as the surface by
   the rules :py:mod:`pts.transformers.surfaceome.candidates` selects candidates with.
 * go: every cellular component annotation in the target's ``go``, with its evidence code and reference.
-* deliverome: the verdict of the Deliverome accessible surfaceome triage, from its Zenodo release, with the
-  deep dive tier where Deliverome made one.
+* from the Deliverome accessible surfaceome Zenodo release, four sources. We take our own UniProt, HPA and GO,
+  not Deliverome's copies of them.
+
+  * surfy and cspa: the SURFY and CSPA surfaceome lists Deliverome compares with, as its triage file marks them;
+    a protein a list does not hold has no row, since not being listed is not evidence against the surface.
+  * deliverome_triage: the triage verdict, with its reasoning.
+  * deliverome_deep_dive: the deep dive tier, for the genes Deliverome reviewed in depth.
 * evidence_extraction: the staged snapshot of the ``surfaceome_staging`` DAG. The release calls no model: pis
   copies the snapshot pinned in ``pis/config.yaml``, and this step checks its tag against the model and effort in
   its settings. Staging reads the target dataset of an earlier release, so a gene id retired since then is dropped.
@@ -50,6 +55,19 @@ DELIVEROME_CONFIDENCE = {'high': 'high', 'medium': 'moderate', 'low': 'low'}
 """Deliverome triage confidence as the dataset's confidence."""
 DELIVEROME_RESCUED = ('yes', 'contextual')
 """The verdicts of the PubMed pass that replace an NCBI pass no; the Deliverome catalogue combines the passes so."""
+DEEP_DIVE_CALL = {
+    'canonical': 'surface',
+    'likely': 'surface',
+    'low': 'unclear',
+    'uncertain': 'unclear',
+    'no': 'not_surface',
+}
+"""The call of each Deliverome deep dive tier; a canonical or likely gene is contextual when its reason is.
+
+Deliverome's tiers (``catalog_presets.deep_dive_tier``): canonical and likely pass its evidence and accessibility
+gates, low has some accessibility but fails them, uncertain is unrated, no has no accessibility."""
+SURFACEOME_LISTS = {'surfy': 'db_surfy', 'cspa': 'db_cspa'}
+"""The SURFY and CSPA columns of the Deliverome triage file: 1 when the list holds the gene."""
 
 
 class TargetSurfaceAccessibilitySettings(BaseModel):
@@ -215,12 +233,21 @@ def annotation_calls(evidence: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def deliverome_rows(triage: pl.DataFrame, tiers: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """The deliverome calls and evidence rows, one each per gene.
+def _fitting_reason(call: pl.Expr, reason: pl.Expr) -> pl.Expr:
+    """``reason`` where it is one ``call`` allows, else null."""
+    fits = pl.lit(False)
+    for name, reasons in REASONS_BY_CALL.items():
+        fits = fits | ((call == name) & reason.is_in(reasons))
+    return pl.when(fits).then(reason)
 
-    A gene's verdict is its NCBI pass verdict, unless that is no and a PubMed pass says yes or contextual, as the
-    Deliverome catalogue combines them. A gene without an Ensembl gene is dropped, and a reason that does not fit
-    the call (a triage answer Deliverome logged as a schema error) is dropped.
+
+def deliverome_rows(triage: pl.DataFrame, tiers: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """The surfy, cspa, deliverome_triage and deliverome_deep_dive calls, and the triage evidence rows.
+
+    A gene's triage verdict is its NCBI pass verdict, unless that is no and a PubMed pass says yes or contextual, as
+    the Deliverome catalogue combines them. A gene without an Ensembl gene is dropped, and a reason that does not
+    fit the call (a triage answer Deliverome logged as a schema error) is dropped. The deep dive and the lists are
+    joined to Ensembl genes through the triage's HGNC ids.
 
     Args:
         triage: ``triage-runs-genome-with-reasoning.tsv``, read as strings.
@@ -228,7 +255,7 @@ def deliverome_rows(triage: pl.DataFrame, tiers: pl.DataFrame) -> tuple[pl.DataF
     """
     answer = ['ensembl_gene', 'predicted_verdict', 'predicted_reason', 'predicted_confidence', 'verdict_reasoning']
     passes = triage.filter(pl.col('predicted_verdict') != '')
-    ncbi = passes.filter(pl.col('triage_pass') == 'ncbi').select('hgnc_id', *answer)
+    ncbi = passes.filter(pl.col('triage_pass') == 'ncbi').select('hgnc_id', *answer, *SURFACEOME_LISTS.values())
     pubmed = (
         passes
         .filter(pl.col('triage_pass') == 'pubmed')
@@ -239,6 +266,7 @@ def deliverome_rows(triage: pl.DataFrame, tiers: pl.DataFrame) -> tuple[pl.DataF
     rescued = (pl.col('predicted_verdict') == 'no') & pl.col('predicted_verdict_pubmed').is_in(DELIVEROME_RESCUED)
     genes = ncbi.join(pubmed, on='hgnc_id', how='left', suffix='_pubmed').select(
         'hgnc_id',
+        *SURFACEOME_LISTS.values(),
         targetId='ensembl_gene',
         triagePass=pl.when(rescued).then(pl.lit('pubmed')).otherwise(pl.lit('ncbi')),
         **{c: pl.when(rescued).then(pl.col(f'{c}_pubmed')).otherwise(pl.col(c)) for c in answer[1:]},
@@ -249,28 +277,43 @@ def deliverome_rows(triage: pl.DataFrame, tiers: pl.DataFrame) -> tuple[pl.DataF
     if (duplicated := genes.filter(pl.col('targetId').is_duplicated())).height:
         raise ValueError(f'Deliverome gives more than one gene for {duplicated["targetId"].unique().sort().to_list()}')
     call = pl.col('predicted_verdict').replace_strict(CALL_OF_VERDICT)
-    fits = pl.lit(False)
-    for name, reasons in REASONS_BY_CALL.items():
-        fits = fits | ((call == name) & pl.col('predicted_reason').is_in(reasons))
-    if unfit := genes.filter(~fits).height:
-        logger.warning(f'{unfit} Deliverome reasons do not fit their verdict and are dropped')
-    genes = genes.join(
-        tiers.select('hgnc_id', tier='deep_dive_tier', evidenceGrade='evidence_grade'), on='hgnc_id', how='left'
-    )
-    calls = genes.select(
+    reason = _fitting_reason(call, pl.col('predicted_reason'))
+    if unfit := genes.filter(reason.is_null() & (pl.col('predicted_reason') != '')).height:
+        logger.warning(f'{unfit} Deliverome triage reasons do not fit their verdict and are dropped')
+    empty = {'restrictions': pl.lit([], pl.List(pl.Null)), 'risks': pl.lit([], pl.List(pl.Null))}
+    triage_calls = genes.select(
         'targetId',
-        datasourceId=pl.lit('deliverome'),
+        datasourceId=pl.lit('deliverome_triage'),
         call=call,
-        reason=pl.when(fits).then(pl.col('predicted_reason')),
+        reason=reason,
         confidence=pl.col('predicted_confidence').replace_strict(DELIVEROME_CONFIDENCE),
-        restrictions=pl.lit([], pl.List(pl.Null)),
-        risks=pl.lit([], pl.List(pl.Null)),
-        tier='tier',
-        evidenceGrade='evidenceGrade',
+        **empty,
         evidenceCount=pl.lit(1, pl.Int32),
     )
+    lists = pl.concat([
+        genes.filter(pl.col(column) == '1').select('targetId', datasourceId=pl.lit(source))
+        for source, column in SURFACEOME_LISTS.items()
+    ]).with_columns(call=pl.lit('surface'), **empty, evidenceCount=pl.lit(0, pl.Int32))
+    contextual = pl.col('surface_call_reason').is_in(REASONS_BY_CALL['contextual'])
+    deep = tiers.join(genes.select('hgnc_id', 'targetId'), on='hgnc_id', how='inner')
+    if missing := tiers.height - deep.height:
+        logger.warning(f'{missing} Deliverome deep dive genes have no triage gene with an Ensembl gene and are dropped')
+    tier_call = pl.col('deep_dive_tier').replace_strict(DEEP_DIVE_CALL)
+    deep_call = pl.when((tier_call == 'surface') & contextual).then(pl.lit('contextual')).otherwise(tier_call)
+    deep_calls = deep.select(
+        'targetId',
+        datasourceId=pl.lit('deliverome_deep_dive'),
+        call=deep_call,
+        reason=_fitting_reason(deep_call, pl.col('surface_call_reason')),
+        confidence='confidence',
+        **empty,
+        tier='deep_dive_tier',
+        evidenceGrade='evidence_grade',
+        evidenceCount=pl.lit(0, pl.Int32),
+    )
+    calls = _concat([lists, triage_calls, deep_calls], CALL_COLUMNS)
     evidence = genes.select(
-        'targetId', datasourceId=pl.lit('deliverome'), text='verdict_reasoning', triagePass='triagePass'
+        'targetId', datasourceId=pl.lit('deliverome_triage'), text='verdict_reasoning', triagePass='triagePass'
     )
     return calls, evidence
 
@@ -343,7 +386,7 @@ def release_rows(
     extraction_calls, extraction_evidence = extraction_rows(snapshot, claims)
     ids = targets.select(targetId='id')
     for name, frame in (('Deliverome', deliverome_calls), ('evidence extraction', extraction_calls)):
-        if dropped := frame.join(ids, on='targetId', how='anti').height:
+        if dropped := frame.join(ids, on='targetId', how='anti')['targetId'].n_unique():
             logger.warning(f'{dropped} targets of the {name} are not in the target dataset and are dropped')
     calls = (
         _concat([annotation_calls(annotations), deliverome_calls, extraction_calls], CALL_COLUMNS)

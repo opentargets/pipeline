@@ -270,13 +270,14 @@ Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per catego
   1.4.0 triage and deep dive tiers from Zenodo (`deliverome_record`), and
   `surfaceome.target_surface_accessibility` checks the snapshot's tag and writes two datasets, as
   `interaction` and `interaction_evidence` are written (2026-12-18, Polina's list of 2026-12-17, item 4):
-  - `target_surface_accessibility`: one row per target and source (`uniprot`, `hpa`, `go`, `deliverome`,
-    `evidence_extraction`) with data, and a `call`: `surface`, `contextual`, `not_surface` or `unclear`.
+  - `target_surface_accessibility`: one row per target and source (`uniprot`, `hpa`, `go`, `surfy`, `cspa`,
+    `deliverome_triage`, `deliverome_deep_dive`, `evidence_extraction`; the Deliverome four since the split
+    below) with data, and a `call`: `surface`, `contextual`, `not_surface` or `unclear`.
     A source with nothing on a target has no row, so `not_surface` means it locates the protein elsewhere.
     UniProt is `unclear` when its only non-surface hint is a membrane with no compartment; the extraction
     is `unclear` for `insufficient_evidence`. Deliverome and the extraction add reason and confidence; the
-    extraction adds topology, restrictions, risks and sentences read; Deliverome adds its deep dive tier
-    and evidence grade.
+    extraction adds topology, restrictions, risks and sentences read; the deep dive adds its tier and
+    evidence grade.
   - `target_surface_accessibility_evidence`: every UniProt and HPA location and GO cellular component
     annotation, surface or not (GO with evidence code and reference), Deliverome's triage reasoning, and
     every valid claim of the extraction with its sentence verbatim.
@@ -923,3 +924,24 @@ dataset keeps neither, so the step reads the two files the target step reads (`r
   speckles, additional plasma membrane, Approved): HPA now gives 1,662 surface, 622 unclear, 11,204 not surface.
   The evidence rows still mark the additional location `atSurface`. Every other call is unchanged.
 
+Deliverome as four sources, 2026-12-18 (Polina's proposal and choices). Deliverome is not independent of our
+extraction: the same method and model family, and its triage reads the NCBI summary plus the model's own
+knowledge (its code leaves UniProt's location out on purpose). On 26.12 the triage agrees with the extraction on
+88% of 5,745 genes both call (kappa 0.76, above either's agreement with UniProt, HPA or GO), and its deep dive
+agrees with the extraction on 90%. So the single `deliverome` source is split, and Deliverome's copies of UniProt,
+GO and HPA are not taken:
+
+- `surfy` and `cspa`: the SURFY and CSPA lists, from the `db_surfy` and `db_cspa` columns of Deliverome's triage
+  file (Polina's choice over the original files). A listed protein is `surface`; an unlisted one has no row,
+  since CSPA saw only proteins its cell lines express (scored as no, it gets 52% on SurfaceBench). 2,719 and
+  988 targets; 79 and 109 are surface in no other source.
+- `deliverome_triage`: the former `deliverome` row, without the tier.
+- `deliverome_deep_dive`: the tier, by Deliverome's own definitions (`catalog_presets.deep_dive_tier`):
+  canonical and likely are `surface`, or `contextual` when the reason is a contextual one; low and uncertain
+  are `unclear`; no is `not_surface`. Reason (when it fits), confidence, tier and evidence grade; no evidence
+  rows. 5,307 targets: 1,520 surface, 1,497 contextual, 1,064 unclear, 1,226 not surface; 14 deep dive genes
+  have no Ensembl gene in the triage and are dropped.
+
+Every other source is unchanged. The viewer counts agreement by kind of evidence, each kind once: curated
+databases (UniProt, GO), experiments (HPA, CSPA), prediction (SURFY), literature read by a model (the
+extraction when it answers, else the deep dive, else the triage).

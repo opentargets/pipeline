@@ -44,6 +44,8 @@ TRIAGE_COLUMNS = [
     'predicted_reason',
     'predicted_confidence',
     'verdict_reasoning',
+    'db_surfy',
+    'db_cspa',
 ]
 
 
@@ -100,18 +102,28 @@ def _snapshot() -> tuple[pl.DataFrame, pl.DataFrame]:
 
 
 def _deliverome() -> tuple[pl.DataFrame, pl.DataFrame]:
-    """Triage and tiers: ENSG01 rescued by a second PubMed pass, ENSG02 kept no, a gene without Ensembl gene."""
+    """Triage and tiers: ENSG01 rescued by a second PubMed pass, ENSG02 kept no, a gene without Ensembl gene.
+
+    SURFY lists ENSG01 and ENSG02, CSPA only ENSG02; the deep dive rates ENSG01 likely with a contextual reason,
+    ENSG02 low, and the gene without Ensembl gene canonical.
+    """
     rows = [
-        ('ncbi', 'HGNC:1', 'ENSG01', 'no', 'cytoplasmic', 'medium', 'From the summary.'),
-        ('pubmed', 'HGNC:1', 'ENSG01', 'no', 'cytoplasmic', 'high', 'Still inside.'),
-        ('pubmed', 'HGNC:1', 'ENSG01', 'contextual', 'cell_state_induced', 'low', 'Induced on stress.'),
-        ('ncbi', 'HGNC:2', 'ENSG02', 'no', 'nuclear', 'high', 'Nuclear.'),
-        ('pubmed', 'HGNC:2', 'ENSG02', 'yes', 'nuclear', 'high', 'Logged as a schema error.'),
-        ('ncbi', 'HGNC:3', '', 'yes', 'gpi_anchored', 'high', 'No Ensembl gene.'),
-        ('ncbi', 'HGNC:4', 'ENSG09', '', '', '', ''),
+        ('ncbi', 'HGNC:1', 'ENSG01', 'no', 'cytoplasmic', 'medium', 'From the summary.', '1', '0'),
+        ('pubmed', 'HGNC:1', 'ENSG01', 'no', 'cytoplasmic', 'high', 'Still inside.', '1', '0'),
+        ('pubmed', 'HGNC:1', 'ENSG01', 'contextual', 'cell_state_induced', 'low', 'Induced on stress.', '1', '0'),
+        ('ncbi', 'HGNC:2', 'ENSG02', 'no', 'nuclear', 'high', 'Nuclear.', '1', '1'),
+        ('pubmed', 'HGNC:2', 'ENSG02', 'yes', 'nuclear', 'high', 'Logged as a schema error.', '1', '1'),
+        ('ncbi', 'HGNC:3', '', 'yes', 'gpi_anchored', 'high', 'No Ensembl gene.', '1', '1'),
+        ('ncbi', 'HGNC:4', 'ENSG09', '', '', '', '', '0', '0'),
     ]
     triage = pl.DataFrame(rows, schema=TRIAGE_COLUMNS, orient='row')
-    tiers = pl.DataFrame({'hgnc_id': ['HGNC:1'], 'deep_dive_tier': ['likely'], 'evidence_grade': ['weak']})
+    tiers = pl.DataFrame({
+        'hgnc_id': ['HGNC:1', 'HGNC:2', 'HGNC:3'],
+        'deep_dive_tier': ['likely', 'low', 'canonical'],
+        'surface_call_reason': ['cell_state_induced', 'dual_localization', 'gpi_anchored'],
+        'confidence': ['moderate', 'low', 'high'],
+        'evidence_grade': ['weak', 'supportive_but_indirect', 'direct_multi_method'],
+    })
     return triage, tiers
 
 
@@ -180,13 +192,20 @@ def test_an_annotation_is_unclear_on_a_bare_membrane_or_an_additional_hpa_locati
     ]
 
 
-def test_deliverome_takes_the_rescuing_pubmed_pass_and_drops_genes_it_cannot_place() -> None:
+def test_deliverome_gives_four_sources_and_drops_genes_it_cannot_place() -> None:
     calls, evidence = deliverome_rows(*_deliverome())
 
-    got = calls.select('targetId', 'call', 'reason', 'confidence', 'tier', 'evidenceGrade').rows()
-    assert got == [
-        ('ENSG01', 'contextual', 'cell_state_induced', 'low', 'likely', 'weak'),
-        ('ENSG02', 'surface', None, 'high', None, None),
+    got = calls.sort('datasourceId', 'targetId').select(
+        'datasourceId', 'targetId', 'call', 'reason', 'confidence', 'tier', 'evidenceGrade', 'evidenceCount'
+    )
+    assert got.rows() == [
+        ('cspa', 'ENSG02', 'surface', None, None, None, None, 0),
+        ('deliverome_deep_dive', 'ENSG01', 'contextual', 'cell_state_induced', 'moderate', 'likely', 'weak', 0),
+        ('deliverome_deep_dive', 'ENSG02', 'unclear', None, 'low', 'low', 'supportive_but_indirect', 0),
+        ('deliverome_triage', 'ENSG01', 'contextual', 'cell_state_induced', 'low', None, None, 1),
+        ('deliverome_triage', 'ENSG02', 'surface', None, 'high', None, None, 1),
+        ('surfy', 'ENSG01', 'surface', None, None, None, None, 0),
+        ('surfy', 'ENSG02', 'surface', None, None, None, None, 0),
     ]
     assert evidence.select('targetId', 'text', 'triagePass').rows() == [
         ('ENSG01', 'Induced on stress.', 'pubmed'),
@@ -199,7 +218,8 @@ def test_deliverome_medium_confidence_reads_as_moderate() -> None:
 
     calls, _ = deliverome_rows(triage.filter(pl.col('hgnc_id') == 'HGNC:1', pl.col('triage_pass') == 'ncbi'), tiers)
 
-    assert calls.select('call', 'confidence').row(0) == ('not_surface', 'moderate')
+    triaged = calls.filter(pl.col('datasourceId') == 'deliverome_triage')
+    assert triaged.select('call', 'confidence').row(0) == ('not_surface', 'moderate')
 
 
 def test_the_extraction_publishes_targets_with_sentences_and_their_claims() -> None:
@@ -227,14 +247,19 @@ def test_release_rows_keep_the_release_targets_and_validate() -> None:
 
     assert calls.columns == CALL_COLUMNS
     assert calls.select('targetId', 'datasourceId', 'call').rows() == [
-        ('ENSG01', 'deliverome', 'contextual'),
+        ('ENSG01', 'deliverome_deep_dive', 'contextual'),
+        ('ENSG01', 'deliverome_triage', 'contextual'),
         ('ENSG01', 'evidence_extraction', 'not_surface'),
         ('ENSG01', 'go', 'not_surface'),
+        ('ENSG01', 'surfy', 'surface'),
         ('ENSG01', 'uniprot', 'surface'),
-        ('ENSG02', 'deliverome', 'surface'),
+        ('ENSG02', 'cspa', 'surface'),
+        ('ENSG02', 'deliverome_deep_dive', 'unclear'),
+        ('ENSG02', 'deliverome_triage', 'surface'),
         ('ENSG02', 'evidence_extraction', 'not_surface'),
         ('ENSG02', 'go', 'surface'),
         ('ENSG02', 'hpa', 'unclear'),
+        ('ENSG02', 'surfy', 'surface'),
     ]
     assert evidence.join(calls, on=['targetId', 'datasourceId'], how='anti').height == 0
     to_pandera(m.TargetSurfaceAccessibility).validate(conform(_ensembl(calls), m.TargetSurfaceAccessibility))
@@ -303,7 +328,16 @@ def test_the_transformer_writes_both_datasets(tmp_path: Path) -> None:
 
     calls = scan_dataset(destination['target_surface_accessibility']).collect()
     evidence = scan_dataset(destination['target_surface_accessibility_evidence']).collect()
-    assert set(calls['datasourceId'].cast(pl.String)) == {'uniprot', 'hpa', 'go', 'deliverome', 'evidence_extraction'}
+    assert set(calls['datasourceId'].cast(pl.String)) == {
+        'uniprot',
+        'hpa',
+        'go',
+        'surfy',
+        'cspa',
+        'deliverome_triage',
+        'deliverome_deep_dive',
+        'evidence_extraction',
+    }
     assert 'ENSG03' not in calls.filter(pl.col('datasourceId') == 'evidence_extraction')['targetId'].to_list()
     assert evidence.filter(pl.col('datasourceId') == 'evidence_extraction')['text'].to_list() == ['X is cytosolic.'] * 2
     hpa = evidence.filter(pl.col('datasourceId') == 'hpa', pl.col('targetId') == 'ENSG02')

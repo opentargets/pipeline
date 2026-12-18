@@ -616,9 +616,12 @@ SurfaceTopology = Literal[
     'unknown',
 ]
 SurfaceConfidence = Literal['high', 'moderate', 'low']
-# The sources of target_surface_accessibility: three localisation annotations of the target dataset, the
-# Deliverome accessible surfaceome release, and the pipeline's own evidence extraction from the literature
-SurfaceSource = Literal['uniprot', 'hpa', 'go', 'deliverome', 'evidence_extraction']
+# The sources of target_surface_accessibility: three localisation annotations of the target dataset; from the
+# Deliverome accessible surfaceome release, the SURFY and CSPA surfaceome lists it carries, its triage and its deep
+# dive; and the pipeline's own evidence extraction from the literature
+SurfaceSource = Literal[
+    'uniprot', 'hpa', 'go', 'surfy', 'cspa', 'deliverome_triage', 'deliverome_deep_dive', 'evidence_extraction'
+]
 # What a source says about a target's cell surface accessibility; a source without data has no row
 SurfaceCall = Literal['surface', 'contextual', 'not_surface', 'unclear']
 # The deep dive tier of a Deliverome accessible surfaceome record (deep-dive-preset-membership.tsv)

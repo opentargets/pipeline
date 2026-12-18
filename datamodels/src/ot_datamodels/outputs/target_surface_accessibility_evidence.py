@@ -2,7 +2,8 @@
 
 Written by pts's `surfaceome.target_surface_accessibility` with `target_surface_accessibility`, one row per piece
 of evidence behind a row of it: a UniProt or HPA location, a GO cellular component annotation, the Deliverome
-triage reasoning, or a sentence the evidence extraction quotes. Source text is kept as the source gives it.
+triage reasoning, or a sentence the evidence extraction quotes. SURFY, CSPA and the Deliverome deep dive have
+none. Source text is kept as the source gives it.
 """
 
 from typing import Annotated, ClassVar
@@ -32,8 +33,8 @@ class TargetSurfaceAccessibilityEvidence(DatasetModel):
     dataset_description: ClassVar[str] = (
         'The evidence behind each row of target_surface_accessibility: every UniProt and HPA location and GO '
         'cellular component annotation of the target, surface or not, with its reference; the reasoning '
-        'Deliverome gives for its call; and each sentence the evidence extraction quotes, with its publication '
-        'and what it says about the protein'
+        'the Deliverome triage gives for its call; and each sentence the evidence extraction quotes, with its '
+        'publication and what it says about the protein'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Target',)
     example: ClassVar[dict] = {
@@ -68,11 +69,11 @@ class TargetSurfaceAccessibilityEvidence(DatasetModel):
         ),
         RowCheck(
             'text_rows_have_text',
-            'A deliverome or evidence_extraction row has text; deliverome rows name their triage pass.',
+            'A deliverome_triage or evidence_extraction row has text; deliverome_triage rows name their pass.',
             pl.col('datasourceId').is_in(ANNOTATIONS)
             | (
                 pl.col('text').is_not_null()
-                & ((pl.col('datasourceId') == 'deliverome') == pl.col('triagePass').is_not_null())
+                & ((pl.col('datasourceId') == 'deliverome_triage') == pl.col('triagePass').is_not_null())
             ),
         ),
         RowCheck(
@@ -93,7 +94,7 @@ class TargetSurfaceAccessibilityEvidence(DatasetModel):
         description=(
             'Whether the location is one the pipeline counts as the cell surface (UniProt Cell membrane or Cell '
             'surface and the terms below them; HPA main or additional locations in those terms; GO plasma '
-            'membrane, cell surface or external side of plasma membrane); null on deliverome and '
+            'membrane, cell surface or external side of plasma membrane); null on deliverome_triage and '
             'evidence_extraction rows'
         )
     )
@@ -141,8 +142,8 @@ class TargetSurfaceAccessibilityEvidence(DatasetModel):
     text: str | None = Field(
         min_length=1,
         description=(
-            'For deliverome, the reasoning of the triage call that decided the verdict; for evidence_extraction, '
-            'the quoted sentence, verbatim'
+            'For deliverome_triage, the reasoning of the triage call that decided the verdict; for '
+            'evidence_extraction, the quoted sentence, verbatim'
         ),
     )
     triagePass: Annotated[DeliveromeTriagePass, PolarsDtype(pl.Enum)] | None = Field(
