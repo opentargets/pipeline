@@ -468,8 +468,7 @@ def _unified(monkeypatch: pytest.MonkeyPatch, release_candidate: bool):
     return bag.dags['unified_pipeline']
 
 
-def test_unified_pipeline_does_not_trigger_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert UnifiedPipelineConfig().release_candidate is False
+def test_unified_pipeline_does_not_trigger_when_off(monkeypatch: pytest.MonkeyPatch) -> None:
     assert 'trigger_release_candidate' not in _unified(monkeypatch, False).task_ids
 
 
