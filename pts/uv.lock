@@ -1689,7 +1689,7 @@ wheels = [
 
 [[package]]
 name = "ot-datamodels"
-version = "27.3.0rc12"
+version = "27.3.0rc13"
 source = { editable = "../datamodels" }
 dependencies = [
     { name = "polars" },
@@ -2089,7 +2089,7 @@ wheels = [
 
 [[package]]
 name = "pts"
-version = "27.3.0rc23"
+version = "27.3.0rc24"
 source = { editable = "." }
 dependencies = [
     { name = "loguru" },
