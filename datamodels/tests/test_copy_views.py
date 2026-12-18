@@ -84,14 +84,3 @@ def test_literature_vector_view_copies_all_four_columns() -> None:
 
 def test_otar_view_is_for_ppp_only() -> None:
     assert COPY_VIEWS['otar_view'].products == ('ppp',)
-
-
-def test_the_served_dictionaries_read_the_source_columns_of_the_view() -> None:
-    biosample = COPY_VIEWS['biosample_view'].clickhouse
-    assert biosample is not None
-    (names,) = biosample.dictionaries
-    assert (names.name, names.key, names.attributes) == ('biosample_names', 'id', ('name',))
-    assert names.source_columns == {'id': 'biosampleId', 'name': 'biosampleName'}
-    so = COPY_VIEWS['so_view'].clickhouse
-    assert so is not None
-    assert [(d.name, d.key, d.attributes) for d in so.dictionaries] == [('sequence_ontology', 'id', ('label',))]

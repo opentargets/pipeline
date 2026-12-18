@@ -99,16 +99,16 @@ directly: `SO_` (as the variant data and gentropy use it) and `GO:` (as GO and t
 Every view declares how pos serves it, on the class:
 
 ```python
-class TargetView(Target):
-    dataset_name: ClassVar[str] = 'target_view'
+class DiseaseView(Disease):
+    dataset_name: ClassVar[str] = 'disease_view'
     clickhouse: ClassVar[Serving] = Serving(
         engine='rocksdb',
-        dictionaries=(ClickHouseDictionary('target_symbols', key='id', attributes=('approvedSymbol',)),),
+        dictionaries=(ClickHouseDictionary('disease_names', key='id', attributes=('name',)),),
     )
 ```
 
 `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by` (required there,
-refused on RocksDB) and `projections` (each a name and another sort order, MergeTree only), the dictionaries built from the table and `low_cardinality`: the string primitives
+refused on RocksDB) and `projections` (each a name and another sort order, MergeTree only), the dictionaries built from the table (labels are view columns, `Label`; `disease_names` serves only the API's disease search on rolled-up target associations) and `low_cardinality`: the string primitives
 served as `LowCardinality(String)`, by `spec.walk` path (`column`, `column[]` for a list element, `column/field`
 for a struct field), such as `therapeuticAreas[]`. Every other type comes from the model: an integer's from its
 bounds or its `Literal` (above), a float's and an Enum's from its dtype. The served table is the whole view,

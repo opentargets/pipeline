@@ -17,7 +17,7 @@ from ot_datamodels.outputs.target import Target
 from ot_datamodels.outputs.target_safety_event import TargetSafetyEvent
 from ot_datamodels.outputs.target_tractability import TargetTractability
 from ot_datamodels.outputs.transcript import Transcript
-from ot_datamodels.serving import ClickHouseDictionary, Serving
+from ot_datamodels.serving import Serving
 
 Homologue = row_of(
     Homology,
@@ -138,10 +138,7 @@ class TargetView(Target):
         'Targets with their homologues, tractability, safety liabilities, chemical probes and transcripts '
         'nested in, in the shape target had before they were split out of it'
     )
-    clickhouse: ClassVar[Serving | None] = Serving(
-        engine='rocksdb',
-        dictionaries=(ClickHouseDictionary('target_symbols', key='id', attributes=('approvedSymbol',)),),
-    )
+    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
     example: ClassVar[dict] = Target.example | {
         'homologues': [{k: v for k, v in Homology.example.items() if k != 'targetId'}],
         'tractability': [{'modality': 'SM', 'id': 'Approved_Drug', 'value': False}],

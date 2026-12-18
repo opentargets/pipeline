@@ -228,6 +228,29 @@ def test_a_load_reruns_over_its_dictionary(tmp_path, clickhouse_database):
     assert live.command("SELECT dictGet('declared_names', 'name', tuple('b'))") == 'nb2'
 
 
+class Retired(DatasetModel):
+    """`Declared` once its dictionary is retired."""
+
+    dataset_name = 'declared_view'
+    dataset_title = 'Declared'
+    dataset_description = 'Declared.'
+    example = {}
+    clickhouse = Serving(engine='rocksdb')
+
+    id: Annotated[str, PrimaryKey()]
+    name: str
+    target: str | None
+
+
+def test_a_load_drops_a_retired_dictionary_over_its_table(tmp_path, clickhouse_database, monkeypatch):
+    live = clickhouse_database
+    load_view(live, Declared, _files(tmp_path, ROWS))
+    monkeypatch.setitem(clickhouse_ddl.RETIRED_DICTIONARIES, 'declared_view', ('declared_names',))
+    load_view(live, Retired, _files(tmp_path, ROWS))
+    assert live.command('SELECT count() FROM declared_view') == 3
+    assert not live.command('EXISTS DICTIONARY declared_names')
+
+
 def test_no_count_on_a_rocksdb_table(tmp_path, clickhouse_database, monkeypatch, info):
     sent: list[str] = []
     command = clickhouse_database.command

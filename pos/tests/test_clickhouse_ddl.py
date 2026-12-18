@@ -260,6 +260,7 @@ def test_a_served_view_lands_from_its_folder_and_builds_its_table_and_dictionari
     assert statements[-2].startswith('CREATE OR REPLACE DICTIONARY `disease_names` (`id` String, `name` String)')
     assert statements[-2].endswith("SOURCE(CLICKHOUSE(TABLE 'disease_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)")
     assert statements[-1] == 'DROP TABLE `disease_view_log` SYNC'
+    assert load_sql(TargetView).build[0] == 'DROP DICTIONARY IF EXISTS `target_symbols` SYNC'
     by_region = load_sql(TargetByRegionView).build
     assert by_region[1].endswith('ENGINE = MergeTree() ORDER BY (`chromosome`, `start`, `end`)')
     assert by_region[3] == 'OPTIMIZE TABLE `target_by_region_view` FINAL'
