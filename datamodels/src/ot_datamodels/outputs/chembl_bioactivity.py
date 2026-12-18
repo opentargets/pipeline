@@ -27,7 +27,7 @@ class ChemblBioactivity(DatasetModel):
     dataset_name: ClassVar[str] = 'chembl_bioactivity'
     dataset_title: ClassVar[str] = 'Drug - ChEMBL bioactivity'
     dataset_description: ClassVar[str] = (
-        'Bioactivity measurements from ChEMBL 37 with a pChEMBL value: '
+        'Bioactivity measurements from ChEMBL with a pChEMBL value: '
         'affinity, inhibition and functional potency of molecules against '
         'human protein targets, mapped to Ensembl gene identifiers, one row '
         'per measurement and target. Measurements from homologue assays are '

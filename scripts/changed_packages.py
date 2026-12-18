@@ -26,7 +26,7 @@ from tag import PACKAGES, subprocess_run
 # Packages whose tests read another package's files (its config.yaml, pyproject.toml): keep in step
 # with the tests.
 READERS: dict[str, tuple[str, ...]] = {
-    'pis': ('pts', 'orchestration', 'pos'),
+    'pis': ('pts', 'orchestration'),
     'pts': ('orchestration', 'pos'),
     'orchestration': ('pos',),
 }
