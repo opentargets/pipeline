@@ -102,9 +102,10 @@ name and target symbol of each row), MergeTree on `(diseaseId, targetId, score)`
 API chooses tables from the datasource ids.
 
 A load drops and creates the landing table, inserts the parquet files (on an error it truncates and inserts
-them all once more), checks a RocksDB key is unique in the landing table, builds the table (`allow_nullable_key`
-when an `order_by` or projection column is nullable, the projections added before the insert, `OPTIMIZE FINAL` on
-a MergeTree) and its dictionaries, then drops the
+them all once more), checks the view's unique key (the RocksDB key, or a MergeTree view's one `PrimaryKey`
+column) repeats nowhere in the landing table, builds the table (`allow_nullable_key` when an `order_by` or
+projection column is nullable, the projections added before the insert, `OPTIMIZE FINAL` on a MergeTree) and its
+dictionaries, then drops the
 landing table. A view with no parquet fails its load, and so does a parquet without one of the view's columns
 (`INSERT_SETTINGS` sets `input_format_parquet_allow_missing_columns` to 0; ClickHouse's default 1 would load it as
 the type's default). pts writes every column: each `view/` writer validates against its model (`@writes`, or
@@ -130,7 +131,7 @@ cd pos && uv run pos-ddl --all --product ppp
 
 The API's contract tests (`api/AGENTS.md`) load a product's test bed from the same code:
 `pos-ddl --create --product P --rows N` prints the SQL that creates every served view and its
-dictionaries through `load_sql`, with N generated rows each (`fixture_sql`: a RocksDB key takes
+dictionaries through `load_sql`, with N generated rows each (`fixture_sql`: a unique key takes
 `id-0`, `id-1`, ...; every other `id` or `<x>Id` string cycles through `id-0` to `id-2`), and
 `pos-ddl --indices --product P` prints the product's OpenSearch indices as `{name: mappings}`.
 
@@ -242,7 +243,7 @@ any other value fails), for test runs that must not touch the public release:
 the view and search models and `pts/config.yaml` in step in the same PR.
 
 `tests/test_serving_sql.py` loads every served view through `load_view`, in `requires:` order, from a parquet of
-generated rows (RocksDB keys unique), on a live ClickHouse (`POS_TEST_CLICKHOUSE`, default
+generated rows (each view's unique key unique), on a live ClickHouse (`POS_TEST_CLICKHOUSE`, default
 `localhost:8123`; CI starts one and sets `POS_REQUIRE_CLICKHOUSE=1`; without a server it
 skips). Locally: `docker run -d --rm --name pos-test-clickhouse -p 8123:8123 -e
 CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:26.8.2.7`. It also loads polars-written

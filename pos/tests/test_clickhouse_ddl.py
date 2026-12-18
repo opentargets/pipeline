@@ -801,6 +801,26 @@ def test_a_mergetree_load_checks_nothing_and_counts_the_table():
     assert sql.build[-1] == 'DROP TABLE `ordered_view_log` SYNC'
 
 
+class KeyedOrdered(DatasetModel):
+    dataset_name = 'keyed_ordered_view'
+    dataset_title = 'Keyed ordered'
+    dataset_description = 'Keyed ordered.'
+    example = {}
+    clickhouse = Serving(engine='mergetree', order_by=('score',))
+
+    id: Annotated[str, PrimaryKey()]
+    score: float
+
+
+def test_a_mergetree_load_with_a_primary_key_checks_it_repeats_nowhere():
+    """MergeTree keeps every copy of a repeated key, so the landing table is checked as for RocksDB."""
+    check = (
+        "SELECT throwIf(count() != uniqExact(tuple(`id`)), 'duplicate id in keyed_ordered_view') "
+        'FROM `keyed_ordered_view_log`'
+    )
+    assert load_sql(KeyedOrdered).checks == (check,)
+
+
 def test_landing_ddl_is_a_log_table_of_the_columns():
     assert landing_ddl(Ordered) == (
         'CREATE TABLE IF NOT EXISTS `ordered_view_log` (`id` String, `target` Nullable(String), `score` Float64) '
