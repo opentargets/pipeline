@@ -15,14 +15,7 @@
     p.variantRsId AS variantRsId,
     p.studyId AS studyId,
     p.variantFunctionalConsequenceId AS variantFunctionalConsequenceId,
-    nullIf(
-      dictGet(
-        'sequence_ontology',
-        'label',
-        replaceOne(ifNull(p.variantFunctionalConsequenceId, ''), '_', ':')
-      ),
-      ''
-    ) AS variantFunctionalConsequenceLabel,
+    p.variantFunctionalConsequenceLabel AS variantFunctionalConsequenceLabel,
     p.directionOnTarget AS directionOnTarget,
     p.directionOnTrait AS directionOnTrait,
     p.clinicalSignificances AS clinicalSignificances,

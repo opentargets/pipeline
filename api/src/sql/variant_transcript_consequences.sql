@@ -26,7 +26,7 @@
       i -> dictGet(
         'sequence_ontology',
         'label',
-        replaceOne(i, '_', ':')
+        i
       ),
       tc.variantFunctionalConsequenceIds
     ) AS variantConsequenceLabels

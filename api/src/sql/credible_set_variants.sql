@@ -21,16 +21,8 @@
     l.rescaledAbsBeta AS rescaledAbsBeta,
     l.rescaledStandardError AS rescaledStandardError,
     l.rescaledDirection AS rescaledDirection,
-    -- Variants use SO_ ids and the ontology uses SO: ids, like the legacy field.
-    nullIf(replaceOne(v.mostSevereConsequenceId, '_', ':'), '') AS mostSevereConsequenceId,
-    nullIf(
-      dictGet(
-        'sequence_ontology',
-        'label',
-        replaceOne(v.mostSevereConsequenceId, '_', ':')
-      ),
-      ''
-    ) AS mostSevereConsequenceLabel
+    nullIf(v.mostSevereConsequenceId, '') AS mostSevereConsequenceId,
+    v.mostSevereConsequenceLabel AS mostSevereConsequenceLabel
   FROM
     (
       SELECT

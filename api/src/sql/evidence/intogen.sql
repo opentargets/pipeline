@@ -14,7 +14,7 @@
           dictGet(
             'sequence_ontology',
             'label',
-            replaceOne(ifNull(m.functionalConsequenceId, ''), '_', ':')
+            ifNull(m.functionalConsequenceId, '')
           ),
           ''
         ),

@@ -177,6 +177,7 @@ steps:
       - pts_ontoma
       - pts_chembl_molecule
       - pts_drug_mechanism_of_action
+      - pts_so
   pts_literature_publication_match:
     depends_on:
       - pts_literature_ontoma
@@ -216,12 +217,14 @@ steps:
       - pts_target
       - pts_disease
       - pis_literature
+      - pts_so
   pts_evidence_clinvar_somatic:
     depends_on:
       - pis_evidence_eva
       - pts_target
       - pts_disease
       - pis_literature
+      - pts_so
   pts_evidence_reactome:
     depends_on:
       - pis_evidence_reactome
@@ -274,12 +277,14 @@ steps:
       - pis_evidence_cancer_biomarkers
       - pts_drug_molecule
       - pis_literature
+      - pts_go
   pts_evidence_orphanet:
     depends_on:
       - pis_evidence_orphanet
       - pts_ontoma
       - pts_target
       - pis_literature
+      - pts_so
   pts_evidence_clingen:
     depends_on:
       - pis_evidence_clingen
@@ -309,6 +314,7 @@ steps:
       - pts_ontoma
       - pts_target
       - pis_literature
+      - pts_so
   pts_evidence_intogen:
     depends_on:
       - pis_evidence_intogen
@@ -496,6 +502,7 @@ steps:
   pts_variant_view:
     depends_on:
       - pts_credible_set_annotation
+      - pts_so
 
   pts_search:
     depends_on:

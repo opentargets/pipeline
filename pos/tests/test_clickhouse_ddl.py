@@ -588,14 +588,22 @@ def test_target_view_lands_target_then_the_id_lists():
     ('view', 'output', 'lists'),
     [
         (StudyView, Study, [('credibleSetIds', 'Array(String)')]),
-        (VariantView, Variant, [('credibleSetIds', 'Array(String)'), ('pharmacogenomicsIds', 'Array(UInt64)')]),
+        (
+            VariantView,
+            Variant,
+            [
+                ('credibleSetIds', 'Array(String)'),
+                ('pharmacogenomicsIds', 'Array(UInt64)'),
+                ('mostSevereConsequenceLabel', 'LowCardinality(Nullable(String))'),
+            ],
+        ),
     ],
     ids=['studies', 'variants'],
 )
 def test_genetics_b_views_land_the_output_then_the_id_lists(view, output, lists):
     """`studies` and `variants`: the output's landing columns, then the lists studies.sql and variants.sql joined
-    on; `studies` without `credible_sets_by_study.studyId` (David, 2026-11-25). The output's columns take the
-    view's `low_cardinality`."""
+    on (and `variants` its consequence label); `studies` without `credible_sets_by_study.studyId` (David,
+    2026-11-25). The output's columns take the view's `low_cardinality`."""
     landed = [(n, _bare(t)) for n, t in columns(view)]
     low = view.clickhouse.low_cardinality
     base = [(f.name, _bare(clickhouse_ddl._type(f.node, False, f.name, low))) for f in dataset_spec(output).fields]

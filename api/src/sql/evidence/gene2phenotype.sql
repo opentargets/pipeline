@@ -9,14 +9,7 @@
     ifNull(e.targetApprovedSymbol, '') AS targetApprovedSymbol,
     e.targetFromSourceId AS targetFromSourceId,
     e.variantFunctionalConsequenceId AS variantFunctionalConsequenceId,
-    nullIf(
-      dictGet(
-        'sequence_ontology',
-        'label',
-        replaceOne(ifNull(e.variantFunctionalConsequenceId, ''), '_', ':')
-      ),
-      ''
-    ) AS variantFunctionalConsequenceLabel,
+    e.variantFunctionalConsequenceLabel AS variantFunctionalConsequenceLabel,
     e.directionOnTarget AS directionOnTarget,
     e.directionOnTrait AS directionOnTrait,
     e.allelicRequirements AS allelicRequirements,

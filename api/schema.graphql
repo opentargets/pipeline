@@ -1519,7 +1519,7 @@ type CredibleSetVariant {
 	"""
 	rescaledDirection: Int
 	"""
-	Sequence Ontology id of the variant's most severe consequence (e.g. `SO:0001583`).
+	Sequence Ontology id of the variant's most severe consequence (e.g. `SO_0001583`).
 	"""
 	mostSevereConsequenceId: String
 	"""

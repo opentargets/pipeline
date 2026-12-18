@@ -765,7 +765,9 @@ steps:
 
     - name: transform pharmacogenomics_view
       transformer: copy_view
-      source: output/pharmacogenomics
+      source:
+        output: output/pharmacogenomics
+        so: output/so
       destination: view/pharmacogenomics_view
       requires:
         - transform pharmacogenetics
@@ -898,6 +900,7 @@ steps:
         disease: output/disease
         target: output/target
         drug_molecule: output/drug_molecule
+        go: output/go
       destination: view/evidence_cancer_biomarkers_view
       requires:
         - transform evidence.cancer_biomarkers
@@ -925,6 +928,7 @@ steps:
         output: output/evidence_orphanet
         disease: output/disease
         target: output/target
+        so: output/so
       destination: view/evidence_orphanet_view
       requires:
         - transform evidence.orphanet
@@ -1076,6 +1080,7 @@ steps:
         output: output/evidence_gene2phenotype
         disease: output/disease
         target: output/target
+        so: output/so
       destination: view/evidence_gene2phenotype_view
       requires:
         - transform evidence.gene2phenotype
@@ -1691,6 +1696,7 @@ steps:
         output: output/evidence_eva
         disease: output/disease
         target: output/target
+        so: output/so
       destination: view/evidence_eva_view
       requires:
         - transform evidence.clinvar
@@ -1713,6 +1719,7 @@ steps:
         output: output/evidence_eva_somatic
         disease: output/disease
         target: output/target
+        so: output/so
       destination: view/evidence_eva_somatic_view
       requires:
         - transform evidence.clinvar_somatic
@@ -2250,6 +2257,7 @@ steps:
         variant: output/variant
         credible_set_variant: output/credible_set_variant
         pharmacogenomics: output/pharmacogenomics
+        so: output/so
       destination:
         view: view/variant_view
   ##################################################################################################

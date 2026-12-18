@@ -6,6 +6,7 @@ import polars as pl
 import pytest
 from ot_datamodels.outputs.credible_set_variant import CredibleSetVariant
 from ot_datamodels.outputs.pharmacogenomics import Pharmacogenomics
+from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.variant import Variant
 from ot_datamodels.polars import to_polars_schema
 from ot_datamodels.views.variant_view import VariantView
@@ -49,7 +50,7 @@ def _ids(members: pl.DataFrame = MEMBERS, pgx: pl.DataFrame = PGX) -> pl.DataFra
 def test_id_lists_sorted_per_variant_empty_for_none():
     """Ids of a variant not in `variant` and pharmacogenomics rows without a variant are ignored; rows keep
     variant order."""
-    view = build_variant_view(_variants(V3, V1, V2, '3_1_T_C'), _ids())
+    view = build_variant_view(_variants(V3, V1, V2, '3_1_T_C'), _ids(), _labels())
 
     assert view.select('variantId', 'credibleSetIds', 'pharmacogenomicsIds').rows() == [
         (V3, [], [5]),
@@ -61,22 +62,39 @@ def test_id_lists_sorted_per_variant_empty_for_none():
 
 def test_variant_columns_pass_through():
     variant = _variants(V1, V2)
-    view = build_variant_view(variant, _ids())
+    view = build_variant_view(variant, _ids(), _labels())
 
     assert view.schema == to_polars_schema(VariantView)
-    assert view.drop('credibleSetIds', 'pharmacogenomicsIds').equals(variant)
+    assert view.drop('credibleSetIds', 'pharmacogenomicsIds', 'mostSevereConsequenceLabel').equals(variant)
 
 
 def test_empty_id_sources_give_empty_lists():
-    view = build_variant_view(_variants(V1, V2), _ids(_members(), _pharmacogenomics()))
+    view = build_variant_view(_variants(V1, V2), _ids(_members(), _pharmacogenomics()), _labels())
 
     assert view.schema == to_polars_schema(VariantView)
     assert view.select('credibleSetIds', 'pharmacogenomicsIds').rows() == [([], []), ([], [])]
 
 
+def _so() -> pl.DataFrame:
+    """The term of the example's most severe consequence."""
+    return pl.DataFrame([So.example | {'id': Variant.example['mostSevereConsequenceId']}])
+
+
+def _labels(so: pl.DataFrame | None = None) -> dict[str, tuple[str, pl.DataFrame]]:
+    so = _so() if so is None else so
+    key = 'mostSevereConsequenceId'
+    return {'mostSevereConsequenceLabel': (key, so.select(pl.col('id').alias(key), mostSevereConsequenceLabel='label'))}
+
+
 def _source(root: Path, variant_parts: list[pl.DataFrame], members: pl.DataFrame, pgx: pl.DataFrame) -> dict:
     source = {}
-    for name, parts in (('variant', variant_parts), ('credible_set_variant', [members]), ('pharmacogenomics', [pgx])):
+    named = (
+        ('variant', variant_parts),
+        ('credible_set_variant', [members]),
+        ('pharmacogenomics', [pgx]),
+        ('so', [_so()]),
+    )
+    for name, parts in named:
         (root / name).mkdir(parents=True)
         for i, part in enumerate(parts):
             part.write_parquet(root / name / f'part-{i}.parquet')
@@ -123,3 +141,9 @@ def test_writes_its_model(tmp_path: Path):
         [CredibleSetVariant.example['credibleSetId']],
         [Pharmacogenomics.example['pharmacogenomicsId']],
     )
+    assert written['mostSevereConsequenceLabel'].to_list() == [So.example['label']]
+
+
+def test_a_consequence_with_no_term_has_no_label():
+    view = build_variant_view(_variants(V1), _ids(), _labels(_so().with_columns(id=pl.lit('SO_9999999'))))
+    assert view['mostSevereConsequenceLabel'].to_list() == [None]

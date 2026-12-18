@@ -74,7 +74,7 @@ pub struct CredibleSetVariant {
     rescaled_standard_error: Option<f32>,
     /// Direction of the rescaled effect (1 or -1).
     rescaled_direction: Option<i8>,
-    /// Sequence Ontology id of the variant's most severe consequence (e.g. `SO:0001583`).
+    /// Sequence Ontology id of the variant's most severe consequence (e.g. `SO_0001583`).
     most_severe_consequence_id: Option<String>,
     /// Sequence Ontology label of the variant's most severe consequence (e.g. missense variant).
     most_severe_consequence_label: Option<String>,

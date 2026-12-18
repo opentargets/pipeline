@@ -10,6 +10,7 @@
     e.variantRsId AS variantRsId,
     e.studyId AS studyId,
     e.variantFunctionalConsequenceId AS variantFunctionalConsequenceId,
+    e.variantFunctionalConsequenceLabel AS variantFunctionalConsequenceLabel,
     e.directionOnTarget AS directionOnTarget,
     e.directionOnTrait AS directionOnTrait,
     e.clinicalSignificances AS clinicalSignificances,

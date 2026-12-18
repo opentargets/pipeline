@@ -1,15 +1,21 @@
 """Variant view: the `variant_view` view (pts `variant_view`).
 
-Every variant row with the ids of the credible sets it is in and of the pharmacogenomics records naming it.
+Every variant row with the ids of the credible sets it is in and of the pharmacogenomics records naming it, then the
+label of its most severe consequence.
 """
 
+from collections.abc import Mapping
 from typing import Annotated, ClassVar
 
 from pydantic import Field
 
+from ot_datamodels import Label, from_output
 from ot_datamodels.outputs.patterns import MD5_HEX
+from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.variant import Variant
 from ot_datamodels.serving import Serving
+
+MostSevereConsequenceLabel = from_output(So, 'label', nullable=True)
 
 # list elements, so not `from_output`; tests/test_views.py checks them against credible_set.id and
 # pharmacogenomics.pharmacogenomicsId
@@ -25,13 +31,20 @@ class VariantView(Variant):
     dataset_description: ClassVar[str] = (
         'Variants with the identifiers of their credible sets and pharmacogenomics records nested in'
     )
-    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
+    clickhouse: ClassVar[Serving | None] = Serving(
+        engine='rocksdb', low_cardinality=frozenset({'mostSevereConsequenceLabel'})
+    )
     example: ClassVar[dict] = Variant.example | {
         'credibleSetIds': ['0002c80bb07a1c4ab11e5b6d2c9e0d6c'],
         'pharmacogenomicsIds': [1],
+        'mostSevereConsequenceLabel': So.example['label'],
+    }
+    labels: ClassVar[Mapping[str, Label]] = {
+        'mostSevereConsequenceLabel': Label(So, 'label', 'mostSevereConsequenceId'),
     }
 
     credibleSetIds: list[_CredibleSetId] = Field(description='Credible sets the variant is in, sorted')
     pharmacogenomicsIds: list[_PharmacogenomicsId] = Field(
         description='pharmacogenomicsId of the pharmacogenomics records naming the variant, ascending'
     )
+    mostSevereConsequenceLabel: MostSevereConsequenceLabel

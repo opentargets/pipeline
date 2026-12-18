@@ -102,8 +102,6 @@ impl Loader<String> for SequenceOntologyTermLoader {
 
 /// Loads sequence ontology terms by their IDs from the cache or database.
 ///
-/// Replaces `_` with `:` in the IDs to match the sequence ontology format.
-///
 /// # Returns
 /// A `Vec` of `SequenceOntologyTerm` objects corresponding to the given IDs.
 /// # Errors
@@ -112,17 +110,14 @@ pub async fn load_sequence_ontology_many(
     ctx: &Context<'_>,
     ids: &[String],
 ) -> async_graphql::Result<Vec<SequenceOntologyTerm>> {
-    let ids: Vec<String> = ids.iter().map(|id| id.replacen('_', ":", 1)).collect();
     load_ordered(
         ctx.data_unchecked::<DataLoader<SequenceOntologyTermLoader>>(),
-        &ids,
+        ids,
     )
     .await
 }
 
 /// Loads a single sequence ontology term by its ID.
-///
-/// Replaces `_` with `:` in the ID to match the sequence ontology format.
 ///
 /// # Errors
 /// Returns an error if the term could not be loaded.
@@ -131,6 +126,6 @@ pub async fn load_sequence_ontology_one(
     id: String,
 ) -> async_graphql::Result<Option<SequenceOntologyTerm>> {
     ctx.data_unchecked::<DataLoader<SequenceOntologyTermLoader>>()
-        .load_one(id.replacen('_', ":", 1))
+        .load_one(id)
         .await
 }

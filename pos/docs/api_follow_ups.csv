@@ -81,3 +81,5 @@ target_view,constraint[].oeLower,"Float64 → Float32: a float is served with it
 target_view,constraint[].oeUpper,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
 variant_view,variantEffect[].score,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
 variant_view,transcriptConsequences[].consequenceScore,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+so,id,"`SO_0001583`, the form the data referencing SO uses, not `SO:0001583`: `SequenceOntologyTerm.id` and `CredibleSetVariant.mostSevereConsequenceId` now return `SO_` ids"
+evidence_cancer_biomarkers,biomarkers.geneExpression.id,"GO ids are `GO:0010628`, as in go and target, not `GO_0010628` (drugResponse `GO:0042493` too)"
