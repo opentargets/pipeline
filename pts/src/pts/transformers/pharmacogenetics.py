@@ -129,10 +129,10 @@ def add_variant_id(annotations: pl.DataFrame) -> pl.DataFrame:
     return annotations.join(variants, on='genotypeId', how='left', maintain_order='left')
 
 
-def _drug_name_lut(chembl_molecule: pl.DataFrame) -> pl.DataFrame:
-    """Lower-cased drug name to the greatest ChEMBL id carrying it."""
+def _drug_name_lut(drug_molecule: pl.DataFrame) -> pl.DataFrame:
+    """Lower-cased drug name to the greatest id of the drug index carrying it."""
     return (
-        chembl_molecule
+        drug_molecule
         .select(drugFromSource=pl.col('name').str.to_lowercase(), drugId=pl.col('id'))
         .drop_nulls('drugFromSource')
         .group_by('drugFromSource')
@@ -154,10 +154,10 @@ def _drug_target_lut(drug_mechanism_of_action: pl.DataFrame) -> pl.DataFrame:
 
 def enrich_with_drugs(
     annotations: pl.DataFrame,
-    chembl_molecule: pl.DataFrame,
+    drug_molecule: pl.DataFrame,
     drug_mechanism_of_action: pl.DataFrame,
 ) -> pl.DataFrame:
-    """Map each drug's lower-cased name to a ChEMBL id and flag whether it acts on the annotation's target.
+    """Map each drug's lower-cased name to a drug of the drug index and flag whether it acts on the annotation's target.
 
     Rows without drugs are dropped. A row whose drugs differ in `isDirectTarget` is split into one
     row per flag value, each with its drugs as `{drugFromSource, drugId}`.
@@ -173,7 +173,7 @@ def enrich_with_drugs(
         .rename({'drugs': 'drug'})
         .explode('drug')
         .with_columns(drugFromSource=pl.col('drug').struct.field('drugFromSource').str.to_lowercase())
-        .join(_drug_name_lut(chembl_molecule), on='drugFromSource', how='left', maintain_order='left')
+        .join(_drug_name_lut(drug_molecule), on='drugFromSource', how='left', maintain_order='left')
         .join(_drug_target_lut(drug_mechanism_of_action), on='drugId', how='left', maintain_order='left')
         .with_columns(
             isDirectTarget=pl
@@ -218,7 +218,8 @@ def pharmacogenetics(
 
     Args:
         source: `clinpgx` annotations, curated `phenotypes`, `ontoma_disease_label_lut`,
-            `chembl_molecule` and `drug_mechanism_of_action` locations.
+            `drug_molecule` and `drug_mechanism_of_action` locations. Drug names are mapped to the drug index, so
+            a compound that is not a drug, such as a metabolite, keeps its name and gets no `drugId`.
         destination: `associations` output directory, and `unparsed_texts`, a JSON list of the
             texts missing from the phenotypes lookup.
         settings: unused.
@@ -227,7 +228,7 @@ def pharmacogenetics(
     logger.info(f'load data from {source}')
     clinpgx = _read_clinpgx(source['clinpgx'])
     phenotypes = _read_phenotypes(source['phenotypes'])
-    chembl_molecule = scan_dataset(source['chembl_molecule']).select('id', 'name').collect()
+    drug_molecule = scan_dataset(source['drug_molecule']).select('id', 'name').collect()
     drug_mechanism_of_action = scan_dataset(source['drug_mechanism_of_action']).select('chemblIds', 'targets').collect()
 
     unparsed_texts = find_unparsed_texts(clinpgx, phenotypes)
@@ -250,7 +251,7 @@ def pharmacogenetics(
         .collect()
     )
     # non-strict for nested types: polars matches struct fields by name only then
-    enriched = enrich_with_drugs(mapped, chembl_molecule, drug_mechanism_of_action).select(
+    enriched = enrich_with_drugs(mapped, drug_molecule, drug_mechanism_of_action).select(
         pl.col(name).cast(dtype, strict=not dtype.is_nested())
         for name, dtype in PHARMACOGENOMICS.items()
         if name != _ID

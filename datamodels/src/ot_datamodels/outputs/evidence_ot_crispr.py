@@ -59,7 +59,7 @@ class EvidenceOtCrispr(DatasetModel):
         ),
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
-    projectId: str = Field(min_length=1, description='The identifer of the project that generated the data')
+    projectId: str = Field(min_length=1, description='The identifier of the project that generated the data')
     projectDescription: str = Field(min_length=1, description='Description of the project that generated the data')
     releaseDate: str = Field(pattern=ISO_DATE, description="Date of the release of the data in a 'YYYY-MM-DD' format")
     releaseVersion: str = Field(min_length=1, description='Open Targets data release version')
@@ -84,7 +84,7 @@ class EvidenceOtCrispr(DatasetModel):
         ),
     )
     datasourceId: Annotated[Literal['ot_crispr'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['ot_partner'], enum_of(Datatype)] = Field(description='Type of the evidence')
     qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')
@@ -94,7 +94,7 @@ class EvidenceOtCrispr(DatasetModel):
     targetId: Annotated[str, Reference('target', 'id')] = Field(
         pattern=ENSEMBL_GENE_ID, description='Open Targets target identifier'
     )
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     evidenceDate: str = Field(pattern=ISO_DATE, description='Earliest data for the evidence')
     score: float = Field(
         ge=0.0, le=1.0, description=('Score of the evidence reflecting the strength of the disease/target relationship')

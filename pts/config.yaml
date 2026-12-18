@@ -629,6 +629,7 @@ steps:
         gene_ontology_rna: input/target/go/goa_human_rna.gaf.gz
         gene_ontology_rna_lookup: input/target/go/ensembl.tsv
         gene_ontology_eco_lookup: input/target/go/goa_human_eco.gpa.gz
+        go: output/go
         gnomad: input/target/gnomad/gnomad_constraint_metrics.tsv.bgz
         hallmarks: input/target/hallmarks/cosmic-hallmarks.tsv.gz
         hgnc: input/target/genenames/hgnc_complete_set.json
@@ -757,7 +758,7 @@ steps:
         clinpgx: input/pharmacogenetics/clinpgx_annotation.json.gz
         phenotypes: input/pharmacogenetics/phenotypes.json
         ontoma_disease_label_lut: intermediate/ontoma/disease_label_lookup_table.parquet
-        chembl_molecule: intermediate/chembl_molecule
+        drug_molecule: output/drug_molecule
         drug_mechanism_of_action: output/drug_mechanism_of_action
       destination:
         associations: output/pharmacogenomics
@@ -1262,6 +1263,8 @@ steps:
       source:
         chembl: input/chembl/chembl.tar.gz
         chembl_molecule: intermediate/chembl_molecule
+        ontoma_disease_id_lut: intermediate/ontoma/disease_id_lookup_table.parquet
+        ontoma_disease_label_lut: intermediate/ontoma/disease_label_lookup_table.parquet
       destination: output/drug_warning
   ##################################################################################################
 
@@ -1467,6 +1470,8 @@ steps:
       source:
         chembl_molecule: intermediate/chembl_molecule
         disease: output/disease
+        ontoma_disease_id_lut: intermediate/ontoma/disease_id_lookup_table.parquet
+        ontoma_disease_label_lut: intermediate/ontoma/disease_label_lookup_table.parquet
         pmda: input/clinical_report/pmda.pdf
         ttd: input/clinical_report/ttd.txt
         ema: input/clinical_report/ema_medicines.xlsx
@@ -1737,6 +1742,7 @@ steps:
         target: output/target
         disease: output/disease
         literature: input/literature/literature_export
+        variant: output/variant
       destination:
         failed_evidence: excluded/evidence/eva
         evidence: output/evidence_eva
@@ -1774,6 +1780,7 @@ steps:
         target: output/target
         disease: output/disease
         literature: input/literature/literature_export
+        variant: output/variant
       destination:
         failed_evidence: excluded/evidence/eva_somatic
         evidence: output/evidence_eva_somatic
@@ -1811,6 +1818,7 @@ steps:
         target: output/target
         disease: output/disease
         literature: input/literature/literature_export
+        variant: output/variant
       destination:
         failed_evidence: excluded/evidence/uniprot_variants
         evidence: output/evidence_uniprot_variants

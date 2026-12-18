@@ -70,7 +70,6 @@ def test_parse_output_contract():
         'intervalType': 'enhancer',
         'pmid': '38014075',
         'biosampleName': 'cell',
-        'biosampleFromSourceId': None,
         'biosampleId': 'CL_1',
         'studyId': 'study',
         'intervalId': hashlib.md5(b'1|100|200|ENSG1|study|enhancer').hexdigest(),
@@ -352,7 +351,8 @@ def test_entrypoint_reads_real_inputs_and_writes_valid_and_excluded(tmp_path, mi
         handle.write(
             '#chr\tstart\tend\tTargetGeneEnsemblID\tCellType\tScore\tclass\tnormalizedDNase_prom.Feature\t3DContact.Feature\n'
         )
-        handle.write('chr1\t100\t200\tENSG1\tcell\t0.8\tenhancer\t1.5\t2.25\n')
+        # repeated verbatim, as some rE2G files do: written once
+        handle.write('chr1\t100\t200\tENSG1\tcell\t0.8\tenhancer\t1.5\t2.25\n' * 2)
         handle.write('chr1\t201\t250\tENSG1\tcell\t0.1\tenhancer\t2.5\t3.25\n')
     target = (
         targets()

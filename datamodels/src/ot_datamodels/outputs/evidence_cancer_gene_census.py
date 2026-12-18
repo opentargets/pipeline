@@ -61,7 +61,6 @@ class EvidenceCancerGeneCensus(DatasetModel):
         'datasourceId': 'cancer_gene_census',
         'resourceScore': 0.5,
         'literature': ['24662767'],
-        'diseaseFromSourceId': None,
         'qualityControls': [],
         'diseaseId': 'MONDO_0000640',
         'publicationDate': '2011-06-29',
@@ -74,7 +73,7 @@ class EvidenceCancerGeneCensus(DatasetModel):
     targetId: Annotated[str, Reference('target', 'id')] = Field(
         pattern=ENSEMBL_GENE_ID, description='Open Targets target identifier'
     )
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(
         pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the target as reported by COSMIC'
     )
@@ -85,7 +84,7 @@ class EvidenceCancerGeneCensus(DatasetModel):
         description=('Counts of COSMIC samples with mutations in the target, by mutation type')
     )
     datasourceId: Annotated[Literal['cancer_gene_census'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     resourceScore: float = Field(
         ge=0.0,
@@ -95,7 +94,6 @@ class EvidenceCancerGeneCensus(DatasetModel):
     literature: list[Annotated[str, Field(pattern=DIGITS)]] | None = Field(
         description=('PubMed identifiers of the publications reporting the mutations in COSMIC')
     )
-    diseaseFromSourceId: str | None = Field(description='Disease identifier as reported by COSMIC')
     qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
         pattern=ONTOLOGY_ID, description='Open Targets disease identifier'

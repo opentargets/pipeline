@@ -178,7 +178,6 @@ def parse_enhancer_to_gene(
         'intervalType',
         pl.lit(PMID).alias('pmid'),
         'biosampleName',
-        pl.lit(None, dtype=pl.String).alias('biosampleFromSourceId'),
         'biosampleId',
         'studyId',
         identifier.alias('intervalId'),
@@ -291,6 +290,9 @@ def enhancer_to_gene(
         .pipe(validate_score, options.min_valid_score, options.max_valid_score)
         .pipe(validate_id_has_unique_score)
         .select(enhancer_to_gene_schema.names())
+        # the rE2G files repeat some records verbatim, which would repeat the `intervalId` primary key;
+        # both outputs are sorted below
+        .unique()
         .collect()
     )
     # Validate once (every rE2G file is read once), then write both outputs from the frame.

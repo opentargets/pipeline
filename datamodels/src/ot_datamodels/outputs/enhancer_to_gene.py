@@ -12,6 +12,7 @@ from ot_datamodels import (
     Bioregistry,
     DatasetModel,
     PolarsDtype,
+    PrimaryKey,
     Reference,
     StructModel,
 )
@@ -49,7 +50,6 @@ class EnhancerToGene(DatasetModel):
         'intervalType': 'intergenic',
         'pmid': '38014075',
         'biosampleName': 'right kidney',
-        'biosampleFromSourceId': None,
         'biosampleId': 'UBERON_0002113',
         'studyId': 'ENCFF229GDZ',
         'intervalId': '349400b9fa555cb9c170e98971eb7173',
@@ -85,14 +85,11 @@ class EnhancerToGene(DatasetModel):
     biosampleName: str = Field(
         min_length=1, description='Name of the cell type/anatomical unit the interval was identified in'
     )
-    biosampleFromSourceId: str | None = Field(
-        description=('Original identifier of the cell type/anatomical unit the interval was identified in')
-    )
     biosampleId: Annotated[str, Reference('biosample', 'biosampleId')] = Field(
         pattern=ONTOLOGY_ID, description='Identifier of the biosample in where the interval was discovered in'
     )
     studyId: str = Field(min_length=1, description='Identifier of the interval study')
-    intervalId: str = Field(pattern=MD5_HEX, description='Identifier of the interval')
+    intervalId: Annotated[str, PrimaryKey()] = Field(pattern=MD5_HEX, description='Identifier of the interval')
     qualityControls: list[
         Literal[
             'Target/gene identifier could not match to reference',

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import polars as pl
+from loguru import logger
 
 from pts.transformers.utils.dataset import scan_dataset
 
@@ -41,8 +42,12 @@ def build_go(
     rna_lookup: pl.DataFrame,
     eco_lookup: pl.DataFrame,
     ensembl: pl.DataFrame,
+    terms: pl.Series,
 ) -> pl.DataFrame:
-    """GO annotations per Ensembl gene id.
+    """GO annotations per Ensembl gene id, to the terms of the GO ontology only.
+
+    The annotations are fetched fresh each release while the ontology can lag behind them, so an
+    annotation to a term the ontology does not have yet is dropped.
 
     Args:
         human: `goa_human.gaf`, from `read_tsv(..., comment_prefix='!')`.
@@ -51,6 +56,7 @@ def build_go(
         eco_lookup: `goa_human_eco.gpa`, from `read_tsv(..., comment_prefix='!')`.
         ensembl: the ensembl builder's [id, approvedSymbol, proteinIds]; maps UniProt accessions
             and symbols to genes.
+        terms: the ids of the GO ontology, `output/go`'s `id`.
 
     Returns:
         [ensemblId, go], `go` a sorted list of distinct {id, source, evidence, aspect, geneProduct, ecoId}.
@@ -91,9 +97,13 @@ def build_go(
     )
     human_go = _annotations(human).join(protein_genes, left_on='dbObjectId', right_on='uniprotId', how='inner')
 
+    annotations = pl.concat([human_go.select(rna_go.columns), rna_go])
+    known = annotations.filter(pl.col('goId').is_in(terms.implode()))
+    unknown = annotations.filter(~pl.col('goId').is_in(terms.implode()))['goId'].unique().sort()
+    if unknown.len():
+        logger.warning(f'{unknown.len()} GO terms annotated but not in the ontology, dropped: {unknown.to_list()[:10]}')
     return (
-        pl
-        .concat([human_go.select(rna_go.columns), rna_go])
+        known
         .join(eco, on=['goId', 'geneProduct', 'evidence'], how='left')
         .select('ensemblId', pl.col('goId').alias('id'), *GO_FIELDS[1:])
         .unique()

@@ -56,7 +56,7 @@ class EvidenceImpc(DatasetModel):
         'targetInModel': 'Pkd1',
         'targetInModelEnsemblId': 'ENSMUSG00000032855',
         'diseaseModelAssociatedModelPhenotypes': [{'id': 'MP:0003327', 'label': 'liver cyst'}],
-        'diseaseModelAssociatedHumanPhenotypes': [{'id': 'HP:0000107', 'label': 'Renal cyst'}],
+        'diseaseModelAssociatedHumanPhenotypes': [{'id': 'HP_0000107', 'label': 'Renal cyst'}],
         'literature': ['10677526'],
         'biologicalModelId': 'MGI:2173244',
         'datasourceId': 'impc',
@@ -73,7 +73,7 @@ class EvidenceImpc(DatasetModel):
     targetId: Annotated[str, Reference('target', 'id')] = Field(
         pattern=ENSEMBL_GENE_ID, description='Open Targets target identifier'
     )
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(
         pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the human ortholog of the mouse gene'
     )
@@ -114,7 +114,7 @@ class EvidenceImpc(DatasetModel):
     )
     biologicalModelId: str | None = Field(min_length=1, description='MGI identifier of the mouse model')
     datasourceId: Annotated[Literal['impc'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['animal_model'], enum_of(Datatype)] = Field(description='Type of the evidence')
     qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')
