@@ -30,7 +30,8 @@ from tag import (
     subprocess_run,
 )
 
-DEPENDANTS: dict[str, tuple[str, ...]] = {'datamodels': ('pts', 'pos', 'api')}
+# the api's contract test runs on the tables pos builds from datamodels
+DEPENDANTS: dict[str, tuple[str, ...]] = {'datamodels': ('pts', 'pos', 'api'), 'pos': ('api',)}
 
 
 def has_changed(package: str, versions: list[Version]) -> bool:
