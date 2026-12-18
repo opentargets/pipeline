@@ -169,6 +169,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
+          [[ "${{ needs.matrix.result }}" == "success" ]] || exit 1
           if [[ "${{ needs.matrix.outputs.has_pts }}" == "true" ]]; then
             [[ "${{ needs.test-pts.result }}" == "success" ]] || exit 1
           fi
@@ -303,6 +304,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
+          [[ "${{ needs.matrix.result }}" == "success" ]] || exit 1
           if [[ "${{ needs.matrix.outputs.has_api }}" == "true" ]]; then
             [[ "${{ needs.test-api.result }}" == "success" && "${{ needs.check-api.result }}" == "success" ]] || exit 1
           fi
