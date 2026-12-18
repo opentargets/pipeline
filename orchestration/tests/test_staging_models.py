@@ -429,6 +429,7 @@ class TestStagingDagConfig:
         batch, vm = dag.steps['finemapping'].definition, dag.steps['annotation'].definition
         assert isinstance(batch, BatchStep)
         assert isinstance(vm, VmStep)
+        assert batch.index is not None
         assert batch.index.generator_specs.generator_options == {'output_path': f'{OUTPUT}/output/susie'}
         assert batch.job.job.task_group.task_config.runnable_spec.inline_commands == [
             '-c',

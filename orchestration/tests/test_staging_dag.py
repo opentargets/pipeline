@@ -436,6 +436,28 @@ class TestVmAndBatchSteps:
         container = job.job.task_groups[0].task_spec.runnables[0].container
         assert list(container.commands) == ['-c', f'gentropy step=susie step.output_path={RUN}/output/susie']
 
+    def test_a_batch_step_without_an_index_runs_one_job(self, tmp_path: Path) -> None:
+        """Without an index, the job is mapped over one row: the task environments of the job itself."""
+        index = """      index:
+        pointer: finemapping
+        max_task_count: 100
+        generator_specs:
+          generator_options: {output_path: '{{output}}/output/susie'}
+"""
+        assert index in VM_AND_BATCH_STEPS
+        dag_dir = tmp_path / 'a_dag'
+        dag_dir.mkdir()
+        (dag_dir / 'config.yaml').write_text(CONFIG + VM_AND_BATCH_STEPS.replace(index, ''))
+        config = StagingDagConfig(dag_dir)
+        with DAG(dag_id=config.dag_id, schedule=None, user_defined_filters=FILTERS) as dag:
+            build_staging_dag(config)
+        tasks: dict[str, Any] = {task.task_id: task for task in dag.tasks}
+        assert 'finemap.index' not in tasks
+        assert tasks['finemap.job'].upstream_task_ids == {'second.run'}
+        assert tasks['finemap.collect'].upstream_task_ids == {'finemap.job'}
+        [row] = tasks['finemap.job'].expand_input.value['batch_index_row']
+        assert row == BatchIndexRow(idx=0, environments=EnvironmentRegistrySpec(environments=[]))
+
     def test_batch_is_rendered_for_the_run(self, vm_and_batch_tasks: dict[str, Any]) -> None:
         """The index and the collect read and write the paths of the run."""
         index = vm_and_batch_tasks['finemap.index']

@@ -10,13 +10,21 @@
 # RC BUMP SCRIPT
 ################
 #
-# For each package changed since its last release tag on main:
-# bump to the next rc version, commit, tag, and push.
+# For each package changed since its last release tag on main, pep-tools (pep/tools/)
+# included: bump to the next rc version, commit, tag, and push. The members of pep
+# (pep/pipelines/<member>/) are released by their agents (pep/AGENTS.md).
 
 import sys
 
 from packaging.version import Version
-from tag import PACKAGES, bail, get_package_version, get_release_tags, subprocess_run
+from tag import (
+    PACKAGES,
+    bail,
+    get_package_version,
+    get_release_tags,
+    package_folder,
+    subprocess_run,
+)
 
 DEPENDANTS: dict[str, tuple[str, ...]] = {'datamodels': ('pts', 'pos')}
 
@@ -31,7 +39,7 @@ def has_changed(package: str, versions: list[Version]) -> bool:
         f'{package}@v{versions[-1]}',
         'HEAD',
         '--',
-        f'{package}/',
+        f'{package_folder(package).as_posix()}/',
         *(f'{dep}/' for dep, users in DEPENDANTS.items() if package in users),
     ])
     return bool(diff)
@@ -91,12 +99,12 @@ def main():
         return
 
     for package, version in bumps:
-        subprocess_run(['uv', '--directory', package, 'version', str(version)])
+        subprocess_run(['uv', '--directory', package_folder(package).as_posix(), 'version', str(version)])
 
     for package, _ in bumps:
-        subprocess_run(['uv', '--directory', package, 'lock', '--check'])
-        subprocess_run(['git', 'add', f'{package}/pyproject.toml', f'{package}/uv.lock'])
-
+        folder = package_folder(package).as_posix()
+        subprocess_run(['uv', '--directory', folder, 'lock', '--check'])
+        subprocess_run(['git', 'add', f'{folder}/pyproject.toml', f'{folder}/uv.lock'])
     summary = ', '.join(f'{p} to {v}' for p, v in bumps)
     message = f'Bump {summary}'
     if len(message) > 50:

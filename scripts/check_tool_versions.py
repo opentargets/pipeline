@@ -13,6 +13,7 @@
 #
 #   ruff, ty: the dev group of each package's pyproject.toml, each uv.lock and
 #             the pre-commit hook revs.
+#             Each pep in pep/pipelines/ keeps the pins it was written with.
 #   uv:       the setup-uv steps in the workflows, the uv image in the
 #             Dockerfiles and the installer in the dev VM startup script.
 #   polars:   the uv.lock of pts, pos and datamodels (pts and pos install
@@ -29,7 +30,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGES = ('pis', 'pts', 'orchestration', 'pos', 'datamodels')
+PACKAGES = ('pis', 'pts', 'orchestration', 'pos', 'datamodels', 'pep/tools')
 PYTHON_TOOLS = ('ruff', 'ty')
 HOOK_REPOS = {
     'https://github.com/astral-sh/ruff-pre-commit': 'ruff',

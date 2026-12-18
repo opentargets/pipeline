@@ -14,6 +14,10 @@
 			"path": "pts"
 		},
 		{
+			"name": "pep-tools",
+			"path": "pep/tools"
+		},
+		{
 			"name": "pos",
 			"path": "pos"
 		},
@@ -30,6 +34,8 @@
 			"**/.ruff_cache": true,
 			"*.egg-info": true,
 			"pis": true,
+			"pep/tools": true,
+			"pep/pipelines": true,
 			"pts": true,
 			"orchestration": true,
 			"pos": true

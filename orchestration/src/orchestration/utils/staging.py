@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from airflow.task.trigger_rule import TriggerRule
 
+from orchestration.operators.cloud_build import BuildImageOperator
 from orchestration.operators.dataproc import CreateClusterOperator, DeleteClusterOperator
 from orchestration.operators.gcs import UploadRemoteFileOperator, UploadStringOperator
 from orchestration.utils.common import GCP_PROJECT_GENETICS, GCP_REGION
@@ -38,17 +39,17 @@ def run_resource_name(name: str) -> str:
     return f'{clean_name(name)}-{{{{ run_id | strhash }}}}'
 
 
-def staging_labels(dag_id: str, **extra: str) -> Labels:
-    """Return the labels of a resource of a staging DAG: the genetics labels, the DAG, and `extra`.
+def staging_labels(dag_id: str, env: str, **extra: str) -> Labels:
+    """Return the labels of a resource of a staging DAG: the genetics labels, the DAG, its environment, and `extra`.
 
     The operators add the `run` label, the id of the DAG run, when the resource is created.
 
     Examples:
-        >>> labels = staging_labels('gwas_catalog_top_hits', step='pics')
-        >>> {key: labels[key] for key in ('subteam', 'created_by', 'dag', 'step')}
-        {'subteam': 'genetics', 'created_by': 'gentropy-pipelines', 'dag': 'gwas_catalog_top_hits', 'step': 'pics'}
-    """
-    return Labels(project=GCP_PROJECT_GENETICS, extra={'dag': dag_id, **extra})
+        >>> labels = staging_labels('gwas_catalog_top_hits', 'prod', step='pics')
+        >>> {key: labels[key] for key in ('subteam', 'created_by', 'dag', 'staging_env', 'step')}
+        {'subteam': 'genetics', 'created_by': 'gentropy-pipelines', 'dag': 'gwas_catalog_top_hits', 'staging_env': 'prod', 'step': 'pics'}
+    """  # noqa: E501
+    return Labels(project=GCP_PROJECT_GENETICS, extra={'dag': dag_id, 'staging_env': env, **extra})
 
 
 def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
@@ -59,9 +60,10 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
     to the same run folder, so it is created with `max_active_runs=1`.
 
     The first tasks of a run upload the rendered config into the `config/` folder of the run,
-    and the `setup` files, if any, into the `bin/` folder of the run. Each cluster is
-    created before its first steps, once the steps that all of them depend on have ended,
-    and deleted after its last steps, as `<cluster>-<hash>`, a name distinct for each DAG run
+    and the `setup` files, if any, into the `bin/` folder of the run, and build the `setup`
+    images missing from the registry. Each cluster is created before its first steps, once
+    the steps that all of them depend on have ended, and deleted after its last steps, as
+    `<cluster>-<hash>`, a name distinct for each DAG run
     (`run_resource_name`). The first steps of a cluster are its steps with no step of the
     cluster before them, directly or indirectly, and its last steps those with no step of
     the cluster after them. A cluster whose only first step depends on a step of another
@@ -82,8 +84,9 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
         dict[str, TaskGroup]: The task groups of the steps, by step name.
     """
     steps = config.dag.steps
+    env = config.environments.env
     tasks = {
-        name: step.definition.build(name, staging_labels(config.dag_id, step=name)) for name, step in steps.items()
+        name: step.definition.build(name, staging_labels(config.dag_id, env, step=name)) for name, step in steps.items()
     }
 
     setup: list[BaseOperator] = [
@@ -99,10 +102,13 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
                 src_url=copy.source,
                 dst_uri=copy.to,
             )
-            for copy in config.dag.setup
+            for copy in config.dag.copies
+        ),
+        *(
+            BuildImageOperator(task_id=f'build_image_{clean_name(build.name)}', image_build=build)
+            for build in config.dag.builds
         ),
     ]
-
     for name, step in steps.items():
         for upstream in step.depends_on:
             tasks[upstream] >> tasks[name]
@@ -119,7 +125,7 @@ def build_staging_dag(config: StagingDagConfig) -> dict[str, TaskGroup]:
             region=GCP_REGION,
             cluster_name=run_resource_name(cluster_name),
             cluster_config=config.cluster_config(cluster_name),
-            labels=staging_labels(config.dag_id, cluster=cluster_name),
+            labels=staging_labels(config.dag_id, env, cluster=cluster_name),
             deferrable=True,
         )
         delete = DeleteClusterOperator(

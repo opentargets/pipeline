@@ -4,6 +4,7 @@ repos:
     rev: v0.17.6
     hooks:
       - id: ruff-check
+        exclude: ^(pep/pipelines|scripts/tests/fixtures)/ # members lint with their own ruff pin and rules
 
   - repo: https://github.com/astral-sh/ty-pre-commit
     rev: v0.0.115
@@ -32,6 +33,11 @@ repos:
         name: ty datamodels
         args: [--directory, datamodels]
         files: ^datamodels/
+        always_run: false
+      - id: ty
+        name: ty pep-tools
+        args: [--directory, pep/tools]
+        files: ^pep/tools/
         always_run: false
 
   - repo: https://github.com/google/yamlfmt

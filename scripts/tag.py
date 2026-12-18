@@ -45,7 +45,9 @@ from typing import NoReturn
 
 from packaging.version import Version
 
-PACKAGES = ['orchestration', 'pis', 'pts', 'pos', 'datamodels']
+PACKAGES = ['orchestration', 'pis', 'pts', 'pos', 'datamodels', 'pep-tools']
+FOLDERS = {'pep-tools': 'pep/tools'}
+"""The folders of the packages not named after their folder."""
 
 
 def list_to_str(lst, sep: str = '|') -> str:
@@ -57,10 +59,15 @@ def bail(msg: str) -> NoReturn:
     sys.exit(1)
 
 
+def package_folder(package: str) -> Path:
+    """The folder of `package`, relative to the repository root."""
+    return Path(FOLDERS.get(package, package))
+
+
 def parse_args() -> str:
     if len(sys.argv) == 2 and sys.argv[1] in PACKAGES:
         return sys.argv[1]
-    bail(f'usage: pr.py <{list_to_str(PACKAGES)}>')
+    bail(f'usage: tag.py <{list_to_str(PACKAGES)}>')
 
 
 def subprocess_run(cmd: list[str]) -> str:
@@ -118,8 +125,9 @@ def infer_type(v: Version) -> str:
 
 def get_package_version(package: str) -> Version:
     root = subprocess_run(['git', 'rev-parse', '--show-toplevel'])
+    folder = package_folder(package)
     try:
-        data = tomllib.loads((Path(root) / package / 'pyproject.toml').read_text())
+        data = tomllib.loads((Path(root) / folder / 'pyproject.toml').read_text())
     except Exception as e:
         bail(f'reading package version for {package}: {e}')
     return Version(data['project']['version'])

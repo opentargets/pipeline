@@ -33,7 +33,7 @@ main python file of a Dataproc job.
 from orchestration.models.staging_dag.dag import StagingDagConfigModel
 from orchestration.models.staging_dag.environment import EnvironmentName, StagingEnvironment, StagingEnvironments
 from orchestration.models.staging_dag.infrastructure import StagingClusterConfig, StagingInfrastructure
-from orchestration.models.staging_dag.setup import SetupCopy
+from orchestration.models.staging_dag.setup import ImageBuild, SetupBuild, SetupCopy
 from orchestration.models.staging_dag.step import (
     BatchStep,
     DataprocStep,
@@ -47,6 +47,8 @@ __all__ = [
     'BatchStep',
     'DataprocStep',
     'EnvironmentName',
+    'ImageBuild',
+    'SetupBuild',
     'SetupCopy',
     'StagingClusterConfig',
     'StagingDagConfigModel',

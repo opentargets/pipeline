@@ -89,7 +89,7 @@ class StagingDagConfig:
 
         >>> config.config_uri
         'gs://gwas_catalog_top_hits/prod/20261026T153052/config/gwas_catalog_top_hits.yaml'
-        >>> for copy in config.dag.setup:
+        >>> for copy in config.dag.copies:
         ...     print(copy.to, '<-', copy.source)
         gs://gwas_catalog_top_hits/prod/20261026T153052/bin/install_dependencies_on_cluster.sh <- https://raw.githubusercontent.com/opentargets/gentropy/v4.0.0-dev.1/utils/install_dependencies_on_cluster.sh
         gs://gwas_catalog_top_hits/prod/20261026T153052/bin/cli.py <- https://raw.githubusercontent.com/opentargets/gentropy/v4.0.0-dev.1/src/gentropy/cli.py

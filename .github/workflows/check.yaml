@@ -19,14 +19,44 @@ jobs:
     outputs:
       include: ${{ steps.compute.outputs.include }}
       has_pts: ${{ steps.compute.outputs.has_pts }}
+      peps: ${{ steps.compute.outputs.peps }}
+      pep_checks: ${{ steps.compute.outputs.pep_checks }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the PR merge commit and its base parent
       - id: compute
         # pts has far more tests than the other packages, so it's sharded
         # separately across 4 runners with pytest-split to cut CI wall time.
+        # A PR tests pep-tools when it changes pep/tools/ or the core points of the pep guide, and
+        # each member whose folder or DAG folder it changes once the member has a Makefile; a call tests
+        # pep-tools and the members (pep-<name>) it names. A PR changing pep/ or a DAG folder
+        # runs the member checks. Values from the event or the caller reach the shell as env only.
+        env:
+          PACKAGES: ${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels"]' }}
+          EVENT: ${{ github.event_name }}
         run: |
-          packages='${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels"]' }}'
-          include=$(jq -c '[.[] | select(. != "pts") | {package: .}]' <<< "$packages")
+          packages="$PACKAGES"
+          include=$(jq -c '[.[] | select(. != "pts" and (startswith("pep-") | not)) | {package: .}]' <<< "$packages")
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
+          pep_checks=false
+          if [[ "$EVENT" == pull_request ]]; then
+            # every path a PR touches, both sides of a rename, unquoted
+            changed=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
+            # a change to the pep guide or a pep skill tests pep-tools, whose tests check the documented commands
+            peps=$(printf '%s\n' "$changed" \
+              | sed -nE 's#^pep/(tools)/.*#\1#p; s#^pep/(pipelines/[^/]+)/.*#\1#p; s#^orchestration/src/orchestration/dags/([^/]+)/.*#pipelines/\1#p; s#^(pep/AGENTS\.md|pep/EXPECTATIONS|\.agents/skills/pep-[^/]+/.*)$#tools#p' \
+              | sort -u \
+              | while read -r dir; do if [[ -f "pep/$dir/Makefile" ]]; then echo "$dir"; fi; done \
+              | jq -Rcn '[inputs | {dir: ., name: (if . == "tools" then "pep-tools" else "pep-" + (ltrimstr("pipelines/") | gsub("_"; "-")) end)}]')
+            if grep -qE '^(pep/|orchestration/src/orchestration/dags/|\.agents/skills/pep-)' <<< "$changed"; then
+              pep_checks=true
+            fi
+          else
+            peps=$(jq -c '[.[] | select(startswith("pep-")) | {dir: (if . == "pep-tools" then "tools" else "pipelines/" + (ltrimstr("pep-") | gsub("-"; "_")) end), name: .}]' <<< "$packages")
+          fi
+          echo "peps=$peps" >> "$GITHUB_OUTPUT"
+          echo "pep_checks=$pep_checks" >> "$GITHUB_OUTPUT"
           echo "include=$include" >> "$GITHUB_OUTPUT"
           echo "has_pts=$has_pts" >> "$GITHUB_OUTPUT"
 
@@ -135,6 +165,94 @@ jobs:
           if [[ "${{ needs.matrix.outputs.has_pts }}" == "true" ]]; then
             [[ "${{ needs.test-pts.result }}" == "success" ]] || exit 1
           fi
+
+  test-pep:
+    needs: matrix
+    if: needs.matrix.outputs.peps != '[]'
+    name: Test pep ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.peps) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
+
+      # a member with pyspark in its lock has Spark tests, which need a JVM
+      - id: java
+        working-directory: pep/${{ matrix.dir }}
+        run: |
+          if [[ -f uv.lock ]] && grep -q '^name = "pyspark"$' uv.lock; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.java.outputs.needed == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # the Makefile is the interface: what dev, test and lint do is the member's choice
+      - name: Install
+        env: {DIR: '${{ matrix.dir }}'}
+        run: make -C "pep/$DIR" dev
+      - name: Test
+        env: {DIR: '${{ matrix.dir }}'}
+        run: make -C "pep/$DIR" test
+      - name: Lint
+        env: {DIR: '${{ matrix.dir }}'}
+        run: make -C "pep/$DIR" lint
+
+  test-pep-gate:
+    name: Test pep
+    # stable context for branch protection; green when no pep is touched
+    needs: [matrix, test-pep]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PEPS: ${{ needs.matrix.outputs.peps }}
+          RESULT: ${{ needs.test-pep.result }}
+        run: |
+          if [[ "$PEPS" != '[]' ]]; then
+            [[ "$RESULT" == "success" ]] || exit 1
+          fi
+
+  check-pep:
+    needs: matrix
+    if: needs.matrix.outputs.pep_checks == 'true'
+    name: Check pep members
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # each phase moves from its version at the PR base
+          fetch-tags: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
+      - name: Check every member's files and phase move against the PR base
+        run: uv run --frozen --project pep/tools --no-dev pep status check --base HEAD^1
+      - name: Check each member at test or prod runs its latest release
+        run: uv run --frozen --project pep/tools --no-dev pep release check-refs
+      - name: Check the core points against pep/EXPECTATIONS
+        run: uv run --frozen --project pep/tools --no-dev pep expectations --check
+
+  test-scripts:
+    name: Test release scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
+      - name: Run tests
+        run: make test-scripts
 
   lint:
     name: Lint all packages

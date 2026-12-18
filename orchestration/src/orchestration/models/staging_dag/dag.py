@@ -9,8 +9,9 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from orchestration.models.staging_dag.infrastructure import StagingInfrastructure
-from orchestration.models.staging_dag.setup import SetupCopy
+from orchestration.models.staging_dag.setup import ImageBuild, SetupBuild, SetupCopy, SetupEntry
 from orchestration.models.staging_dag.step import StagingStep
+from orchestration.utils.utils import clean_name
 
 MAX_STEP_NAME_LENGTH = 38
 """Maximum length of a step name, for the names of the resources of the step, at most 63 characters.
@@ -127,9 +128,10 @@ class StagingDagConfigModel(BaseModel):
 
     description: str
     """Description of the DAG."""
-    setup: list[SetupCopy] = []
-    """Files copied into the `bin/` folder of the run before the steps. Optional: required
-    only when a cluster or a step refers to a file of `bin/`."""
+    setup: list[SetupEntry] = []
+    """What the run prepares before the steps: files copied into its `bin/` folder, and
+    container images built. Optional: required only when a cluster or a step refers to a
+    file of `bin/` or to an image no one else builds."""
     infrastructure: StagingInfrastructure = Field(default_factory=StagingInfrastructure)
     """The Dataproc clusters of the steps. Optional: without it, the config contains no
     cluster, so the config is valid only without Dataproc steps."""
@@ -188,7 +190,20 @@ class StagingDagConfigModel(BaseModel):
 
     @model_validator(mode='after')
     def _validate_setup(self) -> Self:
-        copied = [copy.file_name for copy in self.setup]
+        copied = [copy.file_name for copy in self.copies]
         if duplicated := sorted({name for name in copied if copied.count(name) > 1}):
             raise ValueError(f'setup files {duplicated} are listed more than once')
+        built = [clean_name(build.name) for build in self.builds]
+        if duplicated := sorted({name for name in built if built.count(name) > 1}):
+            raise ValueError(f'setup images {duplicated} are built more than once, as the names of their tasks')
         return self
+
+    @property
+    def copies(self) -> list[SetupCopy]:
+        """The setup entries that copy a file into the `bin/` folder of the run."""
+        return [entry for entry in self.setup if isinstance(entry, SetupCopy)]
+
+    @property
+    def builds(self) -> list[ImageBuild]:
+        """The images the setup builds."""
+        return [entry.build for entry in self.setup if isinstance(entry, SetupBuild)]

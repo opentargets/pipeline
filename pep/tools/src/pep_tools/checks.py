@@ -1,0 +1,26 @@
+"""The outcome of a check over the files of the repository.
+
+>>> CheckResult(valid=2, problems=()).ok
+True
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    """How many items a check found with no problem, and the problems found.
+
+    >>> CheckResult(valid=0, problems=('pep/pipelines/ukb_ppp: facts.md is missing',)).ok
+    False
+    """
+
+    valid: int
+    """Number of items with no problem."""
+    problems: tuple[str, ...]
+    """Problems as `<path>: <message>`."""
+
+    @property
+    def ok(self) -> bool:
+        """Whether no problem was found."""
+        return not self.problems

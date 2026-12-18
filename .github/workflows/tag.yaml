@@ -8,6 +8,10 @@ on:
       - 'pis@v[0-9]+.[0-9]+.[0-9]+*'
       - 'pts@v[0-9]+.[0-9]+.[0-9]+*'
       - 'pos@v[0-9]+.[0-9]+.[0-9]+*'
+      - 'pep-*@*' # every member tag, so a malformed one fails here instead of passing unseen
+
+permissions:
+  contents: read
 
 jobs:
   decide:
@@ -15,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       final: ${{ steps.decide.outputs.final }}
+      image: ${{ steps.decide.outputs.image }}
+      member: ${{ steps.decide.outputs.member }}
       package: ${{ steps.decide.outputs.package }}
       version: ${{ steps.decide.outputs.version }}
     steps:
@@ -24,18 +30,54 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           package="${tag%@v*}"                                   # shortest match on @v from end
           version="${tag#*@v}"
-          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then  # final when version is like 1.2.3
+          # the package reaches other jobs' shells: a pushed tag must name one exactly
+          if [[ ! "$package" =~ ^(orchestration|pis|pts|pos|pep-tools|pep-[a-z][a-z0-9]*(-[a-z0-9]+)*)$ \
+            || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+-]*$ ]]; then
+            echo "tag $tag names no package and version this workflow publishes" >&2
+            exit 1
+          fi
+          image=true
+          member=false
+          if [[ "$package" == pep-* && "$package" != pep-tools ]]; then
+            # a pep member: a date version its agent cut; its DAG builds its image
+            final=false
+            image=false
+            member=true
+          elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then  # final when version is like 1.2.3
             final=true
           else
             final=false
           fi
+          if [[ "$package" == pep-tools ]]; then
+            image=false  # pep-tools runs no step on its own
+          fi
           {
             echo "final=$final"
+            echo "image=$image"
+            echo "member=$member"
             echo "package=${package}"
             echo "version=${version}"
           } >> "$GITHUB_OUTPUT"
 
-          echo "publishing $package:$version (final=$final)"
+          echo "publishing $package:$version (final=$final, image=$image)"
+
+  # a member tag is cut by its agent with pep release cut; this checks it once pushed
+  check-release:
+    needs: decide
+    if: needs.decide.outputs.member == 'true'
+    name: Check the member release tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the tagged commit must be on origin/main
+          fetch-tags: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
+      - name: Check the tag
+        run: uv run --frozen --project pep/tools --no-dev pep release check "$GITHUB_REF_NAME"
 
   check:
     needs: decide
@@ -45,6 +87,7 @@ jobs:
 
   publish:
     needs: [decide, check]
+    if: needs.decide.outputs.image == 'true'
     permissions:
       contents: read
       id-token: write
@@ -57,11 +100,13 @@ jobs:
       version: ${{ needs.decide.outputs.version }}
 
   release:
-    needs: [decide, publish]
+    needs: [decide, check, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    if: ${{ needs.decide.outputs.final == 'true' }}
+    # pep-tools publishes no image, so its final releases follow a skipped publish
+    if: >-
+      always() && needs.decide.outputs.final == 'true' && needs.check.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     steps:
       - id: release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
@@ -70,6 +115,6 @@ jobs:
           draft: true
           name: ${{ needs.decide.outputs.package }} ${{ needs.decide.outputs.version }}
           body: |
-            This is the ${{ needs.decide.outputs.package }} version used for Open Targets `<RELEASE>` release.
+            This is the ${{ needs.decide.outputs.package }} version ${{ needs.decide.outputs.package == 'pep-tools' && 'released with' || 'used for' }} Open Targets `<RELEASE>` release.
 
             `REMEMBER TO GENERATE RELEASE NOTES USING THE PREVIOUS FINAL RELEASE AS PREVIOUS TAG`
