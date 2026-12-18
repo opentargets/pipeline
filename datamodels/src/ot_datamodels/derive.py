@@ -24,7 +24,7 @@ from typing import Annotated, Any, Union, get_args, get_origin
 from pydantic import BaseModel, Field, create_model
 from pydantic.fields import FieldInfo
 
-from ot_datamodels.base import PrimaryKey, StructModel
+from ot_datamodels.base import Label, PrimaryKey, StructModel
 from ot_datamodels.spec import SchemaDefinitionError
 
 #: `FieldInfo` attributes a derived field copies, besides its metadata and default.
@@ -57,6 +57,25 @@ def from_output(model: type[BaseModel], field: str, *, nullable: bool | None = N
         kwargs['default'] = info.default
     annotation = _with_nullability(info.annotation, nullable)
     return Annotated[annotation, *metadata, Field(**kwargs)]  # ty: ignore[invalid-type-form]
+
+
+def label_annotation(label: Label) -> Any:
+    """The annotation of a view's label column: the labelled field, nullable, one per key value.
+
+    A key in the view's top level (`drugId`) gives the field itself. A key inside lists (`mutatedSamples[]/
+    functionalConsequenceId`, `ids[]`) gives a list per list on the way, one label per element in order, `[]` where
+    a list is null; an element is null when its key has no label.
+    """
+    depth = label.key.count('[]')
+    if not depth:
+        return from_output(label.output, label.field, nullable=True)
+    info = _info(label.output, label.field)
+    metadata = [item for item in info.metadata if not isinstance(item, PrimaryKey)]
+    annotation: Any = Annotated[_with_nullability(info.annotation, False), *metadata] | None  # ty: ignore[invalid-type-form]
+    for _ in range(depth):
+        annotation = list[annotation]
+    description = f'{info.description}, for each `{label.key}` of the row in order; null for an unknown id'
+    return Annotated[annotation, Field(description=description)]
 
 
 def row_of(

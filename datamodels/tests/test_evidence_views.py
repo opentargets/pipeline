@@ -69,8 +69,14 @@ DRUG_LABELS = {'drugName': (DrugMolecule, 'name')}
 #: the sources with a variant consequence, labelled after LABELS and the drug
 CONSEQUENCE_SOURCES = ('eva', 'eva_somatic', 'gene2phenotype', 'orphanet')
 CONSEQUENCE_LABELS = {'variantFunctionalConsequenceLabel': (So, 'label')}
-#: the drug response labels of cancer_biomarkers, last
+#: the drug response labels of cancer_biomarkers, after LABELS
 DRUG_RESPONSE_LABELS = {'drugResponseDiseaseName': (Disease, 'name'), 'drugResponseGoLabel': (Go, 'label')}
+#: the labels of values in lists, last: one list of labels per row
+LIST_LABELS = {
+    'cancer_gene_census': {'mutatedSampleConsequenceLabels': (So, 'label')},
+    'intogen': {'mutatedSampleConsequenceLabels': (So, 'label')},
+    'cancer_biomarkers': {'geneticVariationConsequenceLabels': (So, 'label'), 'geneExpressionLabels': (Go, 'label')},
+}
 
 
 def _labels(source: str) -> dict:
@@ -79,6 +85,7 @@ def _labels(source: str) -> dict:
         | (DRUG_LABELS if source in DRUG_SOURCES else {})
         | (CONSEQUENCE_LABELS if source in CONSEQUENCE_SOURCES else {})
         | (DRUG_RESPONSE_LABELS if source == 'cancer_biomarkers' else {})
+        | LIST_LABELS.get(source, {})
     )
 
 
@@ -126,9 +133,10 @@ def test_a_view_is_its_output_then_the_labels(source):
     assert ('drugId' in output.model_fields) == (source in DRUG_SOURCES)
     assert ('variantFunctionalConsequenceId' in output.model_fields) == (source in CONSEQUENCE_SOURCES)
     nodes, source_nodes = _nodes(model), _nodes(output)
-    assert {path: node for path, node in nodes.items() if path not in labels} == source_nodes
+    assert {path: node for path, node in nodes.items() if path.removesuffix('[]') not in labels} == source_nodes
     for label, (labelled, field) in labels.items():
-        assert nodes[label] == dataclasses.replace(_nodes(labelled)[field], nullable=True), label
+        path = f'{label}[]' if label in LIST_LABELS.get(source, {}) else label
+        assert nodes[path] == dataclasses.replace(_nodes(labelled)[field], nullable=True), label
     assert dataset_spec(model).primary_key == ('id',)
     model.model_validate(model.example)
 
@@ -138,7 +146,9 @@ def test_a_view_is_sorted_by_disease_target_and_score_with_low_cardinality_ids_a
     serving = BY_NAME[f'evidence_{source}_view'].clickhouse
     assert serving is not None
     assert (serving.engine, serving.order_by) == ('mergetree', ('diseaseId', 'targetId', 'score'))
-    assert serving.low_cardinality == {'diseaseId', 'targetId', *_labels(source)}
+    lists = LIST_LABELS.get(source, {})
+    labels = {f'{c}[]' if c in lists else c for c in _labels(source)}
+    assert serving.low_cardinality == {'diseaseId', 'targetId', *labels}
     output = EVIDENCE[f'evidence_{source}']
     assert all(not _nodes(output)[key].nullable for key in serving.order_by)
 

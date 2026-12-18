@@ -8,28 +8,16 @@
     e.targetId AS targetId,
     ifNull(e.targetApprovedSymbol, '') AS targetApprovedSymbol,
     e.biomarkerName AS biomarkerName,
+    -- one label per element, in order; resized so a short list cannot fail the query
     arrayMap(
-      v -> (
-        v.id,
-        v.name,
-        v.functionalConsequenceId,
-        nullIf(
-          dictGet(
-            'sequence_ontology',
-            'label',
-            ifNull(v.functionalConsequenceId, '')
-          ),
-          ''
-        )
-      ),
-      e.biomarkers.geneticVariation
+      (v, label) -> (v.id, v.name, v.functionalConsequenceId, label),
+      e.biomarkers.geneticVariation,
+      arrayResize(e.geneticVariationConsequenceLabels, length(e.biomarkers.geneticVariation))
     ) AS biomarkerGeneticVariations,
-    -- GO labels come from key lookups on gene_ontology, one per element. The data holds at most
-    -- two terms per evidence; a third would get no label.
     arrayMap(
-      (g, i) -> (g.name, g.id, nullIf([go1.label, go2.label][i], '')),
+      (g, label) -> (g.name, g.id, label),
       e.biomarkers.geneExpression,
-      arrayEnumerate(e.biomarkers.geneExpression)
+      arrayResize(e.geneExpressionLabels, length(e.biomarkers.geneExpression))
     ) AS biomarkerGeneExpressions,
     e.drugId AS drugId,
     e.drugName AS drugName,
@@ -40,10 +28,5 @@
     e.confidence AS confidence,
     e.literature AS literature,
     e.urls AS urls
-  FROM
-    evidence_cancer_biomarkers_view AS e
-    LEFT JOIN go_view AS go1
-      ON go1.id = ifNull(e.biomarkers.geneExpression[1].id, '')
-    LEFT JOIN go_view AS go2
-      ON go2.id = ifNull(e.biomarkers.geneExpression[2].id, '')
+  FROM evidence_cancer_biomarkers_view AS e
 )

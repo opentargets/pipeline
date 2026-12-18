@@ -7,22 +7,17 @@
     e.diseaseFromSource AS diseaseFromSource,
     e.targetId AS targetId,
     ifNull(e.targetApprovedSymbol, '') AS targetApprovedSymbol,
+    -- one label per mutated sample, in order; resized so a short list cannot fail the query
     arrayMap(
-      m -> (
+      (m, label) -> (
         m.functionalConsequenceId,
-        nullIf(
-          dictGet(
-            'sequence_ontology',
-            'label',
-            ifNull(m.functionalConsequenceId, '')
-          ),
-          ''
-        ),
+        label,
         m.numberMutatedSamples,
         m.numberSamplesTested,
         m.numberSamplesWithMutationType
       ),
-      e.mutatedSamples
+      e.mutatedSamples,
+      arrayResize(e.mutatedSampleConsequenceLabels, length(e.mutatedSamples))
     ) AS mutatedSamples,
     e.resourceScore AS resourceScore,
     e.significantDriverMethods AS significantDriverMethods,

@@ -27,7 +27,7 @@ drug_mechanism_of_action_by_drug_view,,table mechanism_of_action is now drug_mec
 drug_view,,table drug is now drug_view
 drug_warning_by_drug_view,,table drug_warnings is now drug_warning_by_drug_view
 enhancer_to_gene_view,,table enhancer_to_gene is now enhancer_to_gene_view
-evidence_<source>_view,,"table evidence is now one table per source, evidence_<source>_view for each of the 23 evidence_<source> outputs (encore, ot_crispr and ot_crispr_validation for PPP only): choose the tables from the datasource ids; a table has only its source's columns, non-null where the source's are (the union made a column Nullable where another source lacked it); MergeTree on (diseaseId, targetId, score), with the rows' diseaseName and targetApprovedSymbol (LowCardinality, Nullable), drugName as well for cancer_biomarkers and clinical_precedence, and, for eva, eva_somatic and uniprot_variants, a by_variant projection on (variantId, score); no index tables"
+evidence_<source>_view,,"table evidence is now one table per source, evidence_<source>_view for each of the 23 evidence_<source> outputs (encore, ot_crispr and ot_crispr_validation for PPP only): choose the tables from the datasource ids; a table has only its source's columns, non-null where the source's are (the union made a column Nullable where another source lacked it); MergeTree on (diseaseId, targetId, score), with the rows' diseaseName and targetApprovedSymbol (LowCardinality, Nullable), drugName as well for cancer_biomarkers and clinical_precedence, and, for eva, eva_somatic and uniprot_variants, a by_variant projection on (variantId, score); the SO and drug response labels where the source has the ids (variantFunctionalConsequenceLabel; drugResponseDiseaseName and drugResponseGoLabel), and lists of labels for ids inside lists (mutatedSampleConsequenceLabels; geneticVariationConsequenceLabels and geneExpressionLabels), one per element in order; no index tables"
 go_view,,table gene_ontology is now go_view
 interaction_evidence_view,,table interaction_evidence_log is now interaction_evidence_view
 interaction_view,,table interaction is now interaction_view
@@ -36,7 +36,7 @@ literature_entity_lut_view,,table literature_entity_lut is now literature_entity
 literature_vector_view,,table ml_w2v is now literature_vector_view
 mouse_phenotype_by_target_view,,table mouse_phenotypes is now mouse_phenotype_by_target_view
 otar_view,,table otar_projects is now otar_view
-pharmacogenomics_view,,table pharmacogenomics is now pharmacogenomics_view
+pharmacogenomics_view,,"table pharmacogenomics is now pharmacogenomics_view, with each row's variantFunctionalConsequenceLabel"
 pharmacovigilance_by_drug_view,,table pharmacovigilance is now pharmacovigilance_by_drug_view
 so_view,,table sequence_ontology_source is now so_view
 study_credible_set_view,,table study_credible_sets is now study_credible_set_view
@@ -48,7 +48,7 @@ target_prioritisation_view,,table target_prioritisation is now target_prioritisa
 target_view,,table targets is now target_view
 transcript_view,,table transcript is now transcript_view
 variant_credible_set_view,,table variant_credible_sets is now variant_credible_set_view
-variant_view,,table variants is now variant_view
+variant_view,,"table variants is now variant_view, with each row's mostSevereConsequenceLabel and transcriptConsequenceLabels (per transcript consequence, the label of each of its variantFunctionalConsequenceIds)"
 biosample_view,,dictionary biosample_names reads table biosample_view (was biosample)
 disease_view,,dictionary disease_names reads table disease_view (was disease)
 so_view,,dictionary sequence_ontology reads table so_view (was sequence_ontology_source)

@@ -901,6 +901,7 @@ steps:
         target: output/target
         drug_molecule: output/drug_molecule
         go: output/go
+        so: output/so
       destination: view/evidence_cancer_biomarkers_view
       requires:
         - transform evidence.cancer_biomarkers
@@ -1108,6 +1109,7 @@ steps:
         output: output/evidence_intogen
         disease: output/disease
         target: output/target
+        so: output/so
       destination: view/evidence_intogen_view
       requires:
         - transform evidence.intogen
@@ -1830,6 +1832,7 @@ steps:
         output: output/evidence_cancer_gene_census
         disease: output/disease
         target: output/target
+        so: output/so
       destination: view/evidence_cancer_gene_census_view
       requires:
         - transform evidence.cosmic

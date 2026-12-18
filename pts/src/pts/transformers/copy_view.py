@@ -74,10 +74,38 @@ def label_frames(model: type[DatasetModel], sources: dict[str, str]) -> dict[str
 
 
 def join_labels(frame: pl.LazyFrame, labels: dict[str, tuple[str, pl.LazyFrame]]) -> pl.LazyFrame:
-    """`frame` with each label column left-joined on its key, in order; null where the key has no label row."""
-    for key, label in labels.values():
-        frame = frame.join(label, on=key, how='left', maintain_order='left')
+    """`frame` with each label column, in order; null where the key has no label row.
+
+    A top-level key is left-joined on. A key inside lists (`a[]/b`, `a/b[]`) is looked up value by value in the
+    label frame, collected, and gives a list per list on the way, `[]` where a list is null.
+    """
+    for column, (key, label) in labels.items():
+        if '[]' not in key:
+            frame = frame.join(label, on=key, how='left', maintain_order='left')
+            continue
+        table = label.collect()
+        frame = frame.with_columns(_label_lookup(key.split('/'), None, table[key], table[column]).alias(column))
     return frame
+
+
+def _label_lookup(steps: list[str], value: pl.Expr | None, ids: pl.Series, labels: pl.Series) -> pl.Expr:
+    """The labels of the key at `steps`, from `value` (a struct, or the frame's columns when None)."""
+    step, *rest = steps
+    name = step.removesuffix('[]')
+    inner = pl.col(name) if value is None else value.struct.field(name)
+    if not step.endswith('[]'):
+        if rest:
+            return _label_lookup(rest, inner, ids, labels)
+        return inner.replace_strict(ids, labels, default=None, return_dtype=labels.dtype)
+    element = (
+        _label_lookup(rest, pl.element(), ids, labels)
+        if rest
+        else pl.element().replace_strict(ids, labels, default=None, return_dtype=labels.dtype)
+    )
+    dtype: pl.DataType = labels.dtype
+    for _ in range(sum(s.endswith('[]') for s in steps)):
+        dtype = pl.List(dtype)
+    return inner.list.eval(element).fill_null(pl.lit([], dtype=dtype))
 
 
 def copy_view(

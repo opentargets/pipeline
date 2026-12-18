@@ -7,22 +7,17 @@
     e.targetId AS targetId,
     ifNull(e.targetApprovedSymbol, '') AS targetApprovedSymbol,
     -- One entry per mutation type, with the Sequence Ontology label of the consequence.
+    -- one label per mutated sample, in order; resized so a short list cannot fail the query
     arrayMap(
-      m -> (
+      (m, label) -> (
         m.functionalConsequenceId,
-        nullIf(
-          dictGet(
-            'sequence_ontology',
-            'label',
-            ifNull(m.functionalConsequenceId, '')
-          ),
-          ''
-        ),
+        label,
         m.numberMutatedSamples,
         m.numberSamplesTested,
         m.numberSamplesWithMutationType
       ),
-      e.mutatedSamples
+      e.mutatedSamples,
+      arrayResize(e.mutatedSampleConsequenceLabels, length(e.mutatedSamples))
     ) AS mutatedSamples,
     -- Mutated over total samples. Every mutation type of an evidence carries the same two
     -- totals, so the first one stands for the evidence. Unknown or empty totals give 0.
