@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+      - data-integration
     paths:
       - api/**
       - .github/workflows/api.yaml

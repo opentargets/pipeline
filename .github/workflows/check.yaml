@@ -8,6 +8,8 @@ on:
   pull_request:
     branches:
       - main
+      # changes that need a new pipeline run; removed when it merges into main
+      - data-integration
   workflow_call:
     inputs:
       packages:
