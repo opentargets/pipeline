@@ -12,7 +12,7 @@ SUSIE_FINEMAP = files('orchestration.assets').joinpath('susie_finemap.sh').read_
 @pytest.mark.parametrize(
     ('script', 'expected_line_count'),
     [
-        pytest.param(SUSIE_FINEMAP, 31, id='susie_finemap'),
+        pytest.param(SUSIE_FINEMAP, 30, id='susie_finemap'),
     ],
 )
 def test_remove_comments_line_count(script: str, expected_line_count: int) -> None:

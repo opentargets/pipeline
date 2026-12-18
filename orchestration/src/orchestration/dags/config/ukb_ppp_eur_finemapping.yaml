@@ -34,7 +34,8 @@ nodes:
         generator_options:
           collected_loci_path: '{root_path}/study_locus_lb_clumped'
           manifest_output_path: '{root_path}/finemapping_manifests/{date}/manifest.csv'
-          output_path: '{root_path}/credible_set_datasets/susie/{date}'
+          credible_set_path: '{root_path}/credible_set/susie/{date}'
+          credible_set_variant_path: '{root_path}/credible_set_variant/susie/{date}'
           log_path: '{root_path}/finemapping_logs/{date}'
 
   - id: finemapping_batch_job
