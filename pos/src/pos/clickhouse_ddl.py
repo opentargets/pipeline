@@ -206,20 +206,25 @@ def _table_sql(model: type[DatasetModel]) -> list[str]:
     """The statements that rebuild a view's table, named `dataset_name`, from its landing table.
 
     A RocksDB table is keyed on the model's `PrimaryKey` and filled in `ROCKSDB_BUCKETS` inserts by `cityHash64` of
-    the key. A MergeTree table's primary key is its sort key; it allows a nullable key when an `order_by` column is
-    nullable and is optimised after the insert. The statements drop the table first, so a re-run leaves one copy of
-    the rows.
+    the key. A MergeTree table's primary key is its sort key; it allows a nullable key when an `order_by` or projection
+    column is nullable, gets its projections before the insert, which builds them, and is optimised after it. The
+    statements drop the table first, so a re-run leaves one copy of the rows.
     """
     serving, table, cols = _serving(model), model.dataset_name, columns(model)
     if serving.engine == 'rocksdb':
         engine = f'EmbeddedRocksDB() PRIMARY KEY {_name(_rocksdb_key(model))}'
     else:
         engine = f'MergeTree() ORDER BY ({_names(serving.order_by)})'
-        if any(t.nullable for name, t in cols if name in serving.order_by):
+        keys = {*serving.order_by, *(c for _, order_by in serving.projections for c in order_by)}
+        if any(t.nullable for name, t in cols if name in keys):
             engine += ' SETTINGS allow_nullable_key = 1'
     select = _names([name for name, _ in cols])
     insert = f'INSERT INTO {_name(table)} SELECT {select} FROM {_name(_landing_table(model))}'  # noqa: S608 quoted identifiers
     statements = [f'DROP TABLE IF EXISTS {_name(table)} SYNC', _create_table(table, cols, engine, replace=True)]
+    statements += [
+        f'ALTER TABLE {_name(table)} ADD PROJECTION {_name(name)} (SELECT * ORDER BY ({_names(order_by)}))'
+        for name, order_by in serving.projections
+    ]
     if serving.engine == 'rocksdb':
         key = _name(_rocksdb_key(model))
         statements += [f'{insert} WHERE cityHash64({key}) % {ROCKSDB_BUCKETS} = {i}' for i in range(ROCKSDB_BUCKETS)]

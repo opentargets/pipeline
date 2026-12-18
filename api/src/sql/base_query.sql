@@ -2,17 +2,12 @@ WITH
     ? AS q_offset,
     ? AS q_limit,
     CAST(? AS UInt64) AS query_id,
-    filtered AS
+    (SELECT count() FROM {{table}} WHERE {{where}}) AS total,
+    paged AS
     (
         SELECT *
         FROM {{table}}
         WHERE {{where}}
-    ),
-    (SELECT count() FROM filtered) AS total,
-    paged AS
-    (
-        SELECT *
-        FROM filtered
         ORDER BY {{order_by}}
         LIMIT q_limit OFFSET q_offset
     )

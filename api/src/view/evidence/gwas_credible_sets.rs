@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{credible_set::FineMappingMethod, variant::Chromosome},
@@ -22,8 +22,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, column_subset, columns},
     },
 };
-
-const SOURCE: Source = source!("gwas_credible_sets");
 
 // ---- model ----
 
@@ -91,6 +89,8 @@ impl Table for EvidenceGwasCredibleSets {
 
 columns!(EvidenceGwasCredibleSetsCol {
     Id                     => "id"                     : Str,
+    DiseaseId => "diseaseId" : Str,
+    TargetId => "targetId" : Str,
     Score                  => "score"                  : F64,
     DiseaseName            => "diseaseName"            : Str,
     CredibleSetId          => "credibleSetId"          : Str,
@@ -141,10 +141,10 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> Result<PageSpec<EvidenceGwasCredibleSets>> {
-        let mut filters = vec![
-            self.scope
-                .candidate_filter(EvidenceGwasCredibleSetsCol::Id, &SOURCE)?,
-        ];
+        let mut filters = self.scope.index_filters(
+            EvidenceGwasCredibleSetsCol::DiseaseId,
+            EvidenceGwasCredibleSetsCol::TargetId,
+        )?;
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

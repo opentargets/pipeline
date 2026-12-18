@@ -16,7 +16,7 @@ use clickhouse::Row;
 use derive_more::From;
 use serde::Deserialize;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::EvidenceTextMiningSentence,
@@ -26,8 +26,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, columns},
     },
 };
-
-const SOURCE: Source = source!("europepmc");
 
 // ---- model ----
 
@@ -64,14 +62,11 @@ pub struct EvidenceEuropePmc {
 
 impl Table for EvidenceEuropePmc {
     type Col = EvidenceEuropePmcCol;
-    const NAME: &'static str = SOURCE.index;
+    const NAME: &'static str = include_str!("../../sql/evidence/europe_pmc.sql");
     const TIE_BREAKER: &'static str = "id";
-    const ROW_SOURCE: Option<&'static str> =
-        Some(include_str!("../../sql/evidence/europe_pmc.sql"));
 }
 
-// Columns of `evidence_europepmc_by_disease_and_target_view`; the sort one is in the row source
-// too.
+// The columns filtered and sorted on.
 columns!(EvidenceEuropePmcCol {
     Id           => "id"           : Str,
     Score        => "score"        : F64,

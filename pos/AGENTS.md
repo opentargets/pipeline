@@ -85,8 +85,8 @@ only finds the files and connects.
 
 **Served views** are declared on their models, and every ClickHouse table is one. A view model with
 `clickhouse = Serving(...)` (`ot_datamodels.serving`) is one served table named after its `dataset_name`, built
-from the whole view: `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by`,
-the dictionaries built from the table (`ClickHouseDictionary`, which reads the view's own table) and
+from the whole view: `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by` and
+`projections`, the dictionaries built from the table (`ClickHouseDictionary`, which reads the view's own table) and
 `low_cardinality`, the string primitives served as `LowCardinality(String)` by `spec.walk` path (`columns()` fails
 on a path that is not a string primitive of the view). pos parses no type string: a primitive's landing type is
 its dtype's (a `Float32` is served as `Float32`, a polars Enum as `Enum8`), LowCardinality where declared; an
@@ -96,26 +96,28 @@ Everything else is derived (`pos.clickhouse_ddl`, `served_views()`): the input f
 landing table `<dataset_name>_log`, the RocksDB key (the model's one `PrimaryKey`) and the products (the model's).
 Every view model has a `Serving` (datamodels `tests/test_serving.py`); an output model with `clickhouse` set
 fails `served_views()`. A table cut from another (rows filtered, columns chosen) is a view pts writes, with
-`copy_view` and `drop_nulls` (the evidence index views, the clinical splits); pos never filters. Evidence is one
-table per source (`evidence_<source>_view` and its index views, `datamodels` `views/evidence_views.py`): nothing
-builds a union, and the API chooses tables from the datasource ids.
+`copy_view` and `drop_nulls` (the clinical splits); pos never filters. Evidence is one table per source,
+`evidence_<source>_view` (`datamodels` `views/evidence_views.py`, written by pts `evidence_view` with the disease
+name and target symbol of each row), MergeTree on `(diseaseId, targetId, score)`: nothing builds a union, and the
+API chooses tables from the datasource ids.
 
 A load drops and creates the landing table, inserts the parquet files (on an error it truncates and inserts
 them all once more), checks a RocksDB key is unique in the landing table, builds the table (`allow_nullable_key`
-when an `order_by` column is nullable, `OPTIMIZE FINAL` on a MergeTree) and its dictionaries, then drops the
+when an `order_by` or projection column is nullable, the projections added before the insert, `OPTIMIZE FINAL` on
+a MergeTree) and its dictionaries, then drops the
 landing table. A view with no parquet fails its load, and so does a parquet without one of the view's columns
 (`INSERT_SETTINGS` sets `input_format_parquet_allow_missing_columns` to 0; ClickHouse's default 1 would load it as
 the type's default). pts writes every column: each `view/` writer validates against its model (`@writes`, or
-`copy_view`'s `validate`), and no view model has an optional column. `load_view` raises `ClickhouseLoadError` naming the view, the
+`copy_view`'s and `evidence_view`'s `validate`), and no view model has an optional column. `load_view` raises `ClickhouseLoadError` naming the view, the
 file and the generated landing table when the retry fails too.
 
 **Load order** (`config/config.yaml`): `clickhouse_load_views load served views` appends one `clickhouse_load
 clickhouse load <dataset_name>` per served view whose model lists the run's product, so a PPP-only view
 (`association_timeseries_view`, `otar_view`, the `encore`, `ot_crispr` and `ot_crispr_validation` evidence views)
 loads for PPP alone (`test_the_served_views_each_product_loads` pins both lists). No load is written by hand.
-Platform loads 83 served views and PPP 91 (`test_every_clickhouse_load_builds_with_the_product`). A RocksDB table
+Platform loads 60 served views and PPP 65 (`test_every_clickhouse_load_builds_with_the_product`). A RocksDB table
 is filled in `ROCKSDB_BUCKETS` (16) inserts, one per `cityHash64(key) % 16` bucket: a single insert of
-colocalisation or europepmc needs more than 55 GiB, and 16 buckets bound the largest to about 31 GiB. Every landing table is dropped after its load
+colocalisation needs more than 55 GiB, and 16 buckets bound the largest to about 31 GiB. Every landing table is dropped after its load
 (`test_serving_sql`).
 
 Print the generated DDL:

@@ -358,9 +358,8 @@ def test_served_views_follow_the_product():
     assert set(served_views()) - set(served_views('platform')) == {
         'association_timeseries_view',
         'otar_view',
-        *(f'evidence_{s}_{kind}view' for s in ('encore', 'ot_crispr', 'ot_crispr_validation')
-          for kind in ('', 'by_disease_and_target_')),
-    }  # fmt: skip
+        *(f'evidence_{s}_view' for s in ('encore', 'ot_crispr', 'ot_crispr_validation')),
+    }
     assert set(served_views('ppp')) == set(served_views())
 
 
@@ -749,6 +748,19 @@ def test_mergetree_nullable_order_by_allows_nullable_key_and_is_optimised():
         ),
         'INSERT INTO `ordered_view` SELECT `id`, `target`, `score` FROM `ordered_view_log`',
         'OPTIMIZE TABLE `ordered_view` FINAL',
+    )
+
+
+def test_a_projection_is_added_before_the_insert_and_its_nullable_key_allowed(monkeypatch):
+    serving = Serving(engine='mergetree', order_by=('score', 'id'), projections=(('by_target', ('target', 'score')),))
+    monkeypatch.setattr(Ordered, 'clickhouse', serving)
+    assert load_sql(Ordered).build[1:4] == (
+        (
+            'CREATE TABLE `ordered_view` (`id` String, `target` Nullable(String), `score` Float64) '
+            'ENGINE = MergeTree() ORDER BY (`score`, `id`) SETTINGS allow_nullable_key = 1'
+        ),
+        'ALTER TABLE `ordered_view` ADD PROJECTION `by_target` (SELECT * ORDER BY (`target`, `score`))',
+        'INSERT INTO `ordered_view` SELECT `id`, `target`, `score` FROM `ordered_view_log`',
     )
 
 

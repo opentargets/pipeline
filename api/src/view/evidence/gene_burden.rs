@@ -9,7 +9,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::{DirectionOnTarget, DirectionOnTrait},
@@ -19,8 +19,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, column_subset, columns},
     },
 };
-
-const SOURCE: Source = source!("gene_burden");
 
 // ---- model ----
 
@@ -105,6 +103,8 @@ impl Table for EvidenceGeneBurden {
 
 columns!(EvidenceGeneBurdenCol {
     Id                               => "id"                               : Str,
+    DiseaseId => "diseaseId" : Str,
+    TargetId => "targetId" : Str,
     Score                            => "score"                            : F64,
     DiseaseName                      => "diseaseName"                      : Str,
     DiseaseFromSource                => "diseaseFromSource"                : Str,
@@ -153,10 +153,10 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> Result<PageSpec<EvidenceGeneBurden>> {
-        let mut filters = vec![
-            self.scope
-                .candidate_filter(EvidenceGeneBurdenCol::Id, &SOURCE)?,
-        ];
+        let mut filters = self.scope.index_filters(
+            EvidenceGeneBurdenCol::DiseaseId,
+            EvidenceGeneBurdenCol::TargetId,
+        )?;
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

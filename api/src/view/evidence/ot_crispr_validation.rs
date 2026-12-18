@@ -12,7 +12,7 @@ use derive_more::From;
 use serde::Deserialize;
 use strum::EnumIter;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::evidence::{Assay, DiseaseCellLine, NameDescription},
@@ -22,8 +22,6 @@ use crate::{
         sql::{Column, OrderBy, PageSpec, Table, ValueKind, build, column_subset, columns},
     },
 };
-
-const SOURCE: Source = source!("ot_crispr_validation");
 
 // ---- model ----
 
@@ -76,6 +74,8 @@ impl Table for EvidenceOtCrisprValidation {
 
 columns!(EvidenceOtCrisprValidationCol {
     Id                => "id"                                              : Str,
+    DiseaseId => "diseaseId" : Str,
+    TargetId => "targetId" : Str,
     Score             => "score"                                           : F64,
     // Hits first when descending; unknown sorts as not a hit.
     PrimaryProjectHit => "toUInt64(ifNull(primaryProjectHit, false))"      : U64,
@@ -118,10 +118,10 @@ impl QueryParams {
     }
 
     fn to_spec(&self) -> Result<PageSpec<EvidenceOtCrisprValidation>> {
-        let mut filters = vec![
-            self.scope
-                .candidate_filter(EvidenceOtCrisprValidationCol::Id, &SOURCE)?,
-        ];
+        let mut filters = self.scope.index_filters(
+            EvidenceOtCrisprValidationCol::DiseaseId,
+            EvidenceOtCrisprValidationCol::TargetId,
+        )?;
         filters.extend(self.search.as_ref().map(Search::to_filter).transpose()?);
         Ok(PageSpec {
             filters,

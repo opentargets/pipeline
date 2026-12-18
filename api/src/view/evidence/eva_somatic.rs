@@ -15,7 +15,7 @@ use clickhouse::Row;
 use derive_more::From;
 use serde::Deserialize;
 
-use super::{EvidenceScope, Source, source};
+use super::EvidenceScope;
 use crate::{
     datasource::clickhouse::ClickHouse,
     entity::{
@@ -29,16 +29,17 @@ use crate::{
     },
 };
 
-const SOURCE: Source = source!("eva_somatic");
-/// The rows, with their joined columns. Also read by [`super::by_variant`].
+/// The rows, without the variant's columns. Also read by [`super::by_variant`].
 pub(super) const ROW_SQL: &str = include_str!("../../sql/evidence/eva_somatic.sql");
+/// The page's rows with the variant's columns. Also read by [`super::by_variant`].
+pub(super) const PAGE_SQL: &str = include_str!("../../sql/evidence/eva_somatic_page.sql");
 
 // ---- model ----
 
 /// A `ClinVar` somatic evidence, as shown in the evidence page's `ClinVar` (somatic) table.
 ///
 /// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/eva.sql`, which this view shares with [`super::eva`]. Update both together.
+/// `src/sql/evidence/eva_somatic_page.sql`. Update both together.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceEvaSomatic {
@@ -94,13 +95,12 @@ pub struct EvidenceEvaSomatic {
 
 impl Table for EvidenceEvaSomatic {
     type Col = EvidenceEvaSomaticCol;
-    const NAME: &'static str = SOURCE.index;
+    const NAME: &'static str = ROW_SQL;
     const TIE_BREAKER: &'static str = "id";
-    const ROW_SOURCE: Option<&'static str> = Some(ROW_SQL);
+    const PAGE_JOIN: Option<&'static str> = Some(PAGE_SQL);
 }
 
-// Columns of `evidence_eva_somatic_by_disease_and_target_view`; the sort one is in the row source
-// too.
+// The columns filtered and sorted on.
 columns!(EvidenceEvaSomaticCol {
     Id           => "id"           : Str,
     Score        => "score"        : F64,
