@@ -14,6 +14,7 @@
 from ot_datamodels.base import (
     Bioregistry,
     DatasetModel,
+    Label,
     Note,
     PolarsDtype,
     PrimaryKey,
@@ -32,6 +33,7 @@ __all__ = [
     'ClickHouseDictionary',
     'DatasetModel',
     'Indexed',
+    'Label',
     'Note',
     'PolarsDtype',
     'PrimaryKey',

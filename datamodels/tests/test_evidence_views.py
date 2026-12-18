@@ -7,6 +7,7 @@ import pytest
 from ot_datamodels import DatasetModel
 from ot_datamodels.discovery import VIEWS_PACKAGE, discover_datasets
 from ot_datamodels.outputs.disease import Disease
+from ot_datamodels.outputs.drug_molecule import DrugMolecule
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.spec import dataset_spec, walk
 from ot_datamodels.views import evidence_views
@@ -19,25 +20,28 @@ OUTPUTS = discover_datasets()
 EVIDENCE = {name: model for name, model in OUTPUTS.items() if name.startswith('evidence_')}
 BY_NAME = {m.dataset_name: m for m in EVIDENCE_VIEWS}
 
-#: the clinical splits: view -> (output, columns, the column its rows are non-null in, sort key)
+#: the clinical splits: view -> (output, its columns, the column its rows are non-null in, sort key, the labels)
 SPLITS = {
     'clinical_indication_by_drug_view': (
         'clinical_indication',
         ['id', 'drugId', 'diseaseId', 'maxClinicalStage', 'clinicalReportIds'],
         'drugId',
         ('drugId', 'id'),
+        ['drugName', 'diseaseName'],
     ),
     'clinical_indication_by_disease_view': (
         'clinical_indication',
         ['id', 'drugId', 'diseaseId', 'maxClinicalStage', 'clinicalReportIds'],
         'diseaseId',
         ('diseaseId', 'id'),
+        ['drugName', 'diseaseName'],
     ),
     'clinical_target_by_target_view': (
         'clinical_target',
         ['id', 'drugId', 'targetId', 'diseases', 'maxClinicalStage', 'clinicalReportIds'],
         'targetId',
         ('targetId', 'id'),
+        ['drugName'],
     ),
 }
 SPLIT_VIEWS: dict[str, type[DatasetModel]] = {
@@ -57,6 +61,13 @@ PPP_ONLY = ('encore', 'ot_crispr', 'ot_crispr_validation')
 
 #: the labels after every view's output columns: column -> (output, field)
 LABELS = {'diseaseName': (Disease, 'name'), 'targetApprovedSymbol': (Target, 'approvedSymbol')}
+#: the sources with a drug, labelled after LABELS
+DRUG_SOURCES = ('cancer_biomarkers', 'clinical_precedence')
+DRUG_LABELS = {'drugName': (DrugMolecule, 'name')}
+
+
+def _labels(source: str) -> dict:
+    return LABELS | (DRUG_LABELS if source in DRUG_SOURCES else {})
 
 
 def _columns(model: type[DatasetModel]) -> list[str]:
@@ -98,10 +109,12 @@ def test_the_ppp_only_views():
 def test_a_view_is_its_output_then_the_labels(source):
     model, output = BY_NAME[f'evidence_{source}_view'], EVIDENCE[f'evidence_{source}']
     assert issubclass(model, output)
-    assert _columns(model) == _columns(output) + list(LABELS)
+    labels = _labels(source)
+    assert _columns(model) == _columns(output) + list(labels)
+    assert ('drugId' in output.model_fields) == (source in DRUG_SOURCES)
     nodes, source_nodes = _nodes(model), _nodes(output)
-    assert {path: node for path, node in nodes.items() if path not in LABELS} == source_nodes
-    for label, (labelled, field) in LABELS.items():
+    assert {path: node for path, node in nodes.items() if path not in labels} == source_nodes
+    for label, (labelled, field) in labels.items():
         assert nodes[label] == dataclasses.replace(_nodes(labelled)[field], nullable=True), label
     assert dataset_spec(model).primary_key == ('id',)
     model.model_validate(model.example)
@@ -112,7 +125,7 @@ def test_a_view_is_sorted_by_disease_target_and_score_with_low_cardinality_ids_a
     serving = BY_NAME[f'evidence_{source}_view'].clickhouse
     assert serving is not None
     assert (serving.engine, serving.order_by) == ('mergetree', ('diseaseId', 'targetId', 'score'))
-    assert serving.low_cardinality == {'diseaseId', 'targetId', *LABELS}
+    assert serving.low_cardinality == {'diseaseId', 'targetId', *_labels(source)}
     output = EVIDENCE[f'evidence_{source}']
     assert all(not _nodes(output)[key].nullable for key in serving.order_by)
 
@@ -128,17 +141,20 @@ def test_a_view_with_a_variant_has_a_by_variant_projection(source):
 
 @pytest.mark.parametrize('name', sorted(SPLITS))
 def test_a_clinical_split_is_its_columns_with_a_non_null_key(name):
-    output_name, columns, key, order_by = SPLITS[name]
+    output_name, columns, key, order_by, labels = SPLITS[name]
     model, output = SPLIT_VIEWS[name], OUTPUTS[output_name]
     assert model.dataset_name == name
-    assert _columns(model) == columns
+    assert _columns(model) == columns + labels
+    assert list(model.labels) == labels
     nodes, source = _nodes(model), _nodes(output)
-    assert {p: n for p, n in nodes.items() if p != key} == {p: source[p] for p in nodes if p != key}
+    assert {p: n for p, n in nodes.items() if p not in (key, *labels)} == {
+        p: source[p] for p in nodes if p not in (key, *labels)
+    }
     assert nodes[key] == dataclasses.replace(source[key], nullable=False)
     assert dataset_spec(model).primary_key == ('id',)
     assert model.products == output.products
     serving = model.clickhouse
     assert serving is not None
     assert (serving.engine, serving.order_by) == ('mergetree', order_by)
-    assert serving.low_cardinality == {c for c in ('drugId', 'diseaseId', 'targetId') if c in nodes}
+    assert serving.low_cardinality == {c for c in ('drugId', 'diseaseId', 'targetId') if c in nodes} | set(labels)
     model.model_validate(model.example)

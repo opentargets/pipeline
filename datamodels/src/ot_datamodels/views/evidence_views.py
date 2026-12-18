@@ -1,7 +1,8 @@
-"""The evidence views, one per source, generated from the `evidence_*` outputs (pts `evidence_view`).
+"""The evidence views, one per source, generated from the `evidence_*` outputs (pts `copy_view`).
 
 For each output `evidence_<source>`, `evidence_<source>_view` is the whole output (a subclass of it) followed by
-`LABELS`, the disease name and target symbol of each row, MergeTree on `(diseaseId, targetId, score)`. An output with
+its `labels`: `LABELS`, the disease name and target symbol of each row, then `DRUG_LABELS` for an output with a
+`drugId` column. MergeTree on `(diseaseId, targetId, score)`. An output with
 a `variantId` column also has the projection `by_variant`, its rows by `(variantId, score)`.
 
 A query filtering, sorting and paging on the sort key reads the other columns for the page's rows only, so one
@@ -13,19 +14,22 @@ class is bound to a module global of its own name, which discovery finds; the cl
 from collections.abc import Mapping
 from typing import Any
 
-from ot_datamodels.base import DatasetModel
+from ot_datamodels.base import DatasetModel, Label
 from ot_datamodels.derive import from_output
 from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.outputs.disease import Disease
+from ot_datamodels.outputs.drug_molecule import DrugMolecule
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.serving import Serving
 
-#: the label columns, after the output's: column -> (the output, its field, the evidence column it labels); null when
-#: the label's output has no row for the id
-LABELS: Mapping[str, tuple[type[DatasetModel], str, str]] = {
-    'diseaseName': (Disease, 'name', 'diseaseId'),
-    'targetApprovedSymbol': (Target, 'approvedSymbol', 'targetId'),
+#: the labels of every evidence view
+LABELS: Mapping[str, Label] = {
+    'diseaseName': Label(Disease, 'name', 'diseaseId'),
+    'targetApprovedSymbol': Label(Target, 'approvedSymbol', 'targetId'),
 }
+
+#: the labels of an output with a `drugId` column, after `LABELS`
+DRUG_LABELS: Mapping[str, Label] = {'drugName': Label(DrugMolecule, 'name', 'drugId')}
 
 #: the sort order of every evidence view
 ORDER_BY = ('diseaseId', 'targetId', 'score')
@@ -33,8 +37,8 @@ ORDER_BY = ('diseaseId', 'targetId', 'score')
 #: the projection of an output with a `variantId` column
 BY_VARIANT = ('by_variant', ('variantId', 'score'))
 
-#: the strings served as LowCardinality: the ids and the labels
-LOW_CARDINALITY = frozenset({'diseaseId', 'targetId', *LABELS})
+#: the ids served as LowCardinality, with every label
+LOW_CARDINALITY_IDS = frozenset({'diseaseId', 'targetId'})
 
 
 def _class_name(dataset_name: str) -> str:
@@ -43,8 +47,9 @@ def _class_name(dataset_name: str) -> str:
 
 def _view(output: type[DatasetModel]) -> type[DatasetModel]:
     name = f'{output.dataset_name}_view'
+    labels = {**LABELS, **(DRUG_LABELS if 'drugId' in output.model_fields else {})}
     annotations: dict[str, Any] = {
-        label: from_output(model, field, nullable=True) for label, (model, field, _) in LABELS.items()
+        column: from_output(model, field, nullable=True) for column, (model, field, _) in labels.items()
     }
     projections = (BY_VARIANT,) if 'variantId' in output.model_fields else ()
     cls = type(output)(
@@ -57,9 +62,13 @@ def _view(output: type[DatasetModel]) -> type[DatasetModel]:
             'dataset_name': name,
             'dataset_title': f'{output.dataset_title} view',
             'dataset_description': output.dataset_description,
-            'example': output.example | {label: model.example[field] for label, (model, field, _) in LABELS.items()},
+            'example': output.example | {column: model.example[field] for column, (model, field, _) in labels.items()},
+            'labels': labels,
             'clickhouse': Serving(
-                engine='mergetree', order_by=ORDER_BY, projections=projections, low_cardinality=LOW_CARDINALITY
+                engine='mergetree',
+                order_by=ORDER_BY,
+                projections=projections,
+                low_cardinality=LOW_CARDINALITY_IDS | set(labels),
             ),
         },
     )

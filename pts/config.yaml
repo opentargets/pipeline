@@ -788,9 +788,9 @@ steps:
         evidence: output/evidence_crispr
 
     - name: transform evidence_crispr_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_crispr
+        output: output/evidence_crispr
         disease: output/disease
         target: output/target
       destination: view/evidence_crispr_view
@@ -831,9 +831,9 @@ steps:
         bipex_release: '2026-08-07'
 
     - name: transform evidence_gene_burden_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_gene_burden
+        output: output/evidence_gene_burden
         disease: output/disease
         target: output/target
       destination: view/evidence_gene_burden_view
@@ -863,11 +863,12 @@ steps:
           - OBSERVATIONAL_STUDY
 
     - name: transform evidence_clinical_precedence_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_clinical_precedence
+        output: output/evidence_clinical_precedence
         disease: output/disease
         target: output/target
+        drug_molecule: output/drug_molecule
       destination: view/evidence_clinical_precedence_view
       requires:
         - transform evidence.clinical_precedence
@@ -891,11 +892,12 @@ steps:
         evidence: output/evidence_cancer_biomarkers
 
     - name: transform evidence_cancer_biomarkers_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_cancer_biomarkers
+        output: output/evidence_cancer_biomarkers
         disease: output/disease
         target: output/target
+        drug_molecule: output/drug_molecule
       destination: view/evidence_cancer_biomarkers_view
       requires:
         - transform evidence.cancer_biomarkers
@@ -918,9 +920,9 @@ steps:
         evidence: output/evidence_orphanet
 
     - name: transform evidence_orphanet_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_orphanet
+        output: output/evidence_orphanet
         disease: output/disease
         target: output/target
       destination: view/evidence_orphanet_view
@@ -944,9 +946,9 @@ steps:
         evidence: output/evidence_clingen
 
     - name: transform evidence_clingen_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_clingen
+        output: output/evidence_clingen
         disease: output/disease
         target: output/target
       destination: view/evidence_clingen_view
@@ -981,9 +983,9 @@ steps:
         score_cutoff: 41
 
     - name: transform evidence_impc_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_impc
+        output: output/evidence_impc
         disease: output/disease
         target: output/target
       destination: view/evidence_impc_view
@@ -1009,9 +1011,9 @@ steps:
         evidence: output/evidence_genomics_england
 
     - name: transform evidence_genomics_england_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_genomics_england
+        output: output/evidence_genomics_england
         disease: output/disease
         target: output/target
       destination: view/evidence_genomics_england_view
@@ -1036,9 +1038,9 @@ steps:
         evidence: output/evidence_crispr_screen
 
     - name: transform evidence_crispr_screen_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_crispr_screen
+        output: output/evidence_crispr_screen
         disease: output/disease
         target: output/target
       destination: view/evidence_crispr_screen_view
@@ -1069,9 +1071,9 @@ steps:
         evidence: output/evidence_gene2phenotype
 
     - name: transform evidence_gene2phenotype_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_gene2phenotype
+        output: output/evidence_gene2phenotype
         disease: output/disease
         target: output/target
       destination: view/evidence_gene2phenotype_view
@@ -1096,9 +1098,9 @@ steps:
         evidence: output/evidence_intogen
 
     - name: transform evidence_intogen_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_intogen
+        output: output/evidence_intogen
         disease: output/disease
         target: output/target
       destination: view/evidence_intogen_view
@@ -1121,9 +1123,9 @@ steps:
         evidence: output/evidence_ot_crispr
 
     - name: transform evidence_ot_crispr_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_ot_crispr
+        output: output/evidence_ot_crispr
         disease: output/disease
         target: output/target
       destination: view/evidence_ot_crispr_view
@@ -1452,7 +1454,10 @@ steps:
 
     - name: transform clinical_indication_by_drug_view
       transformer: copy_view
-      source: output/clinical_indication
+      source:
+        output: output/clinical_indication
+        drug_molecule: output/drug_molecule
+        disease: output/disease
       destination: view/clinical_indication_by_drug_view
       requires:
         - transform clinical_indication
@@ -1461,7 +1466,10 @@ steps:
 
     - name: transform clinical_indication_by_disease_view
       transformer: copy_view
-      source: output/clinical_indication
+      source:
+        output: output/clinical_indication
+        drug_molecule: output/drug_molecule
+        disease: output/disease
       destination: view/clinical_indication_by_disease_view
       requires:
         - transform clinical_indication
@@ -1487,7 +1495,9 @@ steps:
 
     - name: transform clinical_target_by_target_view
       transformer: copy_view
-      source: output/clinical_target
+      source:
+        output: output/clinical_target
+        drug_molecule: output/drug_molecule
       destination: view/clinical_target_by_target_view
       requires:
         - transform clinical_target
@@ -1654,9 +1664,9 @@ steps:
         evidence: output/evidence_expression_atlas
 
     - name: transform evidence_expression_atlas_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_expression_atlas
+        output: output/evidence_expression_atlas
         disease: output/disease
         target: output/target
       destination: view/evidence_expression_atlas_view
@@ -1676,9 +1686,9 @@ steps:
         evidence: output/evidence_eva
 
     - name: transform evidence_eva_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_eva
+        output: output/evidence_eva
         disease: output/disease
         target: output/target
       destination: view/evidence_eva_view
@@ -1698,9 +1708,9 @@ steps:
         evidence: output/evidence_eva_somatic
 
     - name: transform evidence_eva_somatic_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_eva_somatic
+        output: output/evidence_eva_somatic
         disease: output/disease
         target: output/target
       destination: view/evidence_eva_somatic_view
@@ -1720,9 +1730,9 @@ steps:
         evidence: output/evidence_uniprot_variants
 
     - name: transform evidence_uniprot_variants_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_uniprot_variants
+        output: output/evidence_uniprot_variants
         disease: output/disease
         target: output/target
       destination: view/evidence_uniprot_variants_view
@@ -1742,9 +1752,9 @@ steps:
         evidence: output/evidence_uniprot_literature
 
     - name: transform evidence_uniprot_literature_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_uniprot_literature
+        output: output/evidence_uniprot_literature
         disease: output/disease
         target: output/target
       destination: view/evidence_uniprot_literature_view
@@ -1764,9 +1774,9 @@ steps:
         evidence: output/evidence_reactome
 
     - name: transform evidence_reactome_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_reactome
+        output: output/evidence_reactome
         disease: output/disease
         target: output/target
       destination: view/evidence_reactome_view
@@ -1786,9 +1796,9 @@ steps:
         evidence: output/evidence_europepmc
 
     - name: transform evidence_europepmc_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_europepmc
+        output: output/evidence_europepmc
         disease: output/disease
         target: output/target
       destination: view/evidence_europepmc_view
@@ -1808,9 +1818,9 @@ steps:
         evidence: output/evidence_cancer_gene_census
 
     - name: transform evidence_cancer_gene_census_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_cancer_gene_census
+        output: output/evidence_cancer_gene_census
         disease: output/disease
         target: output/target
       destination: view/evidence_cancer_gene_census_view
@@ -1829,9 +1839,9 @@ steps:
         evidence: output/evidence_encore
 
     - name: transform evidence_encore_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_encore
+        output: output/evidence_encore
         disease: output/disease
         target: output/target
       destination: view/evidence_encore_view
@@ -1850,9 +1860,9 @@ steps:
         evidence: output/evidence_ot_crispr_validation
 
     - name: transform evidence_ot_crispr_validation_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_ot_crispr_validation
+        output: output/evidence_ot_crispr_validation
         disease: output/disease
         target: output/target
       destination: view/evidence_ot_crispr_validation_view
@@ -2059,9 +2069,9 @@ steps:
         locus_to_gene_threshold: *l2g_threshold
 
     - name: transform evidence_gwas_credible_sets_view
-      transformer: evidence_view
+      transformer: copy_view
       source:
-        evidence: output/evidence_gwas_credible_sets
+        output: output/evidence_gwas_credible_sets
         disease: output/disease
         target: output/target
       destination: view/evidence_gwas_credible_sets_view

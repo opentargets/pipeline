@@ -1,4 +1,7 @@
-"""`copy_view` copies an output into its view model's columns, in model order, and the config places every view."""
+"""`copy_view` copies an output into its view model's columns, in model order, and the config places every view.
+
+The labels a view adds are covered in `test_copy_view_labels.py`.
+"""
 
 from pathlib import Path
 from typing import Any
@@ -19,6 +22,7 @@ from pts.schemas.dataset.conform import conform
 from pts.tasks.transform import Transform
 from pts.transformers.copy_view import copy_view, validate
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
+from tests.test_copy_view_labels import labels
 
 CONFIG = Path(__file__).parents[1] / 'config.yaml'
 
@@ -106,16 +110,20 @@ def _destinations(task: dict[str, Any]) -> list[str]:
     return [p.rstrip('/') for p in paths if isinstance(p, str)]
 
 
+def _output_source(task: dict[str, Any]) -> str:
+    source = task['source']
+    return source['output'] if isinstance(source, dict) else source
+
+
 def test_every_copy_task_requires_its_producer() -> None:
     tasks = _tasks()
     copies = [t for t in tasks if t.get('transformer') == 'copy_view']
-    assert len(copies) == 13 + 3
+    assert len(copies) == 13 + 3 + len(EVIDENCE_VIEWS)
     for copy in copies:
         view = copy['destination'].removeprefix('view/')
         assert discover_models()[view].clickhouse is not None
-        producers = [
-            t for t in tasks if t['step'] == copy['step'] and t is not copy and copy['source'] in _destinations(t)
-        ]
+        output = _output_source(copy)
+        producers = [t for t in tasks if t['step'] == copy['step'] and t is not copy and output in _destinations(t)]
         assert [p['name'] for p in producers] == copy['requires'], copy['name']
         assert Transform.load_output_validation('copy_view').hook is validate
 
@@ -138,12 +146,16 @@ def _disease_hpo(tmp_path: Path) -> str:
     return path
 
 
-def _clinical_indication(tmp_path: Path) -> str:
-    """A `clinical_indication` of two rows, the second with no disease."""
+def _clinical_indication(tmp_path: Path) -> dict[str, str]:
+    """A `clinical_indication` of two rows, the second with no disease, and the outputs of its labels."""
     rows = [ClinicalIndication.example, {**ClinicalIndication.example, 'id': 'f' * 64, 'diseaseId': None}]
     path = str(tmp_path / 'clinical_indication')
     write_dataset(conform(pl.DataFrame(rows), ClinicalIndication), path)
-    return path
+    return {
+        'output': path,
+        'drug_molecule': labels(tmp_path, 'drug_molecule', ClinicalIndication.example['drugId'], name='aspirin'),
+        'disease': labels(tmp_path, 'disease', ClinicalIndication.example['diseaseId'], name='asthma'),
+    }
 
 
 def test_drop_nulls_drops_the_rows_null_in_a_non_nullable_view_column(tmp_path: Path) -> None:
@@ -154,9 +166,11 @@ def test_drop_nulls_drops_the_rows_null_in_a_non_nullable_view_column(tmp_path: 
     validate(source, destination, None, None)
 
     copied = scan_dataset(destination).collect()
-    expected = scan_dataset(source).collect().filter(pl.col('diseaseId').is_not_null())
-    assert copied.columns == ['id', 'drugId', 'diseaseId', 'maxClinicalStage', 'clinicalReportIds']
-    assert copied.equals(expected.select(copied.columns))
+    expected = scan_dataset(source['output']).collect().filter(pl.col('diseaseId').is_not_null())
+    columns = ['id', 'drugId', 'diseaseId', 'maxClinicalStage', 'clinicalReportIds']
+    assert copied.columns == [*columns, 'drugName', 'diseaseName']
+    assert copied.select(columns).equals(expected.select(columns))
+    assert copied.select('drugName', 'diseaseName').rows() == [('aspirin', 'asthma')]
 
 
 def test_without_drop_nulls_a_null_key_row_is_copied_and_fails_validation(tmp_path: Path) -> None:
@@ -194,4 +208,3 @@ def test_only_the_clinical_splits_drop_nulls() -> None:
         'clinical_indication_by_disease_view',
         'clinical_target_by_target_view',
     }
-    assert not {m.dataset_name for m in EVIDENCE_VIEWS} & set(copies), 'evidence_view writes the evidence views'

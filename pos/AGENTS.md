@@ -96,10 +96,11 @@ Everything else is derived (`pos.clickhouse_ddl`, `served_views()`): the input f
 landing table `<dataset_name>_log`, the RocksDB key (the model's one `PrimaryKey`) and the products (the model's).
 Every view model has a `Serving` (datamodels `tests/test_serving.py`); an output model with `clickhouse` set
 fails `served_views()`. A table cut from another (rows filtered, columns chosen) is a view pts writes, with
-`copy_view` and `drop_nulls` (the clinical splits); pos never filters. Evidence is one table per source,
-`evidence_<source>_view` (`datamodels` `views/evidence_views.py`, written by pts `evidence_view` with the disease
-name and target symbol of each row), MergeTree on `(diseaseId, targetId, score)`: nothing builds a union, and the
-API chooses tables from the datasource ids.
+`copy_view` and `drop_nulls` (the clinical splits); pos never filters. A view's `labels` (names of the ids in its
+rows, such as `drugName`) are joined in by `copy_view`, so the API looks none up. Evidence is one table per source,
+`evidence_<source>_view` (`datamodels` `views/evidence_views.py`, with the disease name and target symbol of each
+row, and the drug name where the source has a drug), MergeTree on `(diseaseId, targetId, score)`: nothing builds
+a union, and the API chooses tables from the datasource ids.
 
 A load drops and creates the landing table, inserts the parquet files (on an error it truncates and inserts
 them all once more), checks the view's unique key (the RocksDB key, or a MergeTree view's one `PrimaryKey`
@@ -109,7 +110,7 @@ dictionaries, then drops the
 landing table. A view with no parquet fails its load, and so does a parquet without one of the view's columns
 (`INSERT_SETTINGS` sets `input_format_parquet_allow_missing_columns` to 0; ClickHouse's default 1 would load it as
 the type's default). pts writes every column: each `view/` writer validates against its model (`@writes`, or
-`copy_view`'s and `evidence_view`'s `validate`), and no view model has an optional column. `load_view` raises `ClickhouseLoadError` naming the view, the
+`copy_view`'s `validate`), and no view model has an optional column. `load_view` raises `ClickhouseLoadError` naming the view, the
 file and the generated landing table when the retry fails too.
 
 **Load order** (`config/config.yaml`): `clickhouse_load_views load served views` appends one `clickhouse_load

@@ -1,4 +1,4 @@
-"""`evidence_view` writes an evidence output's rows and columns, then the disease and target labels of each row."""
+"""`copy_view` writes a labelled view: its output's rows and columns, then each row's labels from other outputs."""
 
 from pathlib import Path
 from typing import Any
@@ -6,6 +6,7 @@ from typing import Any
 import polars as pl
 import pytest
 import yaml
+from ot_datamodels.discovery import VIEWS_PACKAGE, discover_models
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.evidence_eva import EvidenceEva
 from ot_datamodels.outputs.target import Target
@@ -13,13 +14,13 @@ from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS
 
 from pts.schemas.dataset.conform import conform
 from pts.tasks.transform import Transform
-from pts.transformers.evidence_view import evidence_view, validate
+from pts.transformers.copy_view import copy_view, validate
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
 CONFIG = Path(__file__).parents[1] / 'config.yaml'
 
 
-def _labels(tmp_path: Path, output: str, id_: str, **field: str) -> str:
+def labels(tmp_path: Path, output: str, id_: str, **field: str) -> str:
     """An output of one row holding only its id and the labelled field, all the transformer reads."""
     path = str(tmp_path / output)
     write_dataset(pl.DataFrame({'id': [id_], **{k: [v] for k, v in field.items()}}), path)
@@ -38,9 +39,9 @@ def _sources(tmp_path: Path) -> dict[str, str]:
     frame = pl.DataFrame(rows, schema_overrides={'qualityControls': pl.List(pl.String)})
     write_dataset(conform(frame.with_columns(pl.col(pl.Int64).cast(pl.Int32)), EvidenceEva), evidence)
     return {
-        'evidence': evidence,
-        'disease': _labels(tmp_path, 'disease', eva['diseaseId'], name=Disease.example['name']),
-        'target': _labels(tmp_path, 'target', eva['targetId'], approvedSymbol=Target.example['approvedSymbol']),
+        'output': evidence,
+        'disease': labels(tmp_path, 'disease', eva['diseaseId'], name=Disease.example['name']),
+        'target': labels(tmp_path, 'target', eva['targetId'], approvedSymbol=Target.example['approvedSymbol']),
     }
 
 
@@ -48,11 +49,11 @@ def test_every_row_is_copied_and_labelled(tmp_path: Path) -> None:
     source = _sources(tmp_path)
     destination = str(tmp_path / 'evidence_eva_view')
 
-    evidence_view(source, destination, None, None)
+    copy_view(source, destination, None, None)
     validate(source, destination, None, None)
 
     view = scan_dataset(destination).collect()
-    evidence = scan_dataset(source['evidence']).collect()
+    evidence = scan_dataset(source['output']).collect()
     assert view.columns == [*evidence.columns, 'diseaseName', 'targetApprovedSymbol']
     assert view.drop('diseaseName', 'targetApprovedSymbol').equals(evidence)
     labels = dict(zip(view['id'], zip(view['diseaseName'], view['targetApprovedSymbol'], strict=True), strict=True))
@@ -60,24 +61,29 @@ def test_every_row_is_copied_and_labelled(tmp_path: Path) -> None:
     assert labels == {EvidenceEva.example['id']: labelled, 'e' * 40: (None, None), 'f' * 40: labelled}
 
 
-def test_a_view_without_labels_raises(tmp_path: Path) -> None:
+def test_a_view_without_labels_takes_the_output_alone(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match='has no labels'):
-        evidence_view(_sources(tmp_path), str(tmp_path / 'go_view'), None, None)
+        copy_view(_sources(tmp_path), str(tmp_path / 'go_view'), None, None)
+
+
+def test_a_view_with_labels_takes_the_label_outputs(tmp_path: Path) -> None:
+    with pytest.raises(TypeError, match='has labels'):
+        copy_view(_sources(tmp_path)['output'], str(tmp_path / 'evidence_eva_view'), None, None)
 
 
 def test_a_missing_label_source_raises(tmp_path: Path) -> None:
     source = _sources(tmp_path)
     del source['target']
     with pytest.raises(ValueError, match=r"no source for \['target'\]"):
-        evidence_view(source, str(tmp_path / 'evidence_eva_view'), None, None)
+        copy_view(source, str(tmp_path / 'evidence_eva_view'), None, None)
 
 
 def test_a_rerun_replaces_the_view(tmp_path: Path) -> None:
     source = _sources(tmp_path)
     destination = str(tmp_path / 'evidence_eva_view')
 
-    evidence_view(source, destination, None, None)
-    evidence_view(source, destination, None, None)
+    copy_view(source, destination, None, None)
+    copy_view(source, destination, None, None)
 
     assert scan_dataset(destination).collect().height == 3
 
@@ -93,20 +99,17 @@ def _tasks() -> list[dict[str, Any]]:
     return [{'step': step, **task} for step, tasks in steps.items() for task in tasks or []]
 
 
-def test_every_evidence_view_is_written_from_its_output_and_the_labels() -> None:
-    tasks = [t for t in _tasks() if t.get('transformer') == 'evidence_view']
-    assert sorted(t['destination'].removeprefix('view/') for t in tasks) == sorted(
-        m.dataset_name for m in EVIDENCE_VIEWS
-    )
-    for task in tasks:
-        evidence = task['destination'].removeprefix('view/').removesuffix('_view')
+def test_every_labelled_view_is_written_from_its_output_and_its_label_outputs() -> None:
+    labelled = {name: model for name, model in discover_models([VIEWS_PACKAGE]).items() if model.labels}
+    tasks = {t['destination'].removeprefix('view/'): t for t in _tasks() if t.get('transformer') == 'copy_view'}
+    assert {m.dataset_name for m in EVIDENCE_VIEWS} <= set(labelled) <= set(tasks)
+    for name, model in labelled.items():
+        task = tasks[name]
+        output = task['source']['output']
         assert task['source'] == {
-            'evidence': f'output/{evidence}',
-            'disease': 'output/disease',
-            'target': 'output/target',
+            'output': output,
+            **{label.output.dataset_name: f'output/{label.output.dataset_name}' for label in model.labels.values()},
         }, task['name']
-        producers = [
-            t['name'] for t in _tasks() if t['step'] == task['step'] and f'output/{evidence}' in _destinations(t)
-        ]
+        producers = [t['name'] for t in _tasks() if t['step'] == task['step'] and output in _destinations(t)]
         assert producers == task['requires'], task['name']
-    assert Transform.load_output_validation('evidence_view').hook is validate
+    assert Transform.load_output_validation('copy_view').hook is validate

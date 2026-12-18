@@ -85,8 +85,13 @@ A view's `dataset_name` ends in `_view`, its module is named after it and its cl
 (`TargetView` in `views/target_view.py`); pts writes it to `view/<dataset_name>`. pts step names are
 not renamed with it (they are DAG task ids). The one exception is `views/evidence_views.py`, which generates
 one view per `evidence_*` output, `evidence_<source>_view`: the output followed by `LABELS`, the disease name and
-target symbol of each row, MergeTree on `(diseaseId, targetId, score)`, with a `by_variant` projection when the
+target symbol of each row (and `DRUG_LABELS`, the drug name, when it has `drugId`), MergeTree on `(diseaseId, targetId, score)`, with a `by_variant` projection when the
 output has `variantId`.
+
+A view's `labels` (`base.Label`) are the columns it adds after its output's: each a field of another output
+looked up by `id` from one of the view's columns, null when that output has no row for it. pts `copy_view` joins
+them in, so the API sorts and searches on them with no lookup. A label is the last of the view's columns, nullable,
+served LowCardinality (`tests/test_labels.py`).
 
 Every view declares how pos serves it, on the class:
 

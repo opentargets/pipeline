@@ -1,12 +1,14 @@
 """Clinical targets by target: the `clinical_target_by_target_view` view (pts `copy_view`).
 
-The `clinical_target` rows with a target, served by target.
+The `clinical_target` rows with a target, served by target, then the drug name of each row.
 """
 
+from collections.abc import Mapping
 from typing import ClassVar
 
-from ot_datamodels import DatasetModel, from_output
+from ot_datamodels import DatasetModel, Label, from_output
 from ot_datamodels.outputs.clinical_target import ClinicalTarget
+from ot_datamodels.outputs.drug_molecule import DrugMolecule
 from ot_datamodels.serving import Serving
 
 Id = from_output(ClinicalTarget, 'id', primary_key=True)
@@ -15,6 +17,7 @@ TargetId = from_output(ClinicalTarget, 'targetId', nullable=False)
 Diseases = from_output(ClinicalTarget, 'diseases')
 MaxClinicalStage = from_output(ClinicalTarget, 'maxClinicalStage')
 ClinicalReportIds = from_output(ClinicalTarget, 'clinicalReportIds')
+DrugName = from_output(DrugMolecule, 'name', nullable=True)
 
 
 class ClinicalTargetByTargetView(DatasetModel):
@@ -27,11 +30,14 @@ class ClinicalTargetByTargetView(DatasetModel):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='mergetree',
         order_by=('targetId', 'id'),
-        low_cardinality=frozenset({'drugId', 'targetId'}),
+        low_cardinality=frozenset({'drugId', 'targetId', 'drugName'}),
     )
     example: ClassVar[dict] = {
         c: ClinicalTarget.example[c]
         for c in ('id', 'drugId', 'targetId', 'diseases', 'maxClinicalStage', 'clinicalReportIds')
+    } | {'drugName': DrugMolecule.example['name']}
+    labels: ClassVar[Mapping[str, Label]] = {
+        'drugName': Label(DrugMolecule, 'name', 'drugId'),
     }
 
     id: Id
@@ -40,3 +46,4 @@ class ClinicalTargetByTargetView(DatasetModel):
     diseases: Diseases
     maxClinicalStage: MaxClinicalStage
     clinicalReportIds: ClinicalReportIds
+    drugName: DrugName
