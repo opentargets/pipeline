@@ -117,8 +117,7 @@ gcloud storage rm --recursive gs://open-targets-pipeline-runs/<run>/output/<data
 
 `pyspark` steps write with Spark's overwrite mode and need no delete.
 
-`copy_view` and `evidence_view` tasks replace their `view/<view>/` copy, so a rerun needs no delete there
-either.
+`copy_view` tasks replace their `view/<view>/` copy, so a rerun needs no delete there either.
 
 ### Re-runs duplicate per-uuid outputs
 

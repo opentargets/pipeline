@@ -13,8 +13,9 @@ top-level column, a nested struct field or a list element alike::
     )
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NamedTuple
 
 import polars as pl
 from pydantic import BaseModel, ConfigDict
@@ -78,6 +79,7 @@ class DatasetModel(SchemaModel):
             from its model.
         opensearch: how a search dataset is indexed in OpenSearch (`ot_datamodels.indexing`); None for a dataset not
             indexed.
+        labels: the columns a view adds after its output's, written by pts `copy_view`: column -> `Label`.
     """
 
     dataset_name: ClassVar[str]
@@ -89,11 +91,20 @@ class DatasetModel(SchemaModel):
     row_checks: ClassVar[tuple[RowCheck, ...]] = ()
     clickhouse: ClassVar[Serving | None] = None
     opensearch: ClassVar[Indexed | None] = None
+    labels: ClassVar[Mapping[str, 'Label']] = {}
 
     @classmethod
     def is_concrete(cls) -> bool:
         """Whether this class is a dataset in its own right, rather than a shared base."""
         return 'dataset_name' in cls.__dict__
+
+
+class Label(NamedTuple):
+    """A view column holding `field` of the `output` row whose `id` is the view's `key` column; null for no row."""
+
+    output: type[DatasetModel]
+    field: str
+    key: str
 
 
 @dataclass(frozen=True)

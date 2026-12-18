@@ -2,6 +2,8 @@
 
 The view is the model whose `dataset_name` is the destination's basename, as pos names a view's `input_dir`.
 With the setting `drop_nulls: true`, a source row null in a column the view declares non-nullable is left out.
+A view with `labels` takes its output as source `output` and each label's output by dataset name; each label is the
+labelled output's field joined on the view's key column, null when that output has no row for the id.
 """
 
 from __future__ import annotations
@@ -10,6 +12,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import polars as pl
 from google.cloud import storage
 from loguru import logger
 from ot_datamodels.base import DatasetModel
@@ -47,46 +50,67 @@ def clear_destination(destination: str) -> None:
         shutil.rmtree(destination, ignore_errors=True)
 
 
+def _sources(model: type[DatasetModel], source: str | dict[str, str]) -> dict[str, str]:
+    """The output under `output` and each label's output by dataset name."""
+    if not model.labels:
+        if not isinstance(source, str):
+            raise ValueError(f'{model.__name__} has no labels: its source is the output alone')
+        return {'output': str(source)}
+    if not isinstance(source, dict):
+        raise TypeError(f'{model.__name__} has labels: its source names the output and each label output')
+    missing = sorted({'output', *(label.output.dataset_name for label in model.labels.values())} - set(source))
+    if missing:
+        raise ValueError(f'{model.__name__}: no source for {missing}')
+    return {name: str(path) for name, path in source.items()}
+
+
 def copy_view(
-    source: str,
+    source: str | dict[str, str],
     destination: str,
     settings: dict[str, Any] | None,
     config: Config | None,
 ) -> None:
-    """Write the view's columns of the source, in model order, streaming, replacing any earlier copy.
+    """Write the view's columns of the output, in model order, then its labels, replacing any earlier copy.
 
     Args:
-        source: the output dataset the view copies.
+        source: the output dataset the view copies; for a view with labels, `output` and each label's output by
+            dataset name.
         destination: the view directory; its basename is the view's dataset name.
         settings: `drop_nulls` (default false): leave out the rows null in a non-nullable column of the view.
         config: unused.
 
     Raises:
         TypeError: if `drop_nulls` is not a bool.
-        ValueError: if the destination names no view model, or the source lacks a view column.
+        ValueError: if the destination names no view model, the source does not fit the view's labels, or the
+            output lacks a view column.
+        TypeError: if a view with labels is given its output alone.
     """
     drop_nulls = (settings or {}).get('drop_nulls', False)
     if not isinstance(drop_nulls, bool):
         raise TypeError(f'drop_nulls must be true or false, got {drop_nulls!r}')
     model = view_model(destination)
+    sources = _sources(model, source)
     columns = list(model.model_fields)
-    frame = scan_dataset(str(source))
+    frame = scan_dataset(sources['output'])
     names = set(frame.collect_schema().names())
-    missing = [column for column in columns if column not in names]
+    missing = [column for column in columns if column not in model.labels and column not in names]
     if missing:
-        raise ValueError(f'{source} lacks the columns {missing} of {model.__name__}')
-    frame = frame.select(columns)
+        raise ValueError(f'{sources["output"]} lacks the columns {missing} of {model.__name__}')
+    frame = frame.select([c for c in columns if c not in model.labels])
     if drop_nulls:
         required = [f.name for f in dataset_spec(model).fields if not f.node.nullable]
         logger.info(f'dropping the rows null in any of {required}')
         frame = frame.drop_nulls(required)
-    logger.info(f'copying {source} into {destination} as {model.__name__}')
+    for column, (output, field, key) in model.labels.items():
+        labels = scan_dataset(sources[output.dataset_name]).select(pl.col('id').alias(key), pl.col(field).alias(column))
+        frame = frame.join(labels, on=key, how='left', maintain_order='left')
+    logger.info(f'copying {sources["output"]} into {destination} as {model.__name__}')
     clear_destination(str(destination))
-    write_dataset(frame, str(destination))
+    write_dataset(frame.select(columns), str(destination))
 
 
 def validate(
-    source: str,
+    source: str | dict[str, str],
     destination: str,
     settings: dict[str, Any] | None,
     config: Config | None,

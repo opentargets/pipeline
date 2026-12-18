@@ -7,7 +7,7 @@
     e.targetId AS targetId,
     ifNull(e.targetApprovedSymbol, '') AS targetApprovedSymbol,
     e.drugId AS drugId,
-    nullIf(d.name, '') AS drugName,
+    e.drugName AS drugName,
     arrayDistinct(arrayFlatten(arrayMap(r -> r.targets, m.rows))) AS drugTargetIds,
     arrayMap(
       t -> dictGet('target_symbols', 'approvedSymbol', t),
@@ -23,6 +23,5 @@
     e.studyStartDate AS studyStartDate
   FROM
     evidence_clinical_precedence_view AS e
-    LEFT JOIN drug_view AS d ON d.id = ifNull(e.drugId, '')
     LEFT JOIN drug_mechanism_of_action_by_drug_view AS m ON m.chemblId = ifNull(e.drugId, '')
 )

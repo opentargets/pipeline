@@ -32,7 +32,7 @@
       arrayEnumerate(e.biomarkers.geneExpression)
     ) AS biomarkerGeneExpressions,
     e.drugId AS drugId,
-    nullIf(d.name, '') AS drugName,
+    e.drugName AS drugName,
     e.drugFromSource AS drugFromSource,
     e.drugResponse AS drugResponseId,
     -- Drug responses are disease terms (e.g. drug resistance) or GO terms.
@@ -45,7 +45,6 @@
     e.urls AS urls
   FROM
     evidence_cancer_biomarkers_view AS e
-    LEFT JOIN drug_view AS d ON d.id = ifNull(e.drugId, '')
     LEFT JOIN go_view AS gor ON gor.id = replaceOne(ifNull(e.drugResponse, ''), '_', ':')
     LEFT JOIN go_view AS go1
       ON go1.id = replaceOne(ifNull(e.biomarkers.geneExpression[1].id, ''), '_', ':')

@@ -267,7 +267,7 @@ steps:
       - pis_literature
   pts_evidence_clinical_precedence:
     depends_on:
-      - pts_drug_mechanism_of_action
+      - pts_drug_molecule
       - pis_literature
   pts_evidence_cancer_biomarkers:
     depends_on:
@@ -361,11 +361,10 @@ steps:
       - pts_drug_warning
   pts_clinical_indication:
     depends_on:
-      - pts_clinical_report
+      - pts_drug_molecule
   pts_clinical_target:
     depends_on:
-      - pts_clinical_report
-      - pts_drug_mechanism_of_action
+      - pts_drug_molecule
   pts_target_prioritisation:
     depends_on:
       - pts_target_tractability
