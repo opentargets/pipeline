@@ -265,7 +265,7 @@ impl Pharmacogenomics {
         ctx: &Context<'_>,
     ) -> Result<Option<SequenceOntologyTerm>> {
         match &self.variant_functional_consequence_id {
-            Some(id) => load_sequence_ontology_one(ctx, id.replace('_', ":")).await,
+            Some(id) => load_sequence_ontology_one(ctx, id.clone()).await,
             None => Ok(None),
         }
     }
