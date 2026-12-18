@@ -9,7 +9,7 @@ import argparse
 import json
 import math
 import sys
-from collections.abc import Sequence, Set
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 
 import polars as pl
@@ -255,10 +255,19 @@ def _drop_dictionary_sql(d: ClickHouseDictionary) -> str:
     return f'DROP DICTIONARY IF EXISTS {_name(d.name)} SYNC'
 
 
+#: per view, the dictionaries an earlier pos built over its table, dropped so a rebuild can drop the table
+RETIRED_DICTIONARIES: Mapping[str, tuple[str, ...]] = {
+    'biosample_view': ('biosample_names',),
+    'so_view': ('sequence_ontology',),
+    'target_view': ('target_symbols',),
+}
+
+
 def _served_sql(model: type[DatasetModel]) -> list[str]:
     """The statements that build a view's table and dictionaries from its filled landing table, then drop it."""
     dictionaries, cols = _serving(model).dictionaries, columns(model)
     return [
+        *(f'DROP DICTIONARY IF EXISTS {_name(name)} SYNC' for name in RETIRED_DICTIONARIES.get(model.dataset_name, ())),
         *(_drop_dictionary_sql(d) for d in dictionaries),
         *_table_sql(model),
         *(_dictionary_sql(d, model.dataset_name, cols) for d in dictionaries),
