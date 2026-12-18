@@ -902,3 +902,24 @@ quotes in outputs, 2026-11-27) is replaced: the evidence dataset quotes each cla
   have, which keep the term id as their location. Both the Sonnet and the pinned Haiku snapshot directories
   hold `claims.parquet`. The pinned Haiku snapshot must be repinned to the Sonnet one before a release
   (pending Polina's go-ahead).
+
+UniProt and HPA references, 2026-12-18 (Polina's choice: parse in this step, add HPA reliability). The target
+dataset keeps neither, so the step reads the two files the target step reads (`references.py`):
+
+- UniProt: each location's evidence from the flat file's braces, one evidence row per ECO code and source
+  (`evidenceCode` ECO:0000269, `reference` PubMed:32381043). Locations are matched to the target's by text
+  with whitespace collapsed, and to the target by any of its UniProt accessions, since the target step labels
+  every accession of some current entries `uniprot_obsolete`. On 26.12: 29,649 of 34,116 locations have
+  evidence; about 4,365 of the rest have none in UniProt and about 100 do not match. Codes: 27,347
+  experimental (ECO:0000269), 8,085 by similarity, 3,454 curator inference, 867 sequence analysis, 757
+  author statement.
+- HPA: `reliability` (Enhanced, Supported, Approved, Uncertain) for every main and additional location (all
+  matched). Plasma membrane as an additional location is less reliable than as a main one: 186 of 626
+  Uncertain, against 162 of 1,679 (HPA file of 2026-12-18).
+- HPA's call is surface only when a main location is at the surface; a surface location given only as
+  additional makes it unclear (Polina's choice, "unclear is safer"). HPA counts a protein in main and additional
+  locations as multilocalizing and does not define the two further; additional plasma membrane calls are the
+  less reliable ones (above). On 26.12, 622 targets move from surface to unclear (e.g. RAD52: main nuclear
+  speckles, additional plasma membrane, Approved): HPA now gives 1,662 surface, 622 unclear, 11,204 not surface.
+  The evidence rows still mark the additional location `atSurface`. Every other call is unchanged.
+

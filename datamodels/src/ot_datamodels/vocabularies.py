@@ -58,6 +58,7 @@ __all__ = [
     'GoEvidenceCode',
     'GoNamespace',
     'HomologyType',
+    'HpaReliability',
     'HpoAspect',
     'HpoEvidenceCode',
     'HpoResource',
@@ -628,3 +629,5 @@ DeliveromeEvidenceGrade = Literal[
 ]
 # The pass of the Deliverome triage that decided a verdict: the NCBI gene summary, or the PubMed context rescue
 DeliveromeTriagePass = Literal['ncbi', 'pubmed']
+# The reliability HPA gives each main and additional subcellular location, most reliable first
+HpaReliability = Literal['Enhanced', 'Supported', 'Approved', 'Uncertain']

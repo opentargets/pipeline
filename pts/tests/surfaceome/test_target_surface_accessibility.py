@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import zipfile
 from pathlib import Path
 from typing import get_args
 
@@ -31,6 +32,7 @@ from pts.transformers.surfaceome.target_surface_accessibility import (
 )
 from pts.transformers.utils.dataset import scan_dataset
 from tests.surfaceome.test_candidates import SLTERMS, _targets
+from tests.surfaceome.test_references import ENTRY
 
 ROOT = Path(__file__).parents[3]
 GO_LABELS = pl.DataFrame({'id': ['GO:0005634', 'GO:0009986'], 'label': ['nucleus', 'cell surface']})
@@ -140,12 +142,31 @@ def test_a_go_term_without_a_label_keeps_its_id() -> None:
     ]
 
 
-def test_an_annotation_is_not_surface_only_when_it_locates_the_protein() -> None:
+def test_an_annotation_is_unclear_on_a_bare_membrane_or_an_additional_hpa_location() -> None:
     evidence = pl.DataFrame({
-        'targetId': ['A', 'A', 'B', 'C'],
-        'datasourceId': ['uniprot', 'uniprot', 'uniprot', 'hpa'],
-        'atSurface': [True, False, False, False],
-        'location': ['Cell membrane', 'Nucleus', 'Membrane ; Single-pass type I membrane protein', 'Vesicles'],
+        'targetId': ['A', 'A', 'B', 'C', 'D', 'D', 'E', 'E'],
+        'datasourceId': ['uniprot', 'uniprot', 'uniprot', 'hpa', 'hpa', 'hpa', 'hpa', 'hpa'],
+        'atSurface': [True, False, False, False, False, True, True, True],
+        'location': [
+            'Cell membrane',
+            'Nucleus',
+            'Membrane ; Single-pass type I membrane protein',
+            'Vesicles',
+            'Nucleoplasm',
+            'Plasma membrane',
+            'Plasma membrane',
+            'Cell Junctions',
+        ],
+        'locationSource': [
+            None,
+            None,
+            None,
+            'HPA_main',
+            'HPA_main',
+            'HPA_additional',
+            'HPA_main',
+            'HPA_additional',
+        ],
     })
 
     calls = annotation_calls(evidence).sort('targetId')
@@ -154,6 +175,8 @@ def test_an_annotation_is_not_surface_only_when_it_locates_the_protein() -> None
         ('A', 'surface', 2),
         ('B', 'unclear', 1),
         ('C', 'not_surface', 1),
+        ('D', 'unclear', 2),
+        ('E', 'surface', 2),
     ]
 
 
@@ -211,7 +234,7 @@ def test_release_rows_keep_the_release_targets_and_validate() -> None:
         ('ENSG02', 'deliverome', 'surface'),
         ('ENSG02', 'evidence_extraction', 'not_surface'),
         ('ENSG02', 'go', 'surface'),
-        ('ENSG02', 'hpa', 'surface'),
+        ('ENSG02', 'hpa', 'unclear'),
     ]
     assert evidence.join(calls, on=['targetId', 'datasourceId'], how='anti').height == 0
     to_pandera(m.TargetSurfaceAccessibility).validate(conform(_ensembl(calls), m.TargetSurfaceAccessibility))
@@ -251,7 +274,14 @@ def _write(root: Path, tag: str) -> dict[str, str]:
     triage.write_csv(root / 'triage.tsv', separator='\t')
     tiers.write_csv(root / 'tiers.tsv', separator='\t')
     SLTERMS.write_csv(root / 'slterms.tsv', separator='\t')
+    (root / 'uniprot.txt').write_text(ENTRY)
+    hpa = 'Gene\tMain location\tAdditional location\tEnhanced\tSupported\tApproved\tUncertain\n'
+    hpa += 'ENSG02\t\tPlasma membrane\t\t\tPlasma membrane\t\n'
+    with zipfile.ZipFile(root / 'hpa.zip', 'w') as archive:
+        archive.writestr('subcellular_location.tsv', hpa)
     return {
+        'uniprot': str(root / 'uniprot.txt'),
+        'hpa': str(root / 'hpa.zip'),
         'surfaceome': str(snapshot),
         'surfaceome_claims': str(root / 'claims.parquet'),
         'target': str(target),
@@ -276,6 +306,8 @@ def test_the_transformer_writes_both_datasets(tmp_path: Path) -> None:
     assert set(calls['datasourceId'].cast(pl.String)) == {'uniprot', 'hpa', 'go', 'deliverome', 'evidence_extraction'}
     assert 'ENSG03' not in calls.filter(pl.col('datasourceId') == 'evidence_extraction')['targetId'].to_list()
     assert evidence.filter(pl.col('datasourceId') == 'evidence_extraction')['text'].to_list() == ['X is cytosolic.'] * 2
+    hpa = evidence.filter(pl.col('datasourceId') == 'hpa', pl.col('targetId') == 'ENSG02')
+    assert hpa['reliability'].cast(pl.String).to_list() == ['Approved']
 
 
 def test_a_snapshot_of_another_tag_is_refused(tmp_path: Path) -> None:

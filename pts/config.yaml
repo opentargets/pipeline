@@ -695,6 +695,8 @@ steps:
         deliverome_triage: input/target_surface_accessibility/deliverome/triage-runs-genome-with-reasoning.tsv
         deliverome_tiers: input/target_surface_accessibility/deliverome/deep-dive-preset-membership.tsv
         uniprot_slterms: input/target_prioritisation/uniprot_locations.tsv.gz
+        uniprot: input/target/uniprot/uniprot.txt.gz
+        hpa: input/target/hpa/subcellular_location.tsv.zip
         target: output/target
         go: output/go
       destination:

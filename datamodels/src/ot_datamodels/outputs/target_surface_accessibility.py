@@ -193,14 +193,14 @@ class TargetSurfaceAccessibility(DatasetModel):
         ),
         RowCheck(
             'annotations_say_where_only',
-            'A UniProt, HPA or GO row has no reason or confidence and is never contextual; only UniProt and the '
-            'evidence extraction are unclear.',
+            'A UniProt, HPA or GO row has no reason or confidence and is never contextual; only UniProt, HPA and '
+            'the evidence extraction are unclear.',
             ~pl.col('datasourceId').is_in(ANNOTATIONS)
             | (
                 pl.col('reason').is_null()
                 & pl.col('confidence').is_null()
                 & (pl.col('call') != 'contextual')
-                & ((pl.col('call') != 'unclear') | (pl.col('datasourceId') == 'uniprot'))
+                & ((pl.col('call') != 'unclear') | pl.col('datasourceId').is_in(['uniprot', 'hpa']))
             ),
         ),
         RowCheck(
@@ -241,7 +241,8 @@ class TargetSurfaceAccessibility(DatasetModel):
         description=(
             'What the source says: surface; contextual (only in some cells or states); not_surface, when the '
             'source locates the protein but not at the surface; or unclear, when UniProt gives only a membrane '
-            'with no compartment, or the extracted sentences do not settle it'
+            'with no compartment, HPA sees the protein at the surface only as an additional location, or the '
+            'extracted sentences do not settle it'
         )
     )
     reason: SurfaceReason | None = Field(

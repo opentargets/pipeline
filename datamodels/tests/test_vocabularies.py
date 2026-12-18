@@ -151,6 +151,7 @@ FIELDS: dict[str, Any] = {
     'target_surface_accessibility.evidenceGrade': v.DeliveromeEvidenceGrade,
     'target_surface_accessibility_evidence.datasourceId': v.SurfaceSource,
     'target_surface_accessibility_evidence.triagePass': v.DeliveromeTriagePass,
+    'target_surface_accessibility_evidence.reliability': v.HpaReliability,
     'go.namespace': v.GoNamespace,
     'pharmacogenomics.pgxCategory': v.PgxCategory,
     'variant.alleleFrequencies[]/populationName': v.GnomadPopulation,

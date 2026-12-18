@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict
 from pts.schemas.dataset.conform import conform, without_enums
 from pts.task_outputs import writes
 from pts.transformers.surfaceome import candidates as cand
+from pts.transformers.surfaceome import references as refs
 from pts.transformers.surfaceome import staging
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
@@ -78,18 +79,47 @@ def annotation_evidence(
     targets: pl.DataFrame,
     uniprot_slterms: pl.DataFrame,
     go_labels: pl.DataFrame,
+    uniprot_evidence: pl.DataFrame | None = None,
+    hpa_reliability: pl.DataFrame | None = None,
     terms: dict[str, Any] | None = None,
 ) -> pl.DataFrame:
     """The uniprot, hpa and go evidence rows: every location and cellular component annotation, surface or not.
 
+    A UniProt location has one row per evidence UniProt gives it (an ECO code and its source), one row when it
+    gives none; an HPA main or additional location carries its reliability.
+
     Args:
-        targets: The target dataset, at least ``id``, ``subcellularLocations`` and ``go``.
+        targets: The target dataset, at least ``id``, ``proteinIds``, ``subcellularLocations`` and ``go``.
         uniprot_slterms: The UniProt location vocabulary.
         go_labels: The go dataset, at least ``id`` and ``label``; a term it lacks keeps its id as the location.
+        uniprot_evidence: :py:func:`references.uniprot_location_evidence`; none added when ``None``.
+        hpa_reliability: :py:func:`references.hpa_reliability`; none added when ``None``.
         terms: The surface terms, :py:func:`candidates.load_surface_terms` when ``None``.
     """
     terms = terms or cand.load_surface_terms()
-    targets = without_enums(targets.select('id', 'subcellularLocations', 'go'))
+    targets = without_enums(targets.select('id', 'proteinIds', 'subcellularLocations', 'go'))
+    if uniprot_evidence is None:
+        uniprot_evidence = pl.DataFrame(schema=refs.UNIPROT_EVIDENCE_SCHEMA)
+    if hpa_reliability is None:
+        hpa_reliability = pl.DataFrame(
+            schema=dict.fromkeys(['targetId', 'locationSource', 'location', 'reliability'], pl.String)
+        )
+    accessions = (
+        targets
+        .select(targetId='id', protein='proteinIds')
+        .explode('protein', empty_as_null=False, keep_nulls=False)
+        .unnest('protein')
+        # the target step labels every accession of some current entries uniprot_obsolete, so take them all
+        .filter(pl.col('source').str.starts_with('uniprot'))
+        .select('targetId', uniprotId='id')
+        .unique()
+    )
+    by_target = (
+        uniprot_evidence
+        .join(accessions, on='uniprotId')
+        .select('targetId', 'isoform', 'locationKey', evidenceCode='evidenceCode', reference='reference')
+        .unique()
+    )
     sl_terms = sorted({t for root in terms['uniprot_roots'] for t in cand.surface_sl_terms(uniprot_slterms, root)})
     source = pl.col('source')
     locations = (
@@ -109,7 +139,15 @@ def annotation_evidence(
             locationSource='source',
             isoform='targetModifier',
         )
+        .with_columns(locationKey=refs.location_key(pl.col('location')))
     )
+    uniprot = locations.filter(pl.col('datasourceId') == 'uniprot').join(
+        by_target, on=['targetId', 'isoform', 'locationKey'], how='left', nulls_equal=True
+    )
+    hpa = locations.filter(pl.col('datasourceId') == 'hpa').join(
+        hpa_reliability, on=['targetId', 'locationSource', 'location'], how='left'
+    )
+    locations = pl.concat([uniprot, hpa], how='diagonal_relaxed').drop('locationKey')
     go = (
         targets
         .select(targetId='id', annotation='go')
@@ -148,15 +186,22 @@ def annotation_evidence(
 def annotation_calls(evidence: pl.DataFrame) -> pl.DataFrame:
     """The uniprot, hpa and go rows of ``target_surface_accessibility`` from their evidence rows.
 
-    surface when any location is at the surface; for UniProt, unclear when none is but one is a membrane with no
-    compartment; otherwise not_surface.
+    surface when any location is at the surface, for HPA a main one; unclear when none is but, for UniProt, one is
+    a membrane with no compartment or, for HPA, an additional location is at the surface; otherwise not_surface.
     """
-    generic = (pl.col('datasourceId') == 'uniprot') & is_generic_membrane(pl.col('location'))
+    additional = pl.col('locationSource') == 'HPA_additional'
+    generic = ((pl.col('datasourceId') == 'uniprot') & is_generic_membrane(pl.col('location'))) | (
+        pl.col('atSurface') & additional
+    )
     return (
         evidence
         .filter(pl.col('datasourceId').is_in(('uniprot', 'hpa', 'go')))
         .group_by('targetId', 'datasourceId')
-        .agg(surface=pl.col('atSurface').any(), generic=generic.any(), evidenceCount=pl.len())
+        .agg(
+            surface=(pl.col('atSurface') & ~additional.fill_null(False)).any(),
+            generic=generic.fill_null(False).any(),
+            evidenceCount=pl.len(),
+        )
         .with_columns(
             call=pl
             .when('surface')
@@ -278,6 +323,8 @@ def release_rows(
     deliverome: tuple[pl.DataFrame, pl.DataFrame],
     snapshot: pl.DataFrame,
     claims: pl.DataFrame,
+    uniprot_evidence: pl.DataFrame | None = None,
+    hpa_reliability: pl.DataFrame | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Both datasets: the calls of every source, and the evidence behind them, for the targets in ``targets``.
 
@@ -288,8 +335,10 @@ def release_rows(
         deliverome: The Deliverome triage and deep dive tier tables, read as strings.
         snapshot: The evidence extraction snapshot's ``data.parquet``.
         claims: The evidence extraction snapshot's ``claims.parquet``.
+        uniprot_evidence: :py:func:`references.uniprot_location_evidence` of the release's UniProt file.
+        hpa_reliability: :py:func:`references.hpa_reliability` of the release's HPA subcellular location file.
     """
-    annotations = annotation_evidence(targets, uniprot_slterms, go_labels)
+    annotations = annotation_evidence(targets, uniprot_slterms, go_labels, uniprot_evidence, hpa_reliability)
     deliverome_calls, deliverome_evidence = deliverome_rows(*deliverome)
     extraction_calls, extraction_evidence = extraction_rows(snapshot, claims)
     ids = targets.select(targetId='id')
@@ -326,7 +375,8 @@ def target_surface_accessibility(
         source: ``target`` and ``go``, the release's datasets; ``uniprot_slterms``, the UniProt location
             vocabulary TSV; ``deliverome_triage`` and ``deliverome_tiers``, the Deliverome triage and deep dive
             preset membership TSVs; ``surfaceome``, the copied snapshot directory (``data.parquet`` and
-            ``metadata.json``), and ``surfaceome_claims``, its ``claims.parquet``.
+            ``metadata.json``), and ``surfaceome_claims``, its ``claims.parquet``; ``uniprot`` and ``hpa``, the
+            UniProt flat file and HPA subcellular location zip the target step reads.
         destination: Paths keyed by ``target_surface_accessibility`` and ``target_surface_accessibility_evidence``.
         settings: See :py:class:`TargetSurfaceAccessibilitySettings`.
         config: Unused.
@@ -334,7 +384,7 @@ def target_surface_accessibility(
     s = TargetSurfaceAccessibilitySettings.model_validate(settings)
     snapshot = staging.surfaceome_output(s.model, s.effort).read(str(source['surfaceome']))
     claims = scan_dataset(source['surfaceome_claims']).collect()
-    targets = scan_dataset(source['target']).select('id', 'subcellularLocations', 'go').collect()
+    targets = scan_dataset(source['target']).select('id', 'proteinIds', 'subcellularLocations', 'go').collect()
     go_labels = scan_dataset(source['go']).select('id', 'label').collect()
 
     def tsv(key: str) -> pl.DataFrame:
@@ -347,6 +397,8 @@ def target_surface_accessibility(
         (tsv('deliverome_triage'), tsv('deliverome_tiers')),
         snapshot,
         claims,
+        refs.read_uniprot_location_evidence(source['uniprot']),
+        refs.hpa_reliability(refs.read_hpa(source['hpa'])),
     )
     logger.info(f'writing {calls.height} surface calls and {evidence.height} evidence rows')
     write_dataset(conform(calls, TargetSurfaceAccessibility), destination['target_surface_accessibility'])

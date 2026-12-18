@@ -18,7 +18,7 @@ from ot_datamodels.outputs.target_surface_accessibility import (
     ClaimEvidenceType,
     ClaimType,
 )
-from ot_datamodels.vocabularies import DeliveromeTriagePass, SurfaceSource
+from ot_datamodels.vocabularies import DeliveromeTriagePass, HpaReliability, SurfaceSource
 
 CLAIM_FIELDS = ('claimType', 'direction', 'evidenceType')
 """The fields only a sentence of the evidence extraction has."""
@@ -46,6 +46,7 @@ class TargetSurfaceAccessibilityEvidence(DatasetModel):
         'isoform': None,
         'evidenceCode': 'IDA',
         'reference': 'PMID:12345678',
+        'reliability': None,
         'text': None,
         'triagePass': None,
         'pmid': None,
@@ -116,10 +117,26 @@ class TargetSurfaceAccessibilityEvidence(DatasetModel):
     isoform: str | None = Field(
         min_length=1, description='The UniProt isoform the location is given for; null when it is for the protein'
     )
-    evidenceCode: str | None = Field(min_length=1, description='The GO evidence code of the annotation (e.g. IDA)')
+    evidenceCode: str | None = Field(
+        min_length=1,
+        description=(
+            'The evidence code of a GO annotation (e.g. IDA) or of a UniProt location (an ECO code, e.g. '
+            'ECO:0000269, experimental); a UniProt location with several has one row per evidence'
+        ),
+    )
     reference: str | None = Field(
         min_length=1,
-        description='The reference of the GO annotation, as GO gives it (e.g. PMID:12345678, GO_REF:0000033)',
+        description=(
+            'The reference of a GO annotation or of a UniProt location evidence, as the source gives it (e.g. '
+            'PMID:12345678 or GO_REF:0000033 from GO; PubMed:12345678 or UniProtKB:P12345 from UniProt)'
+        ),
+    )
+    reliability: Annotated[HpaReliability, PolarsDtype(pl.Enum)] | None = Field(
+        description=(
+            'The HPA reliability of a main or additional location: Enhanced (antibody validated, no contradicting '
+            'data), Supported (reported in external literature), Approved (partly agrees with external data, or '
+            'not described before) or Uncertain (contradicts experimental data, or no RNA expression)'
+        )
     )
     text: str | None = Field(
         min_length=1,
