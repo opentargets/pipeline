@@ -16,18 +16,8 @@
     e.pmid AS pmid,
     e.studyId AS studyId,
     e.qualityControls AS qualityControls,
-    nullIf(
-      dictGet('target_symbols', 'approvedSymbol', e.geneId),
-      ''
-    ) AS targetApprovedSymbol,
-    nullIf(
-      dictGet(
-        'biosample_names',
-        'name',
-        toString(e.biosampleId)
-      ),
-      ''
-    ) AS biosampleDisplayName
+    e.targetApprovedSymbol AS targetApprovedSymbol,
+    e.biosampleDisplayName AS biosampleDisplayName
   FROM
     enhancer_to_gene_view AS e
 )

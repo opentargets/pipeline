@@ -9,13 +9,10 @@
     s.publicationFirstAuthor AS publicationFirstAuthor,
     s.condition AS condition,
     s.geneId AS targetId,
-    nullIf(
-      dictGet('target_symbols', 'approvedSymbol', ifNull(s.geneId, '')),
-      ''
-    ) AS targetApprovedSymbol,
+    s.targetApprovedSymbol AS targetApprovedSymbol,
     s.biosampleFromSourceId AS biosampleId,
-    nullIf(b.biosampleName, '') AS biosampleName,
-    b.description AS biosampleDescription,
+    s.biosampleName AS biosampleName,
+    s.biosampleDescription AS biosampleDescription,
     cs.isTransQtl AS isTransQtl,
     cs.leadVariantId AS leadVariantId,
     cs.chromosome AS leadChromosome,
@@ -31,8 +28,7 @@
   FROM
     colocalisation_by_credible_set_view AS c
     ARRAY JOIN c.colocalisation AS x
-    -- All three joins are key lookups on EmbeddedRocksDB tables.
+    -- Both joins are key lookups on EmbeddedRocksDB tables.
     LEFT JOIN credible_set_view AS cs ON cs.credibleSetId = x.otherCredibleSetId
     LEFT JOIN study_view AS s ON s.studyId = cs.studyId
-    LEFT JOIN biosample_view AS b ON b.biosampleId = s.biosampleFromSourceId
 )

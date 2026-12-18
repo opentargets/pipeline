@@ -77,8 +77,9 @@ impl Table for DiseaseStudy {
             ldPopulationStructure,
             length(credibleSetIds) AS credibleSetsCount,
             diseaseIds,
-            arrayMap(d -> dictGet('disease_names', 'name', d), diseaseIds) AS diseaseNames
-        FROM study_view
+            arrayMap(n -> ifNull(n, ''), arrayResize(s.diseaseNames, length(s.diseaseIds)))
+                AS diseaseNames
+        FROM study_view AS s
     )";
     const TIE_BREAKER: &'static str = "studyId";
 }

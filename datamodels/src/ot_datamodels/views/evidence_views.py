@@ -2,9 +2,9 @@
 
 For each output `evidence_<source>`, `evidence_<source>_view` is the whole output (a subclass of it) followed by
 its `labels`: `LABELS`, the disease name and target symbol of each row, then each of `OPTIONAL_LABELS` whose key
-the output has. A key inside lists gives a list of labels (`derive.label_annotation`). MergeTree on
-`(diseaseId, targetId, score)`. An output with a `variantId` column also has the projection `by_variant`, its rows by
-`(variantId, score)`.
+the output has, then its `SOURCE_LABELS`. A key inside lists gives a list of labels (`derive.label_annotation`).
+MergeTree on `(diseaseId, targetId, score)`. An output with a `variantId` column also has the projection
+`by_variant`, its rows by `(variantId, score)`.
 
 A query filtering, sorting and paging on the sort key reads the other columns for the page's rows only, so one
 table serves both the paging and the rows. Each table holds one source, so `datasourceId` is in no sort key. Each
@@ -42,6 +42,11 @@ OPTIONAL_LABELS: Mapping[str, Label] = {
     'mutatedSampleConsequenceLabels': Label(So, 'label', 'mutatedSamples[]/functionalConsequenceId'),
     'geneticVariationConsequenceLabels': Label(So, 'label', 'biomarkers/geneticVariation[]/functionalConsequenceId'),
     'geneExpressionLabels': Label(Go, 'label', 'biomarkers/geneExpression[]/id'),
+}
+
+#: the labels of one source, last
+SOURCE_LABELS: Mapping[str, Mapping[str, Label]] = {
+    'evidence_orphanet': {'targetApprovedName': Label(Target, 'approvedName', 'targetId')},
 }
 
 #: the sort order of every evidence view
@@ -83,7 +88,11 @@ def _example(output: type[DatasetModel], label: Label) -> Any:
 def _view(output: type[DatasetModel]) -> type[DatasetModel]:
     name = f'{output.dataset_name}_view'
     paths = {path for path, _ in walk(dataset_spec(output))}
-    labels = {**LABELS, **{c: label for c, label in OPTIONAL_LABELS.items() if label.key in paths}}
+    labels = {
+        **LABELS,
+        **{c: label for c, label in OPTIONAL_LABELS.items() if label.key in paths},
+        **SOURCE_LABELS.get(output.dataset_name, {}),
+    }
     annotations: dict[str, Any] = {column: label_annotation(label) for column, label in labels.items()}
     projections = (BY_VARIANT,) if 'variantId' in output.model_fields else ()
     cls = type(output)(

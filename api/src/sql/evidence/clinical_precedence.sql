@@ -8,10 +8,37 @@
     ifNull(e.targetApprovedSymbol, '') AS targetApprovedSymbol,
     e.drugId AS drugId,
     e.drugName AS drugName,
-    arrayDistinct(arrayFlatten(arrayMap(r -> r.targets, m.rows))) AS drugTargetIds,
+    -- each distinct (target, symbol) of the drug's mechanisms; a symbol list is resized to its
+    -- targets so a short one cannot fail the query
     arrayMap(
-      t -> dictGet('target_symbols', 'approvedSymbol', t),
-      drugTargetIds
+      t -> t.1,
+      arrayDistinct(
+        arrayZip(
+          arrayFlatten(arrayMap(r -> r.targets, m.rows)),
+          arrayFlatten(
+            arrayMap(
+              (r, s) -> arrayResize(s, length(r.targets)),
+              m.rows,
+              arrayResize(m.targetSymbols, length(m.rows))
+            )
+          )
+        )
+      )
+    ) AS drugTargetIds,
+    arrayMap(
+      t -> ifNull(t.2, ''),
+      arrayDistinct(
+        arrayZip(
+          arrayFlatten(arrayMap(r -> r.targets, m.rows)),
+          arrayFlatten(
+            arrayMap(
+              (r, s) -> arrayResize(s, length(r.targets)),
+              m.rows,
+              arrayResize(m.targetSymbols, length(m.rows))
+            )
+          )
+        )
+      )
     ) AS drugTargetSymbols,
     e.directionOnTarget AS directionOnTarget,
     e.directionOnTrait AS directionOnTrait,

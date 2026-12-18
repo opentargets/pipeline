@@ -768,6 +768,7 @@ steps:
       source:
         output: output/pharmacogenomics
         so: output/so
+        target: output/target
       destination: view/pharmacogenomics_view
       requires:
         - transform pharmacogenetics
@@ -1170,7 +1171,10 @@ steps:
 
     - name: transform enhancer_to_gene_view
       transformer: copy_view
-      source: output/enhancer_to_gene
+      source:
+        output: output/enhancer_to_gene
+        target: output/target
+        biosample: output/biosample
       destination: view/enhancer_to_gene_view
       requires:
         - transform enhancer to gene
@@ -2233,7 +2237,9 @@ steps:
   drug_mechanism_of_action_by_drug:
     - name: transform drug_mechanism_of_action_by_drug
       transformer: drug_mechanism_of_action_by_drug
-      source: output/drug_mechanism_of_action
+      source:
+        output: output/drug_mechanism_of_action
+        target: output/target
       destination:
         view: view/drug_mechanism_of_action_by_drug_view
 
@@ -2250,6 +2256,9 @@ steps:
       source:
         study: output/study
         credible_set: output/credible_set
+        target: output/target
+        biosample: output/biosample
+        disease: output/disease
       destination:
         view: view/study_view
 
@@ -2261,6 +2270,7 @@ steps:
         credible_set_variant: output/credible_set_variant
         pharmacogenomics: output/pharmacogenomics
         so: output/so
+        target: output/target
       destination:
         view: view/variant_view
   ##################################################################################################

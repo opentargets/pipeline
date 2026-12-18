@@ -14,14 +14,7 @@
     tc.lofteePrediction AS lofteePrediction,
     tc.transcriptIndex AS transcriptIndex,
     tc.consequenceScore AS consequenceScore,
-    nullIf(
-      dictGet(
-        'target_symbols',
-        'approvedSymbol',
-        ifNull(tc.targetId, '')
-      ),
-      ''
-    ) AS targetApprovedSymbol,
+    targetSymbol AS targetApprovedSymbol,
     -- one per consequence id, '' for a term with no label, as the dictionary gave
     arrayMap(l -> ifNull(l, ''), arrayResize(labels, length(tc.variantFunctionalConsequenceIds)))
       AS variantConsequenceLabels
@@ -30,5 +23,6 @@
     -- the labels resized to the consequences so a short list cannot fail the join
     ARRAY JOIN
       v.transcriptConsequences AS tc,
-      arrayResize(v.transcriptConsequenceLabels, length(v.transcriptConsequences)) AS labels
+      arrayResize(v.transcriptConsequenceLabels, length(v.transcriptConsequences)) AS labels,
+      arrayResize(v.transcriptConsequenceTargetSymbols, length(v.transcriptConsequences)) AS targetSymbol
 )

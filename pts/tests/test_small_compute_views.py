@@ -284,7 +284,17 @@ def test_writes_its_model(tmp_path: Path, name, output, view, key):
     rows.write_parquet(tmp_path / 'output' / 'part-0.parquet')
     destination = {'view': str(tmp_path / 'view')}
 
-    transformer(str(tmp_path / 'output'), destination, {}, None)
+    source: str | dict[str, str] = str(tmp_path / 'output')
+    if view.labels:
+        source = {'output': source}
+        for label in view.labels.values():
+            name = label.output.dataset_name
+            (tmp_path / name).mkdir(exist_ok=True)
+            labels = pl.DataFrame({'id': ['ENSG00000000000'], label.field: ['A']})
+            labels.write_parquet(tmp_path / name / 'part-0.parquet')
+            source[name] = str(tmp_path / name)
+
+    transformer(source, destination, {}, None)
 
     assert OutputValidation.of(transformer, module).outputs == {'view': view}
     validate_dataset(view, destination['view'])

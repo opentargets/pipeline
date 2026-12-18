@@ -2,7 +2,8 @@
 
 One row per molecule in a mechanism's `chemblIds`: the mechanisms naming it by `mechanismOfAction, actionType,
 targetName, curation` (Enums in vocabulary order, ties in output order), and their distinct target and action types in
-vocabulary order. A mechanism naming no molecule is in no row; one naming a molecule twice is in its row twice.
+vocabulary order. A mechanism naming no molecule is in no row; one naming a molecule twice is in its row twice. Then
+the view's labels (the symbol of each mechanism's targets).
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from otter.config.model import Config
 
 from pts.schemas.dataset.conform import conform
 from pts.task_outputs import writes
+from pts.transformers.copy_view import join_labels, label_frames
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
 
@@ -40,7 +42,7 @@ def drug_mechanism_of_action_by_drug_frame(mechanisms: pl.DataFrame) -> pl.DataF
 
 @writes(view=DrugMechanismOfActionByDrugView)
 def drug_mechanism_of_action_by_drug(
-    source: str,
+    source: dict[str, str],
     destination: dict[str, str],
     settings: dict[str, Any] | None,
     config: Config | None,
@@ -48,13 +50,14 @@ def drug_mechanism_of_action_by_drug(
     """Build the mechanisms of action by drug view and write it.
 
     Args:
-        source: the `drug_mechanism_of_action` output.
+        source: `output`, the `drug_mechanism_of_action` output, and the label outputs (`target`).
         destination: `view`, the view directory.
         settings: unused.
         config: unused.
     """
-    mechanisms = scan_dataset(str(source)).collect()
+    mechanisms = scan_dataset(source['output']).collect()
     dropped = mechanisms.filter(pl.col('chemblIds').list.len() == 0).height
-    result = drug_mechanism_of_action_by_drug_frame(mechanisms)
+    frame = drug_mechanism_of_action_by_drug_frame(mechanisms)
+    result = join_labels(frame.lazy(), label_frames(DrugMechanismOfActionByDrugView, source)).collect()
     logger.info(f'{result.height} molecules in the mechanism of action view; {dropped} mechanisms name no molecule')
     write_dataset(conform(result, DrugMechanismOfActionByDrugView), str(destination['view']))

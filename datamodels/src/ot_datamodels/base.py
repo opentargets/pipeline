@@ -100,7 +100,7 @@ class DatasetModel(SchemaModel):
 
 
 class Label(NamedTuple):
-    """A view column holding `field` of the `output` row whose `id` is the view's `key` column; null for no row."""
+    """A view column holding `field` of the `output` row whose one primary key is the view's `key`; null for no row."""
 
     output: type[DatasetModel]
     field: str

@@ -134,12 +134,15 @@ def test_every_labelled_view_is_written_from_its_output_and_its_label_outputs() 
     labelled = {name: model for name, model in discover_models([VIEWS_PACKAGE]).items() if model.labels}
     tasks = {t['destination'].removeprefix('view/'): t for t in _tasks() if t.get('transformer') == 'copy_view'}
     assert {m.dataset_name for m in EVIDENCE_VIEWS} <= set(labelled)
-    # variant_view joins its labels in its own transformer
-    (variant,) = [t for t in _tasks() if t.get('transformer') == 'variant_view']
-    assert set(labelled) - set(tasks) == {'variant_view'}
-    assert variant['source']['so'] == 'output/so'
+    # these join their labels in their own transformers
+    own = {'variant_view', 'study_view', 'drug_mechanism_of_action_by_drug_view'}
+    assert set(labelled) - set(tasks) == own
+    for name in own:
+        (task,) = [t for t in _tasks() if f'view/{name}' in _destinations(t)]
+        for label in labelled[name].labels.values():
+            assert task['source'][label.output.dataset_name] == f'output/{label.output.dataset_name}', name
     for name, model in labelled.items():
-        if name == 'variant_view':
+        if name in own:
             continue
         task = tasks[name]
         output = task['source']['output']

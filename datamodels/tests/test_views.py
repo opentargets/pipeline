@@ -33,7 +33,6 @@ from ot_datamodels.outputs.l2g_prediction import L2gPrediction
 from ot_datamodels.outputs.mouse_phenotype import MousePhenotype
 from ot_datamodels.outputs.pharmacogenomics import Pharmacogenomics
 from ot_datamodels.outputs.pharmacovigilance import Pharmacovigilance
-from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.study import Study
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.outputs.target_prioritisation import TargetPrioritisation
@@ -170,6 +169,11 @@ EVIDENCE = sorted(
 
 def _nodes(model: type[DatasetModel]) -> dict[str, Node]:
     return dict(walk(dataset_spec(model)))
+
+
+def _is_label(model: type[DatasetModel], path: str) -> bool:
+    """Whether `path` is in one of the view's label columns, which tests/test_labels.py checks."""
+    return path.split('/', maxsplit=1)[0].removesuffix('[]').removesuffix('[]') in model.labels
 
 
 def _low_cardinality(model: type[DatasetModel]) -> frozenset[str]:
@@ -469,7 +473,6 @@ DERIVED: dict[tuple[str, str], tuple[type[DatasetModel], str, bool | None]] = {
     **{('variant_view', f.name): (Variant, f.name, None) for f in dataset_spec(Variant).fields},
     ('variant_view', 'credibleSetIds[]'): (CredibleSet, 'id', None),
     ('variant_view', 'pharmacogenomicsIds[]'): (Pharmacogenomics, 'pharmacogenomicsId', None),
-    ('variant_view', 'mostSevereConsequenceLabel'): (So, 'label', True),
     **{(view, c): (CredibleSet, c, None) for view, c in CREDIBLE_SET_COLUMNS},
     **{(view, c): (CredibleSet, p, None) for view, c, p in CREDIBLE_SET_RENAMED},
     **{(view, c): (CredibleSetVariant, p, None) for view, c, p in LEAD_COLUMNS},
@@ -592,7 +595,6 @@ def test_coding_variant_datasource_holds_every_source_the_view_reads() -> None:
 #: the LowCardinality view values the view declares, from the hand-written landing SQL before piece 3
 MARKERS = {
     ('study_credible_set_view', 'topL2GApprovedSymbol'),
-    ('variant_view', 'transcriptConsequenceLabels[][]'),
     ('target_credible_set_view', 'biosampleName'),
     *{
         ('variant_credible_set_view', p)
@@ -724,13 +726,7 @@ DECLARED: dict[str, set[str]] = {
         'transcripts[]/flags[]/label',
         'transcripts[]/flags[]/value',
     },
-    'variant_view': {
-        'credibleSetIds',
-        'pharmacogenomicsIds',
-        'transcriptConsequenceLabels',
-        'transcriptConsequenceLabels[]',
-        'transcriptConsequenceLabels[][]',
-    },
+    'variant_view': {'credibleSetIds', 'pharmacogenomicsIds'},
     'credible_set_view': {'leadPosition', 'locusSize', 'isTransQtl'},
     'credible_set_locus_view': {'locus', 'locus[]'},
     'study_credible_set_view': {'leadReferenceAllele', 'leadAlternateAllele', 'topL2GApprovedSymbol'},
@@ -755,7 +751,9 @@ def _under_derived(name: str, path: str) -> bool:
 @pytest.mark.parametrize('name', sorted(VIEWS))
 def test_every_view_value_is_derived_or_declared(name: str) -> None:
     derived = {p for n, p in DERIVED if n == name}
-    paths = {p for p, _ in walk(dataset_spec(VIEWS[name])) if not _under_derived(name, p)}
+    paths = {
+        p for p, _ in walk(dataset_spec(VIEWS[name])) if not _under_derived(name, p) and not _is_label(VIEWS[name], p)
+    }
 
     assert not derived & DECLARED[name]
     assert paths == derived | DECLARED[name]
@@ -766,7 +764,8 @@ def test_declared_markers() -> None:
         (name, path)
         for name, model in VIEWS.items()
         for path in _low_cardinality(model)
-        if not any(path == p or path.startswith((f'{p}/', f'{p}[]')) for n, p in DERIVED if n == name)
+        if not _is_label(model, path)
+        and not any(path == p or path.startswith((f'{p}/', f'{p}[]')) for n, p in DERIVED if n == name)
     }
     assert declared == MARKERS
 
@@ -1021,6 +1020,7 @@ def test_mechanism_unique_types_are_the_vocabulary_enums() -> None:
         'rows',
         'uniqueTargetTypes',
         'uniqueActionTypes',
+        'targetSymbols',
     ]
     assert nodes['uniqueTargetTypes[]'].dtype == pl.Enum(list(get_args(v.ChemblTargetType)))
     assert nodes['uniqueActionTypes[]'].dtype == pl.Enum(list(get_args(v.ChemblActionType)))
