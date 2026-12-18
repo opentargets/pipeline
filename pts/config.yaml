@@ -2313,6 +2313,7 @@ steps:
         intact: input/interaction/intact-interactors.json
         string_detailed: input/interaction/string-links-detailed.txt.gz
         string_full: input/interaction/string-links-full.txt.gz
+        string_aliases: input/interaction/string-protein-aliases.txt.gz
       destination:
         interactions: output/interaction
         interactions_evidence: output/interaction_evidence

@@ -18,14 +18,18 @@ from pts.transformers.interaction import (
     get_code,
     interaction,
     interaction_id,
+    select_fields,
     snake_to_lower_camel,
     sort_evidences,
+    string_protein_mapping,
     to_camel_case,
     transform_ensembl_protein,
     transform_human_mapping,
     transform_intact,
     transform_rnacentral,
     transform_string,
+    transform_string_aliases,
+    validate_targets,
     with_interaction_id,
 )
 from pts.transformers.utils.dataset import scan_dataset
@@ -289,6 +293,64 @@ def test_ensembl_protein_without_a_match_is_an_empty_string() -> None:
     assert out.rows() == [('ENSG00000000001', 'ENSP00000000001'), ('ENSG00000000002', '')]
 
 
+def test_string_aliases_keep_the_ensembl_gene_rows() -> None:
+    aliases = pl.DataFrame({
+        '_c0': ['9606.ENSP00000000001', '9606.ENSP00000000001', '9606.ENSP00000000001', '9606.ENSP00000000001'],
+        '_c1': ['ENSG00000000001', 'ENSG00000000001', 'P12345', 'ENSG00000000001'],
+        '_c2': ['Ensembl_gene', 'Ensembl_HGNC_ensembl_gene_id', 'UniProt_AC', 'Ensembl_gene'],
+    })
+    assert transform_string_aliases(aliases).rows() == [('ENSG00000000001', 'ENSP00000000001')]
+
+
+def test_string_protein_mapping_adds_only_the_proteins_the_gtf_lacks() -> None:
+    gtf = pl.DataFrame({'gene_id': ['ENSG00000000001', 'ENSG00000000002'], 'mapped_id': ['ENSP00000000001', '']})
+    aliases = pl.DataFrame({
+        'gene_id': ['ENSG00000000009', 'ENSG00000000003'],
+        'mapped_id': ['ENSP00000000001', 'ENSP00000000003'],
+    })
+    assert string_protein_mapping(gtf, aliases).sort('gene_id').rows() == [
+        ('ENSG00000000001', 'ENSP00000000001'),
+        ('ENSG00000000002', ''),
+        ('ENSG00000000003', 'ENSP00000000003'),
+    ]
+
+
+def test_validate_targets_strips_versions_and_nulls_unknown_targets() -> None:
+    df = pl.DataFrame({
+        'targetA': ['ENSG00000000001', 'ENSG00000000002.3', 'ENSMUSG00000000001.1'],
+        'targetB': ['ENSG00000000002', None, 'ENSG00000000001'],
+    })
+    out = validate_targets(df, pl.Series(['ENSG00000000001', 'ENSG00000000002']))
+    assert out.rows() == [
+        ('ENSG00000000001', 'ENSG00000000002'),
+        ('ENSG00000000002', None),
+        (None, 'ENSG00000000001'),
+    ]
+
+
+def test_select_fields_drops_interactions_without_both_targets() -> None:
+    def evidence() -> dict:
+        return {'interaction_identifier': 'e', 'evidence_score': 1.0}
+
+    df = pl.DataFrame({
+        'sourceDatabase': ['intact', 'intact', 'intact'],
+        'targetA': ['ENSG00000000001', 'ENSG00000000001', None],
+        'intA': ['P1', 'P1', 'X'],
+        'intA_source': ['uniprot'] * 3,
+        'speciesA': [HUMAN] * 3,
+        'targetB': ['ENSG00000000002', None, 'ENSG00000000002'],
+        'intB': ['P2', 'CHEBI:1', 'P2'],
+        'intB_source': ['uniprot'] * 3,
+        'speciesB': [HUMAN] * 3,
+        'interactionResources': [{'source_database': 'intact'}] * 3,
+        'interactionScore': [0.5] * 3,
+        'evidences': [evidence()] * 3,
+        'intABiologicalRole': ['unspecified role'] * 3,
+        'intBBiologicalRole': ['unspecified role'] * 3,
+    })
+    assert select_fields(df).select('intA', 'intB').rows() == [('P1', 'P2')]
+
+
 def test_get_code_strips_spaces_only() -> None:
     df = pl.DataFrame({'x': ['  URS123-2_992 ', 'P1_x', '\tP2-1', '', None]})
     assert df.select(get_code(pl.col('x')))['x'].to_list() == ['URS123', 'P1', '\tP2', '', None]
@@ -503,9 +565,9 @@ def test_interaction_end_to_end(tmp_path: Path) -> None:
     src.mkdir()
     pl.DataFrame(
         {
-            'id': ['ENSG1', 'ENSG2'],
-            'proteinIds': [[{'id': 'P1', 'source': 'uniprot'}], [{'id': 'P2', 'source': 'uniprot'}]],
-            'dbXrefs': [[{'id': '1', 'source': 'HGNC'}], None],
+            'id': ['ENSG1', 'ENSG2', 'ENSG00000000001', 'ENSG00000000002', 'ENSG00000000003'],
+            'proteinIds': [[{'id': 'P1', 'source': 'uniprot'}], [{'id': 'P2', 'source': 'uniprot'}], [], [], []],
+            'dbXrefs': [[{'id': '1', 'source': 'HGNC'}], None, None, None, None],
         },
     ).write_parquet(src / 'target.parquet')
     (src / 'rna.tsv').write_text('URS1\t9606\tx\ty\tz\tENSG2\n')
@@ -514,17 +576,27 @@ def test_interaction_end_to_end(tmp_path: Path) -> None:
         '#!genome\n1\tens\tCDS\t1\t2\t.\t+\t0\tgene_id "ENSG00000000001"; protein_id "ENSP00000000001";\n'
         '1\tens\tCDS\t1\t2\t.\t+\t0\tgene_id "ENSG00000000002"; protein_id "ENSP00000000002";\n'
     )
+    # ENSP00000000003 is absent from the GTF, as a protein retired after the STRING release is
+    (src / 'string_aliases.txt').write_text(
+        '#string_protein_id\talias\tsource\n'
+        '9606.ENSP00000000002\tENSG00000000009\tEnsembl_gene\n'
+        '9606.ENSP00000000003\tENSG00000000003\tEnsembl_gene\n'
+        '9606.ENSP00000000003\tQ12345\tUniProt_AC\n'
+    )
     records = [
         intact_record(interactor('P1'), interactor('P2'), 0.5, [intact_evidence('e1'), intact_evidence('e2')]),
         intact_record(interactor('P1'), interactor('Q9', organism()), 0.4, [intact_evidence('e3')]),
     ]
     (src / 'intact.json').write_text('\n'.join(json.dumps(r) for r in records) + '\n')
     (src / 'string_detailed.txt').write_text(
-        ' '.join(STRING_DETAILED_COLUMNS) + '\n9606.ENSP00000000001 9606.ENSP00000000002 0 0 0 0 288 0 100 500\n'
+        ' '.join(STRING_DETAILED_COLUMNS)
+        + '\n9606.ENSP00000000001 9606.ENSP00000000002 0 0 0 0 288 0 100 500\n'
+        + '9606.ENSP00000000003 9606.ENSP00000000001 0 0 0 0 0 0 200 200\n'
     )
     (src / 'string_full.txt').write_text(
         ' '.join(STRING_FULL_COLUMNS)
         + '\n9606.ENSP00000000001 9606.ENSP00000000002 0 0 0 0 50 0 0 288 0 0 0 100 0 500\n'
+        + '9606.ENSP00000000003 9606.ENSP00000000001 0 0 0 0 0 0 0 0 0 0 0 200 0 200\n'
     )
     dst = tmp_path / 'dst'
     interaction(
@@ -536,6 +608,7 @@ def test_interaction_end_to_end(tmp_path: Path) -> None:
             'intact': str(src / 'intact.json'),
             'string_detailed': str(src / 'string_detailed.txt'),
             'string_full': str(src / 'string_full.txt'),
+            'string_aliases': str(src / 'string_aliases.txt'),
         },
         {
             'interactions': str(dst / 'interaction'),
@@ -553,18 +626,22 @@ def test_interaction_end_to_end(tmp_path: Path) -> None:
     assert set(by_pair) == {
         ('intact', 'P1', 'P2'),
         ('intact', 'P2', 'P1'),
-        ('intact', 'P1', 'Q9'),
         ('string', 'ENSP00000000001', 'ENSP00000000002'),
+        ('string', 'ENSP00000000003', 'ENSP00000000001'),
     }
     assert by_pair['intact', 'P1', 'P2']['count'] == 2
     assert by_pair['string', 'ENSP00000000001', 'ENSP00000000002']['count'] == 3
     assert by_pair['string', 'ENSP00000000001', 'ENSP00000000002']['scoring'] == 0.5
+    # the GTF's gene wins over the alias file's; a protein the GTF lacks takes the alias file's gene
+    assert by_pair['string', 'ENSP00000000001', 'ENSP00000000002']['targetB'] == 'ENSG00000000002'
+    assert by_pair['string', 'ENSP00000000003', 'ENSP00000000001']['targetA'] == 'ENSG00000000003'
+    # P1-Q9 is dropped: Q9 maps to no target
     assert unmatched['intB'].to_list() == ['Q9']
 
     assert evidences.height == interactions['count'].sum()
     assert evidences.join(interactions, on='interactionId', how='anti').height == 0
     string_scores = evidences.filter(pl.col('interactionResources').struct.field('sourceDatabase') == 'string')
-    assert sorted(string_scores['evidenceScore'].to_list()) == [0.05, 0.1, 0.288]
+    assert sorted(string_scores['evidenceScore'].to_list()) == [0.05, 0.1, 0.2, 0.288]
 
     assert evidences.columns[:7] == [
         'interactionResources',
