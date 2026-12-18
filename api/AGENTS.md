@@ -4,9 +4,8 @@
 [`opentargets/platform-api-nextgen`](https://github.com/opentargets/platform-api-nextgen).
 `README.md` covers building, running and configuring it.
 
-Phases 1 and 2 of the move (wiring into the monorepo, then reading the pos `*_view` tables) are
-built on the `api-integration` branch, which merges into `main` once the API serves the current
-pos.
+It reads the ClickHouse tables and OpenSearch indices pos loads from a release built with the same
+datamodels.
 
 ## Commands
 
