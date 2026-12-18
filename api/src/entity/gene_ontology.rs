@@ -21,13 +21,13 @@ use crate::{
 
 // ---- models ----
 
-/// A term from the Gene Ontology (GO) TODO DESCRIPTION
+/// A term from the Gene Ontology (GO).
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct GeneOntology {
-    /// Gene Ontology term identifier [bioregistry:so].
+    /// Gene Ontology term identifier [bioregistry:go].
     id: String,
-    /// Human-readable label for the term (e.g. `missense_variant`).
+    /// Human-readable label for the term (e.g. `protein kinase activity`).
     label: String,
 }
 

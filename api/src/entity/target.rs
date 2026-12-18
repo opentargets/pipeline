@@ -384,7 +384,7 @@ impl GenomicLocation {
 pub struct GeneOntologyAnnotation {
     #[graphql(visible = false)]
     /// Gene ontology term identifier [bioregistry:go].
-    id: String, //TODO: replace with loader from GeneOntologyTerm
+    id: String,
     /// Source database and identifier where the ontology term was sourced from.
     source: String,
     /// Evidence supporting the GO annotation.

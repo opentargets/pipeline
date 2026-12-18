@@ -4,6 +4,7 @@ doc-valid-idents = [
     "MLCroissant",
     "PubMed",
     "ChEMBL",
+    "DailyMed",
     "DrugBank",
     "Gene2Phenotype",
     "MoA",

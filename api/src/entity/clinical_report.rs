@@ -48,17 +48,16 @@ pub enum ClinicalReportType {
 #[graphql(rename_items = "SCREAMING_SNAKE_CASE")]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum Origin {
-    /// TODO DESCRIPTION: Clinical trial record.
+    /// A clinical trial registration (e.g. AACT/ClinicalTrials.gov).
     ClinicalTrial = 1,
-    /// TODO DESCRIPTION: Drug label record.
+    /// A drug's label or prescribing information (e.g. DailyMed).
     DrugLabel = 2,
-    /// TODO DESCRIPTION: Regulatory agency record.
+    /// A regulatory agency's approval or assessment (e.g. Drugs@FDA, EMA, PMDA).
     RegulatoryAgency = 3,
-    /// TODO DESCRIPTION: Curated resource record.
+    /// A manually curated database (e.g. TTD).
     CuratedResource = 4,
 }
 
-// TODO: more descriptive descriptions.
 // Numbered as pos's `Enum8`, in the datamodels vocabulary's stage order, so `Ord` sorts by stage.
 /// Clinical stage of the report.
 #[derive(
@@ -78,45 +77,45 @@ pub enum Origin {
 #[graphql(rename_items = "SCREAMING_SNAKE_CASE")]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum ClinicalStage {
-    /// Unknown phase.
+    /// The stage is unknown or the source records none.
     Unknown = 1,
-    /// Preclinical stage.
+    /// Studied in laboratory or animal models, not yet in humans.
     Preclinical = 2,
-    /// Ind.
+    /// An Investigational New Drug (IND) application has been filed to start human trials.
     Ind = 3,
-    /// Early phase 1.
+    /// Exploratory first-in-human trial at very low doses (phase 0).
     #[graphql(name = "EARLY_PHASE_1")]
     #[strum(serialize = "EARLY_PHASE_1")]
     EarlyPhase1 = 4,
-    /// Phase 1.
+    /// First trials in humans, testing safety and dosage in a small group.
     #[graphql(name = "PHASE_1")]
     #[strum(serialize = "PHASE_1")]
     Phase1 = 5,
-    /// Phase 1/2.
+    /// Combined phase 1 and phase 2 trial.
     #[graphql(name = "PHASE_1_2")]
     #[strum(serialize = "PHASE_1_2")]
     Phase12 = 6,
-    /// Phase 2.
+    /// Trial testing efficacy and side effects in people with the condition.
     #[graphql(name = "PHASE_2")]
     #[strum(serialize = "PHASE_2")]
     Phase2 = 7,
-    /// Phase 2/3.
+    /// Combined phase 2 and phase 3 trial.
     #[graphql(name = "PHASE_2_3")]
     #[strum(serialize = "PHASE_2_3")]
     Phase23 = 8,
-    /// Phase 3.
+    /// Large trial confirming efficacy and monitoring adverse reactions.
     #[graphql(name = "PHASE_3")]
     #[strum(serialize = "PHASE_3")]
     Phase3 = 9,
-    /// Preapproval.
+    /// A marketing application has been submitted for regulatory review.
     Preapproval = 10,
-    /// The drog is approved for general use.
+    /// Approved by a regulatory agency.
     Approval = 11,
-    /// Phase 4.
+    /// Post-marketing trial of an approved drug.
     #[graphql(name = "PHASE_4")]
     #[strum(serialize = "PHASE_4")]
     Phase4 = 12,
-    /// The drug has been Withdrawn.
+    /// Withdrawn from the market after approval.
     Withdrawal = 13,
 }
 

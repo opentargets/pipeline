@@ -16,7 +16,6 @@ use serde_repr::Deserialize_repr;
 use strum::{EnumIter, IntoStaticStr};
 
 use crate::{
-    config::DEFAULT_CLICKHOUSE_FETCH_CHUNK,
     datasource::clickhouse::ClickHouse,
     entity::{
         biosample::{Biosample, load_biosample_by_id},
@@ -414,20 +413,13 @@ impl CachedLoader for StudyLoader {
     fn key_of(v: &Self::Value) -> Self::Key { v.study_id.clone() }
 
     #[tracing::instrument(skip_all, level = "debug", fields(n = misses.len()))]
-
     async fn fetch(&self, misses: &[Self::Key]) -> Result<Vec<Self::Value>, async_graphql::Error> {
-        // TODO: extract batched fetcher into an utility to be used in other places
-        let mut out = Vec::with_capacity(misses.len());
-        for chunk in misses.chunks(DEFAULT_CLICKHOUSE_FETCH_CHUNK) {
-            let rows = self
-                .ch
-                .query("SELECT ?fields FROM study_view WHERE studyId IN ?")
-                .bind(chunk)
-                .fetch_all::<Study>()
-                .await?;
-            out.extend(rows);
-        }
-        Ok(out)
+        self.ch
+            .query("SELECT ?fields FROM study_view WHERE studyId IN ?")
+            .bind(misses)
+            .fetch_all::<Study>()
+            .await
+            .map_err(Into::into)
     }
 }
 

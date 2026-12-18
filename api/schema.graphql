@@ -739,55 +739,55 @@ Clinical stage of the report.
 """
 enum ClinicalStage {
 	"""
-	Unknown phase.
+	The stage is unknown or the source records none.
 	"""
 	UNKNOWN
 	"""
-	Preclinical stage.
+	Studied in laboratory or animal models, not yet in humans.
 	"""
 	PRECLINICAL
 	"""
-	Ind.
+	An Investigational New Drug (IND) application has been filed to start human trials.
 	"""
 	IND
 	"""
-	Early phase 1.
+	Exploratory first-in-human trial at very low doses (phase 0).
 	"""
 	EARLY_PHASE_1
 	"""
-	Phase 1.
+	First trials in humans, testing safety and dosage in a small group.
 	"""
 	PHASE_1
 	"""
-	Phase 1/2.
+	Combined phase 1 and phase 2 trial.
 	"""
 	PHASE_1_2
 	"""
-	Phase 2.
+	Trial testing efficacy and side effects in people with the condition.
 	"""
 	PHASE_2
 	"""
-	Phase 2/3.
+	Combined phase 2 and phase 3 trial.
 	"""
 	PHASE_2_3
 	"""
-	Phase 3.
+	Large trial confirming efficacy and monitoring adverse reactions.
 	"""
 	PHASE_3
 	"""
-	Preapproval.
+	A marketing application has been submitted for regulatory review.
 	"""
 	PREAPPROVAL
 	"""
-	The drog is approved for general use.
+	Approved by a regulatory agency.
 	"""
 	APPROVAL
 	"""
-	Phase 4.
+	Post-marketing trial of an approved drug.
 	"""
 	PHASE_4
 	"""
-	The drug has been Withdrawn.
+	Withdrawn from the market after approval.
 	"""
 	WITHDRAWAL
 }
@@ -5956,15 +5956,15 @@ type GeneEssentialityScreen {
 }
 
 """
-A term from the Gene Ontology (GO) TODO DESCRIPTION
+A term from the Gene Ontology (GO).
 """
 type GeneOntology {
 	"""
-	Gene Ontology term identifier [bioregistry:so].
+	Gene Ontology term identifier [bioregistry:go].
 	"""
 	id: String!
 	"""
-	Human-readable label for the term (e.g. `missense_variant`).
+	Human-readable label for the term (e.g. `protein kinase activity`).
 	"""
 	label: String!
 }
@@ -7099,19 +7099,19 @@ Nature of the record the report originates from.
 """
 enum Origin {
 	"""
-	TODO DESCRIPTION: Clinical trial record.
+	A clinical trial registration (e.g. AACT/ClinicalTrials.gov).
 	"""
 	CLINICAL_TRIAL
 	"""
-	TODO DESCRIPTION: Drug label record.
+	A drug's label or prescribing information (e.g. DailyMed).
 	"""
 	DRUG_LABEL
 	"""
-	TODO DESCRIPTION: Regulatory agency record.
+	A regulatory agency's approval or assessment (e.g. Drugs@FDA, EMA, PMDA).
 	"""
 	REGULATORY_AGENCY
 	"""
-	TODO DESCRIPTION: Curated resource record.
+	A manually curated database (e.g. TTD).
 	"""
 	CURATED_RESOURCE
 }
