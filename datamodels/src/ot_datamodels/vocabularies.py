@@ -42,6 +42,9 @@ __all__ = [
     'CredibleSetQualityControl',
     'Datasource',
     'Datatype',
+    'DeliveromeEvidenceGrade',
+    'DeliveromeTier',
+    'DeliveromeTriagePass',
     'DirectionOnTarget',
     'DirectionOnTrait',
     'EnrichmentApproach',
@@ -79,7 +82,9 @@ __all__ = [
     'SpeciesScientificName',
     'Strand',
     'StudyType',
+    'SurfaceCall',
     'SurfaceConfidence',
+    'SurfaceSource',
     'SurfaceTopology',
     'SurfaceVerdict',
     'TractabilityModality',
@@ -610,3 +615,16 @@ SurfaceTopology = Literal[
     'unknown',
 ]
 SurfaceConfidence = Literal['high', 'moderate', 'low']
+# The sources of target_surface_accessibility: three localisation annotations of the target dataset, the
+# Deliverome accessible surfaceome release, and the pipeline's own evidence extraction from the literature
+SurfaceSource = Literal['uniprot', 'hpa', 'go', 'deliverome', 'evidence_extraction']
+# What a source says about a target's cell surface accessibility; a source without data has no row
+SurfaceCall = Literal['surface', 'contextual', 'not_surface', 'unclear']
+# The deep dive tier of a Deliverome accessible surfaceome record (deep-dive-preset-membership.tsv)
+DeliveromeTier = Literal['canonical', 'likely', 'low', 'no', 'uncertain']
+# The evidence grade of a Deliverome deep dive record
+DeliveromeEvidenceGrade = Literal[
+    'direct_multi_method', 'direct_single_method', 'supportive_but_indirect', 'weak', 'conflicting'
+]
+# The pass of the Deliverome triage that decided a verdict: the NCBI gene summary, or the PubMed context rescue
+DeliveromeTriagePass = Literal['ncbi', 'pubmed']

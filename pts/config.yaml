@@ -683,15 +683,23 @@ steps:
   ##################################################################################################
 
   #: TARGET_SURFACE_ACCESSIBILITY STEP :##############################################################
-  # The staged surfaceome snapshot pis copies, as a release dataset. model and effort must give the tag
-  # pinned as surfaceome_tag in pis/config.yaml. Not yet in the unified_pipeline DAG.
+  # The cell surface call of each target by source (UniProt, HPA, GO, Deliverome and the staged evidence
+  # extraction), and the evidence behind each. model and effort must give the tag pinned as surfaceome_tag in
+  # pis/config.yaml. Not yet in the unified_pipeline DAG.
   target_surface_accessibility:
     - name: transform target_surface_accessibility
       transformer: surfaceome.target_surface_accessibility
       source:
         surfaceome: input/target_surface_accessibility/surfaceome
+        surfaceome_claims: input/target_surface_accessibility/surfaceome_claims/claims.parquet
+        deliverome_triage: input/target_surface_accessibility/deliverome/triage-runs-genome-with-reasoning.tsv
+        deliverome_tiers: input/target_surface_accessibility/deliverome/deep-dive-preset-membership.tsv
+        uniprot_slterms: input/target_prioritisation/uniprot_locations.tsv.gz
         target: output/target
-      destination: output/target_surface_accessibility
+        go: output/go
+      destination:
+        target_surface_accessibility: output/target_surface_accessibility
+        target_surface_accessibility_evidence: output/target_surface_accessibility_evidence
       settings:
         model: claude-haiku-5-5
         effort: medium

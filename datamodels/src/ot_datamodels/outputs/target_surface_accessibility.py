@@ -1,8 +1,11 @@
-"""Target - surface accessibility: the `target_surface_accessibility` output.
+"""Target - surface accessibility: the `target_surface_accessibility` output, one row per target and source.
 
-Written by pts's `surfaceome.target_surface_accessibility` from the snapshot the `surfaceome_staging` DAG
-publishes. The fixed values are those pts's `surfaceome/schemas.py` lets the model answer, adapted from
-accessible-surfaceome e7a1497; pts tests that the two agree.
+Written by pts's `surfaceome.target_surface_accessibility` with `target_surface_accessibility_evidence`, which
+holds the evidence behind each row, as `interaction` and `interaction_evidence` are. The sources are the UniProt,
+HPA and GO localisation annotations of the target dataset, the Deliverome accessible surfaceome release, and the
+evidence extraction the `surfaceome_staging` DAG publishes. The fixed values of reasons, risks and claims are those
+pts's `surfaceome/schemas.py` lets the model answer, adapted from accessible-surfaceome e7a1497; pts tests that the
+two agree, and Deliverome uses the same reasons.
 """
 
 from typing import Annotated, ClassVar, Literal
@@ -11,8 +14,15 @@ import polars as pl
 from pydantic import Field
 
 from ot_datamodels import Bioregistry, DatasetModel, PolarsDtype, PrimaryKey, Reference, RowCheck, StructModel
-from ot_datamodels.outputs.patterns import DIGITS, ENSEMBL_GENE_ID
-from ot_datamodels.vocabularies import SurfaceConfidence, SurfaceTopology, SurfaceVerdict
+from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID
+from ot_datamodels.vocabularies import (
+    DeliveromeEvidenceGrade,
+    DeliveromeTier,
+    SurfaceCall,
+    SurfaceConfidence,
+    SurfaceSource,
+    SurfaceTopology,
+)
 
 SurfaceReason = Literal[
     'classical_surface_receptor',
@@ -65,6 +75,14 @@ REASONS_BY_VERDICT: dict[str, tuple[str, ...]] = {
     ),
     'insufficient_evidence': ('other',),
 }
+"""The reasons each verdict of the extraction schema allows."""
+REASONS_BY_CALL: dict[str, tuple[str, ...]] = {
+    'surface': REASONS_BY_VERDICT['yes'],
+    'contextual': REASONS_BY_VERDICT['contextual'],
+    'not_surface': REASONS_BY_VERDICT['no'],
+    'unclear': REASONS_BY_VERDICT['insufficient_evidence'],
+}
+"""The reasons each call allows: the verdict a call is made from (yes, contextual, no, insufficient_evidence)."""
 SurfaceRisk = Literal['shed_form', 'secreted_form', 'co_receptor', 'epitope_masked', 'isoform_decoy']
 RestrictionKind = Literal['cell_type', 'tissue', 'cell_state']
 CellStateTrigger = Literal[
@@ -127,27 +145,8 @@ class Restriction(StructModel):
     )
 
 
-class Claim(StructModel):
-    """`claims[]`."""
-
-    pmid: Annotated[str, Bioregistry('pubmed')] | None = Field(
-        pattern=DIGITS, description='PubMed identifier of the publication the claim was read in; null if it has none'
-    )
-    pmcid: str | None = Field(
-        min_length=1, description='PubMed Central identifier of the publication; null if it has none'
-    )
-    section: str | None = Field(
-        min_length=1,
-        description=(
-            'Europe PMC section label of the sentence, e.g. results, or several comma-separated (results,discuss); '
-            'uniprot_location or uniprot_function for a line of the UniProt annotation, which has no pmid, pmcid '
-            'or year'
-        ),
-    )
-    year: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(ge=0, description='Publication year')
-    claimType: ClaimType = Field(description='What the sentence says about the protein (e.g. surface_expression)')
-    direction: ClaimDirection = Field(description='Whether the sentence supports or refutes surface accessibility')
-    evidenceType: ClaimEvidenceType = Field(description='The technique the sentence names (e.g. flow_cytometry)')
+ANNOTATIONS = ('uniprot', 'hpa', 'go')
+"""The sources that are localisation annotations of the target dataset."""
 
 
 class TargetSurfaceAccessibility(DatasetModel):
@@ -156,84 +155,137 @@ class TargetSurfaceAccessibility(DatasetModel):
     dataset_name: ClassVar[str] = 'target_surface_accessibility'
     dataset_title: ClassVar[str] = 'Target - surface accessibility'
     dataset_description: ClassVar[str] = (
-        'Whether the literature places each candidate target protein at the cell surface, where a binder can '
-        'reach it from outside the cell, read by a language model from Europe PMC sentences that name the '
-        'target and from its UniProt annotation. Candidates are targets UniProt, HPA or GO already locate at '
-        'the cell surface, and protein-coding targets a language model, reading only their gene and UniProt '
-        'summary, judges could be there'
+        'Whether each source places a target protein at the cell surface, where a binder can reach it from '
+        'outside the cell, one row per target and source with data. The sources are the UniProt, HPA and GO '
+        'localisation annotations of the target, the Deliverome accessible surfaceome (a language model call per '
+        'protein-coding gene, with a deeper review of part of them), and an evidence extraction in which a '
+        'language model reads Europe PMC sentences that name a candidate target and its UniProt annotation. '
+        'The evidence behind each row is in target_surface_accessibility_evidence'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Target',)
     example: ClassVar[dict] = {
         'targetId': 'ENSG00000000001',
-        'verdict': 'contextual',
+        'datasourceId': 'evidence_extraction',
+        'call': 'contextual',
         'reason': 'cell_state_induced',
+        'confidence': 'moderate',
         'topology': 'single_pass_T1',
         'restrictions': [{'kind': 'cell_state', 'context': 'activated T cells', 'trigger': 'immune_activation'}],
         'risks': ['shed_form'],
-        'confidence': 'moderate',
-        'claims': [
-            {
-                'pmid': '12345678',
-                'pmcid': 'PMC1234567',
-                'section': 'results',
-                'year': 2020,
-                'claimType': 'surface_expression',
-                'direction': 'supports',
-                'evidenceType': 'flow_cytometry',
-            }
-        ],
         'sentences': 12,
+        'tier': None,
+        'evidenceGrade': None,
+        'evidenceCount': 3,
     }
     row_checks: ClassVar[tuple[RowCheck, ...]] = (
         RowCheck(
-            'reason_fits_verdict',
-            'The reason is one the verdict allows; insufficient_evidence takes only other.',
-            pl
-            .when(pl.col('verdict') == 'yes')
-            .then(pl.col('reason').is_in(REASONS_BY_VERDICT['yes']))
-            .when(pl.col('verdict') == 'contextual')
-            .then(pl.col('reason').is_in(REASONS_BY_VERDICT['contextual']))
-            .when(pl.col('verdict') == 'no')
-            .then(pl.col('reason').is_in(REASONS_BY_VERDICT['no']))
+            'reason_fits_call',
+            'A reason is one the call allows; unclear takes only other.',
+            pl.col('reason').is_null()
+            | pl
+            .when(pl.col('call') == 'surface')
+            .then(pl.col('reason').is_in(REASONS_BY_CALL['surface']))
+            .when(pl.col('call') == 'contextual')
+            .then(pl.col('reason').is_in(REASONS_BY_CALL['contextual']))
+            .when(pl.col('call') == 'not_surface')
+            .then(pl.col('reason').is_in(REASONS_BY_CALL['not_surface']))
             .otherwise(pl.col('reason') == 'other'),
         ),
         RowCheck(
-            'no_sentences_no_answer',
-            'A target with no sentence read has the verdict insufficient_evidence and no claims.',
-            (pl.col('sentences') > 0)
-            | ((pl.col('verdict') == 'insufficient_evidence') & (pl.col('claims').list.len() == 0)),
+            'annotations_say_where_only',
+            'A UniProt, HPA or GO row has no reason or confidence and is never contextual; only UniProt and the '
+            'evidence extraction are unclear.',
+            ~pl.col('datasourceId').is_in(ANNOTATIONS)
+            | (
+                pl.col('reason').is_null()
+                & pl.col('confidence').is_null()
+                & (pl.col('call') != 'contextual')
+                & ((pl.col('call') != 'unclear') | (pl.col('datasourceId') == 'uniprot'))
+            ),
+        ),
+        RowCheck(
+            'extraction_fields_only_on_extraction',
+            'topology and sentences are set on evidence_extraction rows only, and restrictions and risks are empty '
+            'on every other row.',
+            (
+                (pl.col('datasourceId') == 'evidence_extraction')
+                == (pl.col('topology').is_not_null() & pl.col('sentences').is_not_null())
+            )
+            & (
+                (pl.col('datasourceId') == 'evidence_extraction')
+                | ((pl.col('restrictions').list.len() == 0) & (pl.col('risks').list.len() == 0))
+            ),
+        ),
+        RowCheck(
+            'deep_dive_only_on_deliverome',
+            'tier and evidenceGrade are set on deliverome rows only.',
+            (pl.col('datasourceId') == 'deliverome') | (pl.col('tier').is_null() & pl.col('evidenceGrade').is_null()),
+        ),
+        RowCheck(
+            'extraction_read_sentences',
+            'An evidence_extraction row read at least one sentence: a target with none has no row.',
+            (pl.col('datasourceId') != 'evidence_extraction') | (pl.col('sentences') > 0),
         ),
     )
 
     targetId: Annotated[str, Bioregistry('ensembl'), Reference('target', 'id'), PrimaryKey()] = Field(
-        pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the assessed target'
+        pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the target'
     )
-    verdict: Annotated[SurfaceVerdict, PolarsDtype(pl.Enum)] = Field(
+    datasourceId: Annotated[SurfaceSource, PolarsDtype(pl.Enum), PrimaryKey()] = Field(
         description=(
-            'Whether the protein is reachable from outside the cell: yes, contextual (only in some cells or '
-            'states), no, or insufficient_evidence when the sentences do not settle it, no claim was found in them, '
-            'or no sentence about its location was found (then claims is empty)'
+            'The source: uniprot, hpa or go (the localisation annotations of the target dataset), deliverome, '
+            'or evidence_extraction'
         )
     )
-    reason: SurfaceReason = Field(description='The mechanism behind the verdict (e.g. gpi_anchored, secreted_only)')
-    topology: Annotated[SurfaceTopology, PolarsDtype(pl.Enum)] = Field(
-        description='How the protein sits in the membrane, as the literature states it; unknown when it does not'
+    call: Annotated[SurfaceCall, PolarsDtype(pl.Enum)] = Field(
+        description=(
+            'What the source says: surface; contextual (only in some cells or states); not_surface, when the '
+            'source locates the protein but not at the surface; or unclear, when UniProt gives only a membrane '
+            'with no compartment, or the extracted sentences do not settle it'
+        )
+    )
+    reason: SurfaceReason | None = Field(
+        description=(
+            'The mechanism behind the call (e.g. gpi_anchored, secreted_only), from Deliverome or the evidence '
+            'extraction; null for UniProt, HPA and GO'
+        )
+    )
+    confidence: Annotated[SurfaceConfidence, PolarsDtype(pl.Enum)] | None = Field(
+        description=(
+            'How directly the evidence supports the call, from Deliverome (its medium read as moderate) or the '
+            'evidence extraction; null for UniProt, HPA and GO'
+        )
+    )
+    topology: Annotated[SurfaceTopology, PolarsDtype(pl.Enum)] | None = Field(
+        description=(
+            'How the protein sits in the membrane, as the literature states it, unknown when it does not; '
+            'evidence_extraction only'
+        )
     )
     restrictions: list[Restriction] = Field(
-        description='Cell types, tissues or cell states the surface form is limited to'
+        description='Cell types, tissues or cell states the surface form is limited to; evidence_extraction only'
     )
     risks: list[SurfaceRisk] = Field(
-        description='Accessibility risks the literature shows, such as a shed or secreted form'
-    )
-    confidence: Annotated[SurfaceConfidence, PolarsDtype(pl.Enum)] = Field(
-        description='How directly the sentences support the verdict'
-    )
-    claims: list[Claim] = Field(description='The sentences behind the verdict, each checked to be quoted verbatim')
-    sentences: Annotated[int, PolarsDtype(pl.Int32)] = Field(
-        ge=0,
         description=(
-            'Number of publication sentences the language model read for the target; 0 when none about its '
-            'location was found and the target was not sent (no literature found). A target with sentences, '
-            'verdict insufficient_evidence and no claims had literature that did not settle the question'
+            'Accessibility risks the literature shows, such as a shed or secreted form; evidence_extraction only'
+        )
+    )
+    sentences: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(
+        ge=1,
+        description=(
+            'Number of publication sentences the language model read for the target; evidence_extraction only. '
+            'A target for which no sentence about its location was found has no evidence_extraction row'
         ),
+    )
+    tier: Annotated[DeliveromeTier, PolarsDtype(pl.Enum)] | None = Field(
+        description=(
+            'The Deliverome deep dive tier (canonical, likely, low, no or uncertain); null for a gene Deliverome '
+            'did not review in depth, and on other sources'
+        )
+    )
+    evidenceGrade: Annotated[DeliveromeEvidenceGrade, PolarsDtype(pl.Enum)] | None = Field(
+        description='The Deliverome deep dive evidence grade; null where tier is null'
+    )
+    evidenceCount: Annotated[int, PolarsDtype(pl.Int32)] = Field(
+        ge=0, description='Number of rows of target_surface_accessibility_evidence behind this row'
     )

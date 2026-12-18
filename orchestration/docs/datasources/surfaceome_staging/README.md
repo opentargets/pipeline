@@ -6,7 +6,9 @@ The `surfaceome_staging` DAG asks Claude whether the literature places each cand
 the cell surface. The method is adapted from accessible-surfaceome; what changed is listed in
 `pts/src/pts/transformers/surfaceome/AMENDMENTS.md`. The DAG runs outside the release, writes to
 `gs://surfaceome_staging`, and a release copies a pinned snapshot (the `target_surface_accessibility` steps
-of `pis/config.yaml` and `pts/config.yaml`, not yet in the `unified_pipeline` DAG).
+of `pis/config.yaml` and `pts/config.yaml`, not yet in the `unified_pipeline` DAG). That release step writes
+`target_surface_accessibility`, the call of each source (UniProt, HPA, GO, Deliverome and this extraction) on
+each target, and `target_surface_accessibility_evidence`, the evidence behind each call.
 
 | Pinned in | Names |
 | --- | --- |

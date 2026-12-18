@@ -1,4 +1,4 @@
-"""The release dataset: its model agrees with the extraction schema, and the transformer reads the pinned snapshot."""
+"""The release datasets: the calls of every source and their evidence, and the snapshot and Deliverome reading."""
 
 from __future__ import annotations
 
@@ -13,19 +13,36 @@ import pytest
 import yaml
 from ot_datamodels import vocabularies as v
 from ot_datamodels.outputs import target_surface_accessibility as m
+from ot_datamodels.outputs.target_surface_accessibility_evidence import TargetSurfaceAccessibilityEvidence
 
 from pts.schemas.dataset.conform import conform
 from pts.schemas.dataset.converter import to_pandera
 from pts.transformers.surfaceome import grounding, staging
 from pts.transformers.surfaceome import schemas as s
 from pts.transformers.surfaceome.target_surface_accessibility import (
-    RELEASE_COLUMNS,
+    CALL_COLUMNS,
+    EVIDENCE_COLUMNS,
+    annotation_calls,
+    annotation_evidence,
+    deliverome_rows,
+    extraction_rows,
     release_rows,
     target_surface_accessibility,
 )
 from pts.transformers.utils.dataset import scan_dataset
+from tests.surfaceome.test_candidates import SLTERMS, _targets
 
 ROOT = Path(__file__).parents[3]
+GO_LABELS = pl.DataFrame({'id': ['GO:0005634', 'GO:0009986'], 'label': ['nucleus', 'cell surface']})
+TRIAGE_COLUMNS = [
+    'triage_pass',
+    'hgnc_id',
+    'ensembl_gene',
+    'predicted_verdict',
+    'predicted_reason',
+    'predicted_confidence',
+    'verdict_reasoning',
+]
 
 
 @pytest.mark.parametrize(
@@ -51,7 +68,8 @@ def test_the_release_and_the_qc_share_the_reasons_by_verdict() -> None:
     assert m.REASONS_BY_VERDICT == s.REASONS_BY_VERDICT
 
 
-def _snapshot() -> pl.DataFrame:
+def _snapshot() -> tuple[pl.DataFrame, pl.DataFrame]:
+    """data.parquet and claims.parquet of a snapshot: two targets with a sentence, one without."""
     extraction = s.SurfaceExtraction.model_validate({
         'verdict': 'no',
         'reason': 'cytoplasmic',
@@ -70,81 +88,205 @@ def _snapshot() -> pl.DataFrame:
     })
     sentence = {'doc': 'pmid1', 'pmid': '1', 'pmcid': None, 'section': 'results', 'year': 2020}
     sentences = [{**sentence, 'text': 'X is cytosolic.'}]
-    rows = []
-    for target_id in ('ENSG00000000001', 'ENSG00000000002'):
-        claims = grounding.check_claims(target_id, extraction, sentences)
-        rows.append(grounding.gene_row({'targetId': target_id, 'approvedSymbol': 'X'}, extraction, claims, 1, False))
-    return grounding.gene_frame(rows)
+    rows, claims = [], []
+    for target_id in ('ENSG01', 'ENSG02'):
+        checked = grounding.check_claims(target_id, extraction, sentences)
+        claims += checked
+        rows.append(grounding.gene_row({'targetId': target_id, 'approvedSymbol': 'X'}, extraction, checked, 1, False))
+    rows.append(grounding.no_sentence_row({'targetId': 'ENSG03', 'approvedSymbol': 'Y'}))
+    return grounding.gene_frame(rows), grounding.claim_frame(claims)
 
 
-def test_release_rows_keep_the_release_targets_and_columns() -> None:
-    out = release_rows(_snapshot(), pl.DataFrame({'id': ['ENSG00000000002']}))
-
-    assert out.columns == RELEASE_COLUMNS
-    assert out['targetId'].to_list() == ['ENSG00000000002']
-    assert out.schema['sentences'] == pl.Int32
-    assert out['sentences'].to_list() == [1]
-
-
-def test_a_target_without_sentences_is_published_with_zero() -> None:
-    gene = {'targetId': 'ENSG00000000003', 'approvedSymbol': 'Y'}
-    snapshot = pl.concat([_snapshot(), grounding.gene_frame([grounding.no_sentence_row(gene)])])
-
-    out = release_rows(snapshot, pl.DataFrame({'id': ['ENSG00000000003']}))
-
-    assert out.select('verdict', 'sentences').to_dicts() == [{'verdict': 'insufficient_evidence', 'sentences': 0}]
-    assert out['claims'].to_list() == [[]]
-    to_pandera(m.TargetSurfaceAccessibility).validate(conform(out, m.TargetSurfaceAccessibility))
+def _deliverome() -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Triage and tiers: ENSG01 rescued by a second PubMed pass, ENSG02 kept no, a gene without Ensembl gene."""
+    rows = [
+        ('ncbi', 'HGNC:1', 'ENSG01', 'no', 'cytoplasmic', 'medium', 'From the summary.'),
+        ('pubmed', 'HGNC:1', 'ENSG01', 'no', 'cytoplasmic', 'high', 'Still inside.'),
+        ('pubmed', 'HGNC:1', 'ENSG01', 'contextual', 'cell_state_induced', 'low', 'Induced on stress.'),
+        ('ncbi', 'HGNC:2', 'ENSG02', 'no', 'nuclear', 'high', 'Nuclear.'),
+        ('pubmed', 'HGNC:2', 'ENSG02', 'yes', 'nuclear', 'high', 'Logged as a schema error.'),
+        ('ncbi', 'HGNC:3', '', 'yes', 'gpi_anchored', 'high', 'No Ensembl gene.'),
+        ('ncbi', 'HGNC:4', 'ENSG09', '', '', '', ''),
+    ]
+    triage = pl.DataFrame(rows, schema=TRIAGE_COLUMNS, orient='row')
+    tiers = pl.DataFrame({'hgnc_id': ['HGNC:1'], 'deep_dive_tier': ['likely'], 'evidence_grade': ['weak']})
+    return triage, tiers
 
 
-def test_an_answer_without_sentences_fails_the_row_check() -> None:
-    out = release_rows(_snapshot(), pl.DataFrame({'id': ['ENSG00000000001']}))
-    broken = conform(out.with_columns(sentences=pl.lit(0, pl.Int32)), m.TargetSurfaceAccessibility)
+def test_every_location_and_cellular_component_is_evidence_with_its_surface_flag() -> None:
+    evidence = annotation_evidence(_targets(), SLTERMS, GO_LABELS)
 
-    with pytest.raises(pa.errors.SchemaError, match='no_sentences_no_answer'):
+    assert evidence.columns == EVIDENCE_COLUMNS
+    got = evidence.select('targetId', 'datasourceId', 'atSurface', 'location', 'isoform').rows()
+    assert got == [
+        ('ENSG01', 'go', False, 'nucleus', None),
+        ('ENSG01', 'uniprot', True, 'Apical cell membrane', 'Isoform 2'),
+        ('ENSG01', 'uniprot', False, 'Nucleus', None),
+        ('ENSG02', 'go', True, 'cell surface', 'P00002-3'),
+        ('ENSG02', 'hpa', True, 'Plasma membrane', None),
+        ('ENSG03', 'go', False, 'nucleus', None),
+        ('ENSG03', 'hpa', False, 'Plasma membrane', None),
+    ]
+    go = evidence.filter(pl.col('datasourceId') == 'go').row(0, named=True)
+    assert (go['locationId'], go['evidenceCode'], go['reference']) == ('GO:0005634', 'IEA', 'GO_REF')
+
+
+def test_a_go_term_without_a_label_keeps_its_id() -> None:
+    evidence = annotation_evidence(_targets(), SLTERMS, GO_LABELS.head(0))
+
+    assert evidence.filter(pl.col('datasourceId') == 'go')['location'].unique().sort().to_list() == [
+        'GO:0005634',
+        'GO:0009986',
+    ]
+
+
+def test_an_annotation_is_not_surface_only_when_it_locates_the_protein() -> None:
+    evidence = pl.DataFrame({
+        'targetId': ['A', 'A', 'B', 'C'],
+        'datasourceId': ['uniprot', 'uniprot', 'uniprot', 'hpa'],
+        'atSurface': [True, False, False, False],
+        'location': ['Cell membrane', 'Nucleus', 'Membrane ; Single-pass type I membrane protein', 'Vesicles'],
+    })
+
+    calls = annotation_calls(evidence).sort('targetId')
+
+    assert calls.select('targetId', 'call', 'evidenceCount').rows() == [
+        ('A', 'surface', 2),
+        ('B', 'unclear', 1),
+        ('C', 'not_surface', 1),
+    ]
+
+
+def test_deliverome_takes_the_rescuing_pubmed_pass_and_drops_genes_it_cannot_place() -> None:
+    calls, evidence = deliverome_rows(*_deliverome())
+
+    got = calls.select('targetId', 'call', 'reason', 'confidence', 'tier', 'evidenceGrade').rows()
+    assert got == [
+        ('ENSG01', 'contextual', 'cell_state_induced', 'low', 'likely', 'weak'),
+        ('ENSG02', 'surface', None, 'high', None, None),
+    ]
+    assert evidence.select('targetId', 'text', 'triagePass').rows() == [
+        ('ENSG01', 'Induced on stress.', 'pubmed'),
+        ('ENSG02', 'Logged as a schema error.', 'pubmed'),
+    ]
+
+
+def test_deliverome_medium_confidence_reads_as_moderate() -> None:
+    triage, tiers = _deliverome()
+
+    calls, _ = deliverome_rows(triage.filter(pl.col('hgnc_id') == 'HGNC:1', pl.col('triage_pass') == 'ncbi'), tiers)
+
+    assert calls.select('call', 'confidence').row(0) == ('not_surface', 'moderate')
+
+
+def test_the_extraction_publishes_targets_with_sentences_and_their_claims() -> None:
+    calls, evidence = extraction_rows(*_snapshot())
+
+    assert calls.select('targetId', 'call', 'sentences', 'evidenceCount').rows() == [
+        ('ENSG01', 'not_surface', 1, 1),
+        ('ENSG02', 'not_surface', 1, 1),
+    ]
+    row = evidence.row(0, named=True)
+    assert (row['text'], row['pmid'], row['direction']) == ('X is cytosolic.', '1', 'refutes')
+
+
+def _ensembl(frame: pl.DataFrame) -> pl.DataFrame:
+    """``frame`` with the short fixture ids padded to Ensembl gene ids, as the dataset checks them."""
+    return frame.with_columns(pl.col('targetId').str.replace('ENSG', 'ENSG000000000'))
+
+
+def _release() -> tuple[pl.DataFrame, pl.DataFrame]:
+    return release_rows(_targets().filter(pl.col('id') != 'ENSG03'), SLTERMS, GO_LABELS, _deliverome(), *_snapshot())
+
+
+def test_release_rows_keep_the_release_targets_and_validate() -> None:
+    calls, evidence = _release()
+
+    assert calls.columns == CALL_COLUMNS
+    assert calls.select('targetId', 'datasourceId', 'call').rows() == [
+        ('ENSG01', 'deliverome', 'contextual'),
+        ('ENSG01', 'evidence_extraction', 'not_surface'),
+        ('ENSG01', 'go', 'not_surface'),
+        ('ENSG01', 'uniprot', 'surface'),
+        ('ENSG02', 'deliverome', 'surface'),
+        ('ENSG02', 'evidence_extraction', 'not_surface'),
+        ('ENSG02', 'go', 'surface'),
+        ('ENSG02', 'hpa', 'surface'),
+    ]
+    assert evidence.join(calls, on=['targetId', 'datasourceId'], how='anti').height == 0
+    to_pandera(m.TargetSurfaceAccessibility).validate(conform(_ensembl(calls), m.TargetSurfaceAccessibility))
+    to_pandera(TargetSurfaceAccessibilityEvidence).validate(
+        conform(_ensembl(evidence), TargetSurfaceAccessibilityEvidence)
+    )
+
+
+def test_a_contextual_annotation_fails_the_row_check() -> None:
+    calls, _ = _release()
+    broken = conform(
+        _ensembl(calls).with_columns(
+            call=pl.when(pl.col('datasourceId') == 'go').then(pl.lit('contextual')).otherwise(pl.col('call'))
+        ),
+        m.TargetSurfaceAccessibility,
+    )
+
+    with pytest.raises(pa.errors.SchemaError, match='annotations_say_where_only'):
         to_pandera(m.TargetSurfaceAccessibility).validate(broken)
 
 
-def _write(root: Path, tag: str) -> tuple[Path, Path]:
+def _write(root: Path, tag: str) -> dict[str, str]:
+    data, claims = _snapshot()
     snapshot = root / 'surfaceome'
     snapshot.mkdir(parents=True)
-    _snapshot().write_parquet(snapshot / 'data.parquet')
+    data.write_parquet(snapshot / 'data.parquet')
     metadata = {'kind': staging.NAME, 'model': 'claude-opus-5-5', 'tag': tag, 'model_revisions': {}}
     (snapshot / 'metadata.json').write_text(json.dumps(metadata))
+    claims.write_parquet(root / 'claims.parquet')
     target = root / 'target'
     target.mkdir()
-    pl.DataFrame({'id': ['ENSG00000000001', 'ENSG00000000002']}).write_parquet(target / 'part-0000.parquet')
-    return snapshot, target
+    _targets().write_parquet(target / 'part-0000.parquet')
+    go = root / 'go'
+    go.mkdir()
+    GO_LABELS.write_parquet(go / 'part-0000.parquet')
+    triage, tiers = _deliverome()
+    triage.write_csv(root / 'triage.tsv', separator='\t')
+    tiers.write_csv(root / 'tiers.tsv', separator='\t')
+    SLTERMS.write_csv(root / 'slterms.tsv', separator='\t')
+    return {
+        'surfaceome': str(snapshot),
+        'surfaceome_claims': str(root / 'claims.parquet'),
+        'target': str(target),
+        'go': str(go),
+        'deliverome_triage': str(root / 'triage.tsv'),
+        'deliverome_tiers': str(root / 'tiers.tsv'),
+        'uniprot_slterms': str(root / 'slterms.tsv'),
+    }
 
 
-def test_the_transformer_writes_the_dataset(tmp_path: Path) -> None:
-    tag = staging.surfaceome_output('claude-opus-5-5', 'medium').tag()
-    snapshot, target = _write(tmp_path, tag)
-    out = tmp_path / 'out'
+def test_the_transformer_writes_both_datasets(tmp_path: Path) -> None:
+    source = _write(tmp_path, staging.surfaceome_output('claude-opus-5-5', 'medium').tag())
+    destination = {
+        'target_surface_accessibility': str(tmp_path / 'calls'),
+        'target_surface_accessibility_evidence': str(tmp_path / 'evidence'),
+    }
 
-    target_surface_accessibility(
-        {'surfaceome': str(snapshot), 'target': str(target)},
-        str(out),
-        {'model': 'claude-opus-5-5', 'effort': 'medium'},
-        None,
-    )
+    target_surface_accessibility(source, destination, {'model': 'claude-opus-5-5', 'effort': 'medium'}, None)
 
-    written = scan_dataset(str(out)).collect()
-    assert written['targetId'].to_list() == ['ENSG00000000001', 'ENSG00000000002']
-    assert written['claims'][0].to_list()[0]['pmid'] == '1'
-    assert written['sentences'].to_list() == [1, 1]
+    calls = scan_dataset(destination['target_surface_accessibility']).collect()
+    evidence = scan_dataset(destination['target_surface_accessibility_evidence']).collect()
+    assert set(calls['datasourceId'].cast(pl.String)) == {'uniprot', 'hpa', 'go', 'deliverome', 'evidence_extraction'}
+    assert 'ENSG03' not in calls.filter(pl.col('datasourceId') == 'evidence_extraction')['targetId'].to_list()
+    assert evidence.filter(pl.col('datasourceId') == 'evidence_extraction')['text'].to_list() == ['X is cytosolic.'] * 2
 
 
 def test_a_snapshot_of_another_tag_is_refused(tmp_path: Path) -> None:
-    snapshot, target = _write(tmp_path, 'claude-haiku-5-5-p00000000')
+    source = _write(tmp_path, 'claude-haiku-5-5-p00000000')
+    destination = {
+        'target_surface_accessibility': str(tmp_path / 'calls'),
+        'target_surface_accessibility_evidence': str(tmp_path / 'evidence'),
+    }
 
     with pytest.raises(ValueError, match='tag'):
-        target_surface_accessibility(
-            {'surfaceome': str(snapshot), 'target': str(target)},
-            str(tmp_path / 'out'),
-            {'model': 'claude-opus-5-5', 'effort': 'medium'},
-            None,
-        )
+        target_surface_accessibility(source, destination, {'model': 'claude-opus-5-5', 'effort': 'medium'}, None)
 
 
 def test_the_pinned_tag_is_the_one_the_release_step_expects() -> None:

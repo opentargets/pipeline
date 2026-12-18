@@ -266,12 +266,23 @@ Theirs, as in their snippet path (`_evidence_retrieval_snippets.py`), per catego
   `pts@v26.12.0.dev1.surfaceome-staging.9ab6f8f` (2026-12-14; before it `fef063d`, 2026-12-10). A code
   change to the step needs a new tag.
 - Release (written and pinned; not yet in the `unified_pipeline` DAG): pis copies the pinned snapshot
-  (`surfaceome_release`, `surfaceome_tag`), and `surfaceome.target_surface_accessibility` checks its tag
-  and writes `output/target_surface_accessibility`. One row per target, with valid claims nested (PubMed or
-  PMC id, section, year, claim type, direction, evidence type) and no quotes (D7). Every answered gene
-  is in it, `insufficient_evidence` included (also for a candidate with no sentence, section 1.2);
-  targets not in the release's target dataset are dropped.
-  It is loaded for the Platform and PPP, with its own Croissant record set.
+  (`surfaceome_release`, `surfaceome_tag`; its `claims.parquet` to its own directory) and the Deliverome
+  1.4.0 triage and deep dive tiers from Zenodo (`deliverome_record`), and
+  `surfaceome.target_surface_accessibility` checks the snapshot's tag and writes two datasets, as
+  `interaction` and `interaction_evidence` are written (2026-12-18, Polina's list of 2026-12-17, item 4):
+  - `target_surface_accessibility`: one row per target and source (`uniprot`, `hpa`, `go`, `deliverome`,
+    `evidence_extraction`) with data, and a `call`: `surface`, `contextual`, `not_surface` or `unclear`.
+    A source with nothing on a target has no row, so `not_surface` means it locates the protein elsewhere.
+    UniProt is `unclear` when its only non-surface hint is a membrane with no compartment; the extraction
+    is `unclear` for `insufficient_evidence`. Deliverome and the extraction add reason and confidence; the
+    extraction adds topology, restrictions, risks and sentences read; Deliverome adds its deep dive tier
+    and evidence grade.
+  - `target_surface_accessibility_evidence`: every UniProt and HPA location and GO cellular component
+    annotation, surface or not (GO with evidence code and reference), Deliverome's triage reasoning, and
+    every valid claim of the extraction with its sentence verbatim.
+  A candidate with no sentence has no `evidence_extraction` row (it was `insufficient_evidence` before).
+  Targets not in the release's target dataset are dropped. Both have Croissant records from their dataset
+  models; neither is served yet (pos has no view for them).
 - The release steps go into the `unified_pipeline` DAG in a follow-up PR, once the full snapshot is staged
   and pinned, so no release fails on a placeholder.
 - The pts step runs as the existing `clinical-staging-llm@open-targets-eu-dev` service account, which needs
@@ -484,7 +495,8 @@ Checklist, 2026-12-10 (`validate-pipeline-step`, on the 50-gene staging snapshot
 - `section` can hold several Europe PMC labels (`results,discuss`, 2 of 244 claims): the column's
   description now says so.
 - Not measurable yet: targets dropped for the one-release id lag (D13), since 26.12 is the newest run.
-- Kept as designed: claims nested in one row per target (D7); `topology` `unknown` and `reason` `other`
+- Kept as designed: claims nested in one row per target (D7; replaced 2026-12-18 by the evidence dataset,
+  section 2.4); `topology` `unknown` and `reason` `other`
   are their vocabulary values, not placeholders turned into null.
 - Open for review: the step reuses MoA helpers (`read_parquet_dir`, `clean_quote`, `wilson`, the batch
   runner) from `clinical_mira.moa`, and copies five of their private helpers into `storage.py`; moving them
@@ -861,3 +873,32 @@ extraction $39.38, triage $10.21, judge $4.80, knowledge $0.31.
   scope, 870 of them Haiku `insufficient_evidence`; 271 genes are new). Of the 7,154 genes in both, 6,018
   have the same verdict; the main moves are 526 insufficient evidence to no, 185 contextual to no, 97
   insufficient evidence to yes, 81 contextual to yes; only 6 go from yes to no.
+
+Two release datasets, 2026-12-18 (Polina's list of 2026-12-17, items 1, 2 and 4): section 2.4 describes
+them. Decisions: our source is named `evidence_extraction`; Deliverome is a source of its own, with its
+verdicts and deep dive tier (not its quote ledgers, SURFY fields or DeepTMHMM topology, which its licence
+review excludes); its triage reasoning is its evidence; one row per target and source. D7 (no verbatim
+quotes in outputs, 2026-11-27) is replaced: the evidence dataset quotes each claimed sentence.
+
+- Deliverome: a gene's verdict is its NCBI pass, unless that is `no` and a PubMed pass says `yes` or
+  `contextual`; this gives the catalogue's verdict for 19,312 of 19,313 genes. 9 genes have two PubMed passes
+  (the rescuing one is kept); 34 have no Ensembl gene and 19 are not in the 26.12 targets (dropped); 2 triage
+  answers are empty and 1 reason does not fit its verdict (dropped). Its `medium` confidence is `moderate`.
+- HPA: every HPA location counts as data, `HPA_extracellular_location` included; only HPA main and
+  additional locations in the surface terms count as surface, as for candidates. An HPA location with no
+  UniProt term is not surface.
+- Checked on the 26.12 targets and the full Sonnet snapshot (not in a pipeline run): both datasets valid;
+  76,618 calls and 392,237 evidence rows, every `evidenceCount` equal to its evidence rows.
+
+| Source | surface | contextual | not_surface | unclear |
+| --- | --- | --- | --- | --- |
+| uniprot | 3,971 | | 11,867 | 1,422 |
+| hpa | 2,284 | | 11,204 | |
+| go | 5,438 | | 14,708 | |
+| deliverome | 2,538 | 2,065 | 14,668 | |
+| evidence_extraction | 2,315 | 514 | 3,000 | 624 |
+
+- GO term names from the 26.12 `go` dataset: all but 50 annotations to GO:7770114, a term that dataset does not
+  have, which keep the term id as their location. Both the Sonnet and the pinned Haiku snapshot directories
+  hold `claims.parquet`. The pinned Haiku snapshot must be repinned to the Sonnet one before a release
+  (pending Polina's go-ahead).
