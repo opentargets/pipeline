@@ -17,7 +17,7 @@
           dictGet(
             'sequence_ontology',
             'label',
-            replaceOne(ifNull(v.functionalConsequenceId, ''), '_', ':')
+            ifNull(v.functionalConsequenceId, '')
           ),
           ''
         )
@@ -36,18 +36,14 @@
     e.drugFromSource AS drugFromSource,
     e.drugResponse AS drugResponseId,
     -- Drug responses are disease terms (e.g. drug resistance) or GO terms.
-    coalesce(
-      nullIf(dictGet('disease_names', 'name', ifNull(e.drugResponse, '')), ''),
-      nullIf(gor.label, '')
-    ) AS drugResponseName,
+    coalesce(e.drugResponseDiseaseName, e.drugResponseGoLabel) AS drugResponseName,
     e.confidence AS confidence,
     e.literature AS literature,
     e.urls AS urls
   FROM
     evidence_cancer_biomarkers_view AS e
-    LEFT JOIN go_view AS gor ON gor.id = replaceOne(ifNull(e.drugResponse, ''), '_', ':')
     LEFT JOIN go_view AS go1
-      ON go1.id = replaceOne(ifNull(e.biomarkers.geneExpression[1].id, ''), '_', ':')
+      ON go1.id = ifNull(e.biomarkers.geneExpression[1].id, '')
     LEFT JOIN go_view AS go2
-      ON go2.id = replaceOne(ifNull(e.biomarkers.geneExpression[2].id, ''), '_', ':')
+      ON go2.id = ifNull(e.biomarkers.geneExpression[2].id, '')
 )

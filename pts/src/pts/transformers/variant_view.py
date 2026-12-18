@@ -1,4 +1,4 @@
-"""Variant view: every variant with its credible-set and pharmacogenomics ids, the served `variant_view`.
+"""Variant view: every variant with its credible-set and pharmacogenomics ids and labels, the served `variant_view`.
 
 Replaces `variants.sql`. The id lists are held in memory; `variant` is read one part at a time, each written
 as one part.
@@ -18,6 +18,7 @@ from otter.config.model import Config
 
 from pts.schemas.dataset.conform import conform
 from pts.task_outputs import writes
+from pts.transformers.copy_view import join_labels, label_frames
 from pts.transformers.utils.dataset import check_destinations_absent, list_parts, scan_dataset
 
 DEFAULT_CONCURRENCY = 8
@@ -43,13 +44,22 @@ def variant_ids(credible_set_variant: pl.LazyFrame, pharmacogenomics: pl.LazyFra
     return sets.join(pgx, on='variantId', how='full', coalesce=True).collect()
 
 
-def build_variant_view(variant: pl.DataFrame, ids: pl.DataFrame) -> pl.DataFrame:
-    """Every variant row, in variant order, then its id lists, `[]` for none; conformed to `VariantView`."""
+def build_variant_view(
+    variant: pl.DataFrame, ids: pl.DataFrame, labels: dict[str, tuple[str, pl.DataFrame]]
+) -> pl.DataFrame:
+    """Every variant row, in variant order, then its id lists, `[]` for none, and its labels; conformed to the model.
+
+    Args:
+        variant: variant rows.
+        ids: the id lists per `variantId`, from `variant_ids`.
+        labels: per label column of `VariantView`, its key column and the frame of key and label.
+    """
     found = ids.filter(pl.col('variantId').is_in(variant['variantId'].implode()))
     view = variant.join(found, on='variantId', how='left', maintain_order='left').with_columns(
         pl.col(name).cast(VIEW_SCHEMA[name]).fill_null(pl.lit([], dtype=VIEW_SCHEMA[name])) for name in ID_LISTS
     )
-    return conform(view.select(VIEW_SCHEMA.names()), VariantView)
+    lazy = {column: (key, frame.lazy()) for column, (key, frame) in labels.items()}
+    return conform(join_labels(view.lazy(), lazy).select(VIEW_SCHEMA.names()).collect(), VariantView)
 
 
 @writes(view=VariantView)
@@ -62,7 +72,7 @@ def variant_view(
     """Build the variant view and write it, one part per `variant` part, `concurrency` parts at a time.
 
     Args:
-        source: `variant`, `credible_set_variant` and `pharmacogenomics` locations.
+        source: `variant`, `credible_set_variant`, `pharmacogenomics` and the label outputs (`so`) locations.
         destination: the `view` directory.
         settings: optional `concurrency`.
         config: unused.
@@ -79,11 +89,12 @@ def variant_view(
         scan_dataset(source['credible_set_variant']).select('credibleSetId', 'variantId'),
         scan_dataset(source['pharmacogenomics']).select('pharmacogenomicsId', 'variantId'),
     )
+    labels = {column: (key, frame.collect()) for column, (key, frame) in label_frames(VariantView, source).items()}
     parts = list_parts(source['variant'], '*.parquet')
     logger.info(f'{ids.height} variants with ids; {len(parts)} variant parts')
 
     def run(index: int, part: str) -> int:
-        view = build_variant_view(pl.scan_parquet(part).collect(), ids)
+        view = build_variant_view(pl.scan_parquet(part).collect(), ids, labels)
         view.write_parquet(
             f'{path}/part-{index:05d}.parquet', compression='zstd', statistics=True, row_group_size=ROW_GROUP_SIZE
         )

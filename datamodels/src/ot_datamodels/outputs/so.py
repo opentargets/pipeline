@@ -17,9 +17,9 @@ class So(DatasetModel):
     dataset_title: ClassVar[str] = 'Sequence Ontology'
     dataset_description: ClassVar[str] = 'Sequence ontology lookup table'
     dataset_tags: ClassVar[tuple[str, ...]] = ('Ontology',)
-    example: ClassVar[dict] = {'id': 'SO:0005854', 'label': 'gene_cassette_array'}
+    example: ClassVar[dict] = {'id': 'SO_0005854', 'label': 'gene_cassette_array'}
 
     id: Annotated[str, Bioregistry('so'), PrimaryKey()] = Field(
-        min_length=1, description='Sequence ontology term identifier'
+        pattern=r'^SO_\d{7}$', description='Sequence ontology term identifier, `SO_` as the data referencing it'
     )
     label: str = Field(min_length=1, description='Sequence ontology term label')

@@ -30,18 +30,7 @@
       ),
       ''
     ) AS targetApprovedSymbol,
-    nullIf(
-      dictGet(
-        'sequence_ontology',
-        'label',
-        replaceOne(
-          ifNull(p.variantFunctionalConsequenceId, ''),
-          '_',
-          ':'
-        )
-      ),
-      ''
-    ) AS variantFunctionalConsequenceLabel,
+    p.variantFunctionalConsequenceLabel AS variantFunctionalConsequenceLabel,
     arrayMap(d -> ifNull(toString(d.drugId), ''), p.drugs) AS drugIds,
     arrayMap(d -> toString(d.drugFromSource), p.drugs) AS drugFromSources
   FROM

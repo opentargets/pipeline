@@ -64,6 +64,22 @@ def _sources(model: type[DatasetModel], source: str | dict[str, str]) -> dict[st
     return {name: str(path) for name, path in source.items()}
 
 
+def label_frames(model: type[DatasetModel], sources: dict[str, str]) -> dict[str, tuple[str, pl.LazyFrame]]:
+    """Per label column of `model`: its key column and the frame of `key`, `column` read from the label's output."""
+    frames = {}
+    for column, (output, field, key) in model.labels.items():
+        frame = scan_dataset(sources[output.dataset_name]).select(pl.col('id').alias(key), pl.col(field).alias(column))
+        frames[column] = (key, frame)
+    return frames
+
+
+def join_labels(frame: pl.LazyFrame, labels: dict[str, tuple[str, pl.LazyFrame]]) -> pl.LazyFrame:
+    """`frame` with each label column left-joined on its key, in order; null where the key has no label row."""
+    for key, label in labels.values():
+        frame = frame.join(label, on=key, how='left', maintain_order='left')
+    return frame
+
+
 def copy_view(
     source: str | dict[str, str],
     destination: str,
@@ -101,9 +117,7 @@ def copy_view(
         required = [f.name for f in dataset_spec(model).fields if not f.node.nullable]
         logger.info(f'dropping the rows null in any of {required}')
         frame = frame.drop_nulls(required)
-    for column, (output, field, key) in model.labels.items():
-        labels = scan_dataset(sources[output.dataset_name]).select(pl.col('id').alias(key), pl.col(field).alias(column))
-        frame = frame.join(labels, on=key, how='left', maintain_order='left')
+    frame = join_labels(frame, label_frames(model, sources))
     logger.info(f'copying {sources["output"]} into {destination} as {model.__name__}')
     clear_destination(str(destination))
     write_dataset(frame.select(columns), str(destination))

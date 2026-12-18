@@ -33,6 +33,7 @@ from ot_datamodels.outputs.l2g_prediction import L2gPrediction
 from ot_datamodels.outputs.mouse_phenotype import MousePhenotype
 from ot_datamodels.outputs.pharmacogenomics import Pharmacogenomics
 from ot_datamodels.outputs.pharmacovigilance import Pharmacovigilance
+from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.study import Study
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.outputs.target_prioritisation import TargetPrioritisation
@@ -468,6 +469,7 @@ DERIVED: dict[tuple[str, str], tuple[type[DatasetModel], str, bool | None]] = {
     **{('variant_view', f.name): (Variant, f.name, None) for f in dataset_spec(Variant).fields},
     ('variant_view', 'credibleSetIds[]'): (CredibleSet, 'id', None),
     ('variant_view', 'pharmacogenomicsIds[]'): (Pharmacogenomics, 'pharmacogenomicsId', None),
+    ('variant_view', 'mostSevereConsequenceLabel'): (So, 'label', True),
     **{(view, c): (CredibleSet, c, None) for view, c in CREDIBLE_SET_COLUMNS},
     **{(view, c): (CredibleSet, p, None) for view, c, p in CREDIBLE_SET_RENAMED},
     **{(view, c): (CredibleSetVariant, p, None) for view, c, p in LEAD_COLUMNS},
@@ -1123,7 +1125,11 @@ def test_genetics_views_are_their_output_then_the_id_lists(view, output, lists) 
     """`studies` without the script's `credible_sets_by_study.studyId` (David, 2026-11-25); `variants` as served."""
     assert issubclass(view, output)
     assert dataset_spec(view).fields[: len(dataset_spec(output).fields)] == dataset_spec(output).fields
-    assert [f.name for f in dataset_spec(view).fields] == [*(f.name for f in dataset_spec(output).fields), *lists]
+    assert [f.name for f in dataset_spec(view).fields] == [
+        *(f.name for f in dataset_spec(output).fields),
+        *lists,
+        *view.labels,
+    ]
     nodes = _nodes(view)
     for column in lists:
         assert not nodes[column].nullable, column

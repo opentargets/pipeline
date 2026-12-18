@@ -42,3 +42,4 @@ DIGITS = r'^\d+$'
 
 #: Ontology-style identifier: a namespace prefix, underscore, code -- `EFO_0000305`, `MONDO_0004975`.
 ONTOLOGY_ID = r'^[A-Za-z]+_[A-Za-z0-9]+$'
+GO_ID = r'^GO:\d{7}$'

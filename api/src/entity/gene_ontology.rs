@@ -93,8 +93,6 @@ impl Loader<String> for GeneOntologyLoader {
 
 /// Loads gene ontology terms by their IDs from the cache or database.
 ///
-/// Replaces `_` with `:` in the IDs to match the gene ontology format.
-///
 /// # Returns
 /// A `Vec` of `GeneOntology` objects corresponding to the given IDs.
 /// # Errors
@@ -103,13 +101,10 @@ pub async fn load_gene_ontology_many(
     ctx: &Context<'_>,
     ids: &[String],
 ) -> async_graphql::Result<Vec<GeneOntology>> {
-    let ids: Vec<String> = ids.iter().map(|id| id.replacen('_', ":", 1)).collect();
-    load_ordered(ctx.data_unchecked::<DataLoader<GeneOntologyLoader>>(), &ids).await
+    load_ordered(ctx.data_unchecked::<DataLoader<GeneOntologyLoader>>(), ids).await
 }
 
 /// Loads a single gene ontology term by its ID.
-///
-/// Replaces `_` with `:` in the ID to match the gene ontology format.
 ///
 /// # Errors
 /// Returns an error if the term could not be loaded.
@@ -118,6 +113,6 @@ pub async fn load_gene_ontology_one(
     id: String,
 ) -> async_graphql::Result<Option<GeneOntology>> {
     ctx.data_unchecked::<DataLoader<GeneOntologyLoader>>()
-        .load_one(id.replacen('_', ":", 1))
+        .load_one(id)
         .await
 }

@@ -17,14 +17,7 @@
       v.transcriptConsequences
     ).aminoAcidChange AS variantAminoAcidChange,
     nullIf(v.mostSevereConsequenceId, '') AS variantConsequenceId,
-    nullIf(
-      dictGet(
-        'sequence_ontology',
-        'label',
-        replaceOne(v.mostSevereConsequenceId, '_', ':')
-      ),
-      ''
-    ) AS variantConsequenceLabel,
+    v.mostSevereConsequenceLabel AS variantConsequenceLabel,
     e.confidence AS confidence,
     e.literature AS literature
   FROM evidence_uniprot_variants_view AS e

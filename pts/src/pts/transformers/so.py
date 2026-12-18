@@ -38,7 +38,7 @@ def so(
         pl.col('id').str.contains('SO_'),
         pl.col('lbl').is_not_null(),
     ).select(
-        id=pl.col('id').str.split('/').list.last().str.replace('_', ':'),
+        id=pl.col('id').str.split('/').list.last(),
         label=pl.col('lbl'),
     )
 

@@ -121,14 +121,6 @@ impl ProteinCodingCoordinates {
         &self,
         ctx: &Context<'_>,
     ) -> async_graphql::Result<Vec<SequenceOntologyTerm>> {
-        load_sequence_ontology_many(
-            ctx,
-            &self
-                .variant_functional_consequence_ids
-                .iter()
-                .map(|id| id.replace('_', ":"))
-                .collect::<Vec<String>>(),
-        )
-        .await
+        load_sequence_ontology_many(ctx, &self.variant_functional_consequence_ids).await
     }
 }

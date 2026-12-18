@@ -12,6 +12,7 @@ from ot_datamodels.outputs.patterns import (
     DIGITS,
     DRUG_ID,
     ENSEMBL_GENE_ID,
+    GO_ID,
     ISO_DATE,
     ONTOLOGY_ID,
     SHA1_HEX,
@@ -30,8 +31,8 @@ class Urls(StructModel):
 class GeneExpression(StructModel):
     """`biomarkers/geneExpression[]`."""
 
-    id: Annotated[str, Bioregistry('go')] = Field(
-        pattern=ONTOLOGY_ID,
+    id: Annotated[str, Bioregistry('go'), Reference('go', 'id')] = Field(
+        pattern=GO_ID,
         description=('Gene Ontology (GO) identifiers of regulation or background expression processes'),
     )
     name: str = Field(
@@ -100,7 +101,7 @@ class EvidenceCancerBiomarkers(DatasetModel):
             }
         ],
         'biomarkers': {
-            'geneExpression': [{'id': 'GO_0010628', 'name': 'AR:over'}],
+            'geneExpression': [{'id': 'GO:0010628', 'name': 'AR:over'}],
             'geneticVariation': [
                 {'functionalConsequenceId': 'SO_0001777', 'id': '14_105243048_G_T', 'name': 'AKT1:Q79K'}
             ],
@@ -133,7 +134,7 @@ class EvidenceCancerBiomarkers(DatasetModel):
         ),
     )
     drugResponse: str = Field(
-        pattern=ONTOLOGY_ID,
+        pattern=f'{ONTOLOGY_ID}|{GO_ID}',
         description=(
             'Ontology term of the drug response associated with the biomarker '
             '(e.g. response to drug, drug resistance, drug toxicity)'

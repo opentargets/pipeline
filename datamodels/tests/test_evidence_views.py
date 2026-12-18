@@ -8,6 +8,8 @@ from ot_datamodels import DatasetModel
 from ot_datamodels.discovery import VIEWS_PACKAGE, discover_datasets
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.drug_molecule import DrugMolecule
+from ot_datamodels.outputs.go import Go
+from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.spec import dataset_spec, walk
 from ot_datamodels.views import evidence_views
@@ -64,10 +66,20 @@ LABELS = {'diseaseName': (Disease, 'name'), 'targetApprovedSymbol': (Target, 'ap
 #: the sources with a drug, labelled after LABELS
 DRUG_SOURCES = ('cancer_biomarkers', 'clinical_precedence')
 DRUG_LABELS = {'drugName': (DrugMolecule, 'name')}
+#: the sources with a variant consequence, labelled after LABELS and the drug
+CONSEQUENCE_SOURCES = ('eva', 'eva_somatic', 'gene2phenotype', 'orphanet')
+CONSEQUENCE_LABELS = {'variantFunctionalConsequenceLabel': (So, 'label')}
+#: the drug response labels of cancer_biomarkers, last
+DRUG_RESPONSE_LABELS = {'drugResponseDiseaseName': (Disease, 'name'), 'drugResponseGoLabel': (Go, 'label')}
 
 
 def _labels(source: str) -> dict:
-    return LABELS | (DRUG_LABELS if source in DRUG_SOURCES else {})
+    return (
+        LABELS
+        | (DRUG_LABELS if source in DRUG_SOURCES else {})
+        | (CONSEQUENCE_LABELS if source in CONSEQUENCE_SOURCES else {})
+        | (DRUG_RESPONSE_LABELS if source == 'cancer_biomarkers' else {})
+    )
 
 
 def _columns(model: type[DatasetModel]) -> list[str]:
@@ -112,6 +124,7 @@ def test_a_view_is_its_output_then_the_labels(source):
     labels = _labels(source)
     assert _columns(model) == _columns(output) + list(labels)
     assert ('drugId' in output.model_fields) == (source in DRUG_SOURCES)
+    assert ('variantFunctionalConsequenceId' in output.model_fields) == (source in CONSEQUENCE_SOURCES)
     nodes, source_nodes = _nodes(model), _nodes(output)
     assert {path: node for path, node in nodes.items() if path not in labels} == source_nodes
     for label, (labelled, field) in labels.items():

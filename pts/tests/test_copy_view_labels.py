@@ -9,6 +9,7 @@ import yaml
 from ot_datamodels.discovery import VIEWS_PACKAGE, discover_models
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.evidence_eva import EvidenceEva
+from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS
 
@@ -42,6 +43,7 @@ def _sources(tmp_path: Path) -> dict[str, str]:
         'output': evidence,
         'disease': labels(tmp_path, 'disease', eva['diseaseId'], name=Disease.example['name']),
         'target': labels(tmp_path, 'target', eva['targetId'], approvedSymbol=Target.example['approvedSymbol']),
+        'so': labels(tmp_path, 'so', eva['variantFunctionalConsequenceId'], label=So.example['label']),
     }
 
 
@@ -54,8 +56,10 @@ def test_every_row_is_copied_and_labelled(tmp_path: Path) -> None:
 
     view = scan_dataset(destination).collect()
     evidence = scan_dataset(source['output']).collect()
-    assert view.columns == [*evidence.columns, 'diseaseName', 'targetApprovedSymbol']
-    assert view.drop('diseaseName', 'targetApprovedSymbol').equals(evidence)
+    added = ['diseaseName', 'targetApprovedSymbol', 'variantFunctionalConsequenceLabel']
+    assert view.columns == [*evidence.columns, *added]
+    assert view.drop(added).equals(evidence)
+    assert view['variantFunctionalConsequenceLabel'].to_list() == [So.example['label']] * 3
     labels = dict(zip(view['id'], zip(view['diseaseName'], view['targetApprovedSymbol'], strict=True), strict=True))
     labelled = (Disease.example['name'], Target.example['approvedSymbol'])
     assert labels == {EvidenceEva.example['id']: labelled, 'e' * 40: (None, None), 'f' * 40: labelled}
@@ -102,8 +106,14 @@ def _tasks() -> list[dict[str, Any]]:
 def test_every_labelled_view_is_written_from_its_output_and_its_label_outputs() -> None:
     labelled = {name: model for name, model in discover_models([VIEWS_PACKAGE]).items() if model.labels}
     tasks = {t['destination'].removeprefix('view/'): t for t in _tasks() if t.get('transformer') == 'copy_view'}
-    assert {m.dataset_name for m in EVIDENCE_VIEWS} <= set(labelled) <= set(tasks)
+    assert {m.dataset_name for m in EVIDENCE_VIEWS} <= set(labelled)
+    # variant_view joins its labels in its own transformer
+    (variant,) = [t for t in _tasks() if t.get('transformer') == 'variant_view']
+    assert set(labelled) - set(tasks) == {'variant_view'}
+    assert variant['source']['so'] == 'output/so'
     for name, model in labelled.items():
+        if name == 'variant_view':
+            continue
         task = tasks[name]
         output = task['source']['output']
         assert task['source'] == {

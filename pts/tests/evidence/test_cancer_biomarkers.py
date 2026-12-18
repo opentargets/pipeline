@@ -240,7 +240,7 @@ EXPECTED = [
     _evidence(
         drugFromSource='Vemurafenib',
         drugId='CHEMBL1',
-        drugResponse='GO_0042493',
+        drugResponse='GO:0042493',
         targetFromSourceId='BRAF',
         diseaseFromSource='Cutaneous melanoma',
         diseaseFromSourceMappedId=MELANOMA,
@@ -288,7 +288,7 @@ EXPECTED = [
     ),
     _evidence(
         drugFromSource='Mek Inhibitors',
-        drugResponse='GO_0042493',
+        drugResponse='GO:0042493',
         targetFromSourceId='NRAS',
         diseaseFromSource='Cutaneous melanoma',
         diseaseFromSourceMappedId=MELANOMA,
@@ -325,9 +325,9 @@ EXPECTED = [
         biomarkerName='ERBB2 overexpression',
         biomarkers={
             'geneExpression': [
-                {'id': 'GO_0010467', 'name': 'PGR:norm'},
-                {'id': 'GO_0010628', 'name': 'ERBB2:over'},
-                {'id': 'GO_0010629', 'name': 'ESR1:under'},
+                {'id': 'GO:0010467', 'name': 'PGR:norm'},
+                {'id': 'GO:0010628', 'name': 'ERBB2:over'},
+                {'id': 'GO:0010629', 'name': 'ESR1:under'},
             ],
             'geneticVariation': None,
         },

@@ -1,8 +1,8 @@
 """The evidence views, one per source, generated from the `evidence_*` outputs (pts `copy_view`).
 
 For each output `evidence_<source>`, `evidence_<source>_view` is the whole output (a subclass of it) followed by
-its `labels`: `LABELS`, the disease name and target symbol of each row, then `DRUG_LABELS` for an output with a
-`drugId` column. MergeTree on `(diseaseId, targetId, score)`. An output with
+its `labels`: `LABELS`, the disease name and target symbol of each row, then each of `OPTIONAL_LABELS` whose key
+column the output has. MergeTree on `(diseaseId, targetId, score)`. An output with
 a `variantId` column also has the projection `by_variant`, its rows by `(variantId, score)`.
 
 A query filtering, sorting and paging on the sort key reads the other columns for the page's rows only, so one
@@ -19,6 +19,8 @@ from ot_datamodels.derive import from_output
 from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.drug_molecule import DrugMolecule
+from ot_datamodels.outputs.go import Go
+from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.serving import Serving
 
@@ -28,8 +30,14 @@ LABELS: Mapping[str, Label] = {
     'targetApprovedSymbol': Label(Target, 'approvedSymbol', 'targetId'),
 }
 
-#: the labels of an output with a `drugId` column, after `LABELS`
-DRUG_LABELS: Mapping[str, Label] = {'drugName': Label(DrugMolecule, 'name', 'drugId')}
+#: the labels of an output with their key column, after `LABELS`
+OPTIONAL_LABELS: Mapping[str, Label] = {
+    'drugName': Label(DrugMolecule, 'name', 'drugId'),
+    'variantFunctionalConsequenceLabel': Label(So, 'label', 'variantFunctionalConsequenceId'),
+    # a drug response is a disease or phenotype term, or a GO term
+    'drugResponseDiseaseName': Label(Disease, 'name', 'drugResponse'),
+    'drugResponseGoLabel': Label(Go, 'label', 'drugResponse'),
+}
 
 #: the sort order of every evidence view
 ORDER_BY = ('diseaseId', 'targetId', 'score')
@@ -47,7 +55,7 @@ def _class_name(dataset_name: str) -> str:
 
 def _view(output: type[DatasetModel]) -> type[DatasetModel]:
     name = f'{output.dataset_name}_view'
-    labels = {**LABELS, **(DRUG_LABELS if 'drugId' in output.model_fields else {})}
+    labels = {**LABELS, **{c: label for c, label in OPTIONAL_LABELS.items() if label.key in output.model_fields}}
     annotations: dict[str, Any] = {
         column: from_output(model, field, nullable=True) for column, (model, field, _) in labels.items()
     }

@@ -597,11 +597,7 @@ impl Variant {
         &self,
         ctx: &Context<'_>,
     ) -> async_graphql::Result<Option<SequenceOntologyTerm>> {
-        load_sequence_ontology_one(
-            ctx,
-            self.most_severe_consequence_id.clone().replace('_', ":"),
-        )
-        .await
+        load_sequence_ontology_one(ctx, self.most_severe_consequence_id.clone()).await
     }
     /// Protein coding coordinates linking this variant to its amino acid-level consequences in
     /// protein products. Describes variant consequences at the protein level including amino acid

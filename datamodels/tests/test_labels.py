@@ -22,6 +22,8 @@ def test_the_labelled_views_are_the_evidence_views_and_the_clinical_splits() -> 
         'clinical_indication_by_drug_view',
         'clinical_indication_by_disease_view',
         'clinical_target_by_target_view',
+        'pharmacogenomics_view',
+        'variant_view',
     }
 
 

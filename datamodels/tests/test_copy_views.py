@@ -1,4 +1,4 @@
-"""The views that serve an output from ClickHouse: each is the output's columns, with the same types."""
+"""The views that serve an output from ClickHouse: the output's columns, with the same types, then its labels."""
 
 import pytest
 
@@ -39,9 +39,11 @@ def _columns(model: type[DatasetModel]) -> list[str]:
 @pytest.mark.parametrize(('view', 'output'), sorted(COPIES.items()))
 def test_a_copy_view_has_its_outputs_columns_with_their_types(view: str, output: str) -> None:
     model, source = COPY_VIEWS[view], OUTPUTS[output]
-    assert set(_columns(model)) <= set(_columns(source))
+    assert set(_columns(model)) - set(model.labels) <= set(_columns(source))
     nodes, source_nodes = _nodes(model), _nodes(source)
-    assert nodes == {path: source_nodes[path] for path in nodes}
+    assert {p: n for p, n in nodes.items() if p not in model.labels} == {
+        path: source_nodes[path] for path in nodes if path not in model.labels
+    }
 
 
 @pytest.mark.parametrize(('view', 'output'), sorted(COPIES.items()))
@@ -52,7 +54,7 @@ def test_a_copy_view_is_one_column_projection_or_the_whole_output(view: str, out
         assert model.products == source.products
     else:
         assert issubclass(model, source)
-        assert _columns(model) == _columns(source)
+        assert _columns(model) == _columns(source) + list(model.labels)
         assert model.products == source.products
 
 

@@ -25,7 +25,7 @@ ALTERATIONTYPE2FUNCTIONCSQ: dict[str, str | None] = {
 }
 
 DRUGRESPONSE2EFO: dict[str, str] = {
-    'Responsive': 'GO_0042493',  # response to drug
+    'Responsive': 'GO:0042493',  # response to drug
     'Not Responsive': 'EFO_0020002',  # lack of efficacy
     'Resistant': 'EFO_0020001',  # drug resistance
     'Increased Toxicity': 'EFO_0020003',  # drug toxicity
@@ -145,11 +145,11 @@ def _gene_expression_id() -> pl.Expr:
     return (
         pl
         .when(expr & alteration.str.contains('over', literal=True))
-        .then(pl.lit('GO_0010628'))
+        .then(pl.lit('GO:0010628'))
         .when(expr & alteration.str.contains('under', literal=True))
-        .then(pl.lit('GO_0010629'))
+        .then(pl.lit('GO:0010629'))
         .when(expr & alteration.str.contains('norm', literal=True))
-        .then(pl.lit('GO_0010467'))
+        .then(pl.lit('GO:0010467'))
     )
 
 
