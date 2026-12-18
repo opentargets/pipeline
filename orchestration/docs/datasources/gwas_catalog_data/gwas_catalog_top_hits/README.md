@@ -1,21 +1,23 @@
 # GWAS Catalog top hits
 
-This document was updated on 2026-11-11.
+This document was updated on 2026-12-16.
 
 ```sh
-gs://gwas_catalog_top_hits/prod/20261111T160107/bin/                              # gentropy CLI and cluster init script of the run
-gs://gwas_catalog_top_hits/prod/20261111T160107/config/gwas_catalog_top_hits.yaml # DAG config of the run
-gs://gwas_catalog_top_hits/prod/20261111T160107/docs/
-gs://gwas_catalog_top_hits/prod/20261111T160107/output/study/
-gs://gwas_catalog_top_hits/prod/20261111T160107/output/study_locus/
-gs://gwas_catalog_top_hits/prod/20261111T160107/output/ld_annotated_study_locus/
-gs://gwas_catalog_top_hits/prod/20261111T160107/output/credible_set/
-gs://gwas_catalog_top_hits/prod/20261111T160107/output/credible_set_variant/
+gs://gwas_catalog_top_hits/prod/20261215T154922/bin/                              # gentropy CLI and cluster init script of the run
+gs://gwas_catalog_top_hits/prod/20261215T154922/config/gwas_catalog_top_hits.yaml # DAG config of the run
+gs://gwas_catalog_top_hits/prod/20261215T154922/docs/
+gs://gwas_catalog_top_hits/prod/20261215T154922/output/study/
+gs://gwas_catalog_top_hits/prod/20261215T154922/output/study_locus/
+gs://gwas_catalog_top_hits/prod/20261215T154922/output/ld_annotated_study_locus/
+gs://gwas_catalog_top_hits/prod/20261215T154922/output/credible_set/
+gs://gwas_catalog_top_hits/prod/20261215T154922/output/credible_set_variant/
 ```
 
 Data contained in the `top_hits` corresponds to the [GWAS Catalog top associations](https://www.ebi.ac.uk/gwas/docs/methods/criteria#:~:text=statistics%20here.-,Top%20associations,-We%20also%20report)
 
-Data is produced by **gwas_catalog_top_hits DAG**. The DAG configuration and topology are in `config/gwas_catalog_top_hits.yaml` of the run folder (`gs://gwas_catalog_top_hits/prod/20261111T160107/config/`). The run uses gentropy [`v4.0.0-rc.3`](https://github.com/opentargets/gentropy/tree/v4.0.0-rc.3); the links below refer to that tag. The gentropy CLI (`cli.py`) and the cluster init script (`install_dependencies_on_cluster.sh`) of the tag are copied to `bin/` of the run folder.
+Data is produced by **gwas_catalog_top_hits DAG**. The DAG configuration and topology are in `config/gwas_catalog_top_hits.yaml` of the run folder (`gs://gwas_catalog_top_hits/prod/20261215T154922/config/`). The run uses gentropy [`v4.1.0-dev.1`](https://github.com/opentargets/gentropy/tree/v4.1.0-dev.1); the links below refer to that tag. The gentropy CLI (`cli.py`) and the cluster init script (`install_dependencies_on_cluster.sh`) of the tag are copied to `bin/` of the run folder.
+
+This run was not launched from Airflow: its three steps were submitted by hand, with the arguments of the DAG config, to a Dataproc cluster with the settings of the DAG cluster ([opentargets/issues#4693](https://github.com/opentargets/issues/issues/4693)). The record in `config/` is the DAG config rendered for this run folder.
 
 Inputs of the run:
 
@@ -24,7 +26,7 @@ gs://gwas_catalog_inputs/gentroutils/20261029/gwas_catalog_download_studies.tsv
 gs://gwas_catalog_inputs/gentroutils/20261029/gwas_catalog_download_ancestries.tsv
 gs://gwas_catalog_inputs/gentroutils/20261029/gwas_catalog_associations_ontology_annotated.tsv
 gs://gnomad_data_2/v4.1/variant_index/
-gs://gnomad_data_2/v2.1.1/ld_index/
+gs://linkage_disequilibrium/ld_index/20261126/
 ```
 
 The three GWAS Catalog files are synced from the [EBI FTP](https://ftp.ebi.ac.uk/pub/databases/gwas/releases/latest/) by [gentroutils](https://github.com/opentargets/gentroutils), outside this DAG: studies (`gwas_catalog_download_studies.tsv`), their ancestries (`gwas_catalog_download_ancestries.tsv`) and the curated associations with their ontology annotations (`gwas_catalog_associations_ontology_annotated.tsv`). Each sync is written to a folder named after the date of the GWAS Catalog release, `gentroutils/<YYYYMMDD>/`.
@@ -39,15 +41,15 @@ The DAG has 3 steps, run one after another on one Dataproc cluster:
 
 ## ingestion
 
-The step ([`gwas_catalog_top_hits.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-rc.3/src/gentropy/gwas_catalog_top_hits.py)) maps the curated associations to the gnomAD v4.1 variant index and splits the GWAS Catalog studies by the trait, `P-VALUE (TEXT)` label and EFO terms of their associations ([`study_splitter.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-rc.3/src/gentropy/datasource/gwas_catalog/study_splitter.py)). Each association becomes a study locus. A study locus within 500 kb of a more significant one of the same study is flagged `Explained by a more significant variant in the same window` and kept ([`associations.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-rc.3/src/gentropy/datasource/gwas_catalog/associations.py), `window_clump`). The outputs are `output/study/` and `output/study_locus/`.
+The step ([`gwas_catalog_top_hits.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/gwas_catalog_top_hits.py)) maps the curated associations to the gnomAD v4.1 variant index and splits the GWAS Catalog studies by the trait, `P-VALUE (TEXT)` label and EFO terms of their associations ([`study_splitter.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/datasource/gwas_catalog/study_splitter.py)). Each association becomes a study locus. A study locus within 500 kb of a more significant one of the same study is flagged `Explained by a more significant variant in the same window` and kept ([`associations.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/datasource/gwas_catalog/associations.py), `window_clump`). The outputs are `output/study/` and `output/study_locus/`.
 
 ## ld_annotation
 
-The step ([`ld_based_clumping.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-rc.3/src/gentropy/ld_based_clumping.py)) adds to each study locus the variants in LD with its lead, from the gnomAD v2.1.1 LD index ([`annotation.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-rc.3/src/gentropy/method/annotation.py), `annotate_ld`). The LD population is the major LD population of the study, and only variants with r² of at least 0.5 are kept. A study locus whose lead is in LD with the lead of a more significant study locus of the same study is flagged `Explained by a more significant variant in high LD` and its LD set is emptied ([`ld.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-rc.3/src/gentropy/method/clumping/ld.py)). The output is `output/ld_annotated_study_locus/`.
+The step ([`ld_based_clumping.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/ld_based_clumping.py)) adds to each study locus the variants in LD with its lead, from the Pan-UKBB and FinnGen R12 LD index (`gs://linkage_disequilibrium/ld_index/20261126/`; LD populations `afr`, `amr`, `csa`, `eas`, `mid` and `nfe` from Pan-UKBB, `fin` from FinnGen) ([`annotation.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/method/annotation.py), `annotate_ld`). The LD population is the major LD population of the study, and only variants with r² of at least 0.5 are kept. A study locus whose lead is in LD with the lead of a more significant study locus of the same study is flagged `Explained by a more significant variant in high LD` and its LD set is emptied ([`ld.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/method/clumping/ld.py)). The output is `output/ld_annotated_study_locus/`.
 
 ## pics
 
-The step ([`pics.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-rc.3/src/gentropy/pics.py)) fine-maps each study locus with [PICS](https://github.com/opentargets/gentropy/blob/v4.0.0-rc.3/src/gentropy/method/fine_mapping/pics.py), from the p-value of the lead and its LD set. Study loci with a lead p-value above 1e-8, or with an empty LD set, give no credible set. Each fine-mapped study locus gives one 95% credible set. The outputs are `output/credible_set/`, one row per credible set, and `output/credible_set_variant/`, one row per variant of a credible set.
+The step ([`pics.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/pics.py)) fine-maps each study locus with [PICS](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/method/fine_mapping/pics.py), from the p-value of the lead and its LD set. Study loci with a lead p-value above 1e-8, or with an empty LD set, give no credible set. Each fine-mapped study locus gives one 95% credible set. The outputs are `output/credible_set/`, one row per credible set, and `output/credible_set_variant/`, one row per variant of a credible set.
 
 ## Outputs
 
@@ -58,8 +60,8 @@ Schemas as read from the parquet files of the run. Nested columns show their `ar
 | `study` | 233,217 | 1 |
 | `study_locus` | 965,875 | 1 |
 | `ld_annotated_study_locus` | 965,875 | 4 |
-| `credible_set` | 707,404 | 2 |
-| `credible_set_variant` | 19,753,549 | 2 |
+| `credible_set` | 699,823 | 2 |
+| `credible_set_variant` | 22,500,834 | 2 |
 
 ### study
 

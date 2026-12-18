@@ -1,25 +1,27 @@
 # FinnGen, UK Biobank and MVP meta-analysis
 
-This document was updated on 2026-11-02.
+This document was updated on 2026-12-16.
 
 ```sh
-gs://finngen_data/meta/three-way/prod/20261102T181409/bin/                             # gentropy CLI and cluster init script of the run
-gs://finngen_data/meta/three-way/prod/20261102T181409/config/finngen_ukb_mvp_meta.yaml # DAG config of the run
-gs://finngen_data/meta/three-way/prod/20261102T181409/docs/
-gs://finngen_data/meta/three-way/prod/20261102T181409/output/harmonised_summary_statistics/
-gs://finngen_data/meta/three-way/prod/20261102T181409/output/harmonised_summary_statistics_qc/
-gs://finngen_data/meta/three-way/prod/20261102T181409/output/study/
-gs://finngen_data/meta/three-way/prod/20261102T181409/output/study_locus/
-gs://finngen_data/meta/three-way/prod/20261102T181409/output/ld_annotated_study_locus/
-gs://finngen_data/meta/three-way/prod/20261102T181409/output/credible_set/
-gs://finngen_data/meta/three-way/prod/20261102T181409/output/credible_set_variant/
+gs://finngen_data/meta/three-way/prod/20261216T100424/bin/                             # gentropy CLI and cluster init script of the run
+gs://finngen_data/meta/three-way/prod/20261216T100424/config/finngen_ukb_mvp_meta.yaml # DAG config of the run
+gs://finngen_data/meta/three-way/prod/20261216T100424/docs/
+gs://finngen_data/meta/three-way/prod/20261216T100424/output/harmonised_summary_statistics/
+gs://finngen_data/meta/three-way/prod/20261216T100424/output/harmonised_summary_statistics_qc/
+gs://finngen_data/meta/three-way/prod/20261216T100424/output/study/
+gs://finngen_data/meta/three-way/prod/20261216T100424/output/study_locus/
+gs://finngen_data/meta/three-way/prod/20261216T100424/output/ld_annotated_study_locus/
+gs://finngen_data/meta/three-way/prod/20261216T100424/output/credible_set/
+gs://finngen_data/meta/three-way/prod/20261216T100424/output/credible_set_variant/
 ```
 
 Data contained in `meta/three-way` corresponds to the three-way meta-analysis of [FinnGen R12, the Million Veteran Program (MVP) and the Pan-UK Biobank](https://mvp-ukbb.finngen.fi/about), published by FinnGen in `gs://finngen-public-data-r12/meta_analysis/mvp_ukbb/`. The meta-analysis covers 330 phenotypes. The processing is described in [opentargets/issues#3474](https://github.com/opentargets/issues/issues/3474).
 
-Data is produced by **finngen_ukb_mvp_meta DAG**. The DAG configuration and topology are in `config/finngen_ukb_mvp_meta.yaml` of the run folder (`gs://finngen_data/meta/three-way/prod/20261102T181409/config/`). The gentropy CLI (`cli.py`) and the cluster init script (`install_dependencies_on_cluster.sh`) of the gentropy tag are copied to `bin/` of the run folder. The run folder is named after the time its DAG config was written, 2026-11-02 18:14:09 UTC.
+Data is produced by **finngen_ukb_mvp_meta DAG**. The DAG configuration and topology are in `config/finngen_ukb_mvp_meta.yaml` of the run folder (`gs://finngen_data/meta/three-way/prod/20261216T100424/config/`). The gentropy CLI (`cli.py`) and the cluster init script (`install_dependencies_on_cluster.sh`) of the gentropy tag are copied to `bin/` of the run folder. The run folder is named after the time the run started, 2026-12-16 10:04:24 UTC.
 
-The run uses gentropy [`v4.0.0-dev.13`](https://github.com/opentargets/gentropy/tree/v4.0.0-dev.13) (`GENTROPY_REF`); the links below refer to that tag.
+This run was not launched from Airflow ([opentargets/issues#4693](https://github.com/opentargets/issues/issues/4693)): the steps study_index, ld_annotation and pics were submitted by hand, with the arguments of the DAG config, to a cluster with the settings of the DAG cluster. harmonisation, summary_statistics_qc and window_clumping were not rerun: `output/harmonised_summary_statistics/`, `output/harmonised_summary_statistics_qc/` and `output/study_locus/` are copied from run `20261102T181409` (gentropy `v4.0.0-dev.13`), since their code is unchanged between the two tags. The record in `config/` is the DAG config rendered for this run folder.
+
+The run uses gentropy [`v4.1.0-dev.1`](https://github.com/opentargets/gentropy/tree/v4.1.0-dev.1) (`GENTROPY_REF`); the links below refer to that tag.
 
 Inputs of the run:
 
@@ -28,10 +30,10 @@ gs://finngen-public-data-r12/meta_analysis/mvp_ukbb/FinnGen_R12_MVP_UKBB_manifes
 gs://finngen-public-data-r12/meta_analysis/mvp_ukbb/summary_stats/*_meta_out.tsv.gz
 https://raw.githubusercontent.com/opentargets/curation/refs/tags/26.09.2/mappings/disease/manual_string.tsv
 gs://gnomad_data_2/v4.1/variant_index/
-gs://gnomad_data_2/v2.1.1/ld_index/
+gs://linkage_disequilibrium/ld_index/20261126/
 ```
 
-The manifest lists the 330 phenotypes with their case and control counts per cohort, and the location of the summary statistics of each phenotype in its `path_bucket` column. The summary statistics are block gzipped TSV files; the 330 files have 6 distinct headers, which differ in the cohorts present. The `manual_string.tsv` file of the Open Targets curation repository, at tag `26.09.2`, maps FinnGen phenotypes to ontology terms. The gnomAD v4.1 variant index is the reference for allele orientation, and the gnomAD v2.1.1 LD index is the LD reference of the LD annotation.
+The manifest lists the 330 phenotypes with their case and control counts per cohort, and the location of the summary statistics of each phenotype in its `path_bucket` column. The summary statistics are block gzipped TSV files; the 330 files have 6 distinct headers, which differ in the cohorts present. The `manual_string.tsv` file of the Open Targets curation repository, at tag `26.09.2`, maps FinnGen phenotypes to ontology terms. The gnomAD v4.1 variant index is the reference for allele orientation, and the Pan-UKBB and FinnGen R12 LD index (`gs://linkage_disequilibrium/ld_index/20261126/`; LD populations `afr`, `amr`, `csa`, `eas`, `mid` and `nfe` from Pan-UKBB, `fin` from FinnGen) is the LD reference of the LD annotation.
 
 The DAG has 6 steps on one Dataproc cluster. The harmonisation runs first and alone; summary_statistics_qc and window_clumping run in parallel after it, and ld_annotation starts when both window_clumping and study_index end:
 
@@ -53,12 +55,12 @@ The DAG has 6 steps on one Dataproc cluster. The harmonisation runs first and al
 | `study` | 330 | 1 |
 | `study_locus` | 15,944 | 100 |
 | `ld_annotated_study_locus` | 15,944 | 64 |
-| `credible_set` | 15,578 | 20 |
-| `credible_set_variant` | 615,261 | 20 |
+| `credible_set` | 15,469 | 20 |
+| `credible_set_variant` | 679,579 | 20 |
 
 ## harmonisation
 
-In this step ([`finngen_ukb_mvp_meta.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/finngen_ukb_mvp_meta.py)), the summary statistics listed in the manifest are read ([`summary_statistics.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/datasource/finngen_meta/summary_statistics.py)). The header of each file is read first, and the files with the same header are read together, in one read per distinct header. Only the columns used by the harmonisation are kept; `NA` is read as null, and the columns of a cohort missing from a file are null.
+In this step ([`finngen_ukb_mvp_meta.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/finngen_ukb_mvp_meta.py)), the summary statistics listed in the manifest are read ([`summary_statistics.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/datasource/finngen_meta/summary_statistics.py)). The header of each file is read first, and the files with the same header are read together, in one read per distinct header. Only the columns used by the harmonisation are kept; `NA` is read as null, and the columns of a cohort missing from a file are null.
 
 The harmonised summary statistics are built from the source summary statistics:
 
@@ -73,23 +75,23 @@ The output is `output/harmonised_summary_statistics/`, partitioned by `studyId` 
 
 ## summary_statistics_qc
 
-The step ([`sumstat_qc_step.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/sumstat_qc_step.py)) computes the QC metrics of the harmonised summary statistics of each study ([`summary_statistics_qc.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/dataset/summary_statistics_qc.py)), with a p-value threshold of 1e-8 for `n_variants_sig`. The output is `output/harmonised_summary_statistics_qc/`: one row per study.
+The step ([`sumstat_qc_step.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/sumstat_qc_step.py)) computes the QC metrics of the harmonised summary statistics of each study ([`summary_statistics_qc.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/dataset/summary_statistics_qc.py)), with a p-value threshold of 1e-8 for `n_variants_sig`. The output is `output/harmonised_summary_statistics_qc/`: one row per study.
 
 ## study_index
 
-The step ([`finngen_ukb_mvp_meta.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/finngen_ukb_mvp_meta.py), [`study_index.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/datasource/finngen_meta/study_index.py)) builds one study per manifest row. The study identifier is the FinnGen phenotype code prefixed with `FINNGEN_R12_UKB_MVP_META_`. The ontology terms of a study come from the curation rows of FinnGen R12 whose phenotype name matches the study. The studies are annotated with the QC metrics of `harmonised_summary_statistics_qc` in `sumstatQCValues`, and with a QC flag in `qualityControls` for each metric outside its threshold. The `qualityControls` of every study are empty. The output is `output/study/`: one study per manifest row.
+The step ([`finngen_ukb_mvp_meta.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/finngen_ukb_mvp_meta.py), [`study_index.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/datasource/finngen_meta/study_index.py)) builds one study per manifest row. The study identifier is the FinnGen phenotype code prefixed with `FINNGEN_R12_UKB_MVP_META_`. The ontology terms of a study come from the curation rows of FinnGen R12 whose phenotype name matches the study. The studies are annotated with the QC metrics of `harmonised_summary_statistics_qc` in `sumstatQCValues`, and with a QC flag in `qualityControls` for each metric outside its threshold. The `qualityControls` of every study are empty. The output is `output/study/`: one study per manifest row.
 
 ## window_clumping
 
-The step ([`window_based_clumping.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/window_based_clumping.py), [`window.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/method/clumping/window.py)) selects the lead variants of the harmonised summary statistics: per study and chromosome, the variants with a p-value of at most 1e-8, ranked by p-value, with every lead at least 500 kb from a more significant lead. Each lead gets a locus from 500 kb before to 500 kb after it, and `locus` holds the harmonised summary statistics of the study inside the locus. The output is `output/study_locus/`: one locus per lead.
+The step ([`window_based_clumping.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/window_based_clumping.py), [`window.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/method/clumping/window.py)) selects the lead variants of the harmonised summary statistics: per study and chromosome, the variants with a p-value of at most 1e-8, ranked by p-value, with every lead at least 500 kb from a more significant lead. Each lead gets a locus from 500 kb before to 500 kb after it, and `locus` holds the harmonised summary statistics of the study inside the locus. The output is `output/study_locus/`: one locus per lead.
 
 ## ld_annotation
 
-The step ([`ld_based_clumping.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/ld_based_clumping.py), [`annotation.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/method/annotation.py), [`ld.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/method/clumping/ld.py)) annotates each locus with the variants in LD with its lead from the gnomAD v2.1.1 LD index, in `ldSet`. A variant is kept when its r² with the lead is at least 0.5 in the major population of the study, the population with the largest `relativeSampleSize` in `ldPopulationStructure`. A lead without such a variant is flagged `Variant not found in LD reference`, and its `ldSet` holds the lead only. A lead in LD with a more significant lead of the same study is flagged `Explained by a more significant variant in high LD`, and its `ldSet` is emptied. The output is `output/ld_annotated_study_locus/`: the loci of `study_locus`, each with its `ldSet`.
+The step ([`ld_based_clumping.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/ld_based_clumping.py), [`annotation.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/method/annotation.py), [`ld.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/method/clumping/ld.py)) annotates each locus with the variants in LD with its lead from the Pan-UKBB and FinnGen R12 LD index (`gs://linkage_disequilibrium/ld_index/20261126/`; LD populations `afr`, `amr`, `csa`, `eas`, `mid` and `nfe` from Pan-UKBB, `fin` from FinnGen), in `ldSet`. A variant is kept when its r² with the lead is at least 0.5 in the major population of the study, the population with the largest `relativeSampleSize` in `ldPopulationStructure`. A lead without such a variant is flagged `Variant not found in LD reference`, and its `ldSet` holds the lead only. A lead in LD with a more significant lead of the same study is flagged `Explained by a more significant variant in high LD`, and its `ldSet` is emptied. The output is `output/ld_annotated_study_locus/`: the loci of `study_locus`, each with its `ldSet`.
 
 ## pics
 
-The step ([`pics.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/pics.py), [`pics.py`](https://github.com/opentargets/gentropy/blob/v4.0.0-dev.13/src/gentropy/method/fine_mapping/pics.py)) fine-maps each LD-annotated locus with [PICS](https://opentargets.github.io/gentropy/python_api/methods/pics/), from the p-value of its lead and its `ldSet`. The loci explained by a more significant lead, whose `ldSet` is empty, are not fine-mapped. The members of a credible set are the variants of `ldSet`, sorted by posterior probability, up to the variant that brings the sum of the posterior probabilities to 0.95; the posterior probabilities are not rescaled after the cut. The outputs are `output/credible_set/`, one credible set per fine-mapped locus, and `output/credible_set_variant/`, one row per member of a credible set. Every study of the credible sets is in `study`.
+The step ([`pics.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/pics.py), [`pics.py`](https://github.com/opentargets/gentropy/blob/v4.1.0-dev.1/src/gentropy/method/fine_mapping/pics.py)) fine-maps each LD-annotated locus with [PICS](https://opentargets.github.io/gentropy/python_api/methods/pics/), from the p-value of its lead and its `ldSet`. The loci explained by a more significant lead, whose `ldSet` is empty, are not fine-mapped. The members of a credible set are the variants of `ldSet`, sorted by posterior probability, up to the variant that brings the sum of the posterior probabilities to 0.95; the posterior probabilities are not rescaled after the cut. The outputs are `output/credible_set/`, one credible set per fine-mapped locus, and `output/credible_set_variant/`, one row per member of a credible set. Every study of the credible sets is in `study`.
 
 ## Output schemas
 
@@ -226,3 +228,8 @@ One row per member of a credible set.
   - For 15,326 of the 15,578 credible sets, the release of 2025-10-27 holds a credible set with the same study and lead, with the same lead p-value; 14,933 of the 15,117 of them with a v3 95% credible set hold the same variants. For 357 v3 credible sets explained by a more significant lead, v4 writes no credible set.
   - The ontology terms of 182 studies are replaced one for one by MONDO terms of the curation tag `26.09.2`.
   - 736 credible sets are flagged `Variant not found in LD reference` (v3: 362): v4 keeps only the variants at r² of at least 0.5 in the major population of the study.
+- 2026-12-16: [Pan-UKBB + FinnGen R12 LD index](https://github.com/opentargets/issues/issues/4693): run `gs://finngen_data/meta/three-way/prod/20261216T100424/` on gentropy `v4.1.0-dev.1`, with the LD index `gs://linkage_disequilibrium/ld_index/20261126/` in place of the gnomAD v2.1.1 one. The LD populations of the studies are unchanged (317 `nfe`, 13 `fin`). Compared with run `20261102T181409`:
+  - 15,455 of the 15,469 credible sets have the same study and lead. The 123 credible sets only in `20261102T181409` are flagged `Explained by a more significant variant in high LD` in this run; the 14 only in this run were explained in `20261102T181409`.
+  - 367 credible sets are flagged `Variant not found in LD reference` (736 with the gnomAD v2.1.1 LD index).
+  - 79,274 credible set variants (11.7%) have no statistics in the locus (57,247, 9.3%, with the gnomAD v2.1.1 LD index).
+  - The run was submitted by hand rather than from Airflow, and reuses the harmonised summary statistics, their QC and the `study_locus` of run `20261102T181409`.
