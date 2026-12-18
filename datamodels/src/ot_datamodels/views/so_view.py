@@ -6,7 +6,7 @@ A copy of `so`, served from ClickHouse.
 from typing import ClassVar
 
 from ot_datamodels.outputs.so import So
-from ot_datamodels.serving import ClickHouseDictionary, Serving
+from ot_datamodels.serving import Serving
 
 
 class SoView(So):
@@ -17,6 +17,5 @@ class SoView(So):
     dataset_description: ClassVar[str] = So.dataset_description
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb',
-        dictionaries=(ClickHouseDictionary('sequence_ontology', key='id', attributes=('label',)),),
         low_cardinality=frozenset({'id', 'label'}),
     )

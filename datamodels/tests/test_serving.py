@@ -49,13 +49,9 @@ def test_dictionaries_name_existing_columns(name):
 
 
 def test_the_served_dictionaries():
+    """Only the API's disease-name search on rolled-up target associations reads one; labels are view columns."""
     found = {name: [d.name for d in m.clickhouse.dictionaries] for name, m in VIEWS.items() if m.clickhouse}
-    assert {name: d for name, d in found.items() if d} == {
-        'biosample_view': ['biosample_names'],
-        'disease_view': ['disease_names'],
-        'so_view': ['sequence_ontology'],
-        'target_view': ['target_symbols'],
-    }
+    assert {name: d for name, d in found.items() if d} == {'disease_view': ['disease_names']}
 
 
 @pytest.mark.parametrize('name', sorted(VIEWS))
