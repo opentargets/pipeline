@@ -9,6 +9,7 @@ import yaml
 from ot_datamodels.discovery import VIEWS_PACKAGE, discover_models
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.evidence_eva import EvidenceEva
+from ot_datamodels.outputs.evidence_intogen import EvidenceIntogen
 from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS
@@ -80,6 +81,32 @@ def test_a_missing_label_source_raises(tmp_path: Path) -> None:
     del source['target']
     with pytest.raises(ValueError, match=r"no source for \['target'\]"):
         copy_view(source, str(tmp_path / 'evidence_eva_view'), None, None)
+
+
+def test_a_key_inside_a_list_gives_a_label_per_element(tmp_path: Path) -> None:
+    """Intogen's mutation types: one label per mutated sample, null for an unknown term, `[]` for none."""
+    intogen = EvidenceIntogen.example
+    (sample,) = intogen['mutatedSamples']
+    rows = [
+        {**intogen, 'mutatedSamples': [sample, {**sample, 'functionalConsequenceId': 'SO_9999999'}]},
+        {**intogen, 'id': 'e' * 40, 'mutatedSamples': []},
+    ]
+    output = str(tmp_path / 'evidence_intogen')
+    frame = pl.DataFrame(rows, schema_overrides={'qualityControls': pl.List(pl.String)})
+    write_dataset(conform(frame.with_columns(pl.col(pl.Int64).cast(pl.Int32)), EvidenceIntogen), output)
+    source = {
+        'output': output,
+        'disease': labels(tmp_path, 'disease', intogen['diseaseId'], name=Disease.example['name']),
+        'target': labels(tmp_path, 'target', intogen['targetId'], approvedSymbol=Target.example['approvedSymbol']),
+        'so': labels(tmp_path, 'so', sample['functionalConsequenceId'], label=So.example['label']),
+    }
+    destination = str(tmp_path / 'evidence_intogen_view')
+
+    copy_view(source, destination, None, None)
+    validate(source, destination, None, None)
+
+    view = scan_dataset(destination).collect()
+    assert view['mutatedSampleConsequenceLabels'].to_list() == [[So.example['label'], None], []]
 
 
 def test_a_rerun_replaces_the_view(tmp_path: Path) -> None:

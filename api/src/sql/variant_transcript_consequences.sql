@@ -22,15 +22,13 @@
       ),
       ''
     ) AS targetApprovedSymbol,
-    arrayMap(
-      i -> dictGet(
-        'sequence_ontology',
-        'label',
-        i
-      ),
-      tc.variantFunctionalConsequenceIds
-    ) AS variantConsequenceLabels
+    -- one per consequence id, '' for a term with no label, as the dictionary gave
+    arrayMap(l -> ifNull(l, ''), arrayResize(labels, length(tc.variantFunctionalConsequenceIds)))
+      AS variantConsequenceLabels
   FROM
     variant_view AS v
-    ARRAY JOIN v.transcriptConsequences AS tc
+    -- the labels resized to the consequences so a short list cannot fail the join
+    ARRAY JOIN
+      v.transcriptConsequences AS tc,
+      arrayResize(v.transcriptConsequenceLabels, length(v.transcriptConsequences)) AS labels
 )

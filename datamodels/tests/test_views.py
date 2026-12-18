@@ -592,6 +592,7 @@ def test_coding_variant_datasource_holds_every_source_the_view_reads() -> None:
 #: the LowCardinality view values the view declares, from the hand-written landing SQL before piece 3
 MARKERS = {
     ('study_credible_set_view', 'topL2GApprovedSymbol'),
+    ('variant_view', 'transcriptConsequenceLabels[][]'),
     ('target_credible_set_view', 'biosampleName'),
     *{
         ('variant_credible_set_view', p)
@@ -723,7 +724,13 @@ DECLARED: dict[str, set[str]] = {
         'transcripts[]/flags[]/label',
         'transcripts[]/flags[]/value',
     },
-    'variant_view': {'credibleSetIds', 'pharmacogenomicsIds'},
+    'variant_view': {
+        'credibleSetIds',
+        'pharmacogenomicsIds',
+        'transcriptConsequenceLabels',
+        'transcriptConsequenceLabels[]',
+        'transcriptConsequenceLabels[][]',
+    },
     'credible_set_view': {'leadPosition', 'locusSize', 'isTransQtl'},
     'credible_set_locus_view': {'locus', 'locus[]'},
     'study_credible_set_view': {'leadReferenceAllele', 'leadAlternateAllele', 'topL2GApprovedSymbol'},

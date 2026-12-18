@@ -6,8 +6,8 @@ import pytest
 
 from ot_datamodels import DatasetModel
 from ot_datamodels.discovery import VIEWS_PACKAGE, discover_datasets, discover_models
-from ot_datamodels.spec import dataset_spec
-from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS
+from ot_datamodels.spec import dataset_spec, walk
+from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS, label_paths
 
 VIEWS = discover_datasets(VIEWS_PACKAGE)
 LABELLED = {name: model for name, model in VIEWS.items() if model.labels}
@@ -39,14 +39,20 @@ def test_the_labels_are_the_last_columns_in_order(name: str) -> None:
 
 
 @pytest.mark.parametrize('name', sorted(LABELLED))
-def test_a_label_is_its_outputs_field_made_nullable_and_keyed_on_a_view_column(name: str) -> None:
+def test_a_label_is_its_outputs_field_made_nullable_and_keyed_on_a_view_value(name: str) -> None:
+    """A top-level key gives the nullable field; a key inside lists, a non-null list per list of nullable fields."""
     model = LABELLED[name]
     fields = _fields(model)
+    paths = dict(walk(dataset_spec(model)))
     for column, (output, field, key) in model.labels.items():
         assert output.is_concrete(), column
         assert dataset_spec(output).primary_key == ('id',), column
-        assert key in fields and key not in model.labels, column
+        assert key in paths and key.split('/')[0].removesuffix('[]') not in model.labels, column
         node = fields[column].node
+        for _ in range(key.count('[]')):
+            assert node.kind == 'list' and not node.nullable, column
+            assert node.element is not None
+            node = node.element
         assert node.nullable, column
         assert dataclasses.replace(node, nullable=False) == dataclasses.replace(
             _fields(output)[field].node, nullable=False
@@ -57,4 +63,4 @@ def test_a_label_is_its_outputs_field_made_nullable_and_keyed_on_a_view_column(n
 def test_a_label_is_served_low_cardinality(name: str) -> None:
     serving = LABELLED[name].clickhouse
     assert serving is not None
-    assert set(LABELLED[name].labels) <= serving.low_cardinality
+    assert label_paths(LABELLED[name].labels) <= serving.low_cardinality

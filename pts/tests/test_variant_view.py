@@ -65,7 +65,7 @@ def test_variant_columns_pass_through():
     view = build_variant_view(variant, _ids(), _labels())
 
     assert view.schema == to_polars_schema(VariantView)
-    assert view.drop('credibleSetIds', 'pharmacogenomicsIds', 'mostSevereConsequenceLabel').equals(variant)
+    assert view.drop('credibleSetIds', 'pharmacogenomicsIds', *VariantView.labels).equals(variant)
 
 
 def test_empty_id_sources_give_empty_lists():
@@ -82,8 +82,10 @@ def _so() -> pl.DataFrame:
 
 def _labels(so: pl.DataFrame | None = None) -> dict[str, tuple[str, pl.DataFrame]]:
     so = _so() if so is None else so
-    key = 'mostSevereConsequenceId'
-    return {'mostSevereConsequenceLabel': (key, so.select(pl.col('id').alias(key), mostSevereConsequenceLabel='label'))}
+    return {
+        column: (label.key, so.select(pl.col('id').alias(label.key), pl.col('label').alias(column)))
+        for column, label in VariantView.labels.items()
+    }
 
 
 def _source(root: Path, variant_parts: list[pl.DataFrame], members: pl.DataFrame, pgx: pl.DataFrame) -> dict:
@@ -147,3 +149,11 @@ def test_writes_its_model(tmp_path: Path):
 def test_a_consequence_with_no_term_has_no_label():
     view = build_variant_view(_variants(V1), _ids(), _labels(_so().with_columns(id=pl.lit('SO_9999999'))))
     assert view['mostSevereConsequenceLabel'].to_list() == [None]
+    assert view['transcriptConsequenceLabels'].to_list() == [
+        [[None] * len(c['variantFunctionalConsequenceIds']) for c in Variant.example['transcriptConsequences']]
+    ]
+
+
+def test_each_transcript_consequence_has_the_labels_of_its_consequences():
+    view = build_variant_view(_variants(V1), _ids(), _labels())
+    assert view['transcriptConsequenceLabels'].to_list() == [VariantView.example['transcriptConsequenceLabels']]

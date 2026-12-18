@@ -2,8 +2,9 @@
 
 For each output `evidence_<source>`, `evidence_<source>_view` is the whole output (a subclass of it) followed by
 its `labels`: `LABELS`, the disease name and target symbol of each row, then each of `OPTIONAL_LABELS` whose key
-column the output has. MergeTree on `(diseaseId, targetId, score)`. An output with
-a `variantId` column also has the projection `by_variant`, its rows by `(variantId, score)`.
+the output has. A key inside lists gives a list of labels (`derive.label_annotation`). MergeTree on
+`(diseaseId, targetId, score)`. An output with a `variantId` column also has the projection `by_variant`, its rows by
+`(variantId, score)`.
 
 A query filtering, sorting and paging on the sort key reads the other columns for the page's rows only, so one
 table serves both the paging and the rows. Each table holds one source, so `datasourceId` is in no sort key. Each
@@ -15,7 +16,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ot_datamodels.base import DatasetModel, Label
-from ot_datamodels.derive import from_output
+from ot_datamodels.derive import label_annotation
 from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.drug_molecule import DrugMolecule
@@ -23,6 +24,7 @@ from ot_datamodels.outputs.go import Go
 from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.serving import Serving
+from ot_datamodels.spec import dataset_spec, walk
 
 #: the labels of every evidence view
 LABELS: Mapping[str, Label] = {
@@ -37,6 +39,9 @@ OPTIONAL_LABELS: Mapping[str, Label] = {
     # a drug response is a disease or phenotype term, or a GO term
     'drugResponseDiseaseName': Label(Disease, 'name', 'drugResponse'),
     'drugResponseGoLabel': Label(Go, 'label', 'drugResponse'),
+    'mutatedSampleConsequenceLabels': Label(So, 'label', 'mutatedSamples[]/functionalConsequenceId'),
+    'geneticVariationConsequenceLabels': Label(So, 'label', 'biomarkers/geneticVariation[]/functionalConsequenceId'),
+    'geneExpressionLabels': Label(Go, 'label', 'biomarkers/geneExpression[]/id'),
 }
 
 #: the sort order of every evidence view
@@ -49,16 +54,37 @@ BY_VARIANT = ('by_variant', ('variantId', 'score'))
 LOW_CARDINALITY_IDS = frozenset({'diseaseId', 'targetId'})
 
 
+def label_paths(labels: Mapping[str, Label]) -> frozenset[str]:
+    """The path of each label's values: the column, or its innermost list element."""
+    return frozenset(column + '[]' * label.key.count('[]') for column, label in labels.items())
+
+
 def _class_name(dataset_name: str) -> str:
     return ''.join(part.capitalize() for part in dataset_name.split('_'))
 
 
+def _example(output: type[DatasetModel], label: Label) -> Any:
+    """The label's example value: the labelled field's example, once per key value in the output's example."""
+    value = label.output.example[label.field]
+
+    def values(row: Any, steps: list[str]) -> Any:
+        if not steps:
+            return value
+        step, *rest = steps
+        name = step.removesuffix('[]')
+        inner = (row or {}).get(name)
+        if step.endswith('[]'):
+            return [values(item, rest) for item in inner or []]
+        return values(inner, rest)
+
+    return values(output.example, label.key.split('/'))
+
+
 def _view(output: type[DatasetModel]) -> type[DatasetModel]:
     name = f'{output.dataset_name}_view'
-    labels = {**LABELS, **{c: label for c, label in OPTIONAL_LABELS.items() if label.key in output.model_fields}}
-    annotations: dict[str, Any] = {
-        column: from_output(model, field, nullable=True) for column, (model, field, _) in labels.items()
-    }
+    paths = {path for path, _ in walk(dataset_spec(output))}
+    labels = {**LABELS, **{c: label for c, label in OPTIONAL_LABELS.items() if label.key in paths}}
+    annotations: dict[str, Any] = {column: label_annotation(label) for column, label in labels.items()}
     projections = (BY_VARIANT,) if 'variantId' in output.model_fields else ()
     cls = type(output)(
         _class_name(name),
@@ -70,13 +96,13 @@ def _view(output: type[DatasetModel]) -> type[DatasetModel]:
             'dataset_name': name,
             'dataset_title': f'{output.dataset_title} view',
             'dataset_description': output.dataset_description,
-            'example': output.example | {column: model.example[field] for column, (model, field, _) in labels.items()},
+            'example': output.example | {column: _example(output, label) for column, label in labels.items()},
             'labels': labels,
             'clickhouse': Serving(
                 engine='mergetree',
                 order_by=ORDER_BY,
                 projections=projections,
-                low_cardinality=LOW_CARDINALITY_IDS | set(labels),
+                low_cardinality=LOW_CARDINALITY_IDS | label_paths(labels),
             ),
         },
     )
