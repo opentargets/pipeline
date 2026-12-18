@@ -18,6 +18,11 @@
 //! the Rust row type decoding it (`platform_api::datasource::shape`); its problems join the list
 //! as `shape: ` lines. Each Rust enum decoded by number is compared with the view column it reads
 //! (`platform_api::datasource::enum_check`), as `enum: ` lines.
+//!
+//! `queries_against_release` runs the same queries, read-only, against a loaded release:
+//! `API_CONTRACT_RELEASE` (e.g. `27.03`) names it, `API_CONTRACT_VARIABLES` (a JSON object)
+//! replaces the fixture ids with the release's. It writes nothing; any error fails it. Without
+//! `API_CONTRACT_RELEASE` it skips.
 
 use std::{
     collections::BTreeSet,
@@ -45,9 +50,9 @@ fn product() -> String { <CurrentProduct as Product>::NAME.to_string() }
 
 fn env(name: &str) -> Option<String> { std::env::var(name).ok().filter(|v| !v.is_empty()) }
 
-fn config(clickhouse: &str, opensearch: &str) -> Config {
+fn config(release: &str, clickhouse: &str, opensearch: &str) -> Config {
     let toml = format!(
-        "data_release = {RELEASE:?}\nclickhouse_url = {clickhouse:?}\nopensearch_url = {opensearch:?}\n\
+        "data_release = {release:?}\nclickhouse_url = {clickhouse:?}\nopensearch_url = {opensearch:?}\n\
          max_depth = 64\nmax_complexity = 1_000_000_000\n"
     );
     Figment::from(Toml::string(&toml))
@@ -201,8 +206,9 @@ fn queries() -> Vec<PathBuf> {
     found
 }
 
-/// The query and the variables of its `# variables: {...}` first line.
-fn request(path: &Path) -> Request {
+/// The query and the variables of its `# variables: {...}` first line, with `overrides` replacing
+/// the ones it names.
+fn request(path: &Path, overrides: &serde_json::Map<String, serde_json::Value>) -> Request {
     let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let variables = text
         .lines()
@@ -214,9 +220,36 @@ fn request(path: &Path) -> Request {
         });
     let request = Request::new(text.clone());
     match variables {
+        Some(serde_json::Value::Object(mut vars)) => {
+            for (k, v) in overrides {
+                if vars.contains_key(k) {
+                    vars.insert(k.clone(), v.clone());
+                }
+            }
+            request.variables(Variables::from_json(serde_json::Value::Object(vars)))
+        }
         Some(json) => request.variables(Variables::from_json(json)),
         None => request,
     }
+}
+
+/// Each GraphQL error of a response, as `<file>: <path>: <message>`.
+fn response_errors(name: &str, response: &async_graphql::Response) -> Vec<String> {
+    response
+        .errors
+        .iter()
+        .map(|error| {
+            let at: Vec<String> = error
+                .path
+                .iter()
+                .map(|s| match s {
+                    PathSegment::Field(f) => f.clone(),
+                    PathSegment::Index(i) => i.to_string(),
+                })
+                .collect();
+            format!("{name}: {}: {}", at.join("."), normalise(&error.message))
+        })
+        .collect()
 }
 
 /// An error message cut to what identifies it: its first line, before ClickHouse's echo of the
@@ -258,7 +291,7 @@ async fn queries_against_pos_views() {
     };
     let clickhouse_url = env("API_CONTRACT_CLICKHOUSE").unwrap_or("http://localhost:8123".into());
     let opensearch_url = env("API_CONTRACT_OPENSEARCH").unwrap_or("http://localhost:9200".into());
-    let config = config(&clickhouse_url, &opensearch_url);
+    let config = config(RELEASE, &clickhouse_url, &opensearch_url);
     let namespace = config.data_namespace();
 
     let http = reqwest::Client::new();
@@ -274,23 +307,12 @@ async fn queries_against_pos_views() {
     );
     let mut errors = BTreeSet::new();
     for path in &files {
-        let response = state.api.execute(request(path)).await;
+        let response = state
+            .api
+            .execute(request(path, &serde_json::Map::new()))
+            .await;
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        for error in &response.errors {
-            let at: Vec<String> = error
-                .path
-                .iter()
-                .map(|s| match s {
-                    PathSegment::Field(f) => f.clone(),
-                    PathSegment::Index(i) => i.to_string(),
-                })
-                .collect();
-            errors.insert(format!(
-                "{name}: {}: {}",
-                at.join("."),
-                normalise(&error.message)
-            ));
-        }
+        errors.extend(response_errors(&name, &response));
     }
 
     #[cfg(feature = "shape-check")]
@@ -349,5 +371,57 @@ async fn queries_against_pos_views() {
         files.len(),
         errors.len(),
         known.len()
+    );
+}
+
+#[tokio::test]
+async fn queries_against_release() {
+    let Some(release) = env("API_CONTRACT_RELEASE") else {
+        eprintln!("skipped: set API_CONTRACT_RELEASE to run against a loaded release");
+        return;
+    };
+    let overrides: serde_json::Map<String, serde_json::Value> = env("API_CONTRACT_VARIABLES")
+        .map(|json| serde_json::from_str(&json).expect("API_CONTRACT_VARIABLES: a JSON object"))
+        .unwrap_or_default();
+    let clickhouse_url = env("API_CONTRACT_CLICKHOUSE").unwrap_or("http://localhost:8123".into());
+    let opensearch_url = env("API_CONTRACT_OPENSEARCH").unwrap_or("http://localhost:9200".into());
+    let config = config(&release, &clickhouse_url, &opensearch_url);
+    #[cfg(feature = "shape-check")]
+    let namespace = config.data_namespace();
+
+    let state = AppState::new(config);
+    let mut errors = BTreeSet::new();
+    for path in queries() {
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let start = std::time::Instant::now();
+        let response = state.api.execute(request(&path, &overrides)).await;
+        let data = response.data.to_string().len();
+        eprintln!(
+            "{name}: {:.1} s, {data} bytes, {} errors",
+            start.elapsed().as_secs_f64(),
+            response.errors.len()
+        );
+        errors.extend(response_errors(&name, &response));
+    }
+
+    #[cfg(feature = "shape-check")]
+    {
+        let http = reqwest::Client::new();
+        errors.extend(shape_errors(&http, &clickhouse_url, &namespace).await);
+        errors.extend(enum_errors(&http, &clickhouse_url, &namespace).await);
+    }
+
+    let report = errors.iter().fold(String::new(), |mut out, e| {
+        let _ = writeln!(out, "  {e}");
+        out
+    });
+    assert!(
+        errors.is_empty(),
+        "{} errors against release {release}:\n{report}",
+        errors.len()
     );
 }
