@@ -8,8 +8,6 @@ on:
   pull_request:
     branches:
       - main
-      # phases 1 and 2 of the api move; removed when it merges into main
-      - api-integration
   workflow_call:
     inputs:
       packages:
