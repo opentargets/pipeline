@@ -50,7 +50,7 @@ transcript_view,,table transcript is now transcript_view
 variant_credible_set_view,,table variant_credible_sets is now variant_credible_set_view
 variant_view,,"table variants is now variant_view, with each row's mostSevereConsequenceLabel, transcriptConsequenceTargetSymbols (one per transcript consequence) and transcriptConsequenceLabels (per transcript consequence, the label of each of its variantFunctionalConsequenceIds)"
 biosample_view,,dictionary biosample_names is gone: biosample names are view labels
-disease_view,,dictionary disease_names reads table disease_view (was disease)
+disease_view,,dictionary disease_names is gone: the target-associations disease search reads table disease_name_view
 so_view,,dictionary sequence_ontology is gone: SO labels are view labels
 target_view,,dictionary target_symbols is gone: target symbols and names are view labels
 clinical_report_view,source,"LowCardinality(String) → Enum8: the 24 `ClinicalSource` values (ot_datamodels.vocabularies); a String in the published parquet before, now a dictionary-encoded Enum"

@@ -11,6 +11,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.disease import Synonyms
+from ot_datamodels.views.disease_name_view import DiseaseNameView
 from ot_datamodels.views.disease_view import DiseaseView
 from otter.config.model import Config
 
@@ -72,7 +73,13 @@ def disease_view_frame(disease: pl.DataFrame, study: pl.DataFrame) -> pl.DataFra
     )
 
 
-@writes(view=DiseaseView)
+def disease_name_view_frame(disease: pl.DataFrame) -> pl.DataFrame:
+    """Each disease's id and its lower-cased id and name, in disease order."""
+    search = pl.concat_str(pl.col('id'), pl.lit(' '), pl.col('name')).str.to_lowercase()
+    return disease.select('id', search.alias('search'))
+
+
+@writes(view=DiseaseView, name=DiseaseNameView)
 def disease_view(
     source: dict[str, str],
     destination: dict[str, str],
@@ -83,7 +90,7 @@ def disease_view(
 
     Args:
         source: `disease` and `study` locations.
-        destination: `view`, the disease view directory.
+        destination: `view`, the disease view directory, and `name`, the disease name view directory.
         settings: unused.
         config: unused.
     """
@@ -95,3 +102,4 @@ def disease_view(
     result = disease_view_frame(disease, study)
     logger.info(f'{result.height} diseases in the disease view')
     write_dataset(conform(result, DiseaseView), str(destination['view']))
+    write_dataset(conform(disease_name_view_frame(disease), DiseaseNameView), str(destination['name']))

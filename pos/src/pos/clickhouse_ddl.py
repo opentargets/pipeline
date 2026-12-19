@@ -1,7 +1,7 @@
 """The served views' ClickHouse SQL, generated from their `ot_datamodels` models.
 
 A view model with `clickhouse = Serving(...)` is one table named after its `dataset_name`, built from the whole view:
-it lands in `<dataset_name>_log` from `view/<dataset_name>`, its table and dictionaries are built from the landing
+it lands in `<dataset_name>_log` from `view/<dataset_name>`, its table is built from the landing
 table, which is then dropped. `load_sql` is that whole sequence; `pos.clickhouse_serving` runs it.
 """
 
@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 import polars as pl
 from ot_datamodels.base import DatasetModel
 from ot_datamodels.discovery import discover_datasets, discover_models
-from ot_datamodels.serving import ClickHouseDictionary, Serving
+from ot_datamodels.serving import Serving
 from ot_datamodels.spec import Node, dataset_spec, walk
 
 _POLARS_NAMES = {'Boolean': 'Bool'}
@@ -233,44 +233,21 @@ def _table_sql(model: type[DatasetModel]) -> list[str]:
     return statements
 
 
-def _dictionary_sql(d: ClickHouseDictionary, table: str, cols: Sequence[tuple[str, CHType]]) -> str:
-    """`CREATE DICTIONARY` over the table `table`; `cols` are the table's own. Renames go through EXPRESSION.
-
-    Columns take their source's type without LowCardinality, which dictionaries do not accept.
-    """
-    types = dict(cols)
-    parts = []
-    for name in (d.key, *d.attributes):
-        source = d.source_columns.get(name, name)
-        expression = f' EXPRESSION {_name(source)}' if source != name else ''
-        parts.append(f'{_name(name)} {render(replace(types[source], low_cardinality=False))}{expression}')
-    return (
-        f'CREATE OR REPLACE DICTIONARY {_name(d.name)} ({", ".join(parts)}) PRIMARY KEY {_name(d.key)} '
-        f"SOURCE(CLICKHOUSE(TABLE '{table}')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)"
-    )
-
-
-def _drop_dictionary_sql(d: ClickHouseDictionary) -> str:
-    """Drops the dictionary; run it before `_table_sql` on the source table, which ClickHouse will not drop under it."""
-    return f'DROP DICTIONARY IF EXISTS {_name(d.name)} SYNC'
-
-
-#: per view, the dictionaries an earlier pos built over its table, dropped so a rebuild can drop the table
+#: per view, the dictionaries an earlier pos built over its table, dropped so a rebuild can drop the table, which
+#: ClickHouse will not drop under a dictionary
 RETIRED_DICTIONARIES: Mapping[str, tuple[str, ...]] = {
     'biosample_view': ('biosample_names',),
+    'disease_view': ('disease_names',),
     'so_view': ('sequence_ontology',),
     'target_view': ('target_symbols',),
 }
 
 
 def _served_sql(model: type[DatasetModel]) -> list[str]:
-    """The statements that build a view's table and dictionaries from its filled landing table, then drop it."""
-    dictionaries, cols = _serving(model).dictionaries, columns(model)
+    """The statements that build a view's table from its filled landing table, then drop it."""
     return [
         *(f'DROP DICTIONARY IF EXISTS {_name(name)} SYNC' for name in RETIRED_DICTIONARIES.get(model.dataset_name, ())),
-        *(_drop_dictionary_sql(d) for d in dictionaries),
         *_table_sql(model),
-        *(_dictionary_sql(d, model.dataset_name, cols) for d in dictionaries),
         f'DROP TABLE {_name(_landing_table(model))} SYNC',
     ]
 
@@ -305,7 +282,7 @@ class LoadSql:
         create: drop and create the landing table.
         checks: queries that throw when the landing rows cannot be served (a repeated key: the RocksDB key, or a
             MergeTree view's one `PrimaryKey` column).
-        build: build the view's table and dictionaries from the landing table, then drop it; a re-run leaves one copy.
+        build: build the view's table from the landing table, then drop it; a re-run leaves one copy.
         count: counts the served rows, where that is cheap (MergeTree); None for RocksDB.
     """
 
@@ -381,7 +358,7 @@ def fixture_sql(model: type[DatasetModel], rows: int, seed: int = 1) -> str:
 
 
 def create_sql(product: str, fixture_rows: int = 0) -> list[str]:
-    """The statements that create every served view of `product` and its dictionaries, through the load's own SQL.
+    """The statements that create every served view of `product`, through the load's own SQL.
 
     The views are empty, or hold `fixture_rows` fixture rows each (`fixture_sql`).
     """
@@ -400,7 +377,7 @@ def main() -> None:
     parser.add_argument('--all', action='store_true', help='every served view of the product')
     parser.add_argument('--product', default='platform', choices=('platform', 'ppp'))
     parser.add_argument(
-        '--create', action='store_true', help="the SQL that creates the product's served views and dictionaries"
+        '--create', action='store_true', help="the SQL that creates the product's served views"
     )
     parser.add_argument('--rows', type=int, default=0, help='with --create: fixture rows per view (fixture_sql)')
     parser.add_argument(

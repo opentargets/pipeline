@@ -49,6 +49,7 @@ from ot_datamodels.views.coding_variant_by_variant_view import CodingVariantByVa
 from ot_datamodels.views.colocalisation_by_credible_set_view import ColocalisationByCredibleSetView
 from ot_datamodels.views.credible_set_locus_view import LOCUS_FIELDS, CredibleSetLocusView
 from ot_datamodels.views.credible_set_view import CredibleSetView
+from ot_datamodels.views.disease_name_view import DiseaseNameView
 from ot_datamodels.views.disease_phenotype_by_disease_view import DiseasePhenotypeByDiseaseView
 from ot_datamodels.views.disease_view import DiseaseView
 from ot_datamodels.views.drug_mechanism_of_action_by_drug_view import MECHANISM_FIELDS, DrugMechanismOfActionByDrugView
@@ -79,6 +80,7 @@ VIEWS: dict[str, type[DatasetModel]] = {
     'credible_set_locus_view': CredibleSetLocusView,
     'credible_set_view': CredibleSetView,
     'disease_phenotype_by_disease_view': DiseasePhenotypeByDiseaseView,
+    'disease_name_view': DiseaseNameView,
     'disease_view': DiseaseView,
     'drug_mechanism_of_action_by_drug_view': DrugMechanismOfActionByDrugView,
     'drug_view': DrugView,
@@ -137,6 +139,7 @@ PRIMARY_KEYS = {
     'credible_set_locus_view': ('credibleSetId',),
     'credible_set_view': ('credibleSetId',),
     'disease_phenotype_by_disease_view': ('disease',),
+    'disease_name_view': ('id',),
     'disease_view': ('id',),
     'drug_mechanism_of_action_by_drug_view': ('chemblId',),
     'drug_view': ('id',),
@@ -447,6 +450,7 @@ DERIVED: dict[tuple[str, str], tuple[type[DatasetModel], str, bool | None]] = {
     **{('target_by_region_view', c): (Target, f'genomicLocation/{c}', None) for c in ('chromosome', 'start', 'end')},
     ('target_by_region_view', 'target/id'): (Target, 'id', None),
     ('transcript_view', 'targetId'): (Transcript, 'targetId', None),
+    ('disease_name_view', 'id'): (Disease, 'id', None),
     **{
         ('transcript_view', f'transcripts[]/{c}'): (Transcript, c, None)
         for c in (
@@ -640,6 +644,7 @@ DECLARED: dict[str, set[str]] = {
     'association_timeseries_view': {'aggregationType', 'aggregationValue', 'isDirect'},
     'coding_variant_by_target_view': COORD_DECLARED,
     'coding_variant_by_variant_view': COORD_DECLARED,
+    'disease_name_view': {'search'},
     'disease_view': {
         'synonyms',
         'synonyms[]',

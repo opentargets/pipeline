@@ -37,7 +37,7 @@ That push also saves the Rust caches, which PRs only restore.
 ## Contract tests
 
 `tests/contract.rs` runs the API against pos's own test bed, so the API and pos share one DDL path:
-`pos-ddl --create --product P --rows 30` (every served view, generated rows, dictionaries) and
+`pos-ddl --create --product P --rows 30` (every served view, generated rows) and
 `pos-ddl --indices --product P` (the OpenSearch indices, empty). It replaces the database
 `<product>9901` and its indices, then runs every query in `tests/contract/queries/<product>/`
 with every id `id-0`, which the fixture rows give each view.

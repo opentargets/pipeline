@@ -1,4 +1,4 @@
-"""Load a served view into ClickHouse: its parquet into the landing table, then its table and dictionaries.
+"""Load a served view into ClickHouse: its parquet into the landing table, then its table.
 
 `load_view` runs the whole of `clickhouse_ddl.load_sql` on a client; a re-run over an earlier load, finished or not,
 leaves one copy of the view.
@@ -26,7 +26,7 @@ class ClickhouseLoadError(OtterError):
 
 
 def load_view(client: Client, model: type[DatasetModel], files: Sequence[Path]) -> None:
-    """Load the view's parquet `files` and build its table and dictionaries; the landing table is dropped.
+    """Load the view's parquet `files` and build its table; the landing table is dropped.
 
     A failed insert truncates the landing table and inserts every file once more.
 

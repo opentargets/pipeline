@@ -416,7 +416,7 @@ def test_every_clickhouse_load_builds_with_the_product(load):
     for run, product in (('platform-2612-3', 'platform'), ('ppp-2612-1', 'ppp')):
         runner, _ = _load('backend_clickhouse', run=run)
         loads = _built_loads(runner)
-        assert len(loads) == {'platform': 60, 'ppp': 65}[product]
+        assert len(loads) == {'platform': 61, 'ppp': 66}[product]
         assert {s.product for s in loads} == {product}
 
 
@@ -457,8 +457,8 @@ VIEW_LOADS = [
     'clinical_indication_by_disease_view', 'clinical_indication_by_drug_view', 'clinical_report_view',
     'clinical_target_by_target_view', 'coding_variant_by_target_view', 'coding_variant_by_variant_view',
     'colocalisation_by_credible_set_view', 'credible_set_locus_view', 'credible_set_view', 'disease_hpo_view',
-    'disease_phenotype_by_disease_view', 'disease_view', 'drug_mechanism_of_action_by_drug_view', 'drug_view',
-    'drug_warning_by_drug_view', 'enhancer_to_gene_view', 'evidence_cancer_biomarkers_view',
+    'disease_name_view', 'disease_phenotype_by_disease_view', 'disease_view', 'drug_mechanism_of_action_by_drug_view',
+    'drug_view', 'drug_warning_by_drug_view', 'enhancer_to_gene_view', 'evidence_cancer_biomarkers_view',
     'evidence_cancer_gene_census_view', 'evidence_clingen_view', 'evidence_clinical_precedence_view',
     'evidence_crispr_screen_view', 'evidence_crispr_view', 'evidence_europepmc_view', 'evidence_eva_somatic_view',
     'evidence_eva_view', 'evidence_expression_atlas_view', 'evidence_gene2phenotype_view',
@@ -486,7 +486,7 @@ def test_the_served_views_each_product_loads(load):
         (top,) = [s for s in (runner.task_registry.build(s).spec for s in runner.specs) if s.name == SERVED_LOADS]
         assert isinstance(top, ClickhouseLoadViewsSpec)
         assert list(served_views(top.product)) == expected[product]
-        assert len(served_views(product)) == {'platform': 60, 'ppp': 65}[product]
+        assert len(served_views(product)) == {'platform': 61, 'ppp': 66}[product]
         loaded = {s.dataset for s in _built_loads(runner)}
         assert loaded == set(served_views(product))
 
@@ -500,11 +500,11 @@ def test_a_view_loads_only_for_its_products(load):
         assert all((name in loaded) == (product == 'ppp') for name in PPP_ONLY)
 
 
-def test_served_table_and_dictionary_names_are_unique():
-    """A table or dictionary name served twice would drop the first one's table at load time."""
+def test_served_table_names_are_unique():
+    """A table name served twice would drop the first one's table at load time."""
     names = []
     for name, model in CLICKHOUSE.items():
         assert model.clickhouse is not None
-        names += [name] + [d.name for d in model.clickhouse.dictionaries]
+        names.append(name)
         assert load_sql(model).build
     assert len(names) == len(set(names)), sorted(n for n in set(names) if names.count(n) > 1)

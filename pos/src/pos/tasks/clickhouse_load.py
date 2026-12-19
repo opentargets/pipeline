@@ -1,4 +1,4 @@
-"""Load one served view: its parquet in `view/<dataset_name>` into ClickHouse, then its table and dictionaries."""
+"""Load one served view: its parquet in `view/<dataset_name>` into ClickHouse, then its table."""
 
 from pathlib import Path
 

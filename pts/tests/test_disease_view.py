@@ -9,12 +9,13 @@ import polars as pl
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.study import Study
 from ot_datamodels.polars import to_polars_schema
+from ot_datamodels.views.disease_name_view import DiseaseNameView
 from ot_datamodels.views.disease_view import DiseaseView
 
 from pts.schemas.dataset.validate import validate_dataset
 from pts.task_outputs import OutputValidation
 from pts.transformers import disease_view as module
-from pts.transformers.disease_view import disease_view, disease_view_frame
+from pts.transformers.disease_view import disease_name_view_frame, disease_view, disease_view_frame
 
 DISEASE = to_polars_schema(Disease)
 STUDY = pl.Schema({'studyId': pl.String, 'diseaseIds': pl.List(pl.String)})
@@ -191,13 +192,25 @@ def test_writes_its_model(tmp_path: Path):
         (tmp_path / name).mkdir()
         frame.write_parquet(tmp_path / name / 'part-0.parquet')
         source[name] = str(tmp_path / name)
-    destination = {'view': str(tmp_path / 'view')}
+    destination = {'view': str(tmp_path / 'view'), 'name': str(tmp_path / 'name')}
 
     disease_view(source, destination, {}, None)
 
-    assert OutputValidation.of(disease_view, module).outputs == {'view': DiseaseView}
+    assert OutputValidation.of(disease_view, module).outputs == {'view': DiseaseView, 'name': DiseaseNameView}
     validate_dataset(DiseaseView, destination['view'])
     written = pl.read_parquet(destination['view'])
     assert written.schema == to_polars_schema(DiseaseView)
     assert written['studyIds'].to_list() == [[], [Study.example['studyId']]]
     assert written['indirectStudyIds'].to_list() == [[Study.example['studyId']], []]
+    validate_dataset(DiseaseNameView, destination['name'])
+    names = pl.read_parquet(destination['name'])
+    assert names['id'].to_list() == written['id'].to_list()
+
+
+def test_the_name_view_is_the_lower_cased_id_and_name():
+    disease = pl.DataFrame({'id': ['EFO_0000270', 'MONDO_0004975'], 'name': ['Asthma', "Alzheimer's Disease"]})
+
+    assert disease_name_view_frame(disease).rows() == [
+        ('EFO_0000270', 'efo_0000270 asthma'),
+        ('MONDO_0004975', "mondo_0004975 alzheimer's disease"),
+    ]

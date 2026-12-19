@@ -10,7 +10,7 @@ from typing import Annotated, Literal, get_args
 
 import polars as pl
 import pytest
-from ot_datamodels import ClickHouseDictionary, Serving
+from ot_datamodels import Serving
 from ot_datamodels.base import DatasetModel, PolarsDtype, PrimaryKey, StructModel
 from ot_datamodels.discovery import VIEWS_PACKAGE, discover_datasets
 from ot_datamodels.outputs.study import Study
@@ -251,14 +251,12 @@ def test_every_view_is_served():
     assert set(served_views()) == set(discover_datasets(VIEWS_PACKAGE))
 
 
-def test_a_served_view_lands_from_its_folder_and_builds_its_table_and_dictionaries():
+def test_a_served_view_lands_from_its_folder_and_builds_its_table():
     sql = load_sql(DiseaseView)
     assert (sql.landing, input_dir(DiseaseView)) == ('disease_view_log', 'view/disease_view')
     statements = sql.build
     assert statements[0] == 'DROP DICTIONARY IF EXISTS `disease_names` SYNC'
     assert statements[2].endswith('ENGINE = EmbeddedRocksDB() PRIMARY KEY `id`')
-    assert statements[-2].startswith('CREATE OR REPLACE DICTIONARY `disease_names` (`id` String, `name` String)')
-    assert statements[-2].endswith("SOURCE(CLICKHOUSE(TABLE 'disease_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)")
     assert statements[-1] == 'DROP TABLE `disease_view_log` SYNC'
     assert load_sql(TargetView).build[0] == 'DROP DICTIONARY IF EXISTS `target_symbols` SYNC'
     by_region = load_sql(TargetByRegionView).build
@@ -707,15 +705,12 @@ def test_genetics_c_views_land_the_served_columns(model):
 
 # served tables
 
-KEYED_NAMES = ClickHouseDictionary('keyed_names', key='id', attributes=('name',))
-
-
 class Keyed(DatasetModel):
     dataset_name = 'keyed_view'
     dataset_title = 'Keyed'
     dataset_description = 'Keyed.'
     example = {}
-    clickhouse = Serving(engine='rocksdb', dictionaries=(KEYED_NAMES,))
+    clickhouse = Serving(engine='rocksdb')
 
     id: Annotated[str, PrimaryKey()]
     name: str
@@ -746,7 +741,7 @@ class TwoKeys(DatasetModel):
 
 def test_rocksdb_table_keys_on_the_primary_key_and_fills_it_by_hash_bucket():
     assert ROCKSDB_BUCKETS == 16
-    assert load_sql(Keyed).build[1:-2] == (
+    assert load_sql(Keyed).build[:-1] == (
         'DROP TABLE IF EXISTS `keyed_view` SYNC',
         'CREATE TABLE `keyed_view` (`id` String, `name` String) ENGINE = EmbeddedRocksDB() PRIMARY KEY `id`',
         *(
@@ -807,14 +802,8 @@ def test_a_rocksdb_load_checks_its_key_and_counts_nothing():
         build=sql.build,
         count=None,
     )
-    assert sql.build[0] == 'DROP DICTIONARY IF EXISTS `keyed_names` SYNC'
-    assert sql.build[-2:] == (
-        (
-            'CREATE OR REPLACE DICTIONARY `keyed_names` (`id` String, `name` String) PRIMARY KEY `id` '
-            "SOURCE(CLICKHOUSE(TABLE 'keyed_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)"
-        ),
-        'DROP TABLE `keyed_view_log` SYNC',
-    )
+    assert sql.build[-1] == 'DROP TABLE `keyed_view_log` SYNC'
+    assert not any('DICTIONARY' in statement for statement in sql.build)
 
 
 def test_a_mergetree_load_checks_nothing_and_counts_the_table():
@@ -850,37 +839,6 @@ def test_landing_ddl_is_a_log_table_of_the_columns():
     )
 
 
-class Renamed(DatasetModel):
-    dataset_name = 'renamed_view'
-    dataset_title = 'Renamed'
-    dataset_description = 'Renamed.'
-    example = {}
-    clickhouse = Serving(
-        engine='rocksdb',
-        dictionaries=(
-            ClickHouseDictionary(
-                'renamed_names',
-                key='id',
-                attributes=('name',),
-                source_columns={'id': 'sample_id', 'name': 'sample_name'},
-            ),
-        ),
-        low_cardinality=frozenset({'sample_name'}),
-    )
-
-    sample_id: Annotated[str, PrimaryKey()]
-    sample_name: str
-    other: str
-
-
-def test_a_dictionary_renames_through_expression_without_low_cardinality():
-    assert load_sql(Renamed).build[-2] == (
-        'CREATE OR REPLACE DICTIONARY `renamed_names` '
-        '(`id` String EXPRESSION `sample_id`, `name` String EXPRESSION `sample_name`) PRIMARY KEY `id` '
-        "SOURCE(CLICKHOUSE(TABLE 'renamed_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)"
-    )
-
-
 def _run(client, statements) -> None:
     for statement in statements:
         client.command(statement)
@@ -903,7 +861,7 @@ def test_a_rebuild_reads_the_rebuilt_table(clickhouse_database):
         _run(client, sql.create)
         client.insert('keyed_view_log', [['x', name]])
         _run(client, sql.build)
-        assert client.command("SELECT dictGet('keyed_names', 'name', tuple('x'))") == name
+        assert client.command("SELECT name FROM keyed_view WHERE id = 'x'") == name
     assert client.command('EXISTS TABLE keyed_view_log') == 0
 
 
@@ -919,20 +877,19 @@ def test_fixture_rows_give_keys_unique_ids_and_other_ids_the_first_few(clickhous
         ('id-1',),
         ('id-2',),
     ]
-    assert client.command("SELECT dictGet('keyed_names', 'name', tuple('id-0')) != ''") == 1
+    assert client.command("SELECT name != '' FROM keyed_view WHERE id = 'id-0'") == 1
 
 
 @pytest.mark.parametrize('product', ['platform', 'ppp'])
-def test_create_sql_builds_every_served_view_and_dictionary(clickhouse_database, product):
+def test_create_sql_builds_every_served_view(clickhouse_database, product):
     """The test bed the API's contract tests load: every served view of the product, with rows, and id-0 in each
     keyed one."""
     client = clickhouse_database
     _run(client, create_sql(product, 3))
     views = served_views(product)
-    dictionaries = {d.name for m in views.values() if m.clickhouse for d in m.clickhouse.dictionaries}
     names = client.query('SELECT name FROM system.tables WHERE database = currentDatabase()').result_rows
     tables = {name for (name,) in names}
-    assert tables == set(views) | dictionaries
+    assert tables == set(views)
     assert client.command("SELECT count() FROM target_view WHERE id = 'id-0'") == 1
 
 

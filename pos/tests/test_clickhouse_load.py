@@ -1,5 +1,5 @@
-"""A served view loads (`pos.clickhouse_serving.load_view`): its landing table from its parquet, then its table and
-dictionaries; and the `clickhouse_load` task that loads one from its folder."""
+"""A served view loads (`pos.clickhouse_serving.load_view`): its landing table from its parquet, then its table;
+and the `clickhouse_load` task that loads one from its folder."""
 
 import dataclasses
 from pathlib import Path
@@ -10,7 +10,7 @@ import polars as pl
 import pytest
 from clickhouse_connect.driver.exceptions import DatabaseError, OperationalError
 from loguru import logger
-from ot_datamodels import ClickHouseDictionary, Serving
+from ot_datamodels import Serving
 from ot_datamodels.base import DatasetModel, PrimaryKey
 
 from pos import clickhouse_ddl, clickhouse_serving
@@ -35,9 +35,7 @@ class Declared(DatasetModel):
     dataset_title = 'Declared'
     dataset_description = 'Declared.'
     example = {}
-    clickhouse = Serving(
-        engine='rocksdb', dictionaries=(ClickHouseDictionary('declared_names', key='id', attributes=('name',)),)
-    )
+    clickhouse = Serving(engine='rocksdb')
 
     id: Annotated[str, PrimaryKey()]
     name: str
@@ -214,39 +212,28 @@ def test_the_view_s_table_is_built_and_the_landing_dropped(tmp_path, clickhouse_
     assert live.query('SELECT id, target FROM by_target_view ORDER BY id').result_rows == [
         ('a', 't1'), ('b', None), ('c', 't2'),
     ]  # fmt: skip
-    assert _tables(live) == {'declared_view', 'declared_names', 'by_target_view'}
+    assert _tables(live) == {'declared_view', 'by_target_view'}
     assert load_sql(ByTarget).create[-1] in info
     assert 'by_target_view: 3 rows' in info
 
 
-def test_a_load_reruns_over_its_dictionary(tmp_path, clickhouse_database):
+def test_a_load_reruns_over_its_table(tmp_path, clickhouse_database):
     live = clickhouse_database
     load_view(live, Declared, _files(tmp_path, ROWS))
-    assert live.command("SELECT dictGet('declared_names', 'name', tuple('b'))") == 'nb'
     load_view(live, Declared, _files(tmp_path, ROWS | {'name': ['na', 'nb2', 'nc']}))
     assert live.command('SELECT count() FROM declared_view') == 3
-    assert live.command("SELECT dictGet('declared_names', 'name', tuple('b'))") == 'nb2'
-
-
-class Retired(DatasetModel):
-    """`Declared` once its dictionary is retired."""
-
-    dataset_name = 'declared_view'
-    dataset_title = 'Declared'
-    dataset_description = 'Declared.'
-    example = {}
-    clickhouse = Serving(engine='rocksdb')
-
-    id: Annotated[str, PrimaryKey()]
-    name: str
-    target: str | None
+    assert live.command("SELECT name FROM declared_view WHERE id = 'b'") == 'nb2'
 
 
 def test_a_load_drops_a_retired_dictionary_over_its_table(tmp_path, clickhouse_database, monkeypatch):
     live = clickhouse_database
     load_view(live, Declared, _files(tmp_path, ROWS))
+    live.command(
+        'CREATE DICTIONARY declared_names (id String, name String) PRIMARY KEY id '
+        "SOURCE(CLICKHOUSE(TABLE 'declared_view')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(0)"
+    )
     monkeypatch.setitem(clickhouse_ddl.RETIRED_DICTIONARIES, 'declared_view', ('declared_names',))
-    load_view(live, Retired, _files(tmp_path, ROWS))
+    load_view(live, Declared, _files(tmp_path, ROWS))
     assert live.command('SELECT count() FROM declared_view') == 3
     assert not live.command('EXISTS DICTIONARY declared_names')
 

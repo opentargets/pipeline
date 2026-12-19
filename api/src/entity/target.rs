@@ -666,8 +666,8 @@ pub struct Target {
 
 impl EntityWithAssociations for Target {
     const TABLE: &'static str = "association_otf_target_view";
-    const B_TABLE: Option<&'static str> = Some("disease_names");
-    const B_SEARCH: &'static str = "lower(concat(id, ' ', name))";
+    const B_TABLE: Option<&'static str> = Some("disease_name_view");
+    const B_SEARCH: &'static str = "search";
     const B_FACET_ENTITY: FacetEntity = FacetEntity::Disease;
     type B = Disease;
     async fn a_ids(_: &ClickHouse, _: &str) -> async_graphql::Result<Vec<String>> { Ok(Vec::new()) }
