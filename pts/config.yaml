@@ -1317,6 +1317,7 @@ steps:
         study: output/study
       destination:
         view: view/disease_view
+        name: view/disease_name_view
   ##################################################################################################
 
   #: AACT_TRIAL_EXTRACTION_V2 STEP :###############################################################

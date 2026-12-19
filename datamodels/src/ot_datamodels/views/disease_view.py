@@ -11,7 +11,7 @@ from pydantic import Field
 from ot_datamodels import DatasetModel, StructModel
 from ot_datamodels.derive import from_output
 from ot_datamodels.outputs.disease import Disease, Ontology
-from ot_datamodels.serving import ClickHouseDictionary, Serving
+from ot_datamodels.serving import Serving
 
 # a list element takes no description, so not `from_output`; tests/test_views.py checks it equals studyId
 _StudyId = Annotated[str, Field(min_length=1)]
@@ -52,7 +52,6 @@ class DiseaseView(DatasetModel):
     )
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb',
-        dictionaries=(ClickHouseDictionary('disease_names', key='id', attributes=('name',)),),
         low_cardinality=frozenset({
             'therapeuticAreas[]',
             'parents[]',

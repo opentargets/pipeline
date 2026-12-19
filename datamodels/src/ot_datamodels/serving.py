@@ -5,38 +5,19 @@ the RocksDB key is the model's one `PrimaryKey`, the input folder `view/<dataset
 `<dataset_name>_log`, and the products the model's.
 """
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 
 
 @dataclass(frozen=True)
-class ClickHouseDictionary:
-    """A dictionary over a served view's own table.
-
-    Attributes:
-        name: the dictionary's name.
-        key: the lookup key column.
-        attributes: the dictionary's value columns.
-        source_columns: dictionary column to source column, where they differ.
-    """
-
-    name: str
-    key: str
-    attributes: tuple[str, ...]
-    source_columns: Mapping[str, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
 class Serving:
-    """How a view is served: its engine, a MergeTree's sort orders, its dictionaries and its LowCardinality strings.
+    """How a view is served: its engine, a MergeTree's sort orders and its LowCardinality strings.
 
     Attributes:
         engine: `rocksdb` (point lookups on the model's one `PrimaryKey`) or `mergetree` (ordered by `order_by`).
         order_by: the MergeTree sort order, also its primary key; MergeTree only, and required there.
         projections: (name, sort order) of each projection, a copy of the table's rows in another sort order that
             ClickHouse reads for a query filtering on that order's leading columns; MergeTree only.
-        dictionaries: the dictionaries built from the table.
         low_cardinality: the string primitives served as `LowCardinality(String)`, by `spec.walk` path (`column`,
             `column[]`, `column/field`); every other type comes from the model.
     """
@@ -44,7 +25,6 @@ class Serving:
     engine: Literal['rocksdb', 'mergetree']
     order_by: tuple[str, ...] = ()
     projections: tuple[tuple[str, tuple[str, ...]], ...] = ()
-    dictionaries: tuple[ClickHouseDictionary, ...] = ()
     low_cardinality: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:

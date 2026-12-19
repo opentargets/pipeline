@@ -78,15 +78,15 @@ index. Either way the index keeps refresh off.
 
 Every ClickHouse table is built from a landing table with an `ot_datamodels` model
 (`discover_models()`: the outputs and the `view/` models in `ot_datamodels.views`):
-`clickhouse_load` builds the landing table from the model at load time, loads it, builds the served tables and
-dictionaries from it, then drops it. `pos.clickhouse_ddl.load_sql(model)` is that whole sequence as SQL (the only
+`clickhouse_load` builds the landing table from the model at load time, loads it, builds the served table
+from it, then drops it. `pos.clickhouse_ddl.load_sql(model)` is that whole sequence as SQL (the only
 place that branches on the engine), and `pos.clickhouse_serving.load_view(client, model, files)` runs it; the task
 only finds the files and connects.
 
 **Served views** are declared on their models, and every ClickHouse table is one. A view model with
 `clickhouse = Serving(...)` (`ot_datamodels.serving`) is one served table named after its `dataset_name`, built
 from the whole view: `Serving` holds only the engine (`rocksdb` or `mergetree`), a MergeTree's `order_by` and
-`projections`, the dictionaries built from the table (`ClickHouseDictionary`, which reads the view's own table) and
+`projections` and
 `low_cardinality`, the string primitives served as `LowCardinality(String)` by `spec.walk` path (`columns()` fails
 on a path that is not a string primitive of the view). pos parses no type string: a primitive's landing type is
 its dtype's (a `Float32` is served as `Float32`, a polars Enum as `Enum8`), LowCardinality where declared; an
@@ -105,8 +105,8 @@ a union, and the API chooses tables from the datasource ids.
 A load drops and creates the landing table, inserts the parquet files (on an error it truncates and inserts
 them all once more), checks the view's unique key (the RocksDB key, or a MergeTree view's one `PrimaryKey`
 column) repeats nowhere in the landing table, builds the table (`allow_nullable_key` when an `order_by` or
-projection column is nullable, the projections added before the insert, `OPTIMIZE FINAL` on a MergeTree) and its
-dictionaries, then drops the
+projection column is nullable, the projections added before the insert, `OPTIMIZE FINAL` on a MergeTree; first dropping
+any dictionary an earlier pos built over it, `RETIRED_DICTIONARIES`), then drops the
 landing table. A view with no parquet fails its load, and so does a parquet without one of the view's columns
 (`INSERT_SETTINGS` sets `input_format_parquet_allow_missing_columns` to 0; ClickHouse's default 1 would load it as
 the type's default). pts writes every column: each `view/` writer validates against its model (`@writes`, or
@@ -131,8 +131,8 @@ cd pos && uv run pos-ddl --all --product ppp
 ```
 
 The API's contract tests (`api/AGENTS.md`) load a product's test bed from the same code:
-`pos-ddl --create --product P --rows N` prints the SQL that creates every served view and its
-dictionaries through `load_sql`, with N generated rows each (`fixture_sql`: a unique key takes
+`pos-ddl --create --product P --rows N` prints the SQL that creates every served view
+through `load_sql`, with N generated rows each (`fixture_sql`: a unique key takes
 `id-0`, `id-1`, ...; every other `id` or `<x>Id` string cycles through `id-0` to `id-2`), and
 `pos-ddl --indices --product P` prints the product's OpenSearch indices as `{name: mappings}`.
 

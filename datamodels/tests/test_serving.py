@@ -17,7 +17,7 @@ def _columns(name: str) -> list[str]:
 
 
 def test_there_are_views():
-    assert len(VIEWS) == 91 - 26
+    assert len(VIEWS) == 92 - 26
 
 
 @pytest.mark.parametrize('name', sorted(VIEWS))
@@ -37,21 +37,6 @@ def test_the_engine_has_its_keys(name):
     else:
         assert serving.order_by == ()
         assert len(dataset_spec(VIEWS[name]).primary_key) == 1
-
-
-@pytest.mark.parametrize('name', sorted(VIEWS))
-def test_dictionaries_name_existing_columns(name):
-    serving = VIEWS[name].clickhouse
-    assert serving is not None
-    for d in serving.dictionaries:
-        assert set(d.source_columns) <= {d.key, *d.attributes}
-        assert {d.source_columns.get(c, c) for c in (d.key, *d.attributes)} <= set(_columns(name))
-
-
-def test_the_served_dictionaries():
-    """Only the API's disease-name search on rolled-up target associations reads one; labels are view columns."""
-    found = {name: [d.name for d in m.clickhouse.dictionaries] for name, m in VIEWS.items() if m.clickhouse}
-    assert {name: d for name, d in found.items() if d} == {'disease_view': ['disease_names']}
 
 
 @pytest.mark.parametrize('name', sorted(VIEWS))

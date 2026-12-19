@@ -203,6 +203,7 @@ def test_run_folder_of_the_discovered_models() -> None:
         'credible_set_view',
         'disease_hpo_view',
         'disease_phenotype_by_disease_view',
+        'disease_name_view',
         'disease_view',
         'drug_mechanism_of_action_by_drug_view',
         'drug_view',

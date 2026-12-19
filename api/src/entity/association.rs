@@ -511,7 +511,7 @@ pub trait EntityWithAssociations {
     /// Where `BFilter` terms are matched:
     /// - `Some(table)`: against the rolled-up bucket (`b_indirect`) via a lookup on `table`. Needed
     ///   when B rolls up into ancestors, since the evidence row's own name isn't the bucket's. Use
-    ///   an in-memory dictionary, not a `RocksDB` table: `LIKE` scans every row.
+    ///   a narrow `MergeTree` table, not a `RocksDB` one: `LIKE` scans every row.
     /// - `None`: directly on the evidence row. Only valid when B never rolls up (`indirect` empty).
     const B_TABLE: Option<&'static str>;
     /// Lowercased SQL expression that `BFilter` terms are matched against, over `B_TABLE` if set,
