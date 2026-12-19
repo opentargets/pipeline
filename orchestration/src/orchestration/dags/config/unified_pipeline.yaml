@@ -510,7 +510,7 @@ steps:
   pts_search:
     depends_on:
       - pts_association
-      - pts_drug_molecule
+      - pts_clinical_indication
       - pts_target
       - pts_disease
 
