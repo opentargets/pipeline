@@ -865,6 +865,9 @@ steps:
           - INDIRECT_PRIMARY_PURPOSE
           - OBSERVATIONAL_STUDY
 
+  #: EVIDENCE_CLINICAL_PRECEDENCE_VIEW STEP :#######################################################
+  # its own step: it reads the mechanisms by drug view, which the evidence step comes before
+  evidence_clinical_precedence_view:
     - name: transform evidence_clinical_precedence_view
       transformer: copy_view
       source:
@@ -872,9 +875,8 @@ steps:
         disease: output/disease
         target: output/target
         drug_molecule: output/drug_molecule
+        drug_mechanism_of_action_by_drug_view: view/drug_mechanism_of_action_by_drug_view
       destination: view/evidence_clinical_precedence_view
-      requires:
-        - transform evidence.clinical_precedence
 
   ##################################################################################################
 
@@ -2083,15 +2085,18 @@ steps:
       settings:
         locus_to_gene_threshold: *l2g_threshold
 
+  #: EVIDENCE_GWAS_CREDIBLE_SETS_VIEW STEP :########################################################
+  # its own step: it reads the credible set view, so association need not wait for it
+  evidence_gwas_credible_sets_view:
     - name: transform evidence_gwas_credible_sets_view
       transformer: copy_view
       source:
         output: output/evidence_gwas_credible_sets
         disease: output/disease
         target: output/target
+        credible_set_view: view/credible_set_view
+        study: output/study
       destination: view/evidence_gwas_credible_sets_view
-      requires:
-        - transform evidence.gwas_credible_sets
 
   #: BIOSAMPLE_ENRICHMENT STEP :####################################################################
   biosample_enrichment:

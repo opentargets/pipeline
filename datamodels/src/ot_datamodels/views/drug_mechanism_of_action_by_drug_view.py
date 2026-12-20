@@ -16,7 +16,7 @@ from pydantic import Field
 from ot_datamodels import DatasetModel, Label, PolarsDtype, PrimaryKey, Reference, row_of
 from ot_datamodels.derive import labelled_example, with_labels
 from ot_datamodels.outputs.drug_mechanism_of_action import DrugMechanismOfAction
-from ot_datamodels.outputs.patterns import DRUG_ID
+from ot_datamodels.outputs.patterns import DRUG_ID, ENSEMBL_GENE_ID
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.serving import Serving
 from ot_datamodels.vocabularies import ChemblActionType, ChemblTargetType
@@ -57,6 +57,7 @@ class DrugMechanismOfActionByDrugView(DatasetModel):
             'rows': [{f: _EXAMPLE[f] for f in MECHANISM_FIELDS}],
             'uniqueTargetTypes': [_EXAMPLE['targetType']],
             'uniqueActionTypes': [_EXAMPLE['actionType']],
+            'uniqueTargetIds': _EXAMPLE['targets'],
         },
         LABELS,
     )
@@ -71,4 +72,7 @@ class DrugMechanismOfActionByDrugView(DatasetModel):
     )
     uniqueActionTypes: list[Annotated[ChemblActionType, PolarsDtype(pl.Enum)]] = Field(
         min_length=1, description='Distinct action types of the mechanisms, in vocabulary order'
+    )
+    uniqueTargetIds: list[Annotated[Annotated[str, Reference('target', 'id')], Field(pattern=ENSEMBL_GENE_ID)]] = Field(
+        description='Distinct targets of the mechanisms, in order of first appearance'
     )

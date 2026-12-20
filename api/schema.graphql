@@ -3254,9 +3254,6 @@ enum EvidenceClinGenSortField {
 
 """
 A clinical precedence evidence, as shown in the evidence page's clinical precedence table.
-
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/clinical_precedence.sql`. Update both together.
 """
 type EvidenceClinicalPrecedence {
 	"""
@@ -3296,10 +3293,6 @@ type EvidenceClinicalPrecedence {
 	"""
 	drugTargetIds: [String!]!
 	"""
-	Approved symbols of `drugTargetIds`, in the same order. Empty when a symbol is missing.
-	"""
-	drugTargetSymbols: [String!]!
-	"""
 	Gain or loss of function effect of the evidence on the target resulting from genetic
 	variants, pharmacological modulation, or other perturbations.
 	"""
@@ -3320,6 +3313,10 @@ type EvidenceClinicalPrecedence {
 	Start date of study in a YYYY-MM-DD format.
 	"""
 	studyStartDate: String
+	"""
+	Approved symbols of `drugTargetIds`, in the same order. Empty when a symbol is missing.
+	"""
+	drugTargetSymbols: [String!]!
 }
 
 """
@@ -4537,9 +4534,6 @@ enum EvidenceGenomicsEnglandPanelAppSortField {
 
 """
 A GWAS credible sets evidence, as shown in the evidence page's GWAS associations table.
-
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/gwas_credible_sets.sql`. Update both together.
 """
 type EvidenceGwasCredibleSets {
 	"""
@@ -4569,23 +4563,15 @@ type EvidenceGwasCredibleSets {
 	"""
 	Identifier of the credible set's lead variant.
 	"""
-	leadVariantId: String!
+	leadVariantId: String
 	"""
 	Chromosome of the lead variant.
 	"""
-	leadChromosome: Chromosome!
+	leadChromosome: Chromosome
 	"""
 	Position of the lead variant (`GRCh38`).
 	"""
-	leadPosition: Int!
-	"""
-	Reference allele of the lead variant.
-	"""
-	leadReferenceAllele: String!
-	"""
-	Alternate allele of the lead variant.
-	"""
-	leadAlternateAllele: String!
+	leadPosition: Int
 	"""
 	Mantissa of the lead variant's p-value.
 	"""
@@ -4601,24 +4587,24 @@ type EvidenceGwasCredibleSets {
 	"""
 	Fine-mapping method used to derive the credible set.
 	"""
-	fineMappingMethod: FineMappingMethod!
+	fineMappingMethod: FineMappingMethod
 	"""
 	Confidence level of the credible set, from 1 (PICS on a reported top hit) to 4 (`SuSiE`
 	with in-sample LD); 0 means unknown.
 	"""
-	confidence: Int!
+	confidence: Int
 	"""
 	Identifier of the GWAS study.
 	"""
-	studyId: String!
-	"""
-	Trait, derived from source, analysed in the study.
-	"""
-	traitFromSource: String!
+	studyId: String
 	"""
 	Identifier of the project the study comes from.
 	"""
-	projectId: String!
+	projectId: String
+	"""
+	Trait, derived from source, analysed in the study.
+	"""
+	traitFromSource: String
 	"""
 	First author of the publication that references the study.
 	"""
@@ -4635,6 +4621,14 @@ type EvidenceGwasCredibleSets {
 	Number of samples tested in the study.
 	"""
 	nSamples: Int
+	"""
+	Reference allele of the lead variant.
+	"""
+	leadReferenceAllele: String
+	"""
+	Alternate allele of the lead variant.
+	"""
+	leadAlternateAllele: String
 }
 
 """

@@ -540,6 +540,16 @@ steps:
     depends_on:
       - pts_l2g
 
+  pts_evidence_gwas_credible_sets_view:
+    depends_on:
+      - pts_evidence_gwas_credible_sets
+      - pts_credible_set_view
+
+  pts_evidence_clinical_precedence_view:
+    depends_on:
+      - pts_evidence_clinical_precedence
+      - pts_drug_mechanism_of_action_by_drug
+
   pts_l2g:
     machine_type: n2d-standard-64
     depends_on:

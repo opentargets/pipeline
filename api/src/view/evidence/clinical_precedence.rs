@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use async_graphql::{
-    Context, Enum, Error, Result, SimpleObject,
+    ComplexObject, Context, Enum, Error, Result, SimpleObject,
     dataloader::{DataLoader, Loader},
 };
 use clickhouse::Row;
@@ -29,11 +29,10 @@ use crate::{
 // ---- model ----
 
 /// A clinical precedence evidence, as shown in the evidence page's clinical precedence table.
-///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/clinical_precedence.sql`. Update both together.
+// A page selects these fields' columns from `evidence_clinical_precedence_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
+#[graphql(complex)]
 pub struct EvidenceClinicalPrecedence {
     /// Identifier of the disease/target evidence.
     id: String,
@@ -53,8 +52,9 @@ pub struct EvidenceClinicalPrecedence {
     drug_name: Option<String>,
     /// Identifiers of all the targets in the drug's mechanisms of action.
     drug_target_ids: Vec<String>,
-    /// Approved symbols of `drugTargetIds`, in the same order. Empty when a symbol is missing.
-    drug_target_symbols: Vec<String>,
+    #[graphql(skip)]
+    #[serde(rename = "drugTargetSymbols")]
+    drug_target_labels: Vec<Option<String>>,
     /// Gain or loss of function effect of the evidence on the target resulting from genetic
     /// variants, pharmacological modulation, or other perturbations.
     direction_on_target: Option<DirectionOnTarget>,
@@ -62,18 +62,27 @@ pub struct EvidenceClinicalPrecedence {
     direction_on_trait: DirectionOnTrait,
     /// Clinical stage of the drug-disease pair.
     clinical_stage: ClinicalStage,
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    #[graphql(skip)]
-    clinical_stage_rank: u64,
     /// Identifier of the clinical report.
     clinical_report_id: String,
     /// Start date of study in a YYYY-MM-DD format.
     study_start_date: Option<String>,
 }
 
+#[ComplexObject]
+impl EvidenceClinicalPrecedence {
+    /// Approved symbols of `drugTargetIds`, in the same order. Empty when a symbol is missing.
+    async fn drug_target_symbols(&self) -> Vec<&str> {
+        self.drug_target_labels
+            .iter()
+            .map(|s| s.as_deref().unwrap_or_default())
+            .collect()
+    }
+}
+
 impl Table for EvidenceClinicalPrecedence {
     type Col = EvidenceClinicalPrecedenceCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/clinical_precedence.sql");
+    const NAME: &'static str = "evidence_clinical_precedence_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 
@@ -93,7 +102,8 @@ columns!(EvidenceClinicalPrecedenceCol {
     DirectionOnTrait     => "toString(directionOnTrait)"  : Str,
     ClinicalStage        => "toString(clinicalStage)"     : Str,
     // Position of `clinicalStage` in the stage order, approval highest.
-    ClinicalStageRank    => "clinicalStageRank"    : U64,
+    // The Enum8 number: the datamodels stage order, least to most advanced.
+    ClinicalStageRank    => "toUInt64(clinicalStage)" : U64,
     ClinicalReportId     => "clinicalReportId"     : Str,
     StudyStartDate       => "studyStartDate"       : Str,
 });

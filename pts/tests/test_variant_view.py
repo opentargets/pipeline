@@ -96,7 +96,7 @@ def _labels(so: pl.DataFrame | None = None) -> dict[str, tuple[str, pl.DataFrame
     outputs = {'so': _so() if so is None else so, 'target': _target()}
     return {
         column: (key, outputs[output.dataset_name].select(pl.col('id').alias(key), pl.col(field).alias(column)))
-        for column, (output, field, key) in VariantView.labels.items()
+        for column, (output, field, key, _) in VariantView.labels.items()
     }
 
 

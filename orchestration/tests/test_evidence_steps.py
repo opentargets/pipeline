@@ -14,10 +14,13 @@ assert DAG_CONFIG.is_file(), DAG_CONFIG
 
 PTS = yaml.safe_load(PTS_CONFIG.read_text())['steps']
 DAG = yaml.safe_load(DAG_CONFIG.read_text())['steps']
-EVIDENCE_STEPS = sorted(name for name in DAG if name.startswith('pts_evidence_'))
+#: the evidence steps; a `_view` step serves one, so reads no literature
+EVIDENCE_STEPS = sorted(name for name in DAG if name.startswith('pts_evidence_') and not name.endswith('_view'))
+VIEW_STEPS = sorted(name for name in DAG if name.startswith('pts_evidence_') and name.endswith('_view'))
 LITERATURE_PREFIXES = ('input/literature', 'intermediate/literature')
 DIRECT_ONLY_STEPS = [
     *EVIDENCE_STEPS,
+    *VIEW_STEPS,
     'pts_l2g',
     'pts_association',
     'pts_target_view',
@@ -54,7 +57,7 @@ def reads_literature(node: object) -> bool:
 
 def test_pts_evidence_steps_match_the_dag() -> None:
     config_steps = {f'pts_{name}' for name in PTS if name.startswith('evidence_')}
-    assert config_steps == set(EVIDENCE_STEPS)
+    assert config_steps == {*EVIDENCE_STEPS, *VIEW_STEPS}
 
 
 def test_ppp_only_evidence_steps_stay_ppp_only() -> None:

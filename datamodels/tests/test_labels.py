@@ -5,6 +5,7 @@ A label is a column after the output's, or a field after the output's in a struc
 
 import dataclasses
 
+import polars as pl
 import pytest
 
 from ot_datamodels import DatasetModel
@@ -58,10 +59,14 @@ def test_a_label_is_its_outputs_field_made_nullable_and_keyed_on_a_view_value(na
     model = LABELLED[name]
     paths = dict(walk(dataset_spec(model)))
     for column, label in model.labels.items():
-        output, field, key = label
+        output, field, key = label.output, label.field, label.key
         assert output.is_concrete(), column
         assert len(dataset_spec(output).primary_key) == 1, column
-        assert key in paths and key.split('/')[0].removesuffix('[]') not in model.labels, column
+        assert key in paths, column
+        # a key in a label column is an earlier label's (a chained lookup)
+        key_column = key.split('/')[0].removesuffix('[]')
+        if key_column in model.labels:
+            assert list(model.labels).index(key_column) < list(model.labels).index(column), column
         node = paths[column]
         for _ in range(label_depth(column, label)):
             assert node.kind == 'list' and not node.nullable, column
@@ -74,7 +79,15 @@ def test_a_label_is_its_outputs_field_made_nullable_and_keyed_on_a_view_value(na
 
 
 @pytest.mark.parametrize('name', sorted(LABELLED))
-def test_a_label_is_served_low_cardinality(name: str) -> None:
-    serving = LABELLED[name].clickhouse
+def test_a_label_is_served_low_cardinality_unless_marked(name: str) -> None:
+    """A LowCardinality label is a string; one marked otherwise is served as its field."""
+    model = LABELLED[name]
+    serving = model.clickhouse
     assert serving is not None
-    assert label_paths(LABELLED[name].labels) <= serving.low_cardinality
+    paths = dict(walk(dataset_spec(model)))
+    lows = label_paths(model.labels)
+    assert lows <= serving.low_cardinality
+    assert all(paths[path].dtype == pl.String() for path in lows), name
+    for path, label in model.labels.items():
+        if not label.low_cardinality:
+            assert not {p for p in serving.low_cardinality if p.startswith(path)}, path

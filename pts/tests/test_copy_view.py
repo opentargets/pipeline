@@ -124,7 +124,8 @@ def test_every_copy_task_requires_its_producer() -> None:
         assert discover_models()[view].clickhouse is not None
         output = _output_source(copy)
         producers = [t for t in tasks if t['step'] == copy['step'] and t is not copy and output in _destinations(t)]
-        assert [p['name'] for p in producers] == copy['requires'], copy['name']
+        # a copy in a step of its own reads an output an earlier step wrote
+        assert [p['name'] for p in producers] == copy.get('requires', []), copy['name']
         assert Transform.load_output_validation('copy_view').hook is validate
 
 

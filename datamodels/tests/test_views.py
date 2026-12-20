@@ -369,6 +369,7 @@ DERIVED: dict[tuple[str, str], tuple[type[DatasetModel], str, bool | None]] = {
     },
     ('drug_mechanism_of_action_by_drug_view', 'uniqueTargetTypes[]'): (DrugMechanismOfAction, 'targetType', None),
     ('drug_mechanism_of_action_by_drug_view', 'uniqueActionTypes[]'): (DrugMechanismOfAction, 'actionType', None),
+    ('drug_mechanism_of_action_by_drug_view', 'uniqueTargetIds[]'): (DrugMechanismOfAction, 'targets[]', None),
     ('colocalisation_by_credible_set_view', 'credibleSetId'): (Colocalisation, 'leftLocusId', None),
     ('colocalisation_by_credible_set_view', 'colocalisation[]/credibleSetId'): (Colocalisation, 'leftLocusId', None),
     ('colocalisation_by_credible_set_view', 'colocalisation[]/otherCredibleSetId'): (
@@ -688,7 +689,13 @@ DECLARED: dict[str, set[str]] = {
     },
     'drug_view': {'pharmacogenomicsIds'},
     'disease_phenotype_by_disease_view': {'phenotypes', 'phenotypes[]'},
-    'drug_mechanism_of_action_by_drug_view': {'rows', 'rows[]', 'uniqueTargetTypes', 'uniqueActionTypes'},
+    'drug_mechanism_of_action_by_drug_view': {
+        'rows',
+        'rows[]',
+        'uniqueTargetTypes',
+        'uniqueActionTypes',
+        'uniqueTargetIds',
+    },
     'drug_warning_by_drug_view': {'drugWarnings', 'drugWarnings[]'},
     'mouse_phenotype_by_target_view': {'mouse_phenotypes', 'mouse_phenotypes[]'},
     'pharmacovigilance_by_drug_view': {
@@ -1045,6 +1052,7 @@ def test_mechanism_unique_types_are_the_vocabulary_enums() -> None:
         'rows',
         'uniqueTargetTypes',
         'uniqueActionTypes',
+        'uniqueTargetIds',
     ]
     assert nodes['uniqueTargetTypes[]'].dtype == pl.Enum(list(get_args(v.ChemblTargetType)))
     assert nodes['uniqueActionTypes[]'].dtype == pl.Enum(list(get_args(v.ChemblActionType)))

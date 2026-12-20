@@ -1,9 +1,9 @@
 """Mechanisms of action by drug: the served `drug_mechanism_of_action_by_drug_view` shape.
 
 One row per molecule in a mechanism's `chemblIds`: the mechanisms naming it by `mechanismOfAction, actionType,
-targetName, curation` (Enums in vocabulary order, ties in output order), and their distinct target and action types in
-vocabulary order. A mechanism naming no molecule is in no row; one naming a molecule twice is in its row twice. Then
-the view's labels (the symbol of each mechanism's targets).
+targetName, curation` (Enums in vocabulary order, ties in output order), their distinct target and action types in
+vocabulary order, and their distinct targets in row order. A mechanism naming no molecule is in no row; one naming a
+molecule twice is in its row twice. Then the view's labels (the symbol of each mechanism's targets).
 """
 
 from __future__ import annotations
@@ -30,12 +30,15 @@ def drug_mechanism_of_action_by_drug_frame(mechanisms: pl.DataFrame) -> pl.DataF
         .explode('chemblIds')
         .rename({'chemblIds': 'chemblId'})
         .sort('chemblId', 'mechanismOfAction', 'actionType', 'targetName', 'curation', maintain_order=True)
-        .select('chemblId', 'targetType', 'actionType', item=pl.struct(MECHANISM_FIELDS))
+        .select('chemblId', 'targetType', 'actionType', 'targets', item=pl.struct(MECHANISM_FIELDS))
         .group_by('chemblId', maintain_order=True)
         .agg(
             rows=pl.col('item'),
             uniqueTargetTypes=pl.col('targetType').unique().sort(),
             uniqueActionTypes=pl.col('actionType').unique().sort(),
+            uniqueTargetIds=(
+                pl.col('targets').list.explode(keep_nulls=False, empty_as_null=False).unique(maintain_order=True)
+            ),
         )
     )
 

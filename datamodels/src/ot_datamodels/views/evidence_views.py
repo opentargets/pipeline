@@ -22,9 +22,12 @@ from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.drug_molecule import DrugMolecule
 from ot_datamodels.outputs.go import Go
 from ot_datamodels.outputs.so import So
+from ot_datamodels.outputs.study import Study
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.serving import Serving
 from ot_datamodels.spec import dataset_spec, walk
+from ot_datamodels.views.credible_set_view import CredibleSetView
+from ot_datamodels.views.drug_mechanism_of_action_by_drug_view import DrugMechanismOfActionByDrugView
 
 #: the labels of every evidence view
 LABELS: Mapping[str, Label] = {
@@ -49,6 +52,39 @@ OPTIONAL_LABELS: Mapping[str, Label] = {
 #: the labels of one source, last
 SOURCE_LABELS: Mapping[str, Mapping[str, Label]] = {
     'evidence_orphanet': {'targetApprovedName': Label(Target, 'approvedName', 'targetId')},
+    # the distinct targets of the drug's mechanisms, then their symbols
+    'evidence_clinical_precedence': {
+        'drugTargetIds': Label(DrugMechanismOfActionByDrugView, 'uniqueTargetIds', 'drugId', low_cardinality=False),
+        'drugTargetSymbols': Label(Target, 'approvedSymbol', 'drugTargetIds[]'),
+    },
+    # the credible set's lead variant and fine-mapping, then its study
+    'evidence_gwas_credible_sets': {
+        **{
+            column: Label(CredibleSetView, field, 'studyLocusId', low_cardinality=False)
+            for column, field in (
+                ('leadVariantId', 'leadVariantId'),
+                ('leadChromosome', 'chromosome'),
+                ('leadPosition', 'leadPosition'),
+                ('leadPValueMantissa', 'leadPValueMantissa'),
+                ('leadPValueExponent', 'leadPValueExponent'),
+                ('leadBeta', 'leadBeta'),
+                ('fineMappingMethod', 'fineMappingMethod'),
+                ('credibleSetConfidence', 'confidence'),
+                ('studyId', 'studyId'),
+            )
+        },
+        'studyProjectId': Label(Study, 'projectId', 'studyId'),
+        **{
+            column: Label(Study, field, 'studyId', low_cardinality=False)
+            for column, field in (
+                ('studyTraitFromSource', 'traitFromSource'),
+                ('studyPublicationFirstAuthor', 'publicationFirstAuthor'),
+                ('studyPublicationDate', 'publicationDate'),
+                ('studyPubmedId', 'pubmedId'),
+                ('studyNSamples', 'nSamples'),
+            )
+        },
+    },
 }
 
 #: the sort order of every evidence view
@@ -62,8 +98,10 @@ LOW_CARDINALITY_IDS = frozenset({'diseaseId', 'targetId'})
 
 
 def label_paths(labels: Mapping[str, Label]) -> frozenset[str]:
-    """The path of each label's values: the label, or its innermost list element."""
-    return frozenset(path + '[]' * label_depth(path, label) for path, label in labels.items())
+    """The path of each LowCardinality label's values: the label, or its innermost list element."""
+    return frozenset(
+        path + '[]' * label_depth(path, label) for path, label in labels.items() if label.low_cardinality
+    )
 
 
 def _class_name(dataset_name: str) -> str:
