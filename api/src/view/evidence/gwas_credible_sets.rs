@@ -85,7 +85,7 @@ pub struct EvidenceGwasCredibleSets {
     study_pubmed_id: Option<String>,
     /// Number of samples tested in the study.
     #[graphql(name = "nSamples")]
-    study_n_samples: Option<i32>,
+    study_n_samples: Option<u32>,
 }
 
 #[ComplexObject]
