@@ -484,8 +484,7 @@ type ClinicalDiseaseListItem {
 """
 A drug-disease pair as reported by clinical trial records.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/clinical_indication.sql`. Update both together.
+A page selects these fields' columns from `clinical_indication_by_disease_view`, in this order.
 """
 type ClinicalIndication {
 	"""
@@ -810,8 +809,7 @@ type ClinicalTargetDisease {
 Target-drug associations derived from clinical reports, capturing the maximum clinical stage and
 associated diseases for each target-drug pair.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/clinical_target.sql`. Update both together.
+A page selects these fields' columns from `clinical_target_by_target_view`, in this order.
 """
 type ClinicalTargetFromTarget {
 	"""
@@ -4235,8 +4233,7 @@ enum EvidenceGene2PhenotypeSortField {
 """
 A gene burden evidence, as shown in the evidence page's gene burden table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/gene_burden.sql`. Update both together.
+A page selects these fields' columns from `evidence_gene_burden_view`, in this order.
 """
 type EvidenceGeneBurden {
 	"""
@@ -4275,10 +4272,6 @@ type EvidenceGeneBurden {
 	Release version of the source data.
 	"""
 	releaseVersion: String
-	"""
-	URLs of linked external resources.
-	"""
-	urls: [String!]!
 	"""
 	Gain or loss of function effect of the evidence on the target.
 	"""
@@ -4367,6 +4360,10 @@ type EvidenceGeneBurden {
 	List of PubMed or preprint reference identifiers.
 	"""
 	literature: [String!]!
+	"""
+	URLs of linked external resources.
+	"""
+	urls: [String!]!
 }
 
 """
@@ -4457,8 +4454,7 @@ enum EvidenceGeneBurdenSortField {
 """
 A Genomics England `PanelApp` evidence, as shown in the evidence page's `PanelApp` table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/genomics_england_panel_app.sql`. Update both together.
+A page selects these fields' columns from `evidence_genomics_england_view`, in this order.
 """
 type EvidenceGenomicsEnglandPanelApp {
 	"""
@@ -7190,6 +7186,8 @@ enum PgxEffectType {
 """
 Pharmacogenomics data linking genetic variants to drug responses. Data is integrated from
 sources including ClinPGx.
+
+A page selects these fields' columns from `pharmacogenomics_view`, in this order.
 """
 type Pharmacogenomics {
 	"""

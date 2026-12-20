@@ -26,8 +26,7 @@ use crate::{
 
 /// A Genomics England `PanelApp` evidence, as shown in the evidence page's `PanelApp` table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/genomics_england_panel_app.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_genomics_england_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceGenomicsEnglandPanelApp {
@@ -46,21 +45,21 @@ pub struct EvidenceGenomicsEnglandPanelApp {
     /// Allelic requirements of the gene-disease relationship.
     allelic_requirements: Vec<String>,
     /// Identifier of the Genomics England panel, used to link to `PanelApp`.
-    panel_id: String,
+    #[graphql(name = "panelId")]
+    study_id: String,
     /// Name of the Genomics England panel.
-    panel_name: String,
+    #[graphql(name = "panelName")]
+    study_overview: String,
     /// `PanelApp` gene rating: green, amber or red.
     confidence: String,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    #[graphql(skip)]
-    confidence_rank: u64,
 }
 
 impl Table for EvidenceGenomicsEnglandPanelApp {
     type Col = EvidenceGenomicsEnglandPanelAppCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/genomics_england_panel_app.sql");
+    const NAME: &'static str = "evidence_genomics_england_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 
@@ -72,11 +71,11 @@ columns!(EvidenceGenomicsEnglandPanelAppCol {
     TargetId            => "targetId"            : Str,
     TargetApprovedSymbol => "targetApprovedSymbol" : Str,
     AllelicRequirements => "allelicRequirements" : StrArray,
-    PanelId             => "panelId"             : Str,
-    PanelName           => "panelName"           : Str,
+    PanelId             => "studyId"             : Str,
+    PanelName           => "studyOverview"       : Str,
     Confidence          => "confidence"          : Str,
-    // Position of `confidence` in the rating order, green highest.
-    ConfidenceRank      => "confidenceRank"      : U64,
+    // Position of `confidence` in the rating order, green highest; unknown ratings 0.
+    ConfidenceRank      => "toUInt64(indexOf(['red', 'amber', 'green'], confidence))" : U64,
 });
 
 // ---- query params ----

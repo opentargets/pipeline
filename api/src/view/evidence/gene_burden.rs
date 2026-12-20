@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_graphql::{
-    Context, Enum, Error, Result, SimpleObject,
+    ComplexObject, Context, Enum, Error, Result, SimpleObject,
     dataloader::{DataLoader, Loader},
 };
 use clickhouse::Row;
@@ -24,10 +24,10 @@ use crate::{
 
 /// A gene burden evidence, as shown in the evidence page's gene burden table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/gene_burden.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_gene_burden_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
+#[graphql(complex)]
 pub struct EvidenceGeneBurden {
     /// Identifier of the disease/target evidence.
     id: String,
@@ -47,8 +47,9 @@ pub struct EvidenceGeneBurden {
     target_from_source_id: String,
     /// Release version of the source data.
     release_version: Option<String>,
-    /// URLs of linked external resources.
-    urls: Vec<String>,
+    #[graphql(skip)]
+    #[serde(rename = "urls")]
+    url_entries: Vec<GeneBurdenUrl>,
     /// Gain or loss of function effect of the evidence on the target.
     direction_on_target: DirectionOnTarget,
     /// Predicted direction of effect on the trait.
@@ -95,9 +96,31 @@ pub struct EvidenceGeneBurden {
     literature: Vec<String>,
 }
 
+/// A `urls` element of the view.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GeneBurdenUrl {
+    #[allow(dead_code, reason = "decoded positionally; only the url is served")]
+    nice_name: String,
+    url: String,
+}
+
+#[ComplexObject]
+impl EvidenceGeneBurden {
+    /// URLs of linked external resources.
+    async fn urls(&self) -> Vec<String> {
+        self.url_entries
+            .iter()
+            .filter(|u| !u.url.is_empty())
+            .map(|u| u.url.clone())
+            .collect()
+    }
+}
+
 impl Table for EvidenceGeneBurden {
     type Col = EvidenceGeneBurdenCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/gene_burden.sql");
+    const NAME: &'static str = "evidence_gene_burden_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

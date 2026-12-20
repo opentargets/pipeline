@@ -119,14 +119,6 @@ pub struct EnhancerToGene {
     study_id: String,
     /// Quality control flags for this interval.
     quality_controls: Vec<String>,
-    // Joined in for sort and search only. The GraphQL `target` and `biosample`
-    // fields serve this data.
-    #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    target_approved_symbol: Option<String>,
-    #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    biosample_display_name: Option<String>,
 }
 
 #[ComplexObject]

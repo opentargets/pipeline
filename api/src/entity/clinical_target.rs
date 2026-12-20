@@ -53,8 +53,7 @@ impl ClinicalTargetDisease {
 /// Target-drug associations derived from clinical reports, capturing the maximum clinical stage and
 /// associated diseases for each target-drug pair.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/clinical_target.sql`. Update both together.
+/// A page selects these fields' columns from `clinical_target_by_target_view`, in this order.
 #[derive(Debug, Clone, Deserialize, SimpleObject, Row)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex, name = "ClinicalTargetFromTarget")]
@@ -63,9 +62,6 @@ pub struct ClinicalTarget {
     id: String,
     #[graphql(skip)]
     drug_id: String,
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    #[graphql(skip)]
-    target_id: String,
     /// Diseases associated with the clinical reports linked to the drug in question.
     diseases: Vec<ClinicalTargetDisease>,
     max_clinical_stage: ClinicalStage,
@@ -73,24 +69,21 @@ pub struct ClinicalTarget {
     clinical_report_ids: Vec<String>,
     /// Name of the drug. Null if the drug isn't found.
     drug_name: Option<String>,
-    /// Number of clinical reports for the target-drug pair.
-    clinical_report_count: u32,
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    #[graphql(skip)]
-    max_clinical_stage_rank: u64,
 }
 
 impl Table for ClinicalTarget {
     type Col = ClinicalTargetCol;
-    const NAME: &'static str = include_str!("../sql/clinical_target.sql");
+    const NAME: &'static str = "clinical_target_by_target_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 
 columns!(ClinicalTargetCol {
     TargetId             => "targetId"             : Str,
     DrugName             => "drugName"             : Str,
-    ClinicalReportCount  => "clinicalReportCount"  : I64,
-    MaxClinicalStageRank => "maxClinicalStageRank" : U64,
+    ClinicalReportCount  => "length(clinicalReportIds)" : I64,
+    // An Enum8 sorts by its number: the datamodels stage order, least to most advanced.
+    MaxClinicalStageRank => "maxClinicalStage"          : U64,
 });
 
 // ---- query params ----
@@ -256,6 +249,11 @@ pub async fn load_clinical_targets_from_target(
 
 #[ComplexObject]
 impl ClinicalTarget {
+    /// Number of clinical reports for the target-drug pair.
+    async fn clinical_report_count(&self) -> u32 {
+        u32::try_from(self.clinical_report_ids.len()).unwrap_or(u32::MAX)
+    }
+
     /// Drug or clinical candidate entity.
     async fn drug(&self, ctx: &Context<'_>) -> async_graphql::Result<Drug> {
         load_drug(ctx, self.drug_id.clone())
