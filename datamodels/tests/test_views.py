@@ -175,8 +175,18 @@ def _nodes(model: type[DatasetModel]) -> dict[str, Node]:
 
 
 def _is_label(model: type[DatasetModel], path: str) -> bool:
-    """Whether `path` is in one of the view's label columns, which tests/test_labels.py checks."""
-    return path.split('/', maxsplit=1)[0].removesuffix('[]').removesuffix('[]') in model.labels
+    """Whether `path` is one of the view's labels or in one, which tests/test_labels.py checks."""
+    return any(path == label or path.startswith((label + '[]', label + '/')) for label in model.labels)
+
+
+def _holds_label(model: type[DatasetModel], path: str) -> bool:
+    """Whether the value at `path` holds a label of the view, so has an extra struct field."""
+    return any(label.startswith((path + '/', path + '[]/')) for label in model.labels)
+
+
+def _shell(node: Node) -> Node:
+    """`node` without its type and children, for a value that gained a label inside."""
+    return dataclasses.replace(node, dtype=pl.Null(), element=None, fields=())
 
 
 def _low_cardinality(model: type[DatasetModel]) -> frozenset[str]:
@@ -537,8 +547,18 @@ def test_derived_value_is_its_output_s(view: str, path: str) -> None:
     output, output_path, nullable = DERIVED[view, path]
     source = _nodes(output)[output_path]
     expected = source if nullable is None else dataclasses.replace(source, nullable=nullable)
+    model, nodes = VIEWS[view], _nodes(VIEWS[view])
 
-    assert _nodes(VIEWS[view])[path] == expected
+    if not _holds_label(model, path):
+        assert nodes[path] == expected
+        return
+    # a value holding labels: its own markers, then every output value inside it
+    assert _shell(nodes[path]) == _shell(expected)
+    for sub, node in _nodes(output).items():
+        if sub.startswith((output_path + '/', output_path + '[]')):
+            inner = path + sub.removeprefix(output_path)
+            got, want = (_shell(nodes[inner]), _shell(node)) if _holds_label(model, inner) else (nodes[inner], node)
+            assert got == want, inner
 
 
 def test_target_view_extends_target() -> None:
@@ -1005,7 +1025,7 @@ def test_small_compute_items_are_output_rows(model, key, items, output, fields) 
     order = [f.name for f in source.fields] if fields is None else fields
 
     assert [f.name for f in dataset_spec(model).fields][:2] == [key, items]
-    assert [f.name for f in nodes[f'{items}[]'].fields] == order
+    assert [f.name for f in nodes[f'{items}[]'].fields if not _is_label(model, f'{items}[]/{f.name}')] == order
     assert [f.name for f in source.fields if f.name in order] == order
     assert nodes[items].constraints.min_length == 1
     assert discover_models()[model.dataset_name] is model
@@ -1025,7 +1045,6 @@ def test_mechanism_unique_types_are_the_vocabulary_enums() -> None:
         'rows',
         'uniqueTargetTypes',
         'uniqueActionTypes',
-        'targetSymbols',
     ]
     assert nodes['uniqueTargetTypes[]'].dtype == pl.Enum(list(get_args(v.ChemblTargetType)))
     assert nodes['uniqueActionTypes[]'].dtype == pl.Enum(list(get_args(v.ChemblActionType)))
@@ -1136,11 +1155,13 @@ def test_target_prioritisation_view_items_are_strings() -> None:
 def test_genetics_views_are_their_output_then_the_id_lists(view, output, lists) -> None:
     """`studies` without the script's `credible_sets_by_study.studyId` (David, 2026-11-25); `variants` as served."""
     assert issubclass(view, output)
-    assert dataset_spec(view).fields[: len(dataset_spec(output).fields)] == dataset_spec(output).fields
+    width = len(dataset_spec(output).fields)
+    copied = [f for f in dataset_spec(view).fields[:width] if not _holds_label(view, f.name)]
+    assert copied == [f for f in dataset_spec(output).fields if not _holds_label(view, f.name)]
     assert [f.name for f in dataset_spec(view).fields] == [
         *(f.name for f in dataset_spec(output).fields),
         *lists,
-        *view.labels,
+        *(label for label in view.labels if '/' not in label),
     ]
     nodes = _nodes(view)
     for column in lists:

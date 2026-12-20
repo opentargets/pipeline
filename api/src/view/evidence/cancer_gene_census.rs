@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use async_graphql::{
-    Context, Enum, Error, Result, SimpleObject,
+    ComplexObject, Context, Enum, Error, Result, SimpleObject,
     dataloader::{DataLoader, Loader},
 };
 use clickhouse::Row;
@@ -24,27 +24,27 @@ use crate::{
 // ---- model ----
 
 /// One mutation type observed for a disease/target pair, with its sample counts.
+// Fields in the order of the view's `mutatedSamples` elements.
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceCancerGeneCensusMutation {
     /// Sequence Ontology identifier of the functional consequence.
     functional_consequence_id: String,
-    /// Label of the functional consequence, the mutation type.
-    functional_consequence_label: Option<String>,
     /// Number of samples with a mutation in the target.
     number_mutated_samples: u32,
     /// Number of samples tested.
     number_samples_tested: u32,
     /// Number of mutated samples with this mutation type.
     number_samples_with_mutation_type: u32,
+    /// Label of the functional consequence, the mutation type.
+    functional_consequence_label: Option<String>,
 }
 
 /// A Cancer Gene Census evidence, as shown in the evidence page's Cancer Gene Census table.
-///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/cancer_gene_census.sql`. Update both together.
+// A page selects these fields' columns from `evidence_cancer_gene_census_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
+#[graphql(complex)]
 pub struct EvidenceCancerGeneCensus {
     /// Identifier of the disease/target evidence.
     id: String,
@@ -60,15 +60,25 @@ pub struct EvidenceCancerGeneCensus {
     target_approved_symbol: Option<String>,
     /// Mutation types with their sample counts.
     mutated_samples: Vec<EvidenceCancerGeneCensusMutation>,
-    /// Fraction of tested samples that are mutated, 0 to 1. 0 if the totals are unknown.
-    mutated_samples_ratio: f64,
     /// List of PubMed or preprint reference identifiers.
     literature: Vec<String>,
 }
 
+#[ComplexObject]
+impl EvidenceCancerGeneCensus {
+    /// Fraction of tested samples that are mutated, 0 to 1. 0 if the totals are unknown.
+    async fn mutated_samples_ratio(&self) -> f64 {
+        // Every mutation type of an evidence carries the same two totals.
+        self.mutated_samples.first().map_or(0., |m| {
+            f64::from(m.number_mutated_samples) / f64::from(m.number_samples_tested.max(1))
+        })
+    }
+}
+
 impl Table for EvidenceCancerGeneCensus {
     type Col = EvidenceCancerGeneCensusCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/cancer_gene_census.sql");
+    const NAME: &'static str = "evidence_cancer_gene_census_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 
@@ -77,8 +87,8 @@ columns!(EvidenceCancerGeneCensusCol {
     DiseaseId => "diseaseId" : Str,
     TargetId => "targetId" : Str,
     DiseaseName         => "diseaseName"                        : Str,
-    MutationTypes       => "arrayMap(m -> m.2, mutatedSamples)" : StrArray,
-    MutatedSamplesRatio => "mutatedSamplesRatio"                : F64,
+    MutationTypes       => "arrayMap(m -> m.functionalConsequenceLabel, mutatedSamples)" : StrArray,
+    MutatedSamplesRatio => "mutatedSamples[1].numberMutatedSamples / greatest(mutatedSamples[1].numberSamplesTested, 1)" : F64,
     Literature          => "literature"                         : StrArray,
 });
 

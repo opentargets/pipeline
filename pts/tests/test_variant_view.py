@@ -66,7 +66,12 @@ def test_variant_columns_pass_through():
     view = build_variant_view(variant, _ids(), _labels())
 
     assert view.schema == to_polars_schema(VariantView)
-    assert view.drop('credibleSetIds', 'pharmacogenomicsIds', *VariantView.labels).equals(variant)
+    fields = variant.schema['transcriptConsequences'].inner.fields  # ty: ignore[missing-attribute]
+    consequences = pl.col('transcriptConsequences').list.eval(
+        pl.struct(pl.element().struct.field(f.name) for f in fields)
+    )
+    passed = view.drop('credibleSetIds', 'pharmacogenomicsIds', 'mostSevereConsequenceLabel')
+    assert passed.with_columns(consequences).equals(variant)
 
 
 def test_empty_id_sources_give_empty_lists():
@@ -157,11 +162,19 @@ def test_writes_its_model(tmp_path: Path):
 def test_a_consequence_with_no_term_has_no_label():
     view = build_variant_view(_variants(V1), _ids(), _labels(_so().with_columns(id=pl.lit('SO_9999999'))))
     assert view['mostSevereConsequenceLabel'].to_list() == [None]
-    assert view['transcriptConsequenceLabels'].to_list() == [
+    assert _consequence_labels(view) == [
         [[None] * len(c['variantFunctionalConsequenceIds']) for c in Variant.example['transcriptConsequences']]
     ]
 
 
 def test_each_transcript_consequence_has_the_labels_of_its_consequences():
     view = build_variant_view(_variants(V1), _ids(), _labels())
-    assert view['transcriptConsequenceLabels'].to_list() == [VariantView.example['transcriptConsequenceLabels']]
+    expected = VariantView.example['transcriptConsequences']
+    assert _consequence_labels(view) == [[c['variantFunctionalConsequenceLabels'] for c in expected]]
+    symbols = view['transcriptConsequences'].list.eval(pl.element().struct.field('targetApprovedSymbol'))
+    assert symbols.to_list() == [[c['targetApprovedSymbol'] for c in expected]]
+
+
+def _consequence_labels(view: pl.DataFrame) -> list:
+    field = pl.element().struct.field('variantFunctionalConsequenceLabels')
+    return view['transcriptConsequences'].list.eval(field).to_list()

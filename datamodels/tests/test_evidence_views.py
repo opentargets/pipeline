@@ -72,10 +72,14 @@ CONSEQUENCE_LABELS = {'variantFunctionalConsequenceLabel': (So, 'label')}
 #: the drug response labels of cancer_biomarkers, after LABELS
 DRUG_RESPONSE_LABELS = {'drugResponseDiseaseName': (Disease, 'name'), 'drugResponseGoLabel': (Go, 'label')}
 #: the labels of values in lists, last: one list of labels per row
+#: labels inside list elements, by path
 LIST_LABELS = {
-    'cancer_gene_census': {'mutatedSampleConsequenceLabels': (So, 'label')},
-    'intogen': {'mutatedSampleConsequenceLabels': (So, 'label')},
-    'cancer_biomarkers': {'geneticVariationConsequenceLabels': (So, 'label'), 'geneExpressionLabels': (Go, 'label')},
+    'cancer_gene_census': {'mutatedSamples[]/functionalConsequenceLabel': (So, 'label')},
+    'intogen': {'mutatedSamples[]/functionalConsequenceLabel': (So, 'label')},
+    'cancer_biomarkers': {
+        'biomarkers/geneticVariation[]/functionalConsequenceLabel': (So, 'label'),
+        'biomarkers/geneExpression[]/label': (Go, 'label'),
+    },
 }
 
 
@@ -88,6 +92,11 @@ def _labels(source: str) -> dict:
         | LIST_LABELS.get(source, {})
         | ({'targetApprovedName': (Target, 'approvedName')} if source == 'orphanet' else {})
     )
+
+
+def _holds(path: str, label: str) -> bool:
+    """Whether the node at `path` holds the nested `label`, so gains it."""
+    return label.startswith((path + '/', path + '[]/'))
 
 
 def _columns(model: type[DatasetModel]) -> list[str]:
@@ -130,14 +139,17 @@ def test_a_view_is_its_output_then_the_labels(source):
     model, output = BY_NAME[f'evidence_{source}_view'], EVIDENCE[f'evidence_{source}']
     assert issubclass(model, output)
     labels = _labels(source)
-    assert _columns(model) == _columns(output) + list(labels)
+    assert _columns(model) == _columns(output) + [label for label in labels if '/' not in label]
     assert ('drugId' in output.model_fields) == (source in DRUG_SOURCES)
     assert ('variantFunctionalConsequenceId' in output.model_fields) == (source in CONSEQUENCE_SOURCES)
     nodes, source_nodes = _nodes(model), _nodes(output)
-    assert {path: node for path, node in nodes.items() if path.removesuffix('[]') not in labels} == source_nodes
+    added = {path for path in nodes if any(path == label or path.startswith(label + '[]') for label in labels)}
+    assert set(nodes) == set(source_nodes) | added
+    for path, node in source_nodes.items():
+        if not any(_holds(path, label) for label in labels):
+            assert nodes[path] == node, path
     for label, (labelled, field) in labels.items():
-        path = f'{label}[]' if label in LIST_LABELS.get(source, {}) else label
-        assert nodes[path] == dataclasses.replace(_nodes(labelled)[field], nullable=True), label
+        assert nodes[label] == dataclasses.replace(_nodes(labelled)[field], nullable=True), label
     assert dataset_spec(model).primary_key == ('id',)
     model.model_validate(model.example)
 
@@ -147,9 +159,7 @@ def test_a_view_is_sorted_by_disease_target_and_score_with_low_cardinality_ids_a
     serving = BY_NAME[f'evidence_{source}_view'].clickhouse
     assert serving is not None
     assert (serving.engine, serving.order_by) == ('mergetree', ('diseaseId', 'targetId', 'score'))
-    lists = LIST_LABELS.get(source, {})
-    labels = {f'{c}[]' if c in lists else c for c in _labels(source)}
-    assert serving.low_cardinality == {'diseaseId', 'targetId', *labels}
+    assert serving.low_cardinality == {'diseaseId', 'targetId', *_labels(source)}
     output = EVIDENCE[f'evidence_{source}']
     assert all(not _nodes(output)[key].nullable for key in serving.order_by)
 

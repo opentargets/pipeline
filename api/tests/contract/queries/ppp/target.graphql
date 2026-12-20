@@ -1564,28 +1564,28 @@ query ContractTarget($target: String!, $disease: String!) {
               targetId
               targetApprovedSymbol
               biomarkerName
-              biomarkerGeneticVariations {
-                id
-                name
-                functionalConsequenceId
-                functionalConsequenceLabel
-              }
-              biomarkerGeneExpressions {
-                name
-                id
-                label
-              }
               drugId
               drugName
               drugFromSource
               drugResponseId
-              drugResponseName
               confidence
               literature
               urls {
                 niceName
                 url
               }
+              biomarkerGeneticVariations {
+                functionalConsequenceId
+                id
+                name
+                functionalConsequenceLabel
+              }
+              biomarkerGeneExpressions {
+                id
+                name
+                label
+              }
+              drugResponseName
             }
           }
           cancerBiomarkers_search: cancerBiomarkers(search: {text: "a", fields: [DISEASE_NAME, BIOMARKER_NAME, DRUG_NAME, DRUG_FROM_SOURCE, DRUG_RESPONSE_NAME, CONFIDENCE]}) {
@@ -1603,9 +1603,9 @@ query ContractTarget($target: String!, $disease: String!) {
               drugName
               drugFromSource
               drugResponseId
-              drugResponseName
               confidence
               literature
+              drugResponseName
             }
           }
           crisprScreen {
@@ -1815,13 +1815,13 @@ query ContractTarget($target: String!, $disease: String!) {
               targetApprovedSymbol
               mutatedSamples {
                 functionalConsequenceId
-                functionalConsequenceLabel
                 numberMutatedSamples
                 numberSamplesTested
                 numberSamplesWithMutationType
+                functionalConsequenceLabel
               }
-              mutatedSamplesRatio
               literature
+              mutatedSamplesRatio
             }
           }
           cancerGeneCensus_sort: cancerGeneCensus(sort: [{key: MUTATED_SAMPLES, direction: ASCENDING}]) {
@@ -1833,8 +1833,8 @@ query ContractTarget($target: String!, $disease: String!) {
               diseaseName
               targetId
               targetApprovedSymbol
-              mutatedSamplesRatio
               literature
+              mutatedSamplesRatio
             }
           }
           cancerGeneCensus_search: cancerGeneCensus(search: {text: "a", fields: [DISEASE_NAME, MUTATION_TYPES, LITERATURE]}) {
@@ -1846,8 +1846,8 @@ query ContractTarget($target: String!, $disease: String!) {
               diseaseName
               targetId
               targetApprovedSymbol
-              mutatedSamplesRatio
               literature
+              mutatedSamplesRatio
             }
           }
           clingen {
@@ -2011,10 +2011,10 @@ query ContractTarget($target: String!, $disease: String!) {
               targetApprovedSymbol
               mutatedSamples {
                 functionalConsequenceId
-                functionalConsequenceLabel
                 numberMutatedSamples
                 numberSamplesTested
                 numberSamplesWithMutationType
+                functionalConsequenceLabel
               }
               resourceScore
               significantDriverMethods

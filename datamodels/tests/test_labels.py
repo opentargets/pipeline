@@ -1,10 +1,14 @@
-"""View labels: the columns a view adds after its output's, each a field of another output looked up by id."""
+"""View labels: the values a view adds to its output's, each a field of another output looked up by id.
+
+A label is a column after the output's, or a field after the output's in a struct on its key's path.
+"""
 
 import dataclasses
 
 import pytest
 
 from ot_datamodels import DatasetModel
+from ot_datamodels.derive import label_depth
 from ot_datamodels.discovery import VIEWS_PACKAGE, discover_datasets, discover_models
 from ot_datamodels.spec import dataset_spec, walk
 from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS, label_paths
@@ -35,24 +39,31 @@ def test_only_views_have_labels() -> None:
 
 
 @pytest.mark.parametrize('name', sorted(LABELLED))
-def test_the_labels_are_the_last_columns_in_order(name: str) -> None:
+def test_the_labels_are_the_last_values_in_order(name: str) -> None:
+    """The top-level labels are the last columns; the others, the last fields of their parent struct."""
     model = LABELLED[name]
     columns = list(_fields(model))
-    assert columns[-len(model.labels) :] == list(model.labels)
+    top = [path for path in model.labels if '/' not in path]
+    assert columns[len(columns) - len(top) :] == top
+    paths = [path for path, _ in walk(dataset_spec(model))]
+    for parent in {path.rpartition('/')[0] for path in model.labels if '/' in path}:
+        children = [p for p in paths if p.rpartition('/')[0] == parent and not p.endswith('[]')]
+        labels = [p for p in model.labels if p.rpartition('/')[0] == parent]
+        assert children[len(children) - len(labels) :] == labels, parent
 
 
 @pytest.mark.parametrize('name', sorted(LABELLED))
 def test_a_label_is_its_outputs_field_made_nullable_and_keyed_on_a_view_value(name: str) -> None:
-    """A top-level key gives the nullable field; a key inside lists, a non-null list per list of nullable fields."""
+    """A key beside the label gives the nullable field; one in lists, a non-null list per list of nullable fields."""
     model = LABELLED[name]
-    fields = _fields(model)
     paths = dict(walk(dataset_spec(model)))
-    for column, (output, field, key) in model.labels.items():
+    for column, label in model.labels.items():
+        output, field, key = label
         assert output.is_concrete(), column
         assert len(dataset_spec(output).primary_key) == 1, column
         assert key in paths and key.split('/')[0].removesuffix('[]') not in model.labels, column
-        node = fields[column].node
-        for _ in range(key.count('[]')):
+        node = paths[column]
+        for _ in range(label_depth(column, label)):
             assert node.kind == 'list' and not node.nullable, column
             assert node.element is not None
             node = node.element

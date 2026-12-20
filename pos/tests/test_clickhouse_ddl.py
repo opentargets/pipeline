@@ -534,9 +534,9 @@ SMALL_COMPUTE_SERVED = {
     DrugMechanismOfActionByDrugView: (
         f'chemblId String, rows Array(Tuple(mechanismOfAction String, actionType {_enum8(ChemblActionType)}, '
         'references Array(Tuple(source String, ids Array(String), urls Array(String))), targetName String, '
-        f'targets Array(String), curation {_enum8(MechanismCuration)})), '
-        f'uniqueTargetTypes Array({_enum8(ChemblTargetType)}), uniqueActionTypes Array({_enum8(ChemblActionType)}), '
-        'targetSymbols Array(Array(LowCardinality(Nullable(String))))'
+        f'targets Array(String), curation {_enum8(MechanismCuration)}, '
+        'targetSymbols Array(LowCardinality(Nullable(String))))), '
+        f'uniqueTargetTypes Array({_enum8(ChemblTargetType)}), uniqueActionTypes Array({_enum8(ChemblActionType)})'
     ),
     PharmacovigilanceByDrugView: (
         'chembl_id String, adverse_events Array(Tuple(name String, count UInt32, logLR Float64, critval Float64, '
@@ -605,8 +605,6 @@ def test_target_view_lands_target_then_the_id_lists():
                 ('credibleSetIds', 'Array(String)'),
                 ('pharmacogenomicsIds', 'Array(UInt64)'),
                 ('mostSevereConsequenceLabel', 'LowCardinality(Nullable(String))'),
-                ('transcriptConsequenceLabels', 'Array(Array(LowCardinality(Nullable(String))))'),
-                ('transcriptConsequenceTargetSymbols', 'Array(LowCardinality(Nullable(String)))'),
             ],
         ),
     ],
@@ -615,10 +613,17 @@ def test_target_view_lands_target_then_the_id_lists():
 def test_genetics_b_views_land_the_output_then_the_id_lists(view, output, lists):
     """`studies` and `variants`: the output's landing columns, then the lists studies.sql and variants.sql joined
     on, then their labels; `studies` without `credible_sets_by_study.studyId` (David,
-    2026-11-25). The output's columns take the view's `low_cardinality`."""
+    2026-11-25). The output's columns take the view's `low_cardinality`; each transcript consequence of `variants`
+    ends in its labels."""
     landed = [(n, _bare(t)) for n, t in columns(view)]
     low = view.clickhouse.low_cardinality
     base = [(f.name, _bare(clickhouse_ddl._type(f.node, False, f.name, low))) for f in dataset_spec(output).fields]
+    if view is VariantView:
+        labels = (
+            ', variantFunctionalConsequenceLabels Array(LowCardinality(Nullable(String))), '
+            'targetApprovedSymbol LowCardinality(Nullable(String))))'
+        )
+        base = [(n, t.removesuffix('))') + labels if n == 'transcriptConsequences' else t) for n, t in base]
     assert landed == [*base, *lists]
 
 

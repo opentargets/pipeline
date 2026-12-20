@@ -250,6 +250,12 @@ pub struct TranscriptConsequence {
     biotype: String,
     /// Ensembl transcript identifier [bioregistry:ensembl].
     transcript_id: String,
+    #[allow(dead_code, reason = "read only to keep the column order")]
+    #[graphql(skip)]
+    variant_functional_consequence_labels: Vec<Option<String>>,
+    #[allow(dead_code, reason = "read only to keep the column order")]
+    #[graphql(skip)]
+    target_approved_symbol: Option<String>,
 
     // sort fields
     #[graphql(skip)]

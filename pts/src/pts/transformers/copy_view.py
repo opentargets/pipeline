@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import polars as pl
 from google.cloud import storage
@@ -65,7 +65,7 @@ def _sources(model: type[DatasetModel], source: str | dict[str, str]) -> dict[st
 
 
 def label_frames(model: type[DatasetModel], sources: dict[str, str]) -> dict[str, tuple[str, pl.LazyFrame]]:
-    """Per label column of `model`: its key and the frame of `key`, `column` read from the label's output."""
+    """Per label of `model`, by path: its key and the frame of `key`, `<path>` read from the label's output."""
     frames = {}
     for column, (output, field, key) in model.labels.items():
         (primary_key,) = dataset_spec(output).primary_key
@@ -75,18 +75,55 @@ def label_frames(model: type[DatasetModel], sources: dict[str, str]) -> dict[str
 
 
 def join_labels(frame: pl.LazyFrame, labels: dict[str, tuple[str, pl.LazyFrame]]) -> pl.LazyFrame:
-    """`frame` with each label column, in order; null where the key has no label row.
+    """`frame` with each label, in order; null where the key has no label row.
 
-    A top-level key is left-joined on. A key inside lists (`a[]/b`, `a/b[]`) is looked up value by value in the
-    label frame, collected, and gives a list per list on the way, `[]` where a list is null.
+    A top-level label with a top-level key is left-joined on. Any other key is looked up value by value in the
+    label frame, collected, and gives a list per list on the way below the label's parent, `[]` where a list is
+    null. A label inside a column (`a[]/label`) is added last to its parent struct, for each element of the lists
+    on the way.
     """
-    for column, (key, label) in labels.items():
-        if '[]' not in key:
+    nested: dict[str, list[_Nested]] = {}
+    for path, (key, label) in labels.items():
+        if '/' not in path and '[]' not in key:
             frame = frame.join(label, on=key, how='left', maintain_order='left')
             continue
         table = label.collect()
-        frame = frame.with_columns(_label_lookup(key.split('/'), None, table[key], table[column]).alias(column))
+        if '/' not in path:
+            frame = frame.with_columns(_label_lookup(key.split('/'), None, table[key], table[path]).alias(path))
+            continue
+        column = path.split('/')[0].removesuffix('[]')
+        nested.setdefault(column, []).append(_Nested(path, key, table[key], table[path]))
+    for column, items in nested.items():
+        frame = frame.with_columns(_place(column, pl.col(column), items).alias(column))
     return frame
+
+
+class _Nested(NamedTuple):
+    """A label inside a column: its path, its key's path, and the key values with their labels."""
+
+    path: str
+    key: str
+    ids: pl.Series
+    labels: pl.Series
+
+
+def _place(path: str, value: pl.Expr, items: list[_Nested]) -> pl.Expr:
+    """`value`, the value at `path`, with the labels of `items` under it added to their parent structs."""
+    items = [item for item in items if item.path.startswith((path + '/', path + '[]/'))]
+    if any(item.path.startswith(path + '[]/') for item in items):
+        return value.list.eval(_place(path + '[]', pl.element(), items))
+    children = dict.fromkeys(
+        item.path.removeprefix(path + '/').split('/')[0].removesuffix('[]')
+        for item in items
+        if item.path.rpartition('/')[0] != path
+    )
+    fields = [_place(f'{path}/{child}', value.struct.field(child), items).alias(child) for child in children]
+    for item in items:
+        if item.path.rpartition('/')[0] == path:
+            steps = item.key.removeprefix(path + '/').split('/')
+            name = item.path.rpartition('/')[2]
+            fields.append(_label_lookup(steps, value, item.ids, item.labels).alias(name))
+    return pl.when(value.is_not_null()).then(value.struct.with_fields(fields))
 
 
 def _label_lookup(steps: list[str], value: pl.Expr | None, ids: pl.Series, labels: pl.Series) -> pl.Expr:

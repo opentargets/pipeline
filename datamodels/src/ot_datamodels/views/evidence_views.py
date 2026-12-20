@@ -2,9 +2,9 @@
 
 For each output `evidence_<source>`, `evidence_<source>_view` is the whole output (a subclass of it) followed by
 its `labels`: `LABELS`, the disease name and target symbol of each row, then each of `OPTIONAL_LABELS` whose key
-the output has, then its `SOURCE_LABELS`. A key inside lists gives a list of labels (`derive.label_annotation`).
-MergeTree on `(diseaseId, targetId, score)`. An output with a `variantId` column also has the projection
-`by_variant`, its rows by `(variantId, score)`.
+the output has, then its `SOURCE_LABELS`. A label keyed inside a list is a field of the list's elements, beside
+its key (`derive.with_labels`); the others are columns, last. MergeTree on `(diseaseId, targetId, score)`. An
+output with a `variantId` column also has the projection `by_variant`, its rows by `(variantId, score)`.
 
 A query filtering, sorting and paging on the sort key reads the other columns for the page's rows only, so one
 table serves both the paging and the rows. Each table holds one source, so `datasourceId` is in no sort key. Each
@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ot_datamodels.base import DatasetModel, Label
-from ot_datamodels.derive import label_annotation
+from ot_datamodels.derive import from_output, label_annotation, label_depth, labelled_example, with_labels
 from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.drug_molecule import DrugMolecule
@@ -39,9 +39,11 @@ OPTIONAL_LABELS: Mapping[str, Label] = {
     # a drug response is a disease or phenotype term, or a GO term
     'drugResponseDiseaseName': Label(Disease, 'name', 'drugResponse'),
     'drugResponseGoLabel': Label(Go, 'label', 'drugResponse'),
-    'mutatedSampleConsequenceLabels': Label(So, 'label', 'mutatedSamples[]/functionalConsequenceId'),
-    'geneticVariationConsequenceLabels': Label(So, 'label', 'biomarkers/geneticVariation[]/functionalConsequenceId'),
-    'geneExpressionLabels': Label(Go, 'label', 'biomarkers/geneExpression[]/id'),
+    'mutatedSamples[]/functionalConsequenceLabel': Label(So, 'label', 'mutatedSamples[]/functionalConsequenceId'),
+    'biomarkers/geneticVariation[]/functionalConsequenceLabel': Label(
+        So, 'label', 'biomarkers/geneticVariation[]/functionalConsequenceId'
+    ),
+    'biomarkers/geneExpression[]/label': Label(Go, 'label', 'biomarkers/geneExpression[]/id'),
 }
 
 #: the labels of one source, last
@@ -60,29 +62,12 @@ LOW_CARDINALITY_IDS = frozenset({'diseaseId', 'targetId'})
 
 
 def label_paths(labels: Mapping[str, Label]) -> frozenset[str]:
-    """The path of each label's values: the column, or its innermost list element."""
-    return frozenset(column + '[]' * label.key.count('[]') for column, label in labels.items())
+    """The path of each label's values: the label, or its innermost list element."""
+    return frozenset(path + '[]' * label_depth(path, label) for path, label in labels.items())
 
 
 def _class_name(dataset_name: str) -> str:
     return ''.join(part.capitalize() for part in dataset_name.split('_'))
-
-
-def _example(output: type[DatasetModel], label: Label) -> Any:
-    """The label's example value: the labelled field's example, once per key value in the output's example."""
-    value = label.output.example[label.field]
-
-    def values(row: Any, steps: list[str]) -> Any:
-        if not steps:
-            return value
-        step, *rest = steps
-        name = step.removesuffix('[]')
-        inner = (row or {}).get(name)
-        if step.endswith('[]'):
-            return [values(item, rest) for item in inner or []]
-        return values(inner, rest)
-
-    return values(output.example, label.key.split('/'))
 
 
 def _view(output: type[DatasetModel]) -> type[DatasetModel]:
@@ -93,7 +78,11 @@ def _view(output: type[DatasetModel]) -> type[DatasetModel]:
         **{c: label for c, label in OPTIONAL_LABELS.items() if label.key in paths},
         **SOURCE_LABELS.get(output.dataset_name, {}),
     }
-    annotations: dict[str, Any] = {column: label_annotation(label) for column, label in labels.items()}
+    annotations: dict[str, Any] = {
+        path: label_annotation(label, path) for path, label in labels.items() if '/' not in path
+    }
+    for column in sorted({path.split('/')[0].removesuffix('[]') for path in labels if '/' in path}):
+        annotations[column] = with_labels(from_output(output, column), column, labels)
     projections = (BY_VARIANT,) if 'variantId' in output.model_fields else ()
     cls = type(output)(
         _class_name(name),
@@ -105,7 +94,7 @@ def _view(output: type[DatasetModel]) -> type[DatasetModel]:
             'dataset_name': name,
             'dataset_title': f'{output.dataset_title} view',
             'dataset_description': output.dataset_description,
-            'example': output.example | {column: _example(output, label) for column, label in labels.items()},
+            'example': labelled_example(output.example, labels),
             'labels': labels,
             'clickhouse': Serving(
                 engine='mergetree',
