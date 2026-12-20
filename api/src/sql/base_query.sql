@@ -5,7 +5,7 @@ WITH
     (SELECT count() FROM {{table}} WHERE {{where}}) AS total,
     paged AS
     (
-        SELECT *
+        SELECT {{columns}}
         FROM {{table}}
         WHERE {{where}}
         ORDER BY {{order_by}}

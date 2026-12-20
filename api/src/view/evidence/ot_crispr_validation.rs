@@ -27,8 +27,7 @@ use crate::{
 
 /// An OT CRISPR validation evidence, as shown in the evidence page's OT validation table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/ot_crispr_validation.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_ot_crispr_validation_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceOtCrisprValidation {
@@ -38,12 +37,12 @@ pub struct EvidenceOtCrisprValidation {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
-    /// Approved symbol of the target. Empty if the target isn't found.
-    target_approved_symbol: String,
+    /// Approved symbol of the target. Null if the target isn't found.
+    target_approved_symbol: Option<String>,
     /// OTAR project code of the validation project, e.g. `OTAR2059`.
     project_id: String,
     /// OTAR project code of the primary project the target comes from.
@@ -68,7 +67,8 @@ pub struct EvidenceOtCrisprValidation {
 
 impl Table for EvidenceOtCrisprValidation {
     type Col = EvidenceOtCrisprValidationCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/ot_crispr_validation.sql");
+    const NAME: &'static str = "evidence_ot_crispr_validation_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

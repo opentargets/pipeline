@@ -27,8 +27,7 @@ use crate::{
 
 /// A Reactome evidence, as shown in the evidence page's Reactome table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/reactome.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_reactome_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceReactome {
@@ -38,14 +37,14 @@ pub struct EvidenceReactome {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Disease label from the original source.
     disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
-    /// Approved symbol of the target. Empty if the target isn't found.
-    target_approved_symbol: String,
+    /// Approved symbol of the target. Null if the target isn't found.
+    target_approved_symbol: Option<String>,
     /// Reported target: the `UniProt` accession from the source.
     target_from_source_id: String,
     /// Reactome pathways the reaction belongs to.
@@ -64,7 +63,8 @@ pub struct EvidenceReactome {
 
 impl Table for EvidenceReactome {
     type Col = EvidenceReactomeCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/reactome.sql");
+    const NAME: &'static str = "evidence_reactome_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

@@ -3,7 +3,7 @@
     e.id AS id,
     e.score AS score,
     e.diseaseId AS diseaseId,
-    ifNull(e.diseaseName, '') AS diseaseName,
+    e.diseaseName AS diseaseName,
     e.targetId AS targetId,
     e.studyLocusId AS credibleSetId,
     c.leadVariantId AS leadVariantId,

@@ -27,29 +27,66 @@ platform,Field Drug.maximumClinicalStage changed type from String! to ClinicalSt
 platform,Field DrugWithIdentifiers.drugId changed type from String! to String.,Handle a null drugId: pos keeps pharmacogenomics drugs reported without a ChEMBL id (drugFromSource only),#540
 platform,Field EnhancerToGene.datasourceId changed type from String! to EnhancerToGeneDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 platform,Field EnhancerToGene.intervalType changed type from String! to IntervalType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
+platform,Field EvidenceCancerBiomarkers.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceCancerBiomarkers.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceCancerGeneCensus.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceCancerGeneCensus.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceClinGen.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceClinicalPrecedence.clinicalStage changed type from String to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceClinicalPrecedence.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceClinicalPrecedence.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+platform,Field EvidenceClinicalPrecedence.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceClinicalPrecedence.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceCrispr.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceCrispr.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceCrisprScreen.datasourceId changed type from String! to Datasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceCrisprScreen.datatypeId changed type from String! to Datatype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+platform,Field EvidenceCrisprScreen.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceCrisprScreen.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceEuropePmc.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceEuropePmc.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceEva.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceEva.directionOnTrait changed type from String to DirectionOnTrait.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+platform,Field EvidenceEva.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceEvaSomatic.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceEvaSomatic.directionOnTrait changed type from String to DirectionOnTrait.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+platform,Field EvidenceEvaSomatic.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceExpressionAtlas.diseaseFromSource was removed.,"Stop querying it: the source has no such column in pos, so it was always null",#537
+platform,Field EvidenceExpressionAtlas.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceExpressionAtlas.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceGene2Phenotype.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceGene2Phenotype.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+platform,Field EvidenceGene2Phenotype.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceGene2Phenotype.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceGeneBurden.directionOnTarget changed type from String to DirectionOnTarget!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceGeneBurden.directionOnTrait changed type from String to DirectionOnTrait.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+platform,Field EvidenceGeneBurden.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceGeneBurden.studyId was removed.,"Stop querying it: the source has no such column in pos, so it was always null",#537
+platform,Field EvidenceGeneBurden.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceGenomicsEnglandPanelApp.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceGenomicsEnglandPanelApp.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceGwasCredibleSets.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceImpc.directionOnTarget changed type from String to DirectionOnTarget!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceImpc.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+platform,Field EvidenceImpc.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceImpc.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceIntogen.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceIntogen.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceOrphanet.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceOrphanet.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+platform,Field EvidenceOrphanet.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceOrphanet.targetApprovedName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceOrphanet.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceReactome.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceReactome.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceSource.datasource changed type from String! to Datasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceSource.datatype changed type from String! to Datatype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 platform,Field EvidenceTextMiningSentence.section changed type from String! to EuropePmcSection!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+platform,Field EvidenceUniprotLiterature.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field EvidenceUniprotLiterature.studyId was removed.,"Stop querying it: the source has no such column in pos, so it was always null",#537
+platform,Field EvidenceUniprotLiterature.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceUniprotVariants.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+platform,Field EvidenceUniprotVariants.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 platform,Field GeneOntologyAnnotation.aspect changed type from String! to GoAspect!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 platform,Field GeneOntologyAnnotation.evidence changed type from String! to GoEvidenceCode!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 platform,Field Homologue.homologyType changed type from String! to HomologyType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
@@ -99,29 +136,72 @@ ppp,Field Drug.maximumClinicalStage changed type from String! to ClinicalStage!.
 ppp,Field DrugWithIdentifiers.drugId changed type from String! to String.,Handle a null drugId: pos keeps pharmacogenomics drugs reported without a ChEMBL id (drugFromSource only),#540
 ppp,Field EnhancerToGene.datasourceId changed type from String! to EnhancerToGeneDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 ppp,Field EnhancerToGene.intervalType changed type from String! to IntervalType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
+ppp,Field EvidenceCancerBiomarkers.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceCancerBiomarkers.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceCancerGeneCensus.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceCancerGeneCensus.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceClinGen.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceClinicalPrecedence.clinicalStage changed type from String to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceClinicalPrecedence.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceClinicalPrecedence.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+ppp,Field EvidenceClinicalPrecedence.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceClinicalPrecedence.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceCrispr.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceCrispr.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceCrisprScreen.datasourceId changed type from String! to Datasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceCrisprScreen.datatypeId changed type from String! to Datatype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+ppp,Field EvidenceCrisprScreen.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceCrisprScreen.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceEncore.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceEncore.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceEuropePmc.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceEuropePmc.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceEva.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceEva.directionOnTrait changed type from String to DirectionOnTrait.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+ppp,Field EvidenceEva.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceEvaSomatic.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceEvaSomatic.directionOnTrait changed type from String to DirectionOnTrait.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+ppp,Field EvidenceEvaSomatic.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceExpressionAtlas.diseaseFromSource was removed.,"Stop querying it: the source has no such column in pos, so it was always null",#537
+ppp,Field EvidenceExpressionAtlas.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceExpressionAtlas.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceGene2Phenotype.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceGene2Phenotype.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+ppp,Field EvidenceGene2Phenotype.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceGene2Phenotype.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceGeneBurden.directionOnTarget changed type from String to DirectionOnTarget!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceGeneBurden.directionOnTrait changed type from String to DirectionOnTrait.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+ppp,Field EvidenceGeneBurden.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceGeneBurden.studyId was removed.,"Stop querying it: the source has no such column in pos, so it was always null",#537
+ppp,Field EvidenceGeneBurden.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceGenomicsEnglandPanelApp.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceGenomicsEnglandPanelApp.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceGwasCredibleSets.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceImpc.directionOnTarget changed type from String to DirectionOnTarget!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceImpc.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+ppp,Field EvidenceImpc.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceImpc.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceIntogen.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceIntogen.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceOrphanet.directionOnTarget changed type from String to DirectionOnTarget.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceOrphanet.directionOnTrait changed type from String to DirectionOnTrait!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+ppp,Field EvidenceOrphanet.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceOrphanet.targetApprovedName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceOrphanet.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceOtCrispr.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceOtCrispr.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceOtCrisprValidation.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceOtCrisprValidation.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceReactome.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceReactome.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceSource.datasource changed type from String! to Datasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceSource.datatype changed type from String! to Datatype!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
 ppp,Field EvidenceTextMiningSentence.section changed type from String! to EuropePmcSection!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
+ppp,Field EvidenceUniprotLiterature.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field EvidenceUniprotLiterature.studyId was removed.,"Stop querying it: the source has no such column in pos, so it was always null",#537
+ppp,Field EvidenceUniprotLiterature.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceUniprotVariants.diseaseName changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
+ppp,Field EvidenceUniprotVariants.targetApprovedSymbol changed type from String! to String.,Handle null (was ''): the label is null when the id is not in the release; fall back to the id,#PR
 ppp,Field GeneOntologyAnnotation.aspect changed type from String! to GoAspect!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 ppp,Field GeneOntologyAnnotation.evidence changed type from String! to GoEvidenceCode!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533
 ppp,Field Homologue.homologyType changed type from String! to HomologyType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#533

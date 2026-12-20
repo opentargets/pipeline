@@ -22,6 +22,10 @@ pub trait Table: Send + Sync + 'static {
     /// `(SELECT p.*, v.x AS x FROM paged AS p LEFT JOIN v ON v.id = p.vId)`. It keeps every sort
     /// column and the tie-breaker. The added columns can't be filtered, sorted or searched on.
     const PAGE_JOIN: Option<&'static str> = None;
+    /// Columns the page selects from `NAME`, in row order, e.g. `<Self as
+    /// clickhouse::Row>::COLUMN_NAMES` when `NAME` is a view; empty selects `*`, the columns
+    /// `NAME` itself lists.
+    const COLUMNS: &'static [&'static str] = &[];
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -374,7 +378,17 @@ impl<T: Table> PageSpec<T> {
             None => "paged".to_string(),
         };
 
+        let columns = if T::COLUMNS.is_empty() {
+            "*".to_string()
+        } else {
+            T::COLUMNS
+                .iter()
+                .map(|c| format!("`{c}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         let sql = TEMPLATE
+            .replace("{{columns}}", &columns)
             .replace("{{table}}", T::NAME)
             .replace("{{where}}", &where_sql)
             .replace("{{order_by}}", &order_by)
@@ -465,6 +479,30 @@ mod tests {
         let r = spec(vec![], vec![]).render();
         assert!(
             r.sql.contains("SELECT *\n        FROM test_table\n"),
+            "sql was:\n{}",
+            r.sql
+        );
+    }
+
+    #[test]
+    fn listed_columns_are_selected_quoted_in_order() {
+        struct Listed;
+        impl Table for Listed {
+            type Col = TestCol;
+            const NAME: &'static str = "listed_view";
+            const TIE_BREAKER: &'static str = "id";
+            const COLUMNS: &'static [&'static str] = &["id", "end"];
+        }
+        let r = PageSpec::<Listed> {
+            filters: vec![],
+            order_by: vec![],
+            offset: 0,
+            limit: 10,
+        }
+        .render();
+        assert!(
+            r.sql
+                .contains("SELECT `id`, `end`\n        FROM listed_view\n"),
             "sql was:\n{}",
             r.sql
         );

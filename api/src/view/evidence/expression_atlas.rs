@@ -26,8 +26,7 @@ use crate::{
 
 /// An Expression Atlas evidence, as shown in the evidence page's Expression Atlas table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/expression_atlas.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_expression_atlas_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceExpressionAtlas {
@@ -37,12 +36,12 @@ pub struct EvidenceExpressionAtlas {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
-    /// Approved symbol of the target. Empty if the target isn't found.
-    target_approved_symbol: String,
+    /// Approved symbol of the target. Null if the target isn't found.
+    target_approved_symbol: Option<String>,
     /// Identifier of the Expression Atlas experiment.
     study_id: String,
     /// Description of the experiment.
@@ -61,7 +60,8 @@ pub struct EvidenceExpressionAtlas {
 
 impl Table for EvidenceExpressionAtlas {
     type Col = EvidenceExpressionAtlasCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/expression_atlas.sql");
+    const NAME: &'static str = "evidence_expression_atlas_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

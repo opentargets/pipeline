@@ -25,8 +25,7 @@ use crate::{
 
 /// An ClinGen evidence, as shown in the evidence page's ClinGen table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/clingen.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_clingen_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceClinGen {
@@ -36,8 +35,8 @@ pub struct EvidenceClinGen {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Disease/phenotype label from ClinGen.
     disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
@@ -50,7 +49,8 @@ pub struct EvidenceClinGen {
 
 impl Table for EvidenceClinGen {
     type Col = EvidenceClinGenCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/clingen.sql");
+    const NAME: &'static str = "evidence_clingen_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

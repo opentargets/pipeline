@@ -31,8 +31,7 @@ use crate::{
 
 /// A Europe PMC evidence, as shown in the evidence page's Europe PMC table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/europe_pmc.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_europepmc_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceEuropePmc {
@@ -42,12 +41,12 @@ pub struct EvidenceEuropePmc {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
-    /// Approved symbol of the target. Empty if the target isn't found.
-    target_approved_symbol: String,
+    /// Approved symbol of the target. Null if the target isn't found.
+    target_approved_symbol: Option<String>,
     /// PubMed or preprint identifiers of the publication.
     literature: Vec<String>,
     /// PubMed Central identifiers of the publication.
@@ -62,7 +61,8 @@ pub struct EvidenceEuropePmc {
 
 impl Table for EvidenceEuropePmc {
     type Col = EvidenceEuropePmcCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/europe_pmc.sql");
+    const NAME: &'static str = "evidence_europepmc_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

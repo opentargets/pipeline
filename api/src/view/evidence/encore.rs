@@ -38,12 +38,12 @@ pub struct EvidenceEncore {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
-    /// Approved symbol of the target. Empty if the target isn't found.
-    target_approved_symbol: String,
+    /// Approved symbol of the target. Null if the target isn't found.
+    target_approved_symbol: Option<String>,
     /// Role of the target in the screen: `Library`, `Anchor`, `Paralog` or `GIControl`.
     target_role: String,
     /// Symbol of the target's interaction partner in the gene pair, as reported by the source.

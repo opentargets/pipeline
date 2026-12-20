@@ -2717,7 +2717,7 @@ type DrugWithIdentifiers {
 Regulatory enhancer/promoter regions to gene (target) predictions for
 a specific tissue/cell type based on the integration of experimental sources.
 
-Field order must match the column list in `enhancer_to_gene.sql`.
+A page selects these fields' columns from `enhancer_to_gene_view`, in this order.
 """
 type EnhancerToGene {
 	"""
@@ -2910,9 +2910,9 @@ type EvidenceCancerBiomarkers {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -2922,9 +2922,9 @@ type EvidenceCancerBiomarkers {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Name of the biomarker, e.g. `BRCA1 oncogenic mutation`.
 	"""
@@ -3065,17 +3065,17 @@ type EvidenceCancerGeneCensus {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Mutation types with their sample counts.
 	"""
@@ -3175,8 +3175,7 @@ enum EvidenceCancerGeneCensusSortField {
 """
 An ClinGen evidence, as shown in the evidence page's ClinGen table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/clingen.sql`. Update both together.
+A page selects these fields' columns from `evidence_clingen_view`, in this order.
 """
 type EvidenceClinGen {
 	"""
@@ -3192,9 +3191,9 @@ type EvidenceClinGen {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease/phenotype label from ClinGen.
 	"""
@@ -3289,17 +3288,17 @@ type EvidenceClinicalPrecedence {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Identifier of the drug or clinical candidate [bioregistry:chembl].
 	"""
@@ -3411,8 +3410,7 @@ enum EvidenceClinicalPrecedenceSortField {
 """
 A Project Score (CRISPR screen) evidence, as shown in the evidence page's Project Score table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/crispr.sql`. Update both together.
+A page selects these fields' columns from `evidence_crispr_view`, in this order.
 """
 type EvidenceCrispr {
 	"""
@@ -3428,9 +3426,9 @@ type EvidenceCrispr {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Reported disease/phenotype: the disease label from the original source.
 	"""
@@ -3440,9 +3438,9 @@ type EvidenceCrispr {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Cancer cell lines used to generate evidence.
 	"""
@@ -3468,8 +3466,7 @@ type EvidenceCrisprPage {
 """
 A CRISPR screen evidence, as shown in the evidence page's CRISPR screen table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/crispr_screen.sql`. Update both together.
+A page selects these fields' columns from `evidence_crispr_screen_view`, in this order.
 """
 type EvidenceCrisprScreen {
 	"""
@@ -3485,9 +3482,9 @@ type EvidenceCrisprScreen {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Reported disease: the disease label from the original source.
 	"""
@@ -3501,9 +3498,9 @@ type EvidenceCrisprScreen {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Target label from the original source.
 	"""
@@ -3669,8 +3666,7 @@ enum EvidenceCrisprSortField {
 """
 A Europe PMC evidence, as shown in the evidence page's Europe PMC table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/europe_pmc.sql`. Update both together.
+A page selects these fields' columns from `evidence_europepmc_view`, in this order.
 """
 type EvidenceEuropePmc {
 	"""
@@ -3686,17 +3682,17 @@ type EvidenceEuropePmc {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	PubMed or preprint identifiers of the publication.
 	"""
@@ -3747,9 +3743,9 @@ type EvidenceEva {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -3860,9 +3856,9 @@ type EvidenceEvaSomatic {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -3980,8 +3976,7 @@ enum EvidenceEvaSortField {
 """
 An Expression Atlas evidence, as shown in the evidence page's Expression Atlas table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/expression_atlas.sql`. Update both together.
+A page selects these fields' columns from `evidence_expression_atlas_view`, in this order.
 """
 type EvidenceExpressionAtlas {
 	"""
@@ -3997,17 +3992,17 @@ type EvidenceExpressionAtlas {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Identifier of the Expression Atlas experiment.
 	"""
@@ -4109,8 +4104,7 @@ enum EvidenceExpressionAtlasSortField {
 """
 A Gene2Phenotype evidence, as shown in the evidence page's Gene2Phenotype table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/gene2phenotype.sql`. Update both together.
+A page selects these fields' columns from `evidence_gene2phenotype_view`, in this order.
 """
 type EvidenceGene2Phenotype {
 	"""
@@ -4126,9 +4120,9 @@ type EvidenceGene2Phenotype {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -4138,9 +4132,9 @@ type EvidenceGene2Phenotype {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Target ID in resource of origin.
 	"""
@@ -4258,9 +4252,9 @@ type EvidenceGeneBurden {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -4270,9 +4264,9 @@ type EvidenceGeneBurden {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Target ID in resource of origin.
 	"""
@@ -4480,17 +4474,17 @@ type EvidenceGenomicsEnglandPanelApp {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Identifier of the target for which the disease is associated in this evidence.
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target, used to link to `PanelApp`. Empty if the target isn't found.
+	Approved symbol of the target, used to link to `PanelApp`. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Allelic requirements of the gene-disease relationship.
 	"""
@@ -4593,9 +4587,9 @@ type EvidenceGwasCredibleSets {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Identifier of the target prioritised by L2G.
 	"""
@@ -4757,8 +4751,7 @@ enum EvidenceGwasCredibleSetsSortField {
 """
 An IMPC evidence, as shown in the evidence page's IMPC table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/impc.sql`. Update both together.
+A page selects these fields' columns from `evidence_impc_view`, in this order.
 """
 type EvidenceImpc {
 	"""
@@ -4774,9 +4767,9 @@ type EvidenceImpc {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -4786,9 +4779,9 @@ type EvidenceImpc {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Symbol of the target orthologue in the animal model.
 	"""
@@ -4851,9 +4844,9 @@ type EvidenceIntogen {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -4863,9 +4856,9 @@ type EvidenceIntogen {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Mutated and tested samples in the cohort.
 	"""
@@ -4980,8 +4973,7 @@ enum EvidenceIntogenSortField {
 """
 An Orphanet evidence, as shown in the evidence page's Orphanet table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/orphanet.sql`. Update both together.
+A page selects these fields' columns from `evidence_orphanet_view`, in this order.
 """
 type EvidenceOrphanet {
 	"""
@@ -4997,9 +4989,9 @@ type EvidenceOrphanet {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease/phenotype label from Orphanet.
 	"""
@@ -5009,13 +5001,13 @@ type EvidenceOrphanet {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
-	Approved name of the target, the reported protein. Empty if the target isn't found.
+	Approved name of the target, the reported protein. Null if the target isn't found.
 	"""
-	targetApprovedName: String!
+	targetApprovedName: String
 	"""
 	Sequence Ontology identifier of the variant functional consequence.
 	"""
@@ -5106,8 +5098,7 @@ enum EvidenceOrphanetSortField {
 """
 A Reactome evidence, as shown in the evidence page's Reactome table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/reactome.sql`. Update both together.
+A page selects these fields' columns from `evidence_reactome_view`, in this order.
 """
 type EvidenceReactome {
 	"""
@@ -5123,9 +5114,9 @@ type EvidenceReactome {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -5135,9 +5126,9 @@ type EvidenceReactome {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Reported target: the `UniProt` accession from the source.
 	"""
@@ -5272,8 +5263,7 @@ type EvidenceTextMiningSentence {
 """
 A `UniProt` literature evidence, as shown in the evidence page's `UniProt` literature table.
 
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/uniprot_literature.sql`. Update both together.
+A page selects these fields' columns from `evidence_uniprot_literature_view`, in this order.
 """
 type EvidenceUniprotLiterature {
 	"""
@@ -5289,9 +5279,9 @@ type EvidenceUniprotLiterature {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -5301,9 +5291,9 @@ type EvidenceUniprotLiterature {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Reported protein: the `UniProt` accession of the target in the source.
 	"""
@@ -5395,9 +5385,9 @@ type EvidenceUniprotVariants {
 	"""
 	diseaseId: String!
 	"""
-	Name of the disease. Empty if the disease isn't found.
+	Name of the disease. Null if the disease isn't found.
 	"""
-	diseaseName: String!
+	diseaseName: String
 	"""
 	Disease label from the original source.
 	"""
@@ -5407,9 +5397,9 @@ type EvidenceUniprotVariants {
 	"""
 	targetId: String!
 	"""
-	Approved symbol of the target. Empty if the target isn't found.
+	Approved symbol of the target. Null if the target isn't found.
 	"""
-	targetApprovedSymbol: String!
+	targetApprovedSymbol: String
 	"""
 	Reported protein: the `UniProt` accession of the target in the source.
 	"""

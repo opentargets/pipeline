@@ -29,8 +29,8 @@ use crate::{
     },
 };
 
-/// The rows, without the variant's columns. Also read by [`super::by_variant`].
-pub(super) const ROW_SQL: &str = include_str!("../../sql/evidence/eva_somatic.sql");
+/// The view the rows come from, without the variant's columns. Also read by [`super::by_variant`].
+pub(super) const ROW_SQL: &str = "evidence_eva_somatic_view";
 /// The page's rows with the variant's columns. Also read by [`super::by_variant`].
 pub(super) const PAGE_SQL: &str = include_str!("../../sql/evidence/eva_somatic_page.sql");
 
@@ -49,8 +49,8 @@ pub struct EvidenceEvaSomatic {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Disease label from the original source.
     disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
