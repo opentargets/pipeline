@@ -84,8 +84,7 @@ pub struct ResourceScore {
 
 ///Regulatory enhancer/promoter regions to gene (target) predictions for
 ///a specific tissue/cell type based on the integration of experimental sources.
-///
-/// A page selects these fields' columns from `enhancer_to_gene_view`, in this order.
+// A page selects these fields' columns from `enhancer_to_gene_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
@@ -119,14 +118,6 @@ pub struct EnhancerToGene {
     study_id: String,
     /// Quality control flags for this interval.
     quality_controls: Vec<String>,
-    // Joined in for sort and search only. The GraphQL `target` and `biosample`
-    // fields serve this data.
-    #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    target_approved_symbol: Option<String>,
-    #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    biosample_display_name: Option<String>,
 }
 
 #[ComplexObject]

@@ -26,8 +26,7 @@ use crate::{
 // ---- model ----
 
 /// A CRISPR screen evidence, as shown in the evidence page's CRISPR screen table.
-///
-/// A page selects these fields' columns from `evidence_crispr_screen_view`, in this order.
+// A page selects these fields' columns from `evidence_crispr_screen_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceCrisprScreen {

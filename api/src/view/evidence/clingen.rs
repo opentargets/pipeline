@@ -24,8 +24,7 @@ use crate::{
 // ---- model ----
 
 /// An ClinGen evidence, as shown in the evidence page's ClinGen table.
-///
-/// A page selects these fields' columns from `evidence_clingen_view`, in this order.
+// A page selects these fields' columns from `evidence_clingen_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceClinGen {

@@ -26,8 +26,7 @@ use crate::{
 // ---- model ----
 
 /// A Project Score (CRISPR screen) evidence, as shown in the evidence page's Project Score table.
-///
-/// A page selects these fields' columns from `evidence_crispr_view`, in this order.
+// A page selects these fields' columns from `evidence_crispr_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceCrispr {

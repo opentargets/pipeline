@@ -181,6 +181,7 @@ pub struct VariantAnnotation {
 
 /// Pharmacogenomics data linking genetic variants to drug responses. Data is integrated from
 /// sources including ClinPGx.
+// A page selects these fields' columns from `pharmacogenomics_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
@@ -232,20 +233,6 @@ pub struct Pharmacogenomics {
     variant_id: Option<String>,
     /// Whether the target is directly affected by the variant.
     is_direct_target: bool,
-    // Joined in for sort and search only. The GraphQL `target`,
-    // `variantFunctionalConsequence` and `drugs` fields serve this data.
-    #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    target_approved_symbol: Option<String>,
-    #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    variant_functional_consequence_label: Option<String>,
-    #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    drug_ids: Vec<String>,
-    #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    drug_from_sources: Vec<String>,
 }
 
 #[ComplexObject]
@@ -284,7 +271,8 @@ impl DrugWithIdentifiers {
 
 impl Table for Pharmacogenomics {
     type Col = PgxCol;
-    const NAME: &'static str = include_str!("../sql/pharmacogenomics.sql");
+    const NAME: &'static str = "pharmacogenomics_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "pharmacogenomicsId";
 }
 
@@ -297,8 +285,8 @@ columns!(PgxCol {
     TargetFromSourceId                => "targetFromSourceId"                : Str,
     TargetApprovedSymbol              => "targetApprovedSymbol"              : Str,
     VariantFunctionalConsequenceLabel => "variantFunctionalConsequenceLabel" : Str,
-    DrugIds                           => "drugIds"                           : StrArray,
-    DrugFromSources                   => "drugFromSources"                   : StrArray,
+    DrugIds                           => "arrayMap(d -> ifNull(toString(d.drugId), ''), drugs)" : StrArray,
+    DrugFromSources                   => "arrayMap(d -> toString(d.drugFromSource), drugs)"   : StrArray,
     PhenotypeFromSourceId             => "phenotypeFromSourceId"             : Str,
     GenotypeAnnotationText            => "genotypeAnnotationText"            : Str,
     PhenotypeText                     => "phenotypeText"                     : Str,

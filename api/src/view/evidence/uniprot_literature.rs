@@ -25,8 +25,7 @@ use crate::{
 // ---- model ----
 
 /// A `UniProt` literature evidence, as shown in the evidence page's `UniProt` literature table.
-///
-/// A page selects these fields' columns from `evidence_uniprot_literature_view`, in this order.
+// A page selects these fields' columns from `evidence_uniprot_literature_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceUniprotLiterature {

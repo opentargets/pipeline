@@ -26,9 +26,7 @@ use crate::{
 // ---- model ----
 
 /// An ENCORE evidence, as shown in the evidence page's ENCORE table.
-///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/encore.sql`. Update both together.
+// A page selects these fields' columns from `evidence_encore_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceEncore {
@@ -69,9 +67,6 @@ pub struct EvidenceEncore {
     statistical_method: String,
     /// Validation lab readouts of the gene pair. Empty if it wasn't screened.
     validation_readouts: Vec<EvidenceValidationReadout>,
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    #[graphql(skip)]
-    validation_lab_assessment_rank: f64,
     /// Release version of the ENCORE data.
     release_version: String,
 }
@@ -92,7 +87,8 @@ pub struct EvidenceValidationReadout {
 
 impl Table for EvidenceEncore {
     type Col = EvidenceEncoreCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/encore.sql");
+    const NAME: &'static str = "evidence_encore_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 
@@ -100,7 +96,8 @@ columns!(EvidenceEncoreCol {
     Id                      => "id"                                 : Str,
     DiseaseId => "diseaseId" : Str,
     TargetId => "targetId" : Str,
-    ValidationLabAssessment => "validationLabAssessmentRank"        : F64,
+    // 1 per validated readout, 0.1 per other.
+    ValidationLabAssessment => "arraySum(r -> if(ifNull(r.isValidated, false), 1., 0.1), validationReadouts)" : F64,
     DiseaseName             => "diseaseName"                        : Str,
     TargetApprovedSymbol    => "targetApprovedSymbol"               : Str,
     InteractingTarget       => "interactingTargetFromSourceId"      : Str,

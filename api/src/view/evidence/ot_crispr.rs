@@ -25,8 +25,7 @@ use crate::{
 // ---- model ----
 
 /// An OT CRISPR evidence, as shown in the evidence page's OT CRISPR table.
-///
-/// A page selects these fields' columns from `evidence_ot_crispr_view`, in this order.
+// A page selects these fields' columns from `evidence_ot_crispr_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceOtCrispr {

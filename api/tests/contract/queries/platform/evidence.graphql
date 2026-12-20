@@ -159,7 +159,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetApprovedSymbol
           targetFromSourceId
           releaseVersion
-          urls
           directionOnTarget
           directionOnTrait
           allelicRequirements
@@ -182,6 +181,7 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           pValueMantissa
           pValueExponent
           literature
+          urls
         }
       }
       geneBurden_sort: geneBurden(sort: [{key: SCORE, direction: ASCENDING}, {key: CASES_WITH_QUALIFYING_VARIANTS, direction: ASCENDING}, {key: CASES, direction: ASCENDING}, {key: SAMPLE_SIZE, direction: ASCENDING}, {key: ODDS_RATIO, direction: ASCENDING}, {key: BETA, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}]) {
@@ -196,7 +196,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetApprovedSymbol
           targetFromSourceId
           releaseVersion
-          urls
           directionOnTarget
           directionOnTrait
           allelicRequirements
@@ -219,6 +218,7 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           pValueMantissa
           pValueExponent
           literature
+          urls
         }
       }
       geneBurden_search: geneBurden(search: {text: "a", fields: [DISEASE_NAME, DISEASE_FROM_SOURCE, COHORT_ID, PROJECT_ID, ANCESTRY, ANCESTRY_ID, STATISTICAL_METHOD, ALLELIC_REQUIREMENTS]}) {
@@ -233,7 +233,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetApprovedSymbol
           targetFromSourceId
           releaseVersion
-          urls
           directionOnTarget
           directionOnTrait
           allelicRequirements
@@ -256,6 +255,7 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           pValueMantissa
           pValueExponent
           literature
+          urls
         }
       }
       gene2Phenotype {
@@ -1273,7 +1273,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetApprovedSymbol
           targetFromSourceId
           releaseVersion
-          urls
           directionOnTarget
           directionOnTrait
           allelicRequirements
@@ -1296,6 +1295,7 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           pValueMantissa
           pValueExponent
           literature
+          urls
         }
       }
       geneBurden_sort: geneBurden(sort: [{key: SCORE, direction: ASCENDING}, {key: CASES_WITH_QUALIFYING_VARIANTS, direction: ASCENDING}, {key: CASES, direction: ASCENDING}, {key: SAMPLE_SIZE, direction: ASCENDING}, {key: ODDS_RATIO, direction: ASCENDING}, {key: BETA, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}]) {
@@ -1310,7 +1310,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetApprovedSymbol
           targetFromSourceId
           releaseVersion
-          urls
           directionOnTarget
           directionOnTrait
           allelicRequirements
@@ -1333,6 +1332,7 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           pValueMantissa
           pValueExponent
           literature
+          urls
         }
       }
       geneBurden_search: geneBurden(search: {text: "a", fields: [DISEASE_NAME, DISEASE_FROM_SOURCE, COHORT_ID, PROJECT_ID, ANCESTRY, ANCESTRY_ID, STATISTICAL_METHOD, ALLELIC_REQUIREMENTS]}) {
@@ -1347,7 +1347,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           targetApprovedSymbol
           targetFromSourceId
           releaseVersion
-          urls
           directionOnTarget
           directionOnTrait
           allelicRequirements
@@ -1370,6 +1369,7 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           pValueMantissa
           pValueExponent
           literature
+          urls
         }
       }
       gene2Phenotype {

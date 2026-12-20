@@ -29,9 +29,7 @@ use crate::{
 // ---- models ----
 
 /// A drug-disease pair as reported by clinical trial records.
-///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/clinical_indication.sql`. Update both together.
+// A page selects these fields' columns from `clinical_indication_by_disease_view`, in this order.
 #[derive(Debug, Clone, Deserialize, Row, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
@@ -50,16 +48,12 @@ pub struct ClinicalIndication {
     drug_name: Option<String>,
     /// Name of the disease. Null if the disease isn't found.
     disease_name: Option<String>,
-    /// Number of clinical reports for the drug-disease pair.
-    clinical_report_count: u32,
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    #[graphql(skip)]
-    max_clinical_stage_rank: u64,
 }
 
 impl Table for ClinicalIndication {
     type Col = ClinicalIndicationCol;
-    const NAME: &'static str = include_str!("../sql/clinical_indication.sql");
+    const NAME: &'static str = "clinical_indication_by_disease_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 
@@ -68,8 +62,9 @@ columns!(ClinicalIndicationCol {
     DiseaseId            => "diseaseId"            : Str,
     DrugName             => "drugName"             : Str,
     DiseaseName          => "diseaseName"          : Str,
-    ClinicalReportCount  => "clinicalReportCount"  : I64,
-    MaxClinicalStageRank => "maxClinicalStageRank" : U64,
+    ClinicalReportCount  => "length(clinicalReportIds)" : I64,
+    // An Enum8 sorts by its number: the datamodels stage order, least to most advanced.
+    MaxClinicalStageRank => "maxClinicalStage"          : U64,
 });
 
 // ---- query params ----
@@ -281,6 +276,11 @@ pub async fn load_clinical_indications_from_disease(
 
 #[ComplexObject]
 impl ClinicalIndication {
+    /// Number of clinical reports for the drug-disease pair.
+    async fn clinical_report_count(&self) -> u32 {
+        u32::try_from(self.clinical_report_ids.len()).unwrap_or(u32::MAX)
+    }
+
     /// The molecule entity related to this clinical indication.
     async fn drug(&self, ctx: &Context<'_>) -> async_graphql::Result<Drug> {
         load_drug(ctx, self.drug_id.clone())
