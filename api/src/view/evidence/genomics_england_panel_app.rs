@@ -25,8 +25,7 @@ use crate::{
 // ---- model ----
 
 /// A Genomics England `PanelApp` evidence, as shown in the evidence page's `PanelApp` table.
-///
-/// A page selects these fields' columns from `evidence_genomics_england_view`, in this order.
+// A page selects these fields' columns from `evidence_genomics_england_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceGenomicsEnglandPanelApp {

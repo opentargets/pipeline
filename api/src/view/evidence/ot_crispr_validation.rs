@@ -26,8 +26,7 @@ use crate::{
 // ---- model ----
 
 /// An OT CRISPR validation evidence, as shown in the evidence page's OT validation table.
-///
-/// A page selects these fields' columns from `evidence_ot_crispr_validation_view`, in this order.
+// A page selects these fields' columns from `evidence_ot_crispr_validation_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceOtCrisprValidation {

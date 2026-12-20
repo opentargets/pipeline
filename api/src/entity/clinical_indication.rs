@@ -29,8 +29,7 @@ use crate::{
 // ---- models ----
 
 /// A drug-disease pair as reported by clinical trial records.
-///
-/// A page selects these fields' columns from `clinical_indication_by_disease_view`, in this order.
+// A page selects these fields' columns from `clinical_indication_by_disease_view`, in this order.
 #[derive(Debug, Clone, Deserialize, Row, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]

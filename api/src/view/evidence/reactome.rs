@@ -26,8 +26,7 @@ use crate::{
 // ---- model ----
 
 /// A Reactome evidence, as shown in the evidence page's Reactome table.
-///
-/// A page selects these fields' columns from `evidence_reactome_view`, in this order.
+// A page selects these fields' columns from `evidence_reactome_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceReactome {

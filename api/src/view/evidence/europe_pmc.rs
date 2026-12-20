@@ -30,8 +30,7 @@ use crate::{
 // ---- model ----
 
 /// A Europe PMC evidence, as shown in the evidence page's Europe PMC table.
-///
-/// A page selects these fields' columns from `evidence_europepmc_view`, in this order.
+// A page selects these fields' columns from `evidence_europepmc_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceEuropePmc {

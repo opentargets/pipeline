@@ -26,8 +26,7 @@ use crate::{
 // ---- model ----
 
 /// An ENCORE evidence, as shown in the evidence page's ENCORE table.
-///
-/// A page selects these fields' columns from `evidence_encore_view`, in this order.
+// A page selects these fields' columns from `evidence_encore_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceEncore {

@@ -483,8 +483,6 @@ type ClinicalDiseaseListItem {
 
 """
 A drug-disease pair as reported by clinical trial records.
-
-A page selects these fields' columns from `clinical_indication_by_disease_view`, in this order.
 """
 type ClinicalIndication {
 	"""
@@ -808,8 +806,6 @@ type ClinicalTargetDisease {
 """
 Target-drug associations derived from clinical reports, capturing the maximum clinical stage and
 associated diseases for each target-drug pair.
-
-A page selects these fields' columns from `clinical_target_by_target_view`, in this order.
 """
 type ClinicalTargetFromTarget {
 	"""
@@ -2714,8 +2710,6 @@ type DrugWithIdentifiers {
 """
 Regulatory enhancer/promoter regions to gene (target) predictions for
 a specific tissue/cell type based on the integration of experimental sources.
-
-A page selects these fields' columns from `enhancer_to_gene_view`, in this order.
 """
 type EnhancerToGene {
 	"""
@@ -3172,8 +3166,6 @@ enum EvidenceCancerGeneCensusSortField {
 
 """
 An ClinGen evidence, as shown in the evidence page's ClinGen table.
-
-A page selects these fields' columns from `evidence_clingen_view`, in this order.
 """
 type EvidenceClinGen {
 	"""
@@ -3407,8 +3399,6 @@ enum EvidenceClinicalPrecedenceSortField {
 
 """
 A Project Score (CRISPR screen) evidence, as shown in the evidence page's Project Score table.
-
-A page selects these fields' columns from `evidence_crispr_view`, in this order.
 """
 type EvidenceCrispr {
 	"""
@@ -3463,8 +3453,6 @@ type EvidenceCrisprPage {
 
 """
 A CRISPR screen evidence, as shown in the evidence page's CRISPR screen table.
-
-A page selects these fields' columns from `evidence_crispr_screen_view`, in this order.
 """
 type EvidenceCrisprScreen {
 	"""
@@ -3663,8 +3651,6 @@ enum EvidenceCrisprSortField {
 
 """
 A Europe PMC evidence, as shown in the evidence page's Europe PMC table.
-
-A page selects these fields' columns from `evidence_europepmc_view`, in this order.
 """
 type EvidenceEuropePmc {
 	"""
@@ -3973,8 +3959,6 @@ enum EvidenceEvaSortField {
 
 """
 An Expression Atlas evidence, as shown in the evidence page's Expression Atlas table.
-
-A page selects these fields' columns from `evidence_expression_atlas_view`, in this order.
 """
 type EvidenceExpressionAtlas {
 	"""
@@ -4101,8 +4085,6 @@ enum EvidenceExpressionAtlasSortField {
 
 """
 A Gene2Phenotype evidence, as shown in the evidence page's Gene2Phenotype table.
-
-A page selects these fields' columns from `evidence_gene2phenotype_view`, in this order.
 """
 type EvidenceGene2Phenotype {
 	"""
@@ -4232,8 +4214,6 @@ enum EvidenceGene2PhenotypeSortField {
 
 """
 A gene burden evidence, as shown in the evidence page's gene burden table.
-
-A page selects these fields' columns from `evidence_gene_burden_view`, in this order.
 """
 type EvidenceGeneBurden {
 	"""
@@ -4453,8 +4433,6 @@ enum EvidenceGeneBurdenSortField {
 
 """
 A Genomics England `PanelApp` evidence, as shown in the evidence page's `PanelApp` table.
-
-A page selects these fields' columns from `evidence_genomics_england_view`, in this order.
 """
 type EvidenceGenomicsEnglandPanelApp {
 	"""
@@ -4746,8 +4724,6 @@ enum EvidenceGwasCredibleSetsSortField {
 
 """
 An IMPC evidence, as shown in the evidence page's IMPC table.
-
-A page selects these fields' columns from `evidence_impc_view`, in this order.
 """
 type EvidenceImpc {
 	"""
@@ -4968,8 +4944,6 @@ enum EvidenceIntogenSortField {
 
 """
 An Orphanet evidence, as shown in the evidence page's Orphanet table.
-
-A page selects these fields' columns from `evidence_orphanet_view`, in this order.
 """
 type EvidenceOrphanet {
 	"""
@@ -5093,8 +5067,6 @@ enum EvidenceOrphanetSortField {
 
 """
 A Reactome evidence, as shown in the evidence page's Reactome table.
-
-A page selects these fields' columns from `evidence_reactome_view`, in this order.
 """
 type EvidenceReactome {
 	"""
@@ -5258,8 +5230,6 @@ type EvidenceTextMiningSentence {
 
 """
 A `UniProt` literature evidence, as shown in the evidence page's `UniProt` literature table.
-
-A page selects these fields' columns from `evidence_uniprot_literature_view`, in this order.
 """
 type EvidenceUniprotLiterature {
 	"""
@@ -7186,8 +7156,6 @@ enum PgxEffectType {
 """
 Pharmacogenomics data linking genetic variants to drug responses. Data is integrated from
 sources including ClinPGx.
-
-A page selects these fields' columns from `pharmacogenomics_view`, in this order.
 """
 type Pharmacogenomics {
 	"""

@@ -52,8 +52,7 @@ impl ClinicalTargetDisease {
 
 /// Target-drug associations derived from clinical reports, capturing the maximum clinical stage and
 /// associated diseases for each target-drug pair.
-///
-/// A page selects these fields' columns from `clinical_target_by_target_view`, in this order.
+// A page selects these fields' columns from `clinical_target_by_target_view`, in this order.
 #[derive(Debug, Clone, Deserialize, SimpleObject, Row)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex, name = "ClinicalTargetFromTarget")]

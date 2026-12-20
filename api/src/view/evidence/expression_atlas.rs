@@ -25,8 +25,7 @@ use crate::{
 // ---- model ----
 
 /// An Expression Atlas evidence, as shown in the evidence page's Expression Atlas table.
-///
-/// A page selects these fields' columns from `evidence_expression_atlas_view`, in this order.
+// A page selects these fields' columns from `evidence_expression_atlas_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceExpressionAtlas {

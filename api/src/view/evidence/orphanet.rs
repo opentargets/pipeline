@@ -25,8 +25,7 @@ use crate::{
 // ---- model ----
 
 /// An Orphanet evidence, as shown in the evidence page's Orphanet table.
-///
-/// A page selects these fields' columns from `evidence_orphanet_view`, in this order.
+// A page selects these fields' columns from `evidence_orphanet_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceOrphanet {

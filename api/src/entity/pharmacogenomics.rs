@@ -181,8 +181,7 @@ pub struct VariantAnnotation {
 
 /// Pharmacogenomics data linking genetic variants to drug responses. Data is integrated from
 /// sources including ClinPGx.
-///
-/// A page selects these fields' columns from `pharmacogenomics_view`, in this order.
+// A page selects these fields' columns from `pharmacogenomics_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]

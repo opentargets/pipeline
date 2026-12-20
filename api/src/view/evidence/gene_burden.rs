@@ -23,8 +23,7 @@ use crate::{
 // ---- model ----
 
 /// A gene burden evidence, as shown in the evidence page's gene burden table.
-///
-/// A page selects these fields' columns from `evidence_gene_burden_view`, in this order.
+// A page selects these fields' columns from `evidence_gene_burden_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]

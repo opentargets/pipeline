@@ -25,8 +25,7 @@ use crate::{
 // ---- model ----
 
 /// A Gene2Phenotype evidence, as shown in the evidence page's Gene2Phenotype table.
-///
-/// A page selects these fields' columns from `evidence_gene2phenotype_view`, in this order.
+// A page selects these fields' columns from `evidence_gene2phenotype_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceGene2Phenotype {

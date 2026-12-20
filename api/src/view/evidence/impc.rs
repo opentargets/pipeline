@@ -28,8 +28,7 @@ use crate::{
 // ---- model ----
 
 /// An IMPC evidence, as shown in the evidence page's IMPC table.
-///
-/// A page selects these fields' columns from `evidence_impc_view`, in this order.
+// A page selects these fields' columns from `evidence_impc_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceImpc {
