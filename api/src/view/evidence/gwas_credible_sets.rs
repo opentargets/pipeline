@@ -125,7 +125,8 @@ columns!(EvidenceGwasCredibleSetsCol {
     PValueMantissa         => "leadPValueMantissa"         : F64,
     PValueExponent         => "leadPValueExponent"         : I64,
     Beta                   => "leadBeta"                   : F64,
-    FineMappingMethod      => "fineMappingMethod"      : Str,
+    // Nullable Enum8: searched by name; `ifNull` on the enum itself fails for a null.
+    FineMappingMethod      => "toString(fineMappingMethod)" : Str,
     // Level from 0 (unknown) to 4 (best).
     Confidence             => "credibleSetConfidence"             : I64,
     StudyId                => "studyId"                : Str,
