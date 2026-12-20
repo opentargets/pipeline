@@ -29,8 +29,7 @@ use crate::{
 
 /// An IMPC evidence, as shown in the evidence page's IMPC table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/impc.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_impc_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceImpc {
@@ -40,14 +39,14 @@ pub struct EvidenceImpc {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Disease label from the original source.
     disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
-    /// Approved symbol of the target. Empty if the target isn't found.
-    target_approved_symbol: String,
+    /// Approved symbol of the target. Null if the target isn't found.
+    target_approved_symbol: Option<String>,
     /// Symbol of the target orthologue in the animal model.
     target_in_model: String,
     /// Gain or loss of function effect of the evidence on the target.
@@ -68,7 +67,8 @@ pub struct EvidenceImpc {
 
 impl Table for EvidenceImpc {
     type Col = EvidenceImpcCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/impc.sql");
+    const NAME: &'static str = "evidence_impc_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

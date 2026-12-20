@@ -85,7 +85,7 @@ pub struct ResourceScore {
 ///Regulatory enhancer/promoter regions to gene (target) predictions for
 ///a specific tissue/cell type based on the integration of experimental sources.
 ///
-/// Field order must match the column list in `enhancer_to_gene.sql`.
+/// A page selects these fields' columns from `enhancer_to_gene_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
@@ -143,7 +143,8 @@ impl EnhancerToGene {
 
 impl Table for EnhancerToGene {
     type Col = E2gCol;
-    const NAME: &'static str = include_str!("../sql/enhancer_to_gene.sql");
+    const NAME: &'static str = "enhancer_to_gene_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     // No single id column, but this combination is unique.
     const TIE_BREAKER: &'static str =
         "tuple(start, `end`, geneId, biosampleId, studyId, intervalType)";

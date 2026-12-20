@@ -27,8 +27,7 @@ use crate::{
 
 /// A CRISPR screen evidence, as shown in the evidence page's CRISPR screen table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/crispr_screen.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_crispr_screen_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceCrisprScreen {
@@ -38,16 +37,16 @@ pub struct EvidenceCrisprScreen {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Reported disease: the disease label from the original source.
     disease_from_source: String,
     /// Identifier the source's disease label was mapped to.
     disease_from_source_mapped_id: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
-    /// Approved symbol of the target. Empty if the target isn't found.
-    target_approved_symbol: String,
+    /// Approved symbol of the target. Null if the target isn't found.
+    target_approved_symbol: Option<String>,
     /// Target label from the original source.
     target_from_source_id: String,
     /// Identifier of the data source.
@@ -78,7 +77,8 @@ pub struct EvidenceCrisprScreen {
 
 impl Table for EvidenceCrisprScreen {
     type Col = EvidenceCrisprScreenCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/crispr_screen.sql");
+    const NAME: &'static str = "evidence_crispr_screen_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

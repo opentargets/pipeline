@@ -26,8 +26,7 @@ use crate::{
 
 /// An Orphanet evidence, as shown in the evidence page's Orphanet table.
 ///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/orphanet.sql`. Update both together.
+/// A page selects these fields' columns from `evidence_orphanet_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceOrphanet {
@@ -37,16 +36,16 @@ pub struct EvidenceOrphanet {
     score: f64,
     /// Identifier of the disease for which the target is associated in this evidence.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Disease/phenotype label from Orphanet.
     disease_from_source: String,
     /// Identifier of the target for which the disease is associated in this evidence.
     target_id: String,
-    /// Approved symbol of the target. Empty if the target isn't found.
-    target_approved_symbol: String,
-    /// Approved name of the target, the reported protein. Empty if the target isn't found.
-    target_approved_name: String,
+    /// Approved symbol of the target. Null if the target isn't found.
+    target_approved_symbol: Option<String>,
+    /// Approved name of the target, the reported protein. Null if the target isn't found.
+    target_approved_name: Option<String>,
     /// Sequence Ontology identifier of the variant functional consequence.
     variant_functional_consequence_id: Option<String>,
     /// Label of the variant functional consequence.
@@ -65,7 +64,8 @@ pub struct EvidenceOrphanet {
 
 impl Table for EvidenceOrphanet {
     type Col = EvidenceOrphanetCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/orphanet.sql");
+    const NAME: &'static str = "evidence_orphanet_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

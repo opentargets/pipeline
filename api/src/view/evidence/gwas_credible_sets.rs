@@ -38,8 +38,8 @@ pub struct EvidenceGwasCredibleSets {
     score: f64,
     /// Identifier of the disease the study's trait is mapped to.
     disease_id: String,
-    /// Name of the disease. Empty if the disease isn't found.
-    disease_name: String,
+    /// Name of the disease. Null if the disease isn't found.
+    disease_name: Option<String>,
     /// Identifier of the target prioritised by L2G.
     target_id: String,
     /// Identifier of the credible set supporting this evidence.
