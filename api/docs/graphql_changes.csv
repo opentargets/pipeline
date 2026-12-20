@@ -225,3 +225,23 @@ ppp,Field Variant.evidences was removed.,"Query evidenceViews { eva, evaSomatic,
 ppp,Field VariantAnnotation.effectType changed type from String to PgxEffectType!.,None at runtime: values are the same strings; typed clients see an enum instead of String; it is never null,#540
 ppp,Field VariantTranscriptConsequence.lofteePrediction changed type from String to LofteePrediction.,None at runtime: values are the same strings; typed clients see an enum instead of String,#539
 ppp,GeneticVariation was removed.,None: only the removed evidences reached it; evidenceViews has its own types,#537
+platform,Field EvidenceGwasCredibleSets.confidence changed type from Int! to Int.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field EvidenceGwasCredibleSets.fineMappingMethod changed type from FineMappingMethod! to FineMappingMethod.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field EvidenceGwasCredibleSets.leadAlternateAllele changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field EvidenceGwasCredibleSets.leadChromosome changed type from Chromosome! to Chromosome.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field EvidenceGwasCredibleSets.leadPosition changed type from Int! to Int.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field EvidenceGwasCredibleSets.leadReferenceAllele changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field EvidenceGwasCredibleSets.leadVariantId changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field EvidenceGwasCredibleSets.projectId changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field EvidenceGwasCredibleSets.studyId changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field EvidenceGwasCredibleSets.traitFromSource changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.confidence changed type from Int! to Int.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.fineMappingMethod changed type from FineMappingMethod! to FineMappingMethod.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.leadAlternateAllele changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.leadChromosome changed type from Chromosome! to Chromosome.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.leadPosition changed type from Int! to Int.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.leadReferenceAllele changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.leadVariantId changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.projectId changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.studyId changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+ppp,Field EvidenceGwasCredibleSets.traitFromSource changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559

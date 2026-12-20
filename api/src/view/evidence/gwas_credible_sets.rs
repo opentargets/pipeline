@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use async_graphql::{
-    Context, Enum, Error, Result, SimpleObject,
+    ComplexObject, Context, Enum, Error, Result, SimpleObject,
     dataloader::{DataLoader, Loader},
 };
 use clickhouse::Row;
@@ -26,11 +26,11 @@ use crate::{
 // ---- model ----
 
 /// A GWAS credible sets evidence, as shown in the evidence page's GWAS associations table.
-///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/gwas_credible_sets.sql`. Update both together.
+// A page selects these fields' columns from `evidence_gwas_credible_sets_view`, in this order. The
+// credible set's and its study's fields are null when the credible set or study isn't found.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
+#[graphql(complex)]
 pub struct EvidenceGwasCredibleSets {
     /// Identifier of the disease/target evidence.
     id: String,
@@ -43,47 +43,71 @@ pub struct EvidenceGwasCredibleSets {
     /// Identifier of the target prioritised by L2G.
     target_id: String,
     /// Identifier of the credible set supporting this evidence.
-    credible_set_id: String,
+    #[graphql(name = "credibleSetId")]
+    study_locus_id: String,
     /// Identifier of the credible set's lead variant.
-    lead_variant_id: String,
+    lead_variant_id: Option<String>,
     /// Chromosome of the lead variant.
-    lead_chromosome: Chromosome,
+    lead_chromosome: Option<Chromosome>,
     /// Position of the lead variant (`GRCh38`).
-    lead_position: u32,
-    /// Reference allele of the lead variant.
-    lead_reference_allele: String,
-    /// Alternate allele of the lead variant.
-    lead_alternate_allele: String,
+    lead_position: Option<u32>,
     /// Mantissa of the lead variant's p-value.
-    p_value_mantissa: Option<f32>,
+    #[graphql(name = "pValueMantissa")]
+    lead_p_value_mantissa: Option<f32>,
     /// Exponent of the lead variant's p-value.
-    p_value_exponent: Option<i32>,
+    #[graphql(name = "pValueExponent")]
+    lead_p_value_exponent: Option<i32>,
     /// Effect size of the lead variant.
-    beta: Option<f64>,
+    #[graphql(name = "beta")]
+    lead_beta: Option<f64>,
     /// Fine-mapping method used to derive the credible set.
-    fine_mapping_method: FineMappingMethod,
+    fine_mapping_method: Option<FineMappingMethod>,
     /// Confidence level of the credible set, from 1 (PICS on a reported top hit) to 4 (`SuSiE`
     /// with in-sample LD); 0 means unknown.
-    confidence: u8,
+    #[graphql(name = "confidence")]
+    credible_set_confidence: Option<u8>,
     /// Identifier of the GWAS study.
-    study_id: String,
-    /// Trait, derived from source, analysed in the study.
-    trait_from_source: String,
+    study_id: Option<String>,
     /// Identifier of the project the study comes from.
-    project_id: String,
+    #[graphql(name = "projectId")]
+    study_project_id: Option<String>,
+    /// Trait, derived from source, analysed in the study.
+    #[graphql(name = "traitFromSource")]
+    study_trait_from_source: Option<String>,
     /// First author of the publication that references the study.
-    publication_first_author: Option<String>,
+    #[graphql(name = "publicationFirstAuthor")]
+    study_publication_first_author: Option<String>,
     /// Date of the publication that references the study.
-    publication_date: Option<String>,
+    #[graphql(name = "publicationDate")]
+    study_publication_date: Option<String>,
     /// PubMed identifier of the publication that references the study [bioregistry:pubmed].
-    pubmed_id: Option<String>,
+    #[graphql(name = "pubmedId")]
+    study_pubmed_id: Option<String>,
     /// Number of samples tested in the study.
-    n_samples: Option<u32>,
+    #[graphql(name = "nSamples")]
+    study_n_samples: Option<u32>,
+}
+
+#[ComplexObject]
+impl EvidenceGwasCredibleSets {
+    /// Reference allele of the lead variant.
+    async fn lead_reference_allele(&self) -> Option<&str> { self.lead_allele(2) }
+
+    /// Alternate allele of the lead variant.
+    async fn lead_alternate_allele(&self) -> Option<&str> { self.lead_allele(3) }
+}
+
+impl EvidenceGwasCredibleSets {
+    // Variant ids are `chromosome_position_reference_alternate`.
+    fn lead_allele(&self, part: usize) -> Option<&str> {
+        self.lead_variant_id.as_deref()?.split('_').nth(part)
+    }
 }
 
 impl Table for EvidenceGwasCredibleSets {
     type Col = EvidenceGwasCredibleSetsCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/gwas_credible_sets.sql");
+    const NAME: &'static str = "evidence_gwas_credible_sets_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 
@@ -93,22 +117,23 @@ columns!(EvidenceGwasCredibleSetsCol {
     TargetId => "targetId" : Str,
     Score                  => "score"                  : F64,
     DiseaseName            => "diseaseName"            : Str,
-    CredibleSetId          => "credibleSetId"          : Str,
+    CredibleSetId          => "studyLocusId"          : Str,
     LeadVariantId          => "leadVariantId"          : Str,
     // Enum8 in ClickHouse, ordered by its numeric value.
     LeadChromosome         => "leadChromosome"         : I64,
     LeadPosition           => "leadPosition"           : I64,
-    PValueMantissa         => "pValueMantissa"         : F64,
-    PValueExponent         => "pValueExponent"         : I64,
-    Beta                   => "beta"                   : F64,
-    FineMappingMethod      => "fineMappingMethod"      : Str,
+    PValueMantissa         => "leadPValueMantissa"         : F64,
+    PValueExponent         => "leadPValueExponent"         : I64,
+    Beta                   => "leadBeta"                   : F64,
+    // Nullable Enum8: searched by name; `ifNull` on the enum itself fails for a null.
+    FineMappingMethod      => "toString(fineMappingMethod)" : Str,
     // Level from 0 (unknown) to 4 (best).
-    Confidence             => "confidence"             : I64,
+    Confidence             => "credibleSetConfidence"             : I64,
     StudyId                => "studyId"                : Str,
-    TraitFromSource        => "traitFromSource"        : Str,
-    PublicationFirstAuthor => "publicationFirstAuthor" : Str,
-    PublicationDate        => "publicationDate"        : Str,
-    NSamples               => "nSamples"               : U64,
+    TraitFromSource        => "studyTraitFromSource"        : Str,
+    PublicationFirstAuthor => "studyPublicationFirstAuthor" : Str,
+    PublicationDate        => "studyPublicationDate"        : Str,
+    NSamples               => "studyNSamples"               : U64,
 });
 
 // ---- query params ----

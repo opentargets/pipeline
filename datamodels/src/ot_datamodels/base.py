@@ -104,12 +104,15 @@ class Label(NamedTuple):
 
     A view's `labels` are keyed by the label's path (`spec.walk` form): a top-level column (`drugName`), or a field
     of a struct on the key's path (`mutatedSamples[]/functionalConsequenceLabel` for the key
-    `mutatedSamples[]/functionalConsequenceId`), which then sits beside the key, one label per key value.
+    `mutatedSamples[]/functionalConsequenceId`), which then sits beside the key, one label per key value. The key
+    may be an earlier label (`studyId`, from a credible set, keying the study's fields), so lookups chain.
+    `low_cardinality` serves a string label LowCardinality; set it false for a non-string or a many-valued label.
     """
 
     output: type[DatasetModel]
     field: str
     key: str
+    low_cardinality: bool = True
 
 
 @dataclass(frozen=True)

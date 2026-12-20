@@ -46,7 +46,7 @@ def _labels() -> dict[str, tuple[str, pl.DataFrame]]:
     outputs = _label_outputs()
     return {
         column: (key, outputs[output.dataset_name].select(pl.col(pk).alias(key), pl.col(field).alias(column)))
-        for column, (output, field, key) in StudyView.labels.items()
+        for column, (output, field, key, _) in StudyView.labels.items()
         for (pk,) in [dataset_spec(output).primary_key]
     }
 

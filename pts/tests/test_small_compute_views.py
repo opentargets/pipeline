@@ -162,7 +162,7 @@ def test_mechanisms_fan_out_sorted_with_types_in_vocabulary_order():
 
     view = drug_mechanism_of_action_by_drug_frame(mechanisms)
 
-    assert view.columns == ['chemblId', 'rows', 'uniqueTargetTypes', 'uniqueActionTypes']
+    assert view.columns == ['chemblId', 'rows', 'uniqueTargetTypes', 'uniqueActionTypes', 'uniqueTargetIds']
     one = view.row(0, named=True)
     assert one['chemblId'] == 'CHEMBL1'
     assert [(r['mechanismOfAction'], r['actionType']) for r in one['rows']] == [
@@ -172,6 +172,8 @@ def test_mechanisms_fan_out_sorted_with_types_in_vocabulary_order():
     ]
     assert one['uniqueTargetTypes'] == ['admet', 'single protein', 'unknown']
     assert one['uniqueActionTypes'] == ['AGONIST', 'INHIBITOR', 'OTHER']
+    targets = [t for r in one['rows'] for t in r['targets']]
+    assert one['uniqueTargetIds'] == list(dict.fromkeys(targets))
     assert view['chemblId'].to_list() == ['CHEMBL1', 'CHEMBL2']
     assert list(one['rows'][0]) == MECHANISM_FIELDS
     assert list(one['rows'][0]['references'][0]) == ['source', 'ids', 'urls']

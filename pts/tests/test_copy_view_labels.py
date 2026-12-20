@@ -6,6 +6,7 @@ from typing import Any
 import polars as pl
 import pytest
 import yaml
+from ot_datamodels.base import DatasetModel
 from ot_datamodels.discovery import VIEWS_PACKAGE, discover_models
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.evidence_eva import EvidenceEva
@@ -16,7 +17,7 @@ from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS
 
 from pts.schemas.dataset.conform import conform
 from pts.tasks.transform import Transform
-from pts.transformers.copy_view import copy_view, validate
+from pts.transformers.copy_view import copy_view, join_labels, validate
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
 CONFIG = Path(__file__).parents[1] / 'config.yaml'
@@ -131,6 +132,12 @@ def _tasks() -> list[dict[str, Any]]:
     return [{'step': step, **task} for step, tasks in steps.items() for task in tasks or []]
 
 
+def _path(model: type[DatasetModel]) -> str:
+    """Where pts writes `model`: a view under `view/`, an output under `output/`."""
+    root = 'view' if model.dataset_name in discover_models([VIEWS_PACKAGE]) else 'output'
+    return f'{root}/{model.dataset_name}'
+
+
 def test_every_labelled_view_is_written_from_its_output_and_its_label_outputs() -> None:
     labelled = {name: model for name, model in discover_models([VIEWS_PACKAGE]).items() if model.labels}
     tasks = {t['destination'].removeprefix('view/'): t for t in _tasks() if t.get('transformer') == 'copy_view'}
@@ -149,8 +156,33 @@ def test_every_labelled_view_is_written_from_its_output_and_its_label_outputs() 
         output = task['source']['output']
         assert task['source'] == {
             'output': output,
-            **{label.output.dataset_name: f'output/{label.output.dataset_name}' for label in model.labels.values()},
+            **{label.output.dataset_name: _path(label.output) for label in model.labels.values()},
         }, task['name']
         producers = [t['name'] for t in _tasks() if t['step'] == task['step'] and output in _destinations(t)]
-        assert producers == task['requires'], task['name']
+        assert producers == task.get('requires', []), task['name']
     assert Transform.load_output_validation('copy_view').hook is validate
+
+
+def test_a_label_keyed_on_an_earlier_label_chains_the_lookups() -> None:
+    """A credible set's study, then the study's trait; null down the chain from an unknown id."""
+    frame = pl.LazyFrame({'id': ['a', 'b', 'c'], 'studyLocusId': ['cs1', 'cs2', 'cs9']})
+    sets = pl.LazyFrame({'studyLocusId': ['cs1', 'cs2'], 'studyId': ['s1', 's9']})
+    studies = pl.LazyFrame({'studyId': ['s1'], 'traitFromSource': ['height']})
+    labels = {'studyId': ('studyLocusId', sets), 'traitFromSource': ('studyId', studies)}
+
+    view = join_labels(frame, labels).collect()
+
+    assert view.rows() == [('a', 'cs1', 's1', 'height'), ('b', 'cs2', 's9', None), ('c', 'cs9', None, None)]
+
+
+def test_a_label_keyed_inside_an_earlier_list_label_gives_one_per_element() -> None:
+    """A drug's mechanism targets, then each target's symbol."""
+    frame = pl.LazyFrame({'id': ['a', 'b'], 'drugId': ['d1', 'd9']})
+    targets = pl.LazyFrame({'drugId': ['d1'], 'drugTargetIds': [['t1', 't9']]})
+    symbols = pl.LazyFrame({'drugTargetIds[]': ['t1'], 'drugTargetSymbols': ['T1']})
+    labels = {'drugTargetIds': ('drugId', targets), 'drugTargetSymbols': ('drugTargetIds[]', symbols)}
+
+    view = join_labels(frame, labels).collect()
+
+    assert view['drugTargetIds'].to_list() == [['t1', 't9'], None]
+    assert view['drugTargetSymbols'].to_list() == [['T1', None], []]

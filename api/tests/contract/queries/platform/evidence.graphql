@@ -15,12 +15,12 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           drugId
           drugName
           drugTargetIds
-          drugTargetSymbols
           directionOnTarget
           directionOnTrait
           clinicalStage
           clinicalReportId
           studyStartDate
+          drugTargetSymbols
         }
       }
       clinicalPrecedence_sort: clinicalPrecedence(sort: [{key: SCORE, direction: ASCENDING}, {key: CLINICAL_STAGE, direction: ASCENDING}, {key: STUDY_START_DATE, direction: ASCENDING}]) {
@@ -35,12 +35,12 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           drugId
           drugName
           drugTargetIds
-          drugTargetSymbols
           directionOnTarget
           directionOnTrait
           clinicalStage
           clinicalReportId
           studyStartDate
+          drugTargetSymbols
         }
       }
       clinicalPrecedence_search: clinicalPrecedence(search: {text: "a", fields: [DISEASE_NAME, TARGET_APPROVED_SYMBOL, DRUG_TARGET_SYMBOLS, DRUG_NAME, DIRECTION_ON_TARGET, DIRECTION_ON_TRAIT, CLINICAL_STAGE, CLINICAL_REPORT_ID, STUDY_START_DATE]}) {
@@ -55,12 +55,12 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           drugId
           drugName
           drugTargetIds
-          drugTargetSymbols
           directionOnTarget
           directionOnTrait
           clinicalStage
           clinicalReportId
           studyStartDate
+          drugTargetSymbols
         }
       }
       gwasCredibleSets {
@@ -75,20 +75,20 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           leadVariantId
           leadChromosome
           leadPosition
-          leadReferenceAllele
-          leadAlternateAllele
           pValueMantissa
           pValueExponent
           beta
           fineMappingMethod
           confidence
           studyId
-          traitFromSource
           projectId
+          traitFromSource
           publicationFirstAuthor
           publicationDate
           pubmedId
           nSamples
+          leadReferenceAllele
+          leadAlternateAllele
         }
       }
       gwasCredibleSets_sort: gwasCredibleSets(sort: [{key: SCORE, direction: ASCENDING}, {key: LEAD_VARIANT, direction: ASCENDING}, {key: SAMPLE_SIZE, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}, {key: BETA, direction: ASCENDING}, {key: CONFIDENCE, direction: ASCENDING}]) {
@@ -103,20 +103,20 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           leadVariantId
           leadChromosome
           leadPosition
-          leadReferenceAllele
-          leadAlternateAllele
           pValueMantissa
           pValueExponent
           beta
           fineMappingMethod
           confidence
           studyId
-          traitFromSource
           projectId
+          traitFromSource
           publicationFirstAuthor
           publicationDate
           pubmedId
           nSamples
+          leadReferenceAllele
+          leadAlternateAllele
         }
       }
       gwasCredibleSets_search: gwasCredibleSets(search: {text: "a", fields: [LEAD_VARIANT_ID, TRAIT_FROM_SOURCE, DISEASE_NAME, STUDY_ID, FINE_MAPPING_METHOD, PUBLICATION_FIRST_AUTHOR, PUBLICATION_DATE]}) {
@@ -131,20 +131,20 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           leadVariantId
           leadChromosome
           leadPosition
-          leadReferenceAllele
-          leadAlternateAllele
           pValueMantissa
           pValueExponent
           beta
           fineMappingMethod
           confidence
           studyId
-          traitFromSource
           projectId
+          traitFromSource
           publicationFirstAuthor
           publicationDate
           pubmedId
           nSamples
+          leadReferenceAllele
+          leadAlternateAllele
         }
       }
       geneBurden {
@@ -1129,12 +1129,12 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           drugId
           drugName
           drugTargetIds
-          drugTargetSymbols
           directionOnTarget
           directionOnTrait
           clinicalStage
           clinicalReportId
           studyStartDate
+          drugTargetSymbols
         }
       }
       clinicalPrecedence_sort: clinicalPrecedence(sort: [{key: SCORE, direction: ASCENDING}, {key: CLINICAL_STAGE, direction: ASCENDING}, {key: STUDY_START_DATE, direction: ASCENDING}]) {
@@ -1149,12 +1149,12 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           drugId
           drugName
           drugTargetIds
-          drugTargetSymbols
           directionOnTarget
           directionOnTrait
           clinicalStage
           clinicalReportId
           studyStartDate
+          drugTargetSymbols
         }
       }
       clinicalPrecedence_search: clinicalPrecedence(search: {text: "a", fields: [DISEASE_NAME, TARGET_APPROVED_SYMBOL, DRUG_TARGET_SYMBOLS, DRUG_NAME, DIRECTION_ON_TARGET, DIRECTION_ON_TRAIT, CLINICAL_STAGE, CLINICAL_REPORT_ID, STUDY_START_DATE]}) {
@@ -1169,12 +1169,12 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           drugId
           drugName
           drugTargetIds
-          drugTargetSymbols
           directionOnTarget
           directionOnTrait
           clinicalStage
           clinicalReportId
           studyStartDate
+          drugTargetSymbols
         }
       }
       gwasCredibleSets {
@@ -1189,20 +1189,20 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           leadVariantId
           leadChromosome
           leadPosition
-          leadReferenceAllele
-          leadAlternateAllele
           pValueMantissa
           pValueExponent
           beta
           fineMappingMethod
           confidence
           studyId
-          traitFromSource
           projectId
+          traitFromSource
           publicationFirstAuthor
           publicationDate
           pubmedId
           nSamples
+          leadReferenceAllele
+          leadAlternateAllele
         }
       }
       gwasCredibleSets_sort: gwasCredibleSets(sort: [{key: SCORE, direction: ASCENDING}, {key: LEAD_VARIANT, direction: ASCENDING}, {key: SAMPLE_SIZE, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}, {key: BETA, direction: ASCENDING}, {key: CONFIDENCE, direction: ASCENDING}]) {
@@ -1217,20 +1217,20 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           leadVariantId
           leadChromosome
           leadPosition
-          leadReferenceAllele
-          leadAlternateAllele
           pValueMantissa
           pValueExponent
           beta
           fineMappingMethod
           confidence
           studyId
-          traitFromSource
           projectId
+          traitFromSource
           publicationFirstAuthor
           publicationDate
           pubmedId
           nSamples
+          leadReferenceAllele
+          leadAlternateAllele
         }
       }
       gwasCredibleSets_search: gwasCredibleSets(search: {text: "a", fields: [LEAD_VARIANT_ID, TRAIT_FROM_SOURCE, DISEASE_NAME, STUDY_ID, FINE_MAPPING_METHOD, PUBLICATION_FIRST_AUTHOR, PUBLICATION_DATE]}) {
@@ -1245,20 +1245,20 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
           leadVariantId
           leadChromosome
           leadPosition
-          leadReferenceAllele
-          leadAlternateAllele
           pValueMantissa
           pValueExponent
           beta
           fineMappingMethod
           confidence
           studyId
-          traitFromSource
           projectId
+          traitFromSource
           publicationFirstAuthor
           publicationDate
           pubmedId
           nSamples
+          leadReferenceAllele
+          leadAlternateAllele
         }
       }
       geneBurden {

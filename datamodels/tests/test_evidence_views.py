@@ -10,12 +10,15 @@ from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.drug_molecule import DrugMolecule
 from ot_datamodels.outputs.go import Go
 from ot_datamodels.outputs.so import So
+from ot_datamodels.outputs.study import Study
 from ot_datamodels.outputs.target import Target
 from ot_datamodels.spec import dataset_spec, walk
 from ot_datamodels.views import evidence_views
 from ot_datamodels.views.clinical_indication_by_disease_view import ClinicalIndicationByDiseaseView
 from ot_datamodels.views.clinical_indication_by_drug_view import ClinicalIndicationByDrugView
 from ot_datamodels.views.clinical_target_by_target_view import ClinicalTargetByTargetView
+from ot_datamodels.views.credible_set_view import CredibleSetView
+from ot_datamodels.views.drug_mechanism_of_action_by_drug_view import DrugMechanismOfActionByDrugView
 from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS
 
 OUTPUTS = discover_datasets()
@@ -71,7 +74,6 @@ CONSEQUENCE_SOURCES = ('eva', 'eva_somatic', 'gene2phenotype', 'orphanet')
 CONSEQUENCE_LABELS = {'variantFunctionalConsequenceLabel': (So, 'label')}
 #: the drug response labels of cancer_biomarkers, after LABELS
 DRUG_RESPONSE_LABELS = {'drugResponseDiseaseName': (Disease, 'name'), 'drugResponseGoLabel': (Go, 'label')}
-#: the labels of values in lists, last: one list of labels per row
 #: labels inside list elements, by path
 LIST_LABELS = {
     'cancer_gene_census': {'mutatedSamples[]/functionalConsequenceLabel': (So, 'label')},
@@ -83,6 +85,39 @@ LIST_LABELS = {
 }
 
 
+#: the labels of one source, last: the drug's mechanism targets; the credible set and its study
+SOURCE_LABELS = {
+    'orphanet': {'targetApprovedName': (Target, 'approvedName')},
+    'clinical_precedence': {
+        'drugTargetIds': (DrugMechanismOfActionByDrugView, 'uniqueTargetIds'),
+        # one per target id
+        'drugTargetSymbols[]': (Target, 'approvedSymbol'),
+    },
+    'gwas_credible_sets': {
+        'leadVariantId': (CredibleSetView, 'leadVariantId'),
+        'leadChromosome': (CredibleSetView, 'chromosome'),
+        'leadPosition': (CredibleSetView, 'leadPosition'),
+        'leadPValueMantissa': (CredibleSetView, 'leadPValueMantissa'),
+        'leadPValueExponent': (CredibleSetView, 'leadPValueExponent'),
+        'leadBeta': (CredibleSetView, 'leadBeta'),
+        'fineMappingMethod': (CredibleSetView, 'fineMappingMethod'),
+        'credibleSetConfidence': (CredibleSetView, 'confidence'),
+        'studyId': (CredibleSetView, 'studyId'),
+        'studyProjectId': (Study, 'projectId'),
+        'studyTraitFromSource': (Study, 'traitFromSource'),
+        'studyPublicationFirstAuthor': (Study, 'publicationFirstAuthor'),
+        'studyPublicationDate': (Study, 'publicationDate'),
+        'studyPubmedId': (Study, 'pubmedId'),
+        'studyNSamples': (Study, 'nSamples'),
+    },
+}
+#: the source labels served as their field, not LowCardinality
+PLAIN_LABELS = {
+    'clinical_precedence': {'drugTargetIds'},
+    'gwas_credible_sets': set(SOURCE_LABELS['gwas_credible_sets']) - {'studyProjectId'},
+}
+
+
 def _labels(source: str) -> dict:
     return (
         LABELS
@@ -90,7 +125,7 @@ def _labels(source: str) -> dict:
         | (CONSEQUENCE_LABELS if source in CONSEQUENCE_SOURCES else {})
         | (DRUG_RESPONSE_LABELS if source == 'cancer_biomarkers' else {})
         | LIST_LABELS.get(source, {})
-        | ({'targetApprovedName': (Target, 'approvedName')} if source == 'orphanet' else {})
+        | SOURCE_LABELS.get(source, {})
     )
 
 
@@ -139,11 +174,12 @@ def test_a_view_is_its_output_then_the_labels(source):
     model, output = BY_NAME[f'evidence_{source}_view'], EVIDENCE[f'evidence_{source}']
     assert issubclass(model, output)
     labels = _labels(source)
-    assert _columns(model) == _columns(output) + [label for label in labels if '/' not in label]
+    assert _columns(model) == _columns(output) + [label.removesuffix('[]') for label in labels if '/' not in label]
     assert ('drugId' in output.model_fields) == (source in DRUG_SOURCES)
     assert ('variantFunctionalConsequenceId' in output.model_fields) == (source in CONSEQUENCE_SOURCES)
     nodes, source_nodes = _nodes(model), _nodes(output)
-    added = {path for path in nodes if any(path == label or path.startswith(label + '[]') for label in labels)}
+    bases = [label.removesuffix('[]') for label in labels]
+    added = {path for path in nodes if any(path == base or path.startswith(base + '[]') for base in bases)}
     assert set(nodes) == set(source_nodes) | added
     for path, node in source_nodes.items():
         if not any(_holds(path, label) for label in labels):
@@ -159,7 +195,8 @@ def test_a_view_is_sorted_by_disease_target_and_score_with_low_cardinality_ids_a
     serving = BY_NAME[f'evidence_{source}_view'].clickhouse
     assert serving is not None
     assert (serving.engine, serving.order_by) == ('mergetree', ('diseaseId', 'targetId', 'score'))
-    assert serving.low_cardinality == {'diseaseId', 'targetId', *_labels(source)}
+    plain = PLAIN_LABELS.get(source, set())
+    assert serving.low_cardinality == {'diseaseId', 'targetId', *(c for c in _labels(source) if c not in plain)}
     output = EVIDENCE[f'evidence_{source}']
     assert all(not _nodes(output)[key].nullable for key in serving.order_by)
 

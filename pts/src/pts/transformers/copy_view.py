@@ -67,7 +67,8 @@ def _sources(model: type[DatasetModel], source: str | dict[str, str]) -> dict[st
 def label_frames(model: type[DatasetModel], sources: dict[str, str]) -> dict[str, tuple[str, pl.LazyFrame]]:
     """Per label of `model`, by path: its key and the frame of `key`, `<path>` read from the label's output."""
     frames = {}
-    for column, (output, field, key) in model.labels.items():
+    for column, label in model.labels.items():
+        output, field, key = label.output, label.field, label.key
         (primary_key,) = dataset_spec(output).primary_key
         labels = scan_dataset(sources[output.dataset_name])
         frames[column] = (key, labels.select(pl.col(primary_key).alias(key), pl.col(field).alias(column)))

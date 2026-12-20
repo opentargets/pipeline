@@ -536,7 +536,8 @@ SMALL_COMPUTE_SERVED = {
         'references Array(Tuple(source String, ids Array(String), urls Array(String))), targetName String, '
         f'targets Array(String), curation {_enum8(MechanismCuration)}, '
         'targetSymbols Array(LowCardinality(Nullable(String))))), '
-        f'uniqueTargetTypes Array({_enum8(ChemblTargetType)}), uniqueActionTypes Array({_enum8(ChemblActionType)})'
+        f'uniqueTargetTypes Array({_enum8(ChemblTargetType)}), uniqueActionTypes Array({_enum8(ChemblActionType)}), '
+        'uniqueTargetIds Array(String)'
     ),
     PharmacovigilanceByDrugView: (
         'chembl_id String, adverse_events Array(Tuple(name String, count UInt32, logLR Float64, critval Float64, '
