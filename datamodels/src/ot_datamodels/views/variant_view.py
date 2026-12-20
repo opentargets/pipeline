@@ -1,7 +1,7 @@
 """Variant view: the `variant_view` view (pts `variant_view`).
 
 Every variant row with the ids of the credible sets it is in and of the pharmacogenomics records naming it, then the
-labels of its most severe consequence and of each transcript consequence, and each transcript consequence's target
+label of its most severe consequence; each transcript consequence holds its consequence labels and its target's
 symbol.
 """
 
@@ -11,7 +11,7 @@ from typing import Annotated, ClassVar
 from pydantic import Field
 
 from ot_datamodels import Label
-from ot_datamodels.derive import label_annotation
+from ot_datamodels.derive import label_annotation, labelled, labelled_example
 from ot_datamodels.outputs.patterns import MD5_HEX
 from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.target import Target
@@ -20,12 +20,15 @@ from ot_datamodels.serving import Serving
 
 LABELS: Mapping[str, Label] = {
     'mostSevereConsequenceLabel': Label(So, 'label', 'mostSevereConsequenceId'),
-    'transcriptConsequenceLabels': Label(So, 'label', 'transcriptConsequences[]/variantFunctionalConsequenceIds[]'),
-    'transcriptConsequenceTargetSymbols': Label(Target, 'approvedSymbol', 'transcriptConsequences[]/targetId'),
+    'transcriptConsequences[]/variantFunctionalConsequenceLabels': Label(
+        So, 'label', 'transcriptConsequences[]/variantFunctionalConsequenceIds[]'
+    ),
+    'transcriptConsequences[]/targetApprovedSymbol': Label(
+        Target, 'approvedSymbol', 'transcriptConsequences[]/targetId'
+    ),
 }
-MostSevereConsequenceLabel = label_annotation(LABELS['mostSevereConsequenceLabel'])
-TranscriptConsequenceLabels = label_annotation(LABELS['transcriptConsequenceLabels'])
-TranscriptConsequenceTargetSymbols = label_annotation(LABELS['transcriptConsequenceTargetSymbols'])
+MostSevereConsequenceLabel = label_annotation(LABELS['mostSevereConsequenceLabel'], 'mostSevereConsequenceLabel')
+TranscriptConsequences = labelled(Variant, 'transcriptConsequences', LABELS)
 
 # list elements, so not `from_output`; tests/test_views.py checks them against credible_set.id and
 # pharmacogenomics.pharmacogenomicsId
@@ -44,28 +47,18 @@ class VariantView(Variant):
     clickhouse: ClassVar[Serving | None] = Serving(
         engine='rocksdb', low_cardinality=frozenset({
             'mostSevereConsequenceLabel',
-            'transcriptConsequenceLabels[][]',
-            'transcriptConsequenceTargetSymbols[]',
+            'transcriptConsequences[]/variantFunctionalConsequenceLabels[]',
+            'transcriptConsequences[]/targetApprovedSymbol',
         })
     )
-    example: ClassVar[dict] = Variant.example | {
-        'credibleSetIds': ['0002c80bb07a1c4ab11e5b6d2c9e0d6c'],
-        'pharmacogenomicsIds': [1],
-        'mostSevereConsequenceLabel': So.example['label'],
-        'transcriptConsequenceLabels': [
-            [So.example['label']] * len(c['variantFunctionalConsequenceIds'])
-            for c in Variant.example['transcriptConsequences']
-        ],
-        'transcriptConsequenceTargetSymbols': [
-            Target.example['approvedSymbol'] for _ in Variant.example['transcriptConsequences']
-        ],
-    }
+    example: ClassVar[dict] = labelled_example(
+        Variant.example | {'credibleSetIds': ['0002c80bb07a1c4ab11e5b6d2c9e0d6c'], 'pharmacogenomicsIds': [1]}, LABELS
+    )
     labels: ClassVar[Mapping[str, Label]] = LABELS
 
     credibleSetIds: list[_CredibleSetId] = Field(description='Credible sets the variant is in, sorted')
     pharmacogenomicsIds: list[_PharmacogenomicsId] = Field(
         description='pharmacogenomicsId of the pharmacogenomics records naming the variant, ascending'
     )
+    transcriptConsequences: TranscriptConsequences
     mostSevereConsequenceLabel: MostSevereConsequenceLabel
-    transcriptConsequenceLabels: TranscriptConsequenceLabels
-    transcriptConsequenceTargetSymbols: TranscriptConsequenceTargetSymbols

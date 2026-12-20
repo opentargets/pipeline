@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use async_graphql::{
-    Context, Enum, Error, Result, SimpleObject,
+    ComplexObject, Context, Enum, Error, Result, SimpleObject,
     dataloader::{DataLoader, Loader},
 };
 use clickhouse::Row;
@@ -32,13 +32,14 @@ use crate::{
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(name = "EvidenceCancerBiomarkersGeneticVariation")]
+// Fields in the order of the view's `biomarkers.geneticVariation` elements.
 pub struct GeneticVariation {
+    /// Sequence Ontology identifier of the functional consequence.
+    functional_consequence_id: Option<String>,
     /// Variant identifier.
     id: Option<String>,
     /// Name of the variant biomarker, e.g. `NF1:D1644A`.
     name: String,
-    /// Sequence Ontology identifier of the functional consequence.
-    functional_consequence_id: Option<String>,
     /// Sequence Ontology label of the functional consequence, e.g. `somatic_variant`.
     functional_consequence_label: Option<String>,
 }
@@ -47,21 +48,29 @@ pub struct GeneticVariation {
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(name = "EvidenceCancerBiomarkersGeneExpression")]
+// Fields in the order of the view's `biomarkers.geneExpression` elements.
 pub struct GeneExpression {
-    /// Raw gene expression annotation from the source, e.g. `ESR1:over`.
-    name: String,
     /// Gene Ontology identifier of the expression process.
     id: String,
+    /// Raw gene expression annotation from the source, e.g. `ESR1:over`.
+    name: String,
     /// Gene Ontology label of the expression process.
     label: Option<String>,
 }
 
+// The view's `biomarkers`, in its field order.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Biomarkers {
+    gene_expression: Vec<GeneExpression>,
+    genetic_variation: Vec<GeneticVariation>,
+}
+
 /// A cancer biomarkers evidence, as shown in the evidence page's cancer biomarkers table.
-///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/cancer_biomarkers.sql`. Update both together.
+// A page selects these fields' columns from `evidence_cancer_biomarkers_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
+#[graphql(complex)]
 pub struct EvidenceCancerBiomarkers {
     /// Identifier of the disease/target evidence.
     id: String,
@@ -79,10 +88,8 @@ pub struct EvidenceCancerBiomarkers {
     target_approved_symbol: Option<String>,
     /// Name of the biomarker, e.g. `BRCA1 oncogenic mutation`.
     biomarker_name: String,
-    /// Genetic variation biomarkers.
-    biomarker_genetic_variations: Vec<GeneticVariation>,
-    /// Gene expression biomarkers.
-    biomarker_gene_expressions: Vec<GeneExpression>,
+    #[graphql(skip)]
+    biomarkers: Biomarkers,
     /// Identifier of the drug. Null if the source's drug isn't mapped.
     drug_id: Option<String>,
     /// Name of the drug. Null if the drug isn't found.
@@ -90,9 +97,12 @@ pub struct EvidenceCancerBiomarkers {
     /// Reported drug: the drug label from the original source.
     drug_from_source: String,
     /// Identifier of the drug response term (a disease or Gene Ontology term).
-    drug_response_id: String,
-    /// Name of the drug response, e.g. `drug resistance`. Null if the term isn't found.
-    drug_response_name: Option<String>,
+    #[graphql(name = "drugResponseId")]
+    drug_response: String,
+    #[graphql(skip)]
+    drug_response_disease_name: Option<String>,
+    #[graphql(skip)]
+    drug_response_go_label: Option<String>,
     /// Source: the level of evidence, e.g. `FDA guidelines` or `Early trials`.
     confidence: String,
     /// List of PubMed or preprint reference identifiers.
@@ -101,9 +111,31 @@ pub struct EvidenceCancerBiomarkers {
     urls: Vec<LabelledUri>,
 }
 
+#[ComplexObject]
+impl EvidenceCancerBiomarkers {
+    /// Genetic variation biomarkers.
+    async fn biomarker_genetic_variations(&self) -> &Vec<GeneticVariation> {
+        &self.biomarkers.genetic_variation
+    }
+
+    /// Gene expression biomarkers.
+    async fn biomarker_gene_expressions(&self) -> &Vec<GeneExpression> {
+        &self.biomarkers.gene_expression
+    }
+
+    /// Name of the drug response, e.g. `drug resistance`. Null if the term isn't found.
+    async fn drug_response_name(&self) -> Option<&String> {
+        // A drug response is a disease term (e.g. drug resistance) or a GO term.
+        self.drug_response_disease_name
+            .as_ref()
+            .or(self.drug_response_go_label.as_ref())
+    }
+}
+
 impl Table for EvidenceCancerBiomarkers {
     type Col = EvidenceCancerBiomarkersCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/cancer_biomarkers.sql");
+    const NAME: &'static str = "evidence_cancer_biomarkers_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 
@@ -116,7 +148,7 @@ columns!(EvidenceCancerBiomarkersCol {
     BiomarkerName    => "biomarkerName"    : Str,
     DrugName         => "drugName"         : Str,
     DrugFromSource   => "drugFromSource"   : Str,
-    DrugResponseName => "drugResponseName" : Str,
+    DrugResponseName => "coalesce(drugResponseDiseaseName, drugResponseGoLabel)" : Str,
     Confidence       => "confidence"       : Str,
 });
 

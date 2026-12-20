@@ -243,6 +243,9 @@ pub struct MechanismOfActionRow {
     /// How the mechanism was curated, e.g. whether it was inferred from trial text or the
     /// literature.
     curation: Label<MechanismCuration>,
+    #[allow(dead_code, reason = "read only to keep the column order")]
+    #[graphql(skip)]
+    target_symbols: Vec<Option<String>>,
 }
 
 #[ComplexObject]

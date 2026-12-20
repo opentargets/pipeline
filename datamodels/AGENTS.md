@@ -89,11 +89,13 @@ target symbol of each row, then each of `OPTIONAL_LABELS` (drug name, consequenc
 column the output has. MergeTree on `(diseaseId, targetId, score)`, with a `by_variant` projection when the output
 has `variantId`.
 
-A view's `labels` (`base.Label`) are the columns it adds after its output's: each a field of another output
+A view's `labels` (`base.Label`) are the values it adds to its output's: each a field of another output
 looked up by its one primary key from a view value, null when that output has no row for it. pts `copy_view` joins
 them in (`variant_view` joins its own, with the same helpers), so the API sorts and searches on them with no
-lookup. A label is the last of the view's columns, nullable,
-served LowCardinality (`tests/test_labels.py`). Ontology ids keep each vocabulary's own form so a label joins
+lookup. `labels` are keyed by path. A top-level label is a column after the output's (`diseaseNames` holds one per
+`diseaseIds[]`). A label inside a column is the last field of a struct on its key's path, beside its key
+(`mutatedSamples[]/functionalConsequenceLabel`), so a row's elements carry their own labels (`derive.with_labels`).
+A label is nullable and served LowCardinality (`tests/test_labels.py`). Ontology ids keep each vocabulary's own form so a label joins
 directly: `SO_` (as the variant data and gentropy use it) and `GO:` (as GO and the target annotations use it).
 
 Every view declares how pos serves it, on the class:

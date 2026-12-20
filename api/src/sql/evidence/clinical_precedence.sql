@@ -8,20 +8,13 @@
     e.targetApprovedSymbol AS targetApprovedSymbol,
     e.drugId AS drugId,
     e.drugName AS drugName,
-    -- each distinct (target, symbol) of the drug's mechanisms; a symbol list is resized to its
-    -- targets so a short one cannot fail the query
+    -- each distinct (target, symbol) of the drug's mechanisms
     arrayMap(
       t -> t.1,
       arrayDistinct(
         arrayZip(
           arrayFlatten(arrayMap(r -> r.targets, m.rows)),
-          arrayFlatten(
-            arrayMap(
-              (r, s) -> arrayResize(s, length(r.targets)),
-              m.rows,
-              arrayResize(m.targetSymbols, length(m.rows))
-            )
-          )
+          arrayFlatten(arrayMap(r -> r.targetSymbols, m.rows))
         )
       )
     ) AS drugTargetIds,
@@ -30,13 +23,7 @@
       arrayDistinct(
         arrayZip(
           arrayFlatten(arrayMap(r -> r.targets, m.rows)),
-          arrayFlatten(
-            arrayMap(
-              (r, s) -> arrayResize(s, length(r.targets)),
-              m.rows,
-              arrayResize(m.targetSymbols, length(m.rows))
-            )
-          )
+          arrayFlatten(arrayMap(r -> r.targetSymbols, m.rows))
         )
       )
     ) AS drugTargetSymbols,

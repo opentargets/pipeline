@@ -28,23 +28,22 @@ use crate::{
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(name = "EvidenceIntogenMutatedSamples")]
+// Fields in the order of the view's `mutatedSamples` elements.
 pub struct MutationCounts {
     /// Sequence Ontology identifier of the functional consequence.
     functional_consequence_id: Option<String>,
-    /// Sequence Ontology label of the functional consequence.
-    functional_consequence_label: Option<String>,
     /// Number of cohort samples in which the target is mutated.
     number_mutated_samples: u32,
     /// Number of cohort samples tested.
     number_samples_tested: u32,
     /// Number of cohort samples with this type of mutation.
     number_samples_with_mutation_type: Option<u32>,
+    /// Sequence Ontology label of the functional consequence.
+    functional_consequence_label: Option<String>,
 }
 
 /// An intOGen evidence, as shown in the evidence page's intOGen table.
-///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/intogen.sql`. Update both together.
+// A page selects these fields' columns from `evidence_intogen_view`, in this order.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceIntogen {
@@ -78,7 +77,8 @@ pub struct EvidenceIntogen {
 
 impl Table for EvidenceIntogen {
     type Col = EvidenceIntogenCol;
-    const NAME: &'static str = include_str!("../../sql/evidence/intogen.sql");
+    const NAME: &'static str = "evidence_intogen_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

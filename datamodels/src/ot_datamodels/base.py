@@ -100,7 +100,12 @@ class DatasetModel(SchemaModel):
 
 
 class Label(NamedTuple):
-    """A view column holding `field` of the `output` row whose one primary key is the view's `key`; null for no row."""
+    """A view value holding `field` of the `output` row whose one primary key is the view's `key`; null for no row.
+
+    A view's `labels` are keyed by the label's path (`spec.walk` form): a top-level column (`drugName`), or a field
+    of a struct on the key's path (`mutatedSamples[]/functionalConsequenceLabel` for the key
+    `mutatedSamples[]/functionalConsequenceId`), which then sits beside the key, one label per key value.
+    """
 
     output: type[DatasetModel]
     field: str

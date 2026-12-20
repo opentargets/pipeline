@@ -2884,9 +2884,6 @@ enum EuropePmcSection {
 
 """
 A cancer biomarkers evidence, as shown in the evidence page's cancer biomarkers table.
-
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/cancer_biomarkers.sql`. Update both together.
 """
 type EvidenceCancerBiomarkers {
 	"""
@@ -2922,14 +2919,6 @@ type EvidenceCancerBiomarkers {
 	"""
 	biomarkerName: String!
 	"""
-	Genetic variation biomarkers.
-	"""
-	biomarkerGeneticVariations: [EvidenceCancerBiomarkersGeneticVariation!]!
-	"""
-	Gene expression biomarkers.
-	"""
-	biomarkerGeneExpressions: [EvidenceCancerBiomarkersGeneExpression!]!
-	"""
 	Identifier of the drug. Null if the source's drug isn't mapped.
 	"""
 	drugId: String
@@ -2946,10 +2935,6 @@ type EvidenceCancerBiomarkers {
 	"""
 	drugResponseId: String!
 	"""
-	Name of the drug response, e.g. `drug resistance`. Null if the term isn't found.
-	"""
-	drugResponseName: String
-	"""
 	Source: the level of evidence, e.g. `FDA guidelines` or `Early trials`.
 	"""
 	confidence: String!
@@ -2961,6 +2946,18 @@ type EvidenceCancerBiomarkers {
 	Links to external resources, e.g. conference abstracts.
 	"""
 	urls: [LabelledUri!]!
+	"""
+	Genetic variation biomarkers.
+	"""
+	biomarkerGeneticVariations: [EvidenceCancerBiomarkersGeneticVariation!]!
+	"""
+	Gene expression biomarkers.
+	"""
+	biomarkerGeneExpressions: [EvidenceCancerBiomarkersGeneExpression!]!
+	"""
+	Name of the drug response, e.g. `drug resistance`. Null if the term isn't found.
+	"""
+	drugResponseName: String
 }
 
 """
@@ -2968,13 +2965,13 @@ A gene expression biomarker.
 """
 type EvidenceCancerBiomarkersGeneExpression {
 	"""
-	Raw gene expression annotation from the source, e.g. `ESR1:over`.
-	"""
-	name: String!
-	"""
 	Gene Ontology identifier of the expression process.
 	"""
 	id: String!
+	"""
+	Raw gene expression annotation from the source, e.g. `ESR1:over`.
+	"""
+	name: String!
 	"""
 	Gene Ontology label of the expression process.
 	"""
@@ -2986,6 +2983,10 @@ A genetic variation biomarker.
 """
 type EvidenceCancerBiomarkersGeneticVariation {
 	"""
+	Sequence Ontology identifier of the functional consequence.
+	"""
+	functionalConsequenceId: String
+	"""
 	Variant identifier.
 	"""
 	id: String
@@ -2993,10 +2994,6 @@ type EvidenceCancerBiomarkersGeneticVariation {
 	Name of the variant biomarker, e.g. `NF1:D1644A`.
 	"""
 	name: String!
-	"""
-	Sequence Ontology identifier of the functional consequence.
-	"""
-	functionalConsequenceId: String
 	"""
 	Sequence Ontology label of the functional consequence, e.g. `somatic_variant`.
 	"""
@@ -3039,9 +3036,6 @@ enum EvidenceCancerBiomarkersSearchField {
 
 """
 A Cancer Gene Census evidence, as shown in the evidence page's Cancer Gene Census table.
-
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/cancer_gene_census.sql`. Update both together.
 """
 type EvidenceCancerGeneCensus {
 	"""
@@ -3073,13 +3067,13 @@ type EvidenceCancerGeneCensus {
 	"""
 	mutatedSamples: [EvidenceCancerGeneCensusMutation!]!
 	"""
-	Fraction of tested samples that are mutated, 0 to 1. 0 if the totals are unknown.
-	"""
-	mutatedSamplesRatio: Float!
-	"""
 	List of PubMed or preprint reference identifiers.
 	"""
 	literature: [String!]!
+	"""
+	Fraction of tested samples that are mutated, 0 to 1. 0 if the totals are unknown.
+	"""
+	mutatedSamplesRatio: Float!
 }
 
 """
@@ -3090,10 +3084,6 @@ type EvidenceCancerGeneCensusMutation {
 	Sequence Ontology identifier of the functional consequence.
 	"""
 	functionalConsequenceId: String!
-	"""
-	Label of the functional consequence, the mutation type.
-	"""
-	functionalConsequenceLabel: String
 	"""
 	Number of samples with a mutation in the target.
 	"""
@@ -3106,6 +3096,10 @@ type EvidenceCancerGeneCensusMutation {
 	Number of mutated samples with this mutation type.
 	"""
 	numberSamplesWithMutationType: Int!
+	"""
+	Label of the functional consequence, the mutation type.
+	"""
+	functionalConsequenceLabel: String
 }
 
 """
@@ -4798,9 +4792,6 @@ type EvidenceImpcPage {
 
 """
 An intOGen evidence, as shown in the evidence page's intOGen table.
-
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/intogen.sql`. Update both together.
 """
 type EvidenceIntogen {
 	"""
@@ -4866,10 +4857,6 @@ type EvidenceIntogenMutatedSamples {
 	"""
 	functionalConsequenceId: String
 	"""
-	Sequence Ontology label of the functional consequence.
-	"""
-	functionalConsequenceLabel: String
-	"""
 	Number of cohort samples in which the target is mutated.
 	"""
 	numberMutatedSamples: Int!
@@ -4881,6 +4868,10 @@ type EvidenceIntogenMutatedSamples {
 	Number of cohort samples with this type of mutation.
 	"""
 	numberSamplesWithMutationType: Int
+	"""
+	Sequence Ontology label of the functional consequence.
+	"""
+	functionalConsequenceLabel: String
 }
 
 """

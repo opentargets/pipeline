@@ -84,7 +84,7 @@ def test_a_missing_label_source_raises(tmp_path: Path) -> None:
 
 
 def test_a_key_inside_a_list_gives_a_label_per_element(tmp_path: Path) -> None:
-    """Intogen's mutation types: one label per mutated sample, null for an unknown term, `[]` for none."""
+    """Intogen's mutation types: a label in each mutated sample, null for an unknown term."""
     intogen = EvidenceIntogen.example
     (sample,) = intogen['mutatedSamples']
     rows = [
@@ -106,7 +106,8 @@ def test_a_key_inside_a_list_gives_a_label_per_element(tmp_path: Path) -> None:
     validate(source, destination, None, None)
 
     view = scan_dataset(destination).collect()
-    assert view['mutatedSampleConsequenceLabels'].to_list() == [[So.example['label'], None], []]
+    consequences = view['mutatedSamples'].list.eval(pl.element().struct.field('functionalConsequenceLabel'))
+    assert consequences.to_list() == [[So.example['label'], None], []]
 
 
 def test_a_rerun_replaces_the_view(tmp_path: Path) -> None:
