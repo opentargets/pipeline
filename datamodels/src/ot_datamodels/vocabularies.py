@@ -230,8 +230,6 @@ ClinicalSource = Literal[
     'TTD',
     'USAN',
     'USGPO',
-    'VidraModel',
-    'VidraParameter',
     'WHO',
 ]
 DirectionOnTarget = Literal['GoF', 'LoF']
