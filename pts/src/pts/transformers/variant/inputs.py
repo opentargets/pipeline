@@ -110,11 +110,7 @@ def chromosome_rows(sources: VariantSource, directory: Path) -> tuple[dict[str, 
     """Each chromosome's rows, sorted by position, written to `directory/<chromosome>.parquet`, and their number."""
     with timed('Collecting the variant rows'):
         rows = collect_variants(
-            sources.uniprot_variants,
-            sources.eva,
-            sources.pharmacogenomics,
-            sources.credible_set_variant,
-            sources.additional_variants,
+            sources.uniprot_variants, sources.eva, sources.pharmacogenomics, sources.credible_set_variant
         ).collect(engine='streaming')
     if rows.is_empty():
         raise ValueError('No variant rows found')

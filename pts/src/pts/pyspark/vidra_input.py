@@ -14,7 +14,9 @@ table (`GsourceLab`, see `vidra_utils.constants`):
   gene, not in a colocalising set.
 
 Every row gets the gene-disease burden test of the AstraZeneca collapsing analysis (`bO`, `bOse`),
-and its protein-function annotations from the variant index (`vidra_utils.annotation`). Diseases
+and its protein-function annotations from the variant index (`vidra_utils.annotation`). AstraZeneca
+rare variants the index does not have take the annotations the `vidra.az_exwas` step read for them
+(the portal's consequence, GPN-Star, AlphaMissense; see `az_annotations`). Diseases
 are platform EFO ids: GWAS studies through `study.diseaseIds`, ClinVar through `diseaseId`,
 AstraZeneca phenotypes through the OnToma label lookup table, with obsolete ids mapped to their
 current terms through the disease index.
@@ -28,7 +30,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
-from pyspark.sql import DataFrame, SparkSession, Window
+from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as f
 from pyspark.sql import types as t
 
@@ -457,6 +459,21 @@ def common_variants(
     )
 
 
+def _classified(terms: Column, loftee: Column) -> tuple[Column, Column]:
+    """`is_lof` and `consequence_class` of consequence `terms` (SO ids) and a LOFTEE prediction."""
+    lof = f.array(*[f.lit(x) for x in sorted(LOF_CONSEQUENCES)])
+    inframe = f.array(*[f.lit(x) for x in sorted(INFRAME_OR_SPLICE_CONSEQUENCES)])
+    is_lof = f.coalesce((loftee == LOFTEE_HIGH_CONFIDENCE) | f.arrays_overlap(terms, lof), f.lit(False))
+    consequence_class = (
+        f
+        .when(is_lof, CLASS_LOF)
+        .when(f.array_contains(terms, MISSENSE_CONSEQUENCE), CLASS_MISSENSE)
+        .when(f.arrays_overlap(terms, inframe), CLASS_INFRAME_OR_SPLICE)
+        .otherwise(CLASS_OTHER)
+    )
+    return is_lof, consequence_class
+
+
 def gene_consequences(variant: DataFrame, genes: DataFrame) -> DataFrame:
     """The consequence of each indexed variant on the canonical transcript of each protein-coding gene.
 
@@ -484,9 +501,7 @@ def gene_consequences(variant: DataFrame, genes: DataFrame) -> DataFrame:
         f.col('canonical').desc(), f.col('mane').desc(), f.col('score').desc()
     )
     terms = f.coalesce(f.col('consequences'), f.array().cast('array<string>'))
-    lof = f.array(*[f.lit(x) for x in sorted(LOF_CONSEQUENCES)])
-    inframe = f.array(*[f.lit(x) for x in sorted(INFRAME_OR_SPLICE_CONSEQUENCES)])
-    is_lof = (f.col('loftee') == LOFTEE_HIGH_CONFIDENCE) | f.arrays_overlap(terms, lof)
+    is_lof, consequence_class = _classified(terms, f.col('loftee'))
     return (
         exploded
         .withColumn('_rank', f.row_number().over(preferred))
@@ -495,13 +510,8 @@ def gene_consequences(variant: DataFrame, genes: DataFrame) -> DataFrame:
             'variant',
             'as_gene',
             terms.alias('consequences'),
-            f.coalesce(is_lof, f.lit(False)).alias('is_lof'),
-            f
-            .when(f.coalesce(is_lof, f.lit(False)), CLASS_LOF)
-            .when(f.array_contains(terms, MISSENSE_CONSEQUENCE), CLASS_MISSENSE)
-            .when(f.arrays_overlap(terms, inframe), CLASS_INFRAME_OR_SPLICE)
-            .otherwise(CLASS_OTHER)
-            .alias('consequence_class'),
+            is_lof.alias('is_lof'),
+            consequence_class.alias('consequence_class'),
         )
     )
 
@@ -663,6 +673,39 @@ def az_rare_variants(az_exwas: DataFrame, genes: DataFrame, phenotype_map: DataF
     return remap_diseases(rows, 'as_disease', obsolete)
 
 
+def az_annotations(az_exwas: DataFrame, genes: DataFrame) -> DataFrame:
+    """The annotations `vidra.az_exwas` read for each AstraZeneca variant and gene, for variants the index lacks.
+
+    Columns: `variant`, `as_gene`, `az_consequences`, `az_is_lof`, `az_consequence_class` (from the
+    portal's consequence on its transcript; null when none of its terms is known), `az_llr` (GPN-Star
+    calibrated score) and `az_alphamissense` (`1 - pathogenicity` on the portal's transcript).
+    """
+    terms = f.col('consequenceIds')
+    is_lof, consequence_class = _classified(terms, f.lit(None).cast('string'))
+    known = terms.isNotNull() & (f.size(terms) > 0)
+    return (
+        az_exwas
+        .join(
+            genes.select(f.col('approvedSymbol').alias('geneSymbol'), f.col('geneId').alias('as_gene')), on='geneSymbol'
+        )
+        .groupBy(f.col('variantId').alias('variant'), 'as_gene')
+        .agg(
+            f.first('consequenceIds', ignorenulls=True).alias('consequenceIds'),
+            f.first('gpnStarScore', ignorenulls=True).alias('az_llr'),
+            f.first('alphaMissensePathogenicity', ignorenulls=True).alias('_am'),
+        )
+        .select(
+            'variant',
+            'as_gene',
+            f.when(known, terms).alias('az_consequences'),
+            f.when(known, is_lof).alias('az_is_lof'),
+            f.when(known, consequence_class).alias('az_consequence_class'),
+            'az_llr',
+            (1.0 - f.col('_am')).alias('az_alphamissense'),
+        )
+    )
+
+
 def burden_tests(
     binary: DataFrame,
     quantitative: DataFrame,
@@ -735,29 +778,55 @@ def variant_effects(variant: DataFrame, method: str) -> DataFrame:
     )
 
 
-def annotate(rows: DataFrame, variant: DataFrame, consequences: DataFrame, settings: VidraInputSettings) -> DataFrame:
+def annotate(
+    rows: DataFrame,
+    variant: DataFrame,
+    consequences: DataFrame,
+    settings: VidraInputSettings,
+    fallback: DataFrame | None = None,
+) -> DataFrame:
     """Add the protein-function annotations of each row's variant and gene.
 
     `as_gpnstar` is the calibrated GPN-Star transform of the variant (null when it has no score),
     `as_alphamissense` is `1 - pathogenicity` for the gene (null when not a missense change the
     predictor covers), and the consequence columns come from `gene_consequences`; a variant with
     no transcript of the gene gets class `unknown`.
+
+    `fallback` (`az_annotations`) fills each of these where the variant index has nothing for the
+    variant and gene; the index wins wherever it has a value.
     """
     gpn = variant_effects(variant, 'GPN-Star').groupBy('variant').agg(f.first('score').alias('llr'))
-    transform = settings.gpn_star
-    gpn = gpn.select(
-        'variant', (1.0 - 1.0 / (1.0 + f.exp(-(transform.a + transform.b * f.col('llr'))))).alias('as_gpnstar')
-    )
     alphamissense = (
         variant_effects(variant, 'AlphaMissense')
         .groupBy('variant', f.col('targetId').alias('as_gene'))
         .agg((1.0 - f.first('score')).alias('as_alphamissense'))
     )
-    return (
+    out = (
         rows
         .join(gpn, on='variant', how='left')
         .join(alphamissense, on=['variant', 'as_gene'], how='left')
         .join(consequences, on=['variant', 'as_gene'], how='left')
+    )
+    if fallback is not None:
+        indexed = f.col('consequence_class').isNotNull()
+        out = (
+            out
+            .join(fallback, on=['variant', 'as_gene'], how='left')
+            .withColumn('llr', f.coalesce(f.col('llr'), f.col('az_llr')))
+            .withColumn('as_alphamissense', f.coalesce(f.col('as_alphamissense'), f.col('az_alphamissense')))
+            .withColumn('consequences', f.when(indexed, f.col('consequences')).otherwise(f.col('az_consequences')))
+            .withColumn('is_lof', f.when(indexed, f.col('is_lof')).otherwise(f.col('az_is_lof')))
+            .withColumn(
+                'consequence_class',
+                f.when(indexed, f.col('consequence_class')).otherwise(f.col('az_consequence_class')),
+            )
+            .drop(*[c for c in fallback.columns if c.startswith('az_')])
+        )
+    transform = settings.gpn_star
+    return (
+        out
+        .withColumn('as_gpnstar', 1.0 - 1.0 / (1.0 + f.exp(-(transform.a + transform.b * f.col('llr')))))
+        .drop('llr')
         .withColumn('consequence_class', f.coalesce(f.col('consequence_class'), f.lit('unknown')))
         .withColumn('is_lof', f.coalesce(f.col('is_lof'), f.lit(False)))
         .withColumn('consequences', f.coalesce(f.col('consequences'), f.array().cast('array<string>')))
@@ -846,9 +915,10 @@ def vidra_input(source: dict[str, str], destination: str, settings: dict[str, An
     burden = burden_tests(binary, quantitative, genes, phenotype_map, obsolete, options)
     logger.info('{} burden tests', burden.count())
 
-    rows = annotate(assemble([common, coding, clinvar, rare], burden), variant, consequences, options).select(
-        *OUTPUT_COLUMNS
-    )
+    fallback = az_annotations(az_exwas, genes)
+    rows = annotate(
+        assemble([common, coding, clinvar, rare], burden), variant, consequences, options, fallback
+    ).select(*OUTPUT_COLUMNS)
     n_genes = rows.select('as_gene').distinct().count()
     logger.info('writing {} genes to {}', n_genes, destination)
     rows.repartition(max(n_genes, 1), 'as_gene').write.mode('overwrite').partitionBy('as_gene').parquet(destination)

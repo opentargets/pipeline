@@ -402,6 +402,63 @@ def test_annotate_and_assemble_fill_defaults_and_classes(spark, variant, genes):
     assert frame.filter(pl.col('variant') == '1_99_T_A')['as_gpnstar'][0] is None
 
 
+def test_annotate_falls_back_to_the_az_annotations_only_where_the_index_has_nothing(spark, variant, genes):
+    consequences = vi.gene_consequences(variant, genes)
+    provenance = [None] * len(PROVENANCE_COLUMNS)
+    schema = t.StructType([
+        t.StructField('variant', t.StringType()),
+        t.StructField('as_gene', t.StringType()),
+        t.StructField('as_disease', t.StringType()),
+        t.StructField('GsourceLab', t.IntegerType()),
+        t.StructField('GqtlLab', t.IntegerType()),
+        *[t.StructField(c, t.DoubleType()) for c in ('yc', 'ycse', 'xc', 'xcse', 'as_clinicalSignificance')],
+        *[t.StructField(c, t.StringType()) for c in PROVENANCE_COLUMNS],
+    ])
+    rows = spark.createDataFrame(
+        [
+            (v, 'g1', 'EFO_1', SOURCE_AZ_RARE, 2, 1.1, 0.2, 0.0, 0.1, 0.0, *provenance)
+            for v in ('1_10_A_G', '1_20_C_T', '1_77_G_A', '1_88_C_A')
+        ],
+        schema,
+    )
+    az_exwas = spark.createDataFrame(
+        [
+            ('1_10_A_G', 'GENE1', ['SO_0001819'], -1.0, 0.5),  # indexed: the index wins everywhere
+            ('1_20_C_T', 'GENE1', ['SO_0001583'], -1.0, 0.5),  # indexed, no AlphaMissense there: AZ fills it
+            ('1_77_G_A', 'GENE1', ['SO_0001583', 'SO_0001630'], -6.0, 0.9),  # not indexed
+            ('1_88_C_A', 'GENE1', [], None, None),  # not indexed, no known term
+        ],
+        t.StructType([
+            t.StructField('variantId', t.StringType()),
+            t.StructField('geneSymbol', t.StringType()),
+            t.StructField('consequenceIds', t.ArrayType(t.StringType())),
+            t.StructField('gpnStarScore', t.DoubleType()),
+            t.StructField('alphaMissensePathogenicity', t.DoubleType()),
+        ]),
+    )
+    burden = spark.createDataFrame([], 'as_gene string, as_disease string, bO double, bOse double')
+    fallback = vi.az_annotations(az_exwas, genes)
+    out = vi.annotate(vi.assemble([rows], burden), variant, consequences, SETTINGS, fallback)
+    frame = pl.from_pandas(out.select(*vi.OUTPUT_COLUMNS).toPandas()).sort('variant')
+    assert frame.select('variant', 'consequence_class', 'is_lof').rows() == [
+        ('1_10_A_G', 'missense', False),
+        ('1_20_C_T', 'lof', True),
+        ('1_77_G_A', 'missense', False),
+        ('1_88_C_A', 'unknown', False),
+    ]
+    gpn = dict(frame.select('variant', 'as_gpnstar').rows())
+    sigmoid = lambda llr: 1 - 1 / (1 + math.exp(-(-4.9 + -0.65 * llr)))
+    assert gpn['1_10_A_G'] == pytest.approx(sigmoid(-6.0))
+    assert gpn['1_20_C_T'] == pytest.approx(sigmoid(2.0))
+    assert gpn['1_77_G_A'] == pytest.approx(sigmoid(-6.0))
+    assert gpn['1_88_C_A'] is None
+    alphamissense = dict(frame.select('variant', 'as_alphamissense').rows())
+    assert alphamissense['1_10_A_G'] == pytest.approx(0.1)
+    assert alphamissense['1_20_C_T'] == pytest.approx(0.5)
+    assert alphamissense['1_77_G_A'] == pytest.approx(0.1)
+    assert alphamissense['1_88_C_A'] is None
+
+
 def test_map_phenotypes_uses_the_ontoma_mapping(spark, monkeypatch):
     def fake_mapping(evidence, **_):
         return evidence.with_columns(

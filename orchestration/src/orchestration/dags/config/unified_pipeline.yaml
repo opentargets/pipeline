@@ -125,6 +125,7 @@ steps:
   pts_vidra_az_exwas:
     depends_on:
       - pis_vidra
+      - pis_variant
   pts_variant:
     machine_type: n2d-standard-64
     disk_size: 500
@@ -135,7 +136,6 @@ steps:
       - pis_evidence_eva
       - pts_pharmacogenetics
       - pts_credible_set
-      - pts_vidra_az_exwas
     depends_on_ppp:
       - pts_variant_ppp
   pts_reactome:

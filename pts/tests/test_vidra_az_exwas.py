@@ -9,7 +9,14 @@ import polars as pl
 import pytest
 from otter.config.model import Config
 
-from pts.transformers.vidra.az_exwas import COLUMNS, AzExwasSettings, az_exwas, select_associations
+from pts.transformers.vidra.az_exwas import (
+    COLUMNS,
+    AzExwasSettings,
+    alphamissense_scores,
+    az_exwas,
+    gpn_star_scores,
+    select_associations,
+)
 
 HEADER = (
     'Variant,Variant type,Phenotype,Category,Model,Consequence type,Gene,Transcript,cDNA change,Amino acid change,'
@@ -64,9 +71,12 @@ def test_az_exwas_decompresses_filters_and_writes(tmp_path: Path):
     )
     config = Config(step='vidra_az_exwas', steps=['vidra_az_exwas'], work_path=tmp_path / 'work')
     config.work_path.mkdir()
-    az_exwas(export, str(tmp_path / 'out'), {}, config)
+    az_exwas({'export': export}, str(tmp_path / 'out'), {}, config)
     written = pl.read_parquet(tmp_path / 'out')
     assert written['variantId'].to_list() == ['1_10_A_G']
+    assert written['consequenceIds'].to_list() == [['SO_0001583']]
+    assert written['gpnStarScore'].to_list() == [None]
+    assert written['alphaMissensePathogenicity'].to_list() == [None]
 
 
 def test_az_exwas_refuses_an_empty_result(tmp_path: Path):
@@ -74,4 +84,39 @@ def test_az_exwas_refuses_an_empty_result(tmp_path: Path):
     config = Config(step='vidra_az_exwas', steps=['vidra_az_exwas'], work_path=tmp_path / 'work')
     config.work_path.mkdir()
     with pytest.raises(ValueError, match='no ExWAS associations kept'):
-        az_exwas(export, str(tmp_path / 'out'), {}, config)
+        az_exwas({'export': export}, str(tmp_path / 'out'), {}, config)
+
+
+def _variants(*rows: tuple[str, str]) -> pl.DataFrame:
+    return pl.DataFrame(rows, schema=['variantId', 'transcriptId'], orient='row')
+
+
+def test_gpn_star_scores_match_position_and_alleles(tmp_path: Path):
+    directory = tmp_path / 'gpn_star'
+    directory.mkdir()
+    pl.DataFrame({
+        'pos': [10, 10, 10, 20],
+        'ref': ['A', 'A', 'A', 'C'],
+        'alt': ['C', 'G', 'T', 'T'],
+        'llr_calibrated': [-1.0, -6.0, -2.0, float('nan')],
+    }).write_parquet(directory / 'llr_chr1.parquet')
+    variants = _variants(('1_10_A_G', 't'), ('1_10_A_G', 't'), ('1_20_C_T', 't'), ('2_5_G_A', 't'), ('1_10_AT_A', 't'))
+    scores = gpn_star_scores(str(directory), variants)
+    assert scores.sort('variantId').rows() == [('1_10_A_G', -6.0)]
+
+
+def test_alphamissense_scores_match_the_transcript_and_prefer_the_canonical_file(tmp_path: Path):
+    canonical = tmp_path / 'AlphaMissense_hg38.tsv'
+    canonical.write_text(
+        '# comment\n'
+        'chr1\t10\tA\tG\thg38\tP1\tENST1.3\tA1G\t0.9\tlikely_pathogenic\n'
+        'chr1\t10\tA\tG\thg38\tP2\tENST2.1\tA1G\t0.4\tambiguous\n'
+    )
+    isoforms = tmp_path / 'AlphaMissense_isoforms_hg38.tsv'
+    isoforms.write_text(
+        'chr1\t10\tA\tG\thg38\tENST1.3\tA1G\t0.1\tlikely_benign\n'
+        'chr1\t10\tA\tG\thg38\tENST3.2\tA1G\t0.2\tlikely_benign\n'
+    )
+    variants = _variants(('1_10_A_G', 'ENST1'), ('1_10_A_G', 'ENST3'), ('1_10_A_G', 'ENST9'), ('1_11_A_G', 'ENST1'))
+    scores = alphamissense_scores(str(canonical), str(isoforms), variants).sort('transcriptId')
+    assert scores.rows() == [('1_10_A_G', 'ENST1', 0.9), ('1_10_A_G', 'ENST3', 0.2)]

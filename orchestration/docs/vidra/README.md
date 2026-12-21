@@ -11,8 +11,7 @@ runs it as pts steps on the platform's own datasets.
 | Step | Runs on | Reads | Writes |
 | --- | --- | --- | --- |
 | `pis_vidra` | pis VM | the AstraZeneca PheWAS Portal binary ExWAS export (`gs://ot-team/dconsidine/vidra/`, to move next to the portal's burden files) | `input/vidra/` |
-| `pts_vidra_az_exwas` | pts VM (`vidra.az_exwas`) | the export | `intermediate/vidra/az_exwas`: allelic-model associations at p < 5e-8, with platform variant ids |
-| `pts_variant` | as today | `additional_variants: [intermediate/vidra/az_exwas]` | the variant index also annotates VIDRA's rare variants, 30% of which are in neither ClinVar nor a credible set |
+| `pts_vidra_az_exwas` | pts VM (`vidra.az_exwas`) | the export; the variant index's own GPN-Star and AlphaMissense inputs (`input/variant/`) | `intermediate/vidra/az_exwas`: allelic-model associations at p < 5e-8, with platform variant ids and their own annotations (see below) |
 | `pts_vidra_input` | `pts_vidra` Dataproc cluster (`pyspark vidra_input`) | `output/{colocalisation,credible_set,credible_set_variant,study,variant,target,disease,biosample,evidence_eva}`, the ExWAS rows, the raw AZ collapsing analyses (`input/evidence/gene_burden/astrazeneca/`), the OnToma label lookup | `intermediate/vidra/analysis_ready`, one row per variant, gene, disease and source, partitioned by gene |
 | `pts_vidra_bayes` | `pts_vidra` cluster (`pyspark vidra_bayes`) | `intermediate/vidra/analysis_ready` | `output/vidra`: one row per gene, disease and parameter (model: `ot_datamodels.outputs.vidra`) |
 
@@ -43,11 +42,20 @@ protein-function annotations and provenance columns; the published dataset uses 
 
 Every row gets the gene-disease burden test of the AstraZeneca collapsing analyses (`ptv`, `ptv5pcnt`,
 `ptvraredmg` models; `bO`, `bOse`), read from the raw portal files rather than the p-value-filtered
-gene burden evidence.
+gene burden evidence. The portal files themselves stop at p = 0.1, so a gene and disease whose
+burden test is clearly null has no test here.
 
 ### Annotations
 
 The VEP annotation VM is gone: protein-function scores come from the variant index per variant and gene.
+About 30% of the AstraZeneca rare variants are in neither ClinVar nor a credible set, so the platform's
+variant index does not have them; VIDRA does not add them to it. Instead `vidra.az_exwas` annotates its
+own variants from the same inputs the variant index uses: the consequence the portal reports on its
+transcript (mapped to Sequence Ontology ids; no LOFTEE), the GPN-Star calibrated score, and the
+AlphaMissense pathogenicity on the portal's transcript. `vidra_input` uses these only where the index has
+nothing for the variant and gene. On a sample of ~4,000 portal variants, GPN-Star is identical to the
+index's; AlphaMissense agrees exactly for 75% and differs by 0.01 on average otherwise, where the portal's
+transcript is not the one the index scores.
 `as_gpnstar = 1 - sigmoid(a + b * llr)` maps the GPN-Star calibrated score to a benign probability; `a`
 and `b` are fitted on ClinVar missense variants by `pts/tools/vidra_gpn_star_calibration.py` and live in
 the `vidra_input` settings with the run they were fitted on. `as_alphamissense = 1 - pathogenicity`.
