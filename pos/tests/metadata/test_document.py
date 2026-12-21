@@ -5,16 +5,19 @@ import json
 import sys
 from datetime import date
 from pathlib import Path
+from typing import Annotated, Any, ClassVar
 
 import polars as pl
 import pytest
+from ot_datamodels.base import DatasetModel
 from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.metadata import Metadata
 from ot_datamodels.polars import to_polars_schema
 from ot_datamodels.spec import dataset_spec
+from pydantic import Field
 
 from pos.metadata import app
-from pos.metadata.columns import with_note
+from pos.metadata.columns import column_entries, with_note
 from pos.metadata.document import Release, build, write
 from pos.run import parse_release_uri
 
@@ -87,6 +90,10 @@ def test_record_set(output: Path) -> None:
     assert columns['targetId'].reference is not None
     assert columns['targetId'].statistics is not None
     assert columns['targetId'].statistics.distinct == 1
+    assert columns['qualityControls'].constraints is not None
+    assert columns['qualityControls'].constraints.model_dump(exclude_none=True) == {'maxItems': 0}
+    assert columns['qualityControls'].statistics is not None
+    assert columns['qualityControls'].statistics.emptyLists == 1
 
 
 def test_missing_column_has_no_statistics(tmp_path: Path) -> None:
@@ -171,3 +178,40 @@ def test_cli(output: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
 )
 def test_with_note(description: str | None, note: str | None, expected: str) -> None:
     assert with_note(description, note) == expected
+
+
+def test_list_statistics(tmp_path: Path) -> None:
+    """A list column counts its empty lists and its fewest and most items; null lists are left out of all three."""
+    folder = _write_example(tmp_path, 'target')
+    path = folder / 'part-0.parquet'
+    example = pl.read_parquet(path)
+    pl.concat([example] * 4).with_columns(
+        pl.Series('functionDescriptions', [['a', 'b', 'c'], [], ['d'], None], dtype=pl.List(pl.String))
+    ).write_parquet(path)
+
+    columns = {c.path: c for c in build(RELEASE, tmp_path).recordSets[0].columns}
+
+    stats = columns['functionDescriptions'].statistics
+    assert stats is not None
+    assert (stats.nulls, stats.emptyLists, stats.minItems, stats.maxItems) == (1, 1, 0, 3)
+    items = columns['functionDescriptions[]'].statistics
+    assert items is not None
+    assert (items.emptyLists, items.minItems, items.maxItems) == (None, None, None)
+
+
+class _Listing(DatasetModel):
+    dataset_name = 'listing'
+    dataset_title = 'Listing'
+    dataset_description = 'A dataset with a length-constrained list.'
+    example: ClassVar[dict[str, Any]] = {'ids': ['a']}
+
+    ids: list[Annotated[str, Field(min_length=1)]] = Field(min_length=1, max_length=5, description='Identifiers')
+
+
+def test_list_length_constraints_are_item_counts() -> None:
+    """A list's length constraint is written minItems/maxItems; its strings' stays minLength."""
+    [field] = dataset_spec(_Listing).fields
+    columns = {c['path']: c for c in column_entries(field, field.node, field.name, None)}
+
+    assert columns['ids']['constraints'] == {'minItems': 1, 'maxItems': 5}
+    assert columns['ids[]']['constraints'] == {'minLength': 1}

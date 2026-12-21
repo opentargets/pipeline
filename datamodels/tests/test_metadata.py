@@ -97,6 +97,8 @@ def _document() -> dict[str, Any]:
                         'type': 'list',
                         'elementType': 'struct',
                         'nullable': True,
+                        'constraints': {'minItems': 0, 'maxItems': 10},
+                        'statistics': {'nulls': 1, 'emptyLists': 1, 'minItems': 0, 'maxItems': 3},
                     },
                     {
                         'path': 'mutations[]',
@@ -173,6 +175,10 @@ INVALID: dict[str, Callable[[dict[str, Any]], None]] = {
     ),
     'reference to unknown column': lambda d: _column(d, 'targetId')['reference'].__setitem__('column', 'name'),
     'negative count': lambda d: _column(d, 'targetId')['statistics'].__setitem__('nulls', -1),
+    'minLength on a list': lambda d: _column(d, 'mutations')['constraints'].__setitem__('minLength', 1),
+    'minItems on a string': _set('id', 'constraints', {'minItems': 1}),
+    'list statistics on a string': lambda d: _column(d, 'targetId')['statistics'].__setitem__('emptyLists', 0),
+    'negative item count': lambda d: _column(d, 'mutations')['statistics'].__setitem__('maxItems', -1),
 }
 
 

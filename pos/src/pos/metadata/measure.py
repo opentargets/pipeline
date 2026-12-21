@@ -20,6 +20,9 @@ _STEP = re.compile(r'\[\]|/[^/\[]+')
 _DISTINCT = {'string', 'integer', 'boolean', 'date'}
 _ORDERED = {'integer', 'float', 'date'}
 
+#: The statistics measured, as `Statistics` names them.
+_STATISTICS = ('nulls', 'distinct', 'min', 'max', 'emptyLists', 'minItems', 'maxItems')
+
 
 def top_column(path: str) -> str:
     """The top-level column a path is in."""
@@ -90,13 +93,20 @@ def add_statistics(dataset: str, lazy: pl.LazyFrame, columns: list[dict[str, Any
                 aggs.append(values.drop_nulls().cast(pl.String).n_unique().alias(f'{i}/distinct'))
             if column['type'] in _ORDERED:
                 aggs += [values.min().cast(pl.String).alias(f'{i}/min'), values.max().cast(pl.String).alias(f'{i}/max')]
+            if column['type'] == 'list':
+                items = values.list.len()
+                aggs += [
+                    (items == 0).sum().alias(f'{i}/emptyLists'),
+                    items.min().alias(f'{i}/minItems'),
+                    items.max().alias(f'{i}/maxItems'),
+                ]
         try:
             measured = lazy.select(aggs).collect(engine='streaming').row(0, named=True)
         except pl.exceptions.PolarsError as error:
             logger.warning(f'[{dataset}]: no statistics of {top}: {error}')
             measured = {}
         for i, column in enumerate(entries):
-            stats = {k: measured[f'{i}/{k}'] for k in ('nulls', 'distinct', 'min', 'max') if f'{i}/{k}' in measured}
+            stats = {k: measured[f'{i}/{k}'] for k in _STATISTICS if f'{i}/{k}' in measured}
             column['statistics'] = stats or None
 
 

@@ -23,6 +23,9 @@ CONSTRAINT_NAMES = {
     'max_length': 'maxLength',
 }
 
+#: The same on a list, where a length is an item count.
+LIST_CONSTRAINT_NAMES = {**CONSTRAINT_NAMES, 'min_length': 'minItems', 'max_length': 'maxItems'}
+
 #: Storage types left unsaid: the default of their logical type.
 DEFAULT_DTYPES = {'Int64', 'Float64'}
 
@@ -75,7 +78,8 @@ def column_entries(field: FieldSpec | None, node: Node, path: str, parent: str |
     entry['nullable'] = node.nullable
     if field is not None:
         entry['description'] = with_note(field.description, field.note)
-    constraints = {CONSTRAINT_NAMES[k]: v for k, v in node.constraints.as_dict().items() if k in CONSTRAINT_NAMES}
+    names = LIST_CONSTRAINT_NAMES if kind == 'list' else CONSTRAINT_NAMES
+    constraints = {names[k]: v for k, v in node.constraints.as_dict().items() if k in names}
     if constraints:
         entry['constraints'] = constraints
     if node.constraints.allowed is not None:

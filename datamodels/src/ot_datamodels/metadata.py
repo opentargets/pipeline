@@ -119,8 +119,10 @@ class Constraints(MetadataModel):
     maximum: float | None = None
     exclusiveMaximum: float | None = None
     pattern: str | None = None
-    minLength: Count | None = Field(None, description="A string's length, or a list's item count.")
+    minLength: Count | None = Field(None, description="A string's length, in characters.")
     maxLength: Count | None = None
+    minItems: Count | None = Field(None, description="A list's item count.")
+    maxItems: Count | None = None
 
 
 class Value(MetadataModel):
@@ -139,6 +141,9 @@ class Statistics(MetadataModel):
     distinct: Count | None = Field(None, description='Distinct non-null values: strings, integers, booleans, dates.')
     min: str | None = Field(None, description='Smallest value, as a string: numbers and dates.')
     max: str | None = None
+    emptyLists: Count | None = Field(None, description='Lists with no items; lists only.')
+    minItems: Count | None = Field(None, description='Fewest items in a non-null list; lists only.')
+    maxItems: Count | None = Field(None, description='Most items in a non-null list; lists only.')
 
 
 class Column(MetadataModel):
@@ -165,6 +170,14 @@ class Column(MetadataModel):
             raise ValueError(f'{self.path}: elementType must be set exactly on lists')
         if self.dtype and not self.dtype.startswith(_DTYPE_PREFIX.get(self.type, '-')):
             raise ValueError(f'{self.path}: dtype {self.dtype} does not fit type {self.type}')
+        constraints = self.constraints or Constraints()
+        if self.type != 'string' and (constraints.minLength, constraints.maxLength) != (None, None):
+            raise ValueError(f'{self.path}: minLength and maxLength apply to strings only')
+        if self.type != 'list' and (constraints.minItems, constraints.maxItems) != (None, None):
+            raise ValueError(f'{self.path}: minItems and maxItems apply to lists only')
+        stats = self.statistics
+        if self.type != 'list' and stats and (stats.emptyLists, stats.minItems, stats.maxItems) != (None, None, None):
+            raise ValueError(f'{self.path}: emptyLists, minItems and maxItems are measured on lists only')
         if self.vocabulary and not self.values:
             raise ValueError(f'{self.path}: vocabulary without values')
         if self.values is not None:
