@@ -50,6 +50,18 @@ OPTIONAL_LABELS: Mapping[str, Label] = {
     'biomarkers/geneExpression[]/label': Label(Go, 'label', 'biomarkers/geneExpression[]/id'),
 }
 
+#: the variant labels of the ClinVar sources; the output's variantHgvsId is ClinVar's own
+_VARIANT_LABELS: Mapping[str, Label] = {
+    column: Label(Variant, field, 'variantId', low_cardinality=False)
+    for column, field in (
+        ('variantChromosome', 'chromosome'),
+        ('variantPosition', 'position'),
+        ('variantReferenceAllele', 'referenceAllele'),
+        ('variantAlternateAllele', 'alternateAllele'),
+        ('variantIndexHgvsId', 'hgvsId'),
+    )
+}
+
 #: the labels of one source, last
 SOURCE_LABELS: Mapping[str, Mapping[str, Label]] = {
     'evidence_orphanet': {'targetApprovedName': Label(Target, 'approvedName', 'targetId')},
@@ -58,6 +70,9 @@ SOURCE_LABELS: Mapping[str, Mapping[str, Label]] = {
         'drugTargetIds': Label(DrugMechanismOfActionByDrugView, 'uniqueTargetIds', 'drugId', low_cardinality=False),
         'drugTargetSymbols': Label(Target, 'approvedSymbol', 'drugTargetIds[]'),
     },
+    # the variant's location, alleles and HGVS id
+    'evidence_eva': _VARIANT_LABELS,
+    'evidence_eva_somatic': _VARIANT_LABELS,
     # the variant's HGVS id and most severe consequence
     'evidence_uniprot_variants': {
         'variantHgvsId': Label(Variant, 'hgvsId', 'variantId', low_cardinality=False),
@@ -123,6 +138,9 @@ def _view(output: type[DatasetModel]) -> type[DatasetModel]:
         **{c: label for c, label in OPTIONAL_LABELS.items() if label.key in paths},
         **SOURCE_LABELS.get(output.dataset_name, {}),
     }
+    shadowed = sorted(path for path in labels if '/' not in path and path in output.model_fields)
+    if shadowed:
+        raise ValueError(f'{output.dataset_name}: the labels {shadowed} are columns of the output')
     annotations: dict[str, Any] = {
         path: label_annotation(label, path) for path, label in labels.items() if '/' not in path
     }

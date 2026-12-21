@@ -214,18 +214,12 @@ steps:
       - pts_so
   pts_evidence_clinvar:
     depends_on:
-      - pis_evidence_eva
-      - pts_target
-      - pts_disease
       - pis_literature
-      - pts_so
+      - pts_variant
   pts_evidence_clinvar_somatic:
     depends_on:
-      - pis_evidence_eva
-      - pts_target
-      - pts_disease
       - pis_literature
-      - pts_so
+      - pts_variant
   pts_evidence_reactome:
     depends_on:
       - pis_evidence_reactome

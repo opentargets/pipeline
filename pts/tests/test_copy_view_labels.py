@@ -13,6 +13,8 @@ from ot_datamodels.outputs.evidence_eva import EvidenceEva
 from ot_datamodels.outputs.evidence_intogen import EvidenceIntogen
 from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.target import Target
+from ot_datamodels.outputs.variant import Variant
+from ot_datamodels.polars import to_polars_schema
 from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS
 
 from pts.schemas.dataset.conform import conform
@@ -46,7 +48,20 @@ def _sources(tmp_path: Path) -> dict[str, str]:
         'disease': labels(tmp_path, 'disease', eva['diseaseId'], name=Disease.example['name']),
         'target': labels(tmp_path, 'target', eva['targetId'], approvedSymbol=Target.example['approvedSymbol']),
         'so': labels(tmp_path, 'so', eva['variantFunctionalConsequenceId'], label=So.example['label']),
+        'variant': _variant(tmp_path, eva['variantId']),
     }
+
+
+VARIANT_FIELDS = ('chromosome', 'position', 'referenceAllele', 'alternateAllele', 'hgvsId')
+
+
+def _variant(tmp_path: Path, variant_id: str) -> str:
+    """A variant output of one row: the example's labelled fields under `variant_id`."""
+    path = str(tmp_path / 'variant')
+    schema = to_polars_schema(Variant)
+    row = {'variantId': variant_id, **{field: Variant.example[field] for field in VARIANT_FIELDS}}
+    write_dataset(pl.DataFrame([row], schema={name: schema[name] for name in row}), path)
+    return path
 
 
 def test_every_row_is_copied_and_labelled(tmp_path: Path) -> None:
@@ -58,10 +73,13 @@ def test_every_row_is_copied_and_labelled(tmp_path: Path) -> None:
 
     view = scan_dataset(destination).collect()
     evidence = scan_dataset(source['output']).collect()
-    added = ['diseaseName', 'targetApprovedSymbol', 'variantFunctionalConsequenceLabel']
+    variant = ['variantChromosome', 'variantPosition', 'variantReferenceAllele', 'variantAlternateAllele']
+    added = ['diseaseName', 'targetApprovedSymbol', 'variantFunctionalConsequenceLabel', *variant, 'variantIndexHgvsId']
     assert view.columns == [*evidence.columns, *added]
     assert view.drop(added).equals(evidence)
     assert view['variantFunctionalConsequenceLabel'].to_list() == [So.example['label']] * 3
+    located = tuple(Variant.example[field] for field in VARIANT_FIELDS)
+    assert view.select(*variant, 'variantIndexHgvsId').rows() == [located, located, (None,) * 5]
     labels = dict(zip(view['id'], zip(view['diseaseName'], view['targetApprovedSymbol'], strict=True), strict=True))
     labelled = (Disease.example['name'], Target.example['approvedSymbol'])
     assert labels == {EvidenceEva.example['id']: labelled, 'e' * 40: (None, None), 'f' * 40: labelled}
@@ -79,8 +97,8 @@ def test_a_view_with_labels_takes_the_label_outputs(tmp_path: Path) -> None:
 
 def test_a_missing_label_source_raises(tmp_path: Path) -> None:
     source = _sources(tmp_path)
-    del source['target']
-    with pytest.raises(ValueError, match=r"no source for \['target'\]"):
+    del source['target'], source['variant']
+    with pytest.raises(ValueError, match=r"no source for \['target', 'variant'\]"):
         copy_view(source, str(tmp_path / 'evidence_eva_view'), None, None)
 
 

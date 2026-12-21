@@ -1706,6 +1706,7 @@ steps:
         disease: output/disease
         target: output/target
         so: output/so
+        variant: output/variant
       destination: view/evidence_eva_view
       requires:
         - transform evidence.clinvar
@@ -1729,6 +1730,7 @@ steps:
         disease: output/disease
         target: output/target
         so: output/so
+        variant: output/variant
       destination: view/evidence_eva_somatic_view
       requires:
         - transform evidence.clinvar_somatic

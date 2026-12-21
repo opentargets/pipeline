@@ -5,6 +5,7 @@ import dataclasses
 import pytest
 
 from ot_datamodels import DatasetModel
+from ot_datamodels.base import Label
 from ot_datamodels.discovery import VIEWS_PACKAGE, discover_datasets
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.outputs.drug_molecule import DrugMolecule
@@ -86,6 +87,14 @@ LIST_LABELS = {
 }
 
 
+#: the variant labels of eva and eva_somatic
+VARIANT_LABELS = {
+    'variantChromosome': (Variant, 'chromosome'),
+    'variantPosition': (Variant, 'position'),
+    'variantReferenceAllele': (Variant, 'referenceAllele'),
+    'variantAlternateAllele': (Variant, 'alternateAllele'),
+    'variantIndexHgvsId': (Variant, 'hgvsId'),
+}
 #: the labels of one source, last: the drug's mechanism targets; the variant; the credible set and its study
 SOURCE_LABELS = {
     'orphanet': {'targetApprovedName': (Target, 'approvedName')},
@@ -94,6 +103,8 @@ SOURCE_LABELS = {
         # one per target id
         'drugTargetSymbols[]': (Target, 'approvedSymbol'),
     },
+    'eva': VARIANT_LABELS,
+    'eva_somatic': VARIANT_LABELS,
     'uniprot_variants': {
         'variantHgvsId': (Variant, 'hgvsId'),
         'variantConsequenceId': (Variant, 'mostSevereConsequenceId'),
@@ -120,6 +131,8 @@ SOURCE_LABELS = {
 #: the source labels served as their field, not LowCardinality
 PLAIN_LABELS = {
     'clinical_precedence': {'drugTargetIds'},
+    'eva': set(VARIANT_LABELS),
+    'eva_somatic': set(VARIANT_LABELS),
     'uniprot_variants': {'variantHgvsId'},
     'gwas_credible_sets': set(SOURCE_LABELS['gwas_credible_sets']) - {'studyProjectId'},
 }
@@ -236,3 +249,11 @@ def test_a_clinical_split_is_its_columns_with_a_non_null_key(name):
     assert (serving.engine, serving.order_by) == ('mergetree', order_by)
     assert serving.low_cardinality == {c for c in ('drugId', 'diseaseId', 'targetId') if c in nodes} | set(labels)
     model.model_validate(model.example)
+
+
+def test_a_label_cannot_shadow_an_output_column(monkeypatch):
+    output = EVIDENCE['evidence_eva']
+    labels = {'evidence_eva': {'variantHgvsId': Label(Variant, 'hgvsId', 'variantId')}}
+    monkeypatch.setattr(evidence_views, 'SOURCE_LABELS', labels)
+    with pytest.raises(ValueError, match='variantHgvsId'):
+        evidence_views._view(output)
