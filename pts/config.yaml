@@ -1741,6 +1741,7 @@ steps:
         target: output/target
         disease: output/disease
         literature: input/literature/literature_export
+        variant: output/variant
       destination:
         failed_evidence: excluded/evidence/uniprot_variants
         evidence: output/evidence_uniprot_variants
@@ -1751,6 +1752,8 @@ steps:
         output: output/evidence_uniprot_variants
         disease: output/disease
         target: output/target
+        variant: output/variant
+        so: output/so
       destination: view/evidence_uniprot_variants_view
       requires:
         - transform evidence.uniprot_variants

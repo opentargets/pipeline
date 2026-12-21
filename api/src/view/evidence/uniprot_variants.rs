@@ -21,16 +21,13 @@ use crate::{
     },
 };
 
-/// The rows, with their joined columns. Also read by [`super::by_variant`].
-pub(super) const ROW_SQL: &str = include_str!("../../sql/evidence/uniprot_variants.sql");
+/// The view the rows are read from. Also read by [`super::by_variant`].
+pub(super) const TABLE: &str = "evidence_uniprot_variants_view";
 
 // ---- model ----
 
 /// A `UniProt` curated variants evidence, as shown in the evidence page's `UniProt` curated
 /// variants table.
-///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/uniprot_variants.sql`. Update both together.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceUniprotVariants {
@@ -70,7 +67,8 @@ pub struct EvidenceUniprotVariants {
 
 impl Table for EvidenceUniprotVariants {
     type Col = EvidenceUniprotVariantsCol;
-    const NAME: &'static str = ROW_SQL;
+    const NAME: &'static str = TABLE;
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     const TIE_BREAKER: &'static str = "id";
 }
 

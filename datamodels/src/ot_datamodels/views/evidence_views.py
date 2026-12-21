@@ -24,6 +24,7 @@ from ot_datamodels.outputs.go import Go
 from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.study import Study
 from ot_datamodels.outputs.target import Target
+from ot_datamodels.outputs.variant import Variant
 from ot_datamodels.serving import Serving
 from ot_datamodels.spec import dataset_spec, walk
 from ot_datamodels.views.credible_set_view import CredibleSetView
@@ -56,6 +57,12 @@ SOURCE_LABELS: Mapping[str, Mapping[str, Label]] = {
     'evidence_clinical_precedence': {
         'drugTargetIds': Label(DrugMechanismOfActionByDrugView, 'uniqueTargetIds', 'drugId', low_cardinality=False),
         'drugTargetSymbols': Label(Target, 'approvedSymbol', 'drugTargetIds[]'),
+    },
+    # the variant's HGVS id and most severe consequence
+    'evidence_uniprot_variants': {
+        'variantHgvsId': Label(Variant, 'hgvsId', 'variantId', low_cardinality=False),
+        'variantConsequenceId': Label(Variant, 'mostSevereConsequenceId', 'variantId'),
+        'variantConsequenceLabel': Label(So, 'label', 'variantConsequenceId'),
     },
     # the credible set's lead variant and fine-mapping, then its study
     'evidence_gwas_credible_sets': {

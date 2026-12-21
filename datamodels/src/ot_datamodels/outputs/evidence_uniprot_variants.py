@@ -34,6 +34,7 @@ class EvidenceUniprotVariants(DatasetModel):
         'targetModulation': 'up_or_down',
         'variantId': '1_23820532_C_T',
         'variantRsId': 'rs121964997',
+        'variantAminoAcidChange': 'R41Q',
         'qualityControls': [],
         'diseaseId': 'MONDO_0009520',
         'targetId': 'ENSG00000117305',
@@ -64,6 +65,13 @@ class EvidenceUniprotVariants(DatasetModel):
     )
     variantRsId: str | None = Field(
         pattern=RS_ID, description=('Reference SNP cluster ID (rsID) of the disease-causing variant curated by UniProt')
+    )
+    variantAminoAcidChange: str | None = Field(
+        min_length=1,
+        description=(
+            "Amino acid change of the variant on the evidence's target, from the variant's first transcript "
+            'consequence on it'
+        ),
     )
     qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
