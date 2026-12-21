@@ -1,9 +1,8 @@
 //! `ClinVar` somatic (EVA somatic) evidence: somatic variants in the target with a clinical
 //! significance for the disease.
 //!
-//! The table has no sort or search, so the view counts and pages straight from
-//! the EVA somatic index table (always by score, highest first) and reads full rows (with the
-//! variant) for the page only. The rows have the same shape as the germline `ClinVar` view.
+//! The table has no sort or search: always by score, highest first. The rows have the same shape
+//! as the germline `ClinVar` view.
 
 use std::collections::HashMap;
 
@@ -29,17 +28,12 @@ use crate::{
     },
 };
 
-/// The view the rows come from, without the variant's columns. Also read by [`super::by_variant`].
-pub(super) const ROW_SQL: &str = "evidence_eva_somatic_view";
-/// The page's rows with the variant's columns. Also read by [`super::by_variant`].
-pub(super) const PAGE_SQL: &str = include_str!("../../sql/evidence/eva_somatic_page.sql");
+/// The view the rows are read from. Also read by [`super::by_variant`].
+pub(super) const TABLE: &str = "evidence_eva_somatic_view";
 
 // ---- model ----
 
 /// A `ClinVar` somatic evidence, as shown in the evidence page's `ClinVar` (somatic) table.
-///
-/// Rows are decoded by position, so field order must match the column order of
-/// `src/sql/evidence/eva_somatic_page.sql`. Update both together.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceEvaSomatic {
@@ -66,6 +60,7 @@ pub struct EvidenceEvaSomatic {
     /// Alternate allele of the variant. Null if the variant isn't found.
     variant_alternate_allele: Option<String>,
     /// HGVS identifier of the variant.
+    #[serde(rename = "variantIndexHgvsId")]
     variant_hgvs_id: Option<String>,
     /// dbSNP rsID of the variant.
     variant_rs_id: Option<String>,
@@ -95,9 +90,9 @@ pub struct EvidenceEvaSomatic {
 
 impl Table for EvidenceEvaSomatic {
     type Col = EvidenceEvaSomaticCol;
-    const NAME: &'static str = ROW_SQL;
+    const NAME: &'static str = TABLE;
     const TIE_BREAKER: &'static str = "id";
-    const PAGE_JOIN: Option<&'static str> = Some(PAGE_SQL);
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
 }
 
 // The columns filtered and sorted on.

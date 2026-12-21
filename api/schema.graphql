@@ -3700,9 +3700,6 @@ type EvidenceEuropePmcPage {
 
 """
 A `ClinVar` evidence, as shown in the evidence page's `ClinVar` table.
-
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/eva_page.sql`. Update both together.
 """
 type EvidenceEva {
 	"""
@@ -3813,9 +3810,6 @@ type EvidenceEvaPage {
 
 """
 A `ClinVar` somatic evidence, as shown in the evidence page's `ClinVar` (somatic) table.
-
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/eva_somatic_page.sql`. Update both together.
 """
 type EvidenceEvaSomatic {
 	"""

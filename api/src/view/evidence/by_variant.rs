@@ -1,9 +1,9 @@
 //! The evidence a variant supports, one paged field per datasource with a `variantId`: EVA, EVA
 //! somatic and UniProt variants.
 //!
-//! Each counts and pages its datasource's rows by score, highest first, with the same row type and
-//! page join as that datasource's disease/target view. ClickHouse reads them by the table's
-//! `by_variant` projection.
+//! Each counts and pages its datasource's rows by score, highest first, with the same row type as
+//! that datasource's disease/target view. ClickHouse reads them by the table's `by_variant`
+//! projection.
 
 use std::collections::HashMap;
 
@@ -65,7 +65,6 @@ macro_rules! by_variant {
         $table:ident,
         $rows:path,
         $columns:expr,
-        $page:expr,
         $row:ty,
         $batch:ident,
         $loader:ident,
@@ -78,7 +77,6 @@ macro_rules! by_variant {
             type Col = ByVariantCol;
             const NAME: &'static str = $rows;
             const TIE_BREAKER: &'static str = "id";
-            const PAGE_JOIN: Option<&'static str> = $page;
             const COLUMNS: &'static [&'static str] = $columns;
         }
 
@@ -127,9 +125,8 @@ macro_rules! by_variant {
 
 by_variant!(
     EvaByVariant,
-    eva::ROW_SQL,
-    &[],
-    Some(eva::PAGE_SQL),
+    eva::TABLE,
+    <eva::EvidenceEva as Row>::COLUMN_NAMES,
     eva::EvidenceEva,
     EvaBatchRow,
     EvaByVariantLoader,
@@ -137,9 +134,8 @@ by_variant!(
 );
 by_variant!(
     EvaSomaticByVariant,
-    eva_somatic::ROW_SQL,
-    &[],
-    Some(eva_somatic::PAGE_SQL),
+    eva_somatic::TABLE,
+    <eva_somatic::EvidenceEvaSomatic as Row>::COLUMN_NAMES,
     eva_somatic::EvidenceEvaSomatic,
     EvaSomaticBatchRow,
     EvaSomaticByVariantLoader,
@@ -149,7 +145,6 @@ by_variant!(
     UniprotVariantsByVariant,
     uniprot_variants::TABLE,
     <uniprot_variants::EvidenceUniprotVariants as Row>::COLUMN_NAMES,
-    None,
     uniprot_variants::EvidenceUniprotVariants,
     UniprotVariantsBatchRow,
     UniprotVariantsByVariantLoader,
