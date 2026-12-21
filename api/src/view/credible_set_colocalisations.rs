@@ -16,8 +16,8 @@ use crate::{
         paginate::Paged,
         sort::{Sort, SortDirection},
         sql::{
-            Column, Filter, Op, OrderBy, PageSpec, Table, Value, ValueKind, build, column_subset,
-            columns,
+            Column, Filter, Op, OrderBy, PageSpec, Rendered, Table, Value, ValueKind, build,
+            column_subset, columns,
         },
     },
 };
@@ -103,6 +103,20 @@ impl Table for CredibleSetColocalisation {
     const TIE_BREAKER: &'static str = "otherCredibleSetId";
 }
 
+/// The pairs alone, with the other credible set joined onto the page's rows. Read when no
+/// filter or sort needs the other credible set, so a credible set with thousands of
+/// colocalisations looks up ten.
+struct Pairs;
+
+impl Table for Pairs {
+    type Col = CredibleSetColocalisationCol;
+    const NAME: &'static str = include_str!("../sql/credible_set_colocalisations_pairs.sql");
+    const PAGE_JOIN: Option<&'static str> = Some(include_str!(
+        "../sql/credible_set_colocalisations_pairs_page.sql"
+    ));
+    const TIE_BREAKER: &'static str = "otherCredibleSetId";
+}
+
 columns!(CredibleSetColocalisationCol {
     CredibleSetId              => "credibleSetId"              : Str,
     // Enum8 in ClickHouse, compared against its names, e.g. 'eqtl'.
@@ -160,7 +174,25 @@ impl QueryParams {
         }
     }
 
-    fn to_spec(&self) -> Result<PageSpec<CredibleSetColocalisation>> {
+    /// Whether a search or sort reads the other credible set, which must then be joined onto
+    /// every pair rather than the page's.
+    fn reads_other_credible_set(&self) -> bool {
+        self.search.is_some()
+            || self
+                .sort
+                .iter()
+                .any(|s| matches!(s.key, SortField::LeadVariant | SortField::PValue))
+    }
+
+    fn render(&self) -> Result<Rendered> {
+        Ok(if self.reads_other_credible_set() {
+            self.to_spec::<CredibleSetColocalisation>()?.render()
+        } else {
+            self.to_spec::<Pairs>()?.render()
+        })
+    }
+
+    fn to_spec<T: Table<Col = CredibleSetColocalisationCol>>(&self) -> Result<PageSpec<T>> {
         let study_types = self
             .study_types
             .iter()
@@ -277,7 +309,7 @@ impl Loader<QueryParams> for CredibleSetColocalisationsLoader {
     async fn load(&self, keys: &[QueryParams]) -> Result<HashMap<QueryParams, Self::Value>> {
         let rendered = keys
             .iter()
-            .map(|k| k.to_spec().map(|spec| spec.render()))
+            .map(QueryParams::render)
             .collect::<Result<Vec<_>>>()?;
 
         let rows = build(&self.ch, &rendered).fetch_all::<BatchRow>().await?;
@@ -300,4 +332,45 @@ pub async fn load_credible_set_colocalisations(
         .load_one(key)
         .await?
         .unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn params(sort: &[SortField], search: Option<&str>) -> QueryParams {
+        let sort = sort
+            .iter()
+            .map(|&key| Sort {
+                key,
+                direction: SortDirection::Descending,
+            })
+            .collect();
+        let search = search.map(|text| Search {
+            text: text.to_owned(),
+            fields: vec![SearchField::TraitFromSource],
+        });
+        QueryParams::new("cs".to_owned(), vec![StudyType::Gwas], sort, search, 0, 10)
+    }
+
+    #[test]
+    fn pairs_sorts_join_the_page_only() {
+        let sort = [
+            SortField::H4,
+            SortField::H3,
+            SortField::Clpp,
+            SortField::NumberColocalisingVariants,
+        ];
+        assert!(!params(&sort, None).reads_other_credible_set());
+        assert!(!params(&[], None).reads_other_credible_set());
+        // blank text is no search
+        assert!(!params(&sort, Some("  ")).reads_other_credible_set());
+    }
+
+    #[test]
+    fn a_search_or_a_sort_on_the_other_credible_set_joins_every_pair() {
+        assert!(params(&[SortField::H4], Some("asthma")).reads_other_credible_set());
+        assert!(params(&[SortField::H4, SortField::PValue], None).reads_other_credible_set());
+        assert!(params(&[SortField::LeadVariant], None).reads_other_credible_set());
+    }
 }
