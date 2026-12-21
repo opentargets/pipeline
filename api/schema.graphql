@@ -729,6 +729,10 @@ type ClinicalSideEffectListItem {
 	"""
 	diseaseFromSource: String!
 	"""
+	Side effect disease identifier as reported in the source.
+	"""
+	diseaseFromSourceId: String
+	"""
 	Disease for the reported side effect.
 	"""
 	disease: Disease
@@ -2672,11 +2676,17 @@ type DrugWarning {
 	"""
 	efoTerm: String
 	"""
-	List of disease identifiers associated with the warning [bioregistry:efo].
+	Disease identifier of the warning as ChEMBL reports it.
+	"""
+	efoIdFromSource: String
+	"""
+	Open Targets disease identifier of the warning, mapped from `efoIdFromSource`; null when it
+	maps to no single disease [bioregistry:efo].
 	"""
 	efoId: String
 	"""
-	Disease identifier categorising the type of warning [bioregistry:efo]
+	Open Targets disease identifier categorising the type of warning; null when it maps to no
+	single disease [bioregistry:efo].
 	"""
 	efoIdForWarningClass: String
 }
@@ -2732,10 +2742,6 @@ type EnhancerToGene {
 	Genomic end position of the regulatory region.
 	"""
 	end: Int!
-	"""
-	Identifier of the biosample defined by the datasource provider.
-	"""
-	biosampleFromSourceId: String
 	"""
 	Type of regulatory region (e.g., enhancer, promoter).
 	"""
@@ -2994,7 +3000,8 @@ A genetic variation biomarker.
 """
 type EvidenceCancerBiomarkersGeneticVariation {
 	"""
-	Variant identifier.
+	Identifier in CHROM_POS_REF_ALT notation of the variant as the source describes it; not
+	checked against the variant index.
 	"""
 	id: String
 	"""

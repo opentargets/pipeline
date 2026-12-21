@@ -101,8 +101,6 @@ pub struct EnhancerToGene {
     gene_id: String,
     #[graphql(skip)]
     biosample_id: String,
-    /// Identifier of the biosample defined by the datasource provider.
-    biosample_from_source_id: Option<String>,
     /// Type of regulatory region (e.g., enhancer, promoter).
     interval_type: IntervalType,
     /// Distance from the regulatory region to the transcription start site.

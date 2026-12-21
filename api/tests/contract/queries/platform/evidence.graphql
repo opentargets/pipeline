@@ -2520,7 +2520,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
         chromosome
         start
         end
-        biosampleFromSourceId
         intervalType
         distanceToTss
         score
@@ -2554,7 +2553,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
         chromosome
         start
         end
-        biosampleFromSourceId
         intervalType
         distanceToTss
         score
@@ -2570,7 +2568,6 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
         chromosome
         start
         end
-        biosampleFromSourceId
         intervalType
         distanceToTss
         score

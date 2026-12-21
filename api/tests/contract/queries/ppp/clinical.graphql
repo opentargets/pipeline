@@ -41,6 +41,7 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
     year
     sideEffects {
       diseaseFromSource
+      diseaseFromSourceId
       disease {
         id
       }
@@ -115,6 +116,7 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
         warningType
         year
         efoTerm
+        efoIdFromSource
         efoId
         efoIdForWarningClass
       }

@@ -25,6 +25,7 @@ platform,Field Disease.evidences was removed.,"Query evidenceViews.<source> for 
 platform,Field Disease.indirectLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
 platform,Field Drug.maximumClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting drugs by stage now follows stage order instead of the alphabet,#535
 platform,Field DrugWithIdentifiers.drugId changed type from String! to String.,Handle a null drugId: pos keeps pharmacogenomics drugs reported without a ChEMBL id (drugFromSource only),#540
+platform,Field EnhancerToGene.biosampleFromSourceId was removed.,Stop querying it: the column was always null and is gone from enhancer_to_gene,#524
 platform,Field EnhancerToGene.datasourceId changed type from String! to EnhancerToGeneDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 platform,Field EnhancerToGene.intervalType changed type from String! to IntervalType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 platform,Field EvidenceClinicalPrecedence.clinicalStage changed type from String to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
@@ -97,6 +98,7 @@ ppp,Field Disease.evidences was removed.,"Query evidenceViews.<source> for each 
 ppp,Field Disease.indirectLocationIds was removed.,Stop querying it: pos no longer has anatomical location ids,#535
 ppp,Field Drug.maximumClinicalStage changed type from String! to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String; sorting drugs by stage now follows stage order instead of the alphabet,#535
 ppp,Field DrugWithIdentifiers.drugId changed type from String! to String.,Handle a null drugId: pos keeps pharmacogenomics drugs reported without a ChEMBL id (drugFromSource only),#540
+ppp,Field EnhancerToGene.biosampleFromSourceId was removed.,Stop querying it: the column was always null and is gone from enhancer_to_gene,#524
 ppp,Field EnhancerToGene.datasourceId changed type from String! to EnhancerToGeneDatasource!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 ppp,Field EnhancerToGene.intervalType changed type from String! to IntervalType!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#540
 ppp,Field EvidenceClinicalPrecedence.clinicalStage changed type from String to ClinicalStage!.,None at runtime: values are the same strings; typed clients see an enum instead of String,#537
