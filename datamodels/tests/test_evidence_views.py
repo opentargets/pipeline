@@ -12,6 +12,7 @@ from ot_datamodels.outputs.go import Go
 from ot_datamodels.outputs.so import So
 from ot_datamodels.outputs.study import Study
 from ot_datamodels.outputs.target import Target
+from ot_datamodels.outputs.variant import Variant
 from ot_datamodels.spec import dataset_spec, walk
 from ot_datamodels.views import evidence_views
 from ot_datamodels.views.clinical_indication_by_disease_view import ClinicalIndicationByDiseaseView
@@ -85,13 +86,18 @@ LIST_LABELS = {
 }
 
 
-#: the labels of one source, last: the drug's mechanism targets; the credible set and its study
+#: the labels of one source, last: the drug's mechanism targets; the variant; the credible set and its study
 SOURCE_LABELS = {
     'orphanet': {'targetApprovedName': (Target, 'approvedName')},
     'clinical_precedence': {
         'drugTargetIds': (DrugMechanismOfActionByDrugView, 'uniqueTargetIds'),
         # one per target id
         'drugTargetSymbols[]': (Target, 'approvedSymbol'),
+    },
+    'uniprot_variants': {
+        'variantHgvsId': (Variant, 'hgvsId'),
+        'variantConsequenceId': (Variant, 'mostSevereConsequenceId'),
+        'variantConsequenceLabel': (So, 'label'),
     },
     'gwas_credible_sets': {
         'leadVariantId': (CredibleSetView, 'leadVariantId'),
@@ -114,6 +120,7 @@ SOURCE_LABELS = {
 #: the source labels served as their field, not LowCardinality
 PLAIN_LABELS = {
     'clinical_precedence': {'drugTargetIds'},
+    'uniprot_variants': {'variantHgvsId'},
     'gwas_credible_sets': set(SOURCE_LABELS['gwas_credible_sets']) - {'studyProjectId'},
 }
 

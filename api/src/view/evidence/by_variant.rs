@@ -61,7 +61,16 @@ impl QueryParams {
 
 /// A datasource's by-variant index, its row source and its loader.
 macro_rules! by_variant {
-    ($table:ident, $rows:path, $page:expr, $row:ty, $batch:ident, $loader:ident, $load:ident) => {
+    (
+        $table:ident,
+        $rows:path,
+        $columns:expr,
+        $page:expr,
+        $row:ty,
+        $batch:ident,
+        $loader:ident,
+        $load:ident
+    ) => {
         /// The datasource's rows.
         pub struct $table;
 
@@ -70,6 +79,7 @@ macro_rules! by_variant {
             const NAME: &'static str = $rows;
             const TIE_BREAKER: &'static str = "id";
             const PAGE_JOIN: Option<&'static str> = $page;
+            const COLUMNS: &'static [&'static str] = $columns;
         }
 
         /// One row of the batched query: the page of results for `keys[key]`.
@@ -118,6 +128,7 @@ macro_rules! by_variant {
 by_variant!(
     EvaByVariant,
     eva::ROW_SQL,
+    &[],
     Some(eva::PAGE_SQL),
     eva::EvidenceEva,
     EvaBatchRow,
@@ -127,6 +138,7 @@ by_variant!(
 by_variant!(
     EvaSomaticByVariant,
     eva_somatic::ROW_SQL,
+    &[],
     Some(eva_somatic::PAGE_SQL),
     eva_somatic::EvidenceEvaSomatic,
     EvaSomaticBatchRow,
@@ -135,7 +147,8 @@ by_variant!(
 );
 by_variant!(
     UniprotVariantsByVariant,
-    uniprot_variants::ROW_SQL,
+    uniprot_variants::TABLE,
+    <uniprot_variants::EvidenceUniprotVariants as Row>::COLUMN_NAMES,
     None,
     uniprot_variants::EvidenceUniprotVariants,
     UniprotVariantsBatchRow,

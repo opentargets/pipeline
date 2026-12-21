@@ -5318,9 +5318,6 @@ enum EvidenceUniprotLiteratureSortField {
 """
 A `UniProt` curated variants evidence, as shown in the evidence page's `UniProt` curated
 variants table.
-
-Rows are decoded by position, so field order must match the column order of
-`src/sql/evidence/uniprot_variants.sql`. Update both together.
 """
 type EvidenceUniprotVariants {
 	"""

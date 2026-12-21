@@ -240,10 +240,8 @@ steps:
       - pis_literature
   pts_evidence_uniprot_variants:
     depends_on:
-      - pis_evidence_uniprot_variants
-      - pts_target
-      - pts_disease
       - pis_literature
+      - pts_variant
   pts_evidence_encore:
     ppp_only: true
     depends_on:
