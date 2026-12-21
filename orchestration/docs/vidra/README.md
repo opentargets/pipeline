@@ -21,9 +21,11 @@ protein-function annotations and provenance columns; the published dataset uses 
 
 ### Sources of a row (`GsourceLab`)
 
-- **0, common variants**: a GWAS credible set colocalising (COLOC H4 > 0.7) with an eQTL, single-cell eQTL
-  or pQTL credible set of a protein-coding gene in blood, blood plasma or a haematopoietic cell type
-  (`biosample` ancestors). The GWAS lead is the variant; `yc` is its rescaled effect in the GWAS and `xc`
+- **0, common variants**: a GWAS credible set colocalising (COLOC H4 > 0.7) with a cis eQTL, single-cell
+  eQTL or pQTL credible set of a protein-coding gene in blood, blood plasma or a haematopoietic cell type
+  (`biosample` ancestors). Cis means the QTL lead is within 1 Mb of the gene's TSS (`qtl_cis_window`), as in
+  the original pipeline's colocalisations: trans QTLs act through another gene, and in ppp-2612-2 they are
+  97% of the pQTL rows. The GWAS lead is the variant; `yc` is its rescaled effect in the GWAS and `xc`
   the rescaled effect of the same allele on the QTL trait. Rescaled magnitudes
   (`credible_set_variant.rescaledAbsBeta`) take the sign of the reported, marginal beta, with
   `rescaledDirection` as the fallback for sources without one. When the GWAS lead is a member of the QTL

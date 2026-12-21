@@ -3,7 +3,7 @@
 Port of VIDRA's `prepare_analysis_input.py` onto the platform's own datasets. Four sources feed the
 table (`GsourceLab`, see `vidra_utils.constants`):
 
-- common variants (0): a GWAS credible set colocalising (COLOC H4 above the threshold) with an
+- common variants (0): a GWAS credible set colocalising (COLOC H4 above the threshold) with a cis
   eQTL or pQTL credible set of the gene. The GWAS lead is the row's variant; `yc` is its rescaled
   effect in the GWAS and `xc` the rescaled effect of the same allele on the QTL trait (see
   `common_variants`). Rescaled magnitudes take the sign of the reported beta
@@ -94,6 +94,10 @@ class VidraInputSettings(BaseModel):
     """Coding GWAS leads are kept at or below this p-value."""
     qtl_study_types: dict[str, int] = Field(default_factory=lambda: {'eqtl': 0, 'sceqtl': 0, 'pqtl': 1})
     """Study types of the QTL side of a colocalisation, each with its `GqtlLab` (0 eQTL, 1 pQTL)."""
+    qtl_cis_window: int | None = Field(default=1_000_000, gt=0)
+    """QTL credible sets are kept when their lead is on the gene's chromosome within this many bases of its
+    TSS (cis), as in the original pipeline's colocalisations; trans QTLs act through another gene. None
+    keeps trans QTLs too."""
     blood_biosample_ancestors: list[str] = Field(
         default_factory=lambda: ['UBERON_0000178', 'UBERON_0001969', 'CL_0000988']
     )
@@ -124,6 +128,22 @@ def protein_coding_genes(target: DataFrame) -> DataFrame:
         .filter(f.col('geneId').isNotNull())
         .distinct()
     )
+
+
+def gene_tss(target: DataFrame) -> DataFrame:
+    """`as_gene`, `geneChromosome`, `tss` of each target with a location.
+
+    Examples:
+        >>> rows = [('g1', ('1', 5, 9), 5), ('g2', None, None)]
+        >>> schema = 'id string, genomicLocation struct<chromosome:string,start:int,end:int>, tss int'
+        >>> gene_tss(spark.createDataFrame(rows, schema)).collect()
+        [Row(as_gene='g1', geneChromosome='1', tss=5)]
+    """
+    return target.select(
+        f.col('id').alias('as_gene'),
+        f.col('genomicLocation.chromosome').alias('geneChromosome'),
+        f.col('tss').cast('long').alias('tss'),
+    ).filter(f.col('geneChromosome').isNotNull() & f.col('tss').isNotNull())
 
 
 def obsolete_disease_map(disease: DataFrame) -> DataFrame:
@@ -281,13 +301,15 @@ def qtl_credible_sets(
     genes: DataFrame,
     biosamples: DataFrame | None,
     settings: VidraInputSettings,
+    tss: DataFrame | None = None,
 ) -> DataFrame:
     """QTL credible sets of protein-coding genes with their lead's rescaled effect in the QTL study.
 
     Columns: `qtlCredibleSetId`, `qtlStudyId`, `qtlVariantId`, `as_gene`, `qtlBiosampleId`, `GqtlLab`,
     `qtlLeadBeta`, `qtlLeadStandardError`, `qtlLog10PValue`. The lead's effect may be null: the
     effect of the GWAS lead in the set is preferred (`common_variants`). With `biosamples`, sets of
-    other tissues are dropped.
+    other tissues are dropped. With `tss` (`gene_tss`) and `settings.qtl_cis_window`, only cis sets
+    are kept: the lead on the gene's chromosome within the window of its TSS.
     """
     qtl_label = f.create_map(*[f.lit(x) for pair in settings.qtl_study_types.items() for x in pair])
     qtl_studies = (
@@ -304,7 +326,7 @@ def qtl_credible_sets(
         qtl_studies = qtl_studies.join(
             biosamples.select(f.col('biosampleId').alias('qtlBiosampleId')), on='qtlBiosampleId'
         )
-    return (
+    sets = (
         leads
         .filter(f.col('studyType').isin(list(settings.qtl_study_types)))
         .select(
@@ -317,6 +339,18 @@ def qtl_credible_sets(
             f.col('log10PValue').alias('qtlLog10PValue'),
         )
         .join(qtl_studies, on='qtlStudyId', how='inner')
+    )
+    if tss is None or settings.qtl_cis_window is None:
+        return sets
+    lead = f.split(f.col('qtlVariantId'), '_')
+    return (
+        sets
+        .join(tss, on='as_gene', how='inner')
+        .filter(
+            (lead.getItem(0) == f.col('geneChromosome'))
+            & (f.abs(lead.getItem(1).cast('long') - f.col('tss')) <= settings.qtl_cis_window)
+        )
+        .select(*sets.columns)
     )
 
 
@@ -877,7 +911,8 @@ def vidra_input(source: dict[str, str], destination: str, settings: dict[str, An
     session = Session(app_name='vidra_input', properties=properties)
     spark = session.spark
 
-    genes = protein_coding_genes(session.load_data(source['target'])).cache()
+    target = session.load_data(source['target'])
+    genes = protein_coding_genes(target).cache()
     obsolete = obsolete_disease_map(session.load_data(source['disease'])).cache()
     study = session.load_data(source['study'])
     diseases = study_diseases(study, obsolete).cache()
@@ -890,7 +925,7 @@ def vidra_input(source: dict[str, str], destination: str, settings: dict[str, An
     if options.blood_biosample_ancestors:
         biosamples = blood_biosamples(session.load_data(source['biosample']), options.blood_biosample_ancestors)
         logger.info('{} biosamples pass the tissue filter', biosamples.count())
-    qtl = qtl_credible_sets(leads, study, genes, biosamples, options)
+    qtl = qtl_credible_sets(leads, study, genes, biosamples, options, gene_tss(target))
     gwas = gwas_leads(leads).cache()
     colocalisation = session.load_data(source['colocalisation'])
     common = common_variants(colocalisation, gwas, qtl, statistics, diseases, options).cache()

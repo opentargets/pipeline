@@ -402,6 +402,24 @@ def test_annotate_and_assemble_fill_defaults_and_classes(spark, variant, genes):
     assert frame.filter(pl.col('variant') == '1_99_T_A')['as_gpnstar'][0] is None
 
 
+def test_qtl_credible_sets_keep_cis_leads_only(spark, leads, study, genes):
+    tss = spark.createDataFrame(
+        [('g1', '1', 500_000), ('g2', '2', 100)], 'as_gene string, geneChromosome string, tss long'
+    )
+    every = vi.qtl_credible_sets(leads, study, genes, None, SETTINGS)
+    cis = vi.qtl_credible_sets(leads, study, genes, None, SETTINGS, tss)
+    near = SETTINGS.model_copy(update={'qtl_cis_window': 10})
+    assert every.count() > 0
+    # every fixture lead sits on chromosome 1, within 1 Mb of g1's TSS: g1's sets are cis, g2's trans
+    expected = every.filter(f.col('as_gene') == 'g1')
+    assert sorted(cis.collect()) == sorted(expected.collect())
+    assert vi.qtl_credible_sets(leads, study, genes, None, near, tss).count() == 0
+    elsewhere = spark.createDataFrame([('g1', '2', 10)], 'as_gene string, geneChromosome string, tss long')
+    assert vi.qtl_credible_sets(leads, study, genes, None, SETTINGS, elsewhere).count() == 0
+    keep_trans = SETTINGS.model_copy(update={'qtl_cis_window': None})
+    assert vi.qtl_credible_sets(leads, study, genes, None, keep_trans, tss).count() == every.count()
+
+
 def test_annotate_falls_back_to_the_az_annotations_only_where_the_index_has_nothing(spark, variant, genes):
     consequences = vi.gene_consequences(variant, genes)
     provenance = [None] * len(PROVENANCE_COLUMNS)
