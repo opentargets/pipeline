@@ -215,3 +215,30 @@ def test_list_length_constraints_are_item_counts() -> None:
 
     assert columns['ids']['constraints'] == {'minItems': 1, 'maxItems': 5}
     assert columns['ids[]']['constraints'] == {'minLength': 1}
+
+
+def test_value_counts(tmp_path: Path) -> None:
+    """Every allowed value is counted in order, unobserved at 0, then values outside the set; nulls are left out."""
+    folder = _write_example(tmp_path, 'target')
+    path = folder / 'part-0.parquet'
+    example = pl.read_parquet(path)
+    location = example.schema['genomicLocation']
+    assert isinstance(location, pl.Struct)
+    strand = location.to_schema()['strand']
+    pl.concat([example] * 4).with_columns(
+        pl.col('genomicLocation').struct.with_fields(strand=pl.Series([1, 1, 7, None], dtype=strand))
+    ).write_parquet(path)
+
+    columns = {c.path: c for c in build(RELEASE, tmp_path).recordSets[0].columns}
+
+    strand_stats = columns['genomicLocation/strand'].statistics
+    assert strand_stats is not None
+    assert strand_stats.valueCounts is not None
+    assert [(v.value, v.count) for v in strand_stats.valueCounts] == [('-1', 0), ('0', 0), ('1', 2), ('7', 1)]
+    aspect = columns['go[]/aspect'].statistics
+    assert aspect is not None
+    assert aspect.valueCounts is not None
+    assert [v.value for v in aspect.valueCounts] == ['P', 'F', 'C']
+    assert sum(v.count for v in aspect.valueCounts) == 4 * example['go'].list.len().sum()
+    assert columns['id'].statistics is not None
+    assert columns['id'].statistics.valueCounts is None

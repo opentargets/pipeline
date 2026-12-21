@@ -136,6 +136,11 @@ class ColumnReference(MetadataModel):
     strict: bool
 
 
+class ValueCount(MetadataModel):
+    value: str
+    count: Count = Field(description='Non-null occurrences of the value.')
+
+
 class Statistics(MetadataModel):
     nulls: Count
     distinct: Count | None = Field(None, description='Distinct non-null values: strings, integers, booleans, dates.')
@@ -144,6 +149,13 @@ class Statistics(MetadataModel):
     emptyLists: Count | None = Field(None, description='Lists with no items; lists only.')
     minItems: Count | None = Field(None, description='Fewest items in a non-null list; lists only.')
     maxItems: Count | None = Field(None, description='Most items in a non-null list; lists only.')
+    valueCounts: list[ValueCount] | None = Field(
+        None,
+        description=(
+            'Occurrences of each value, on a column with `values`: every allowed value in their order, '
+            'unobserved ones at 0, then any value outside the set.'
+        ),
+    )
 
 
 class Column(MetadataModel):
@@ -178,6 +190,14 @@ class Column(MetadataModel):
         stats = self.statistics
         if self.type != 'list' and stats and (stats.emptyLists, stats.minItems, stats.maxItems) != (None, None, None):
             raise ValueError(f'{self.path}: emptyLists, minItems and maxItems are measured on lists only')
+        if stats and stats.valueCounts is not None:
+            if self.values is None:
+                raise ValueError(f'{self.path}: valueCounts on a column without values')
+            counted = [count.value for count in stats.valueCounts]
+            _unique(counted, f'{self.path}: valueCounts')
+            allowed = [value.value for value in self.values]
+            if counted[: len(allowed)] != allowed:
+                raise ValueError(f'{self.path}: valueCounts must start with every allowed value, in order')
         if self.vocabulary and not self.values:
             raise ValueError(f'{self.path}: vocabulary without values')
         if self.values is not None:

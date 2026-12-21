@@ -107,7 +107,36 @@ def add_statistics(dataset: str, lazy: pl.LazyFrame, columns: list[dict[str, Any
             measured = {}
         for i, column in enumerate(entries):
             stats = {k: measured[f'{i}/{k}'] for k in _STATISTICS if f'{i}/{k}' in measured}
+            if stats and column.get('values') is not None:
+                counts = value_counts(dataset, lazy, column)
+                if counts is not None:
+                    stats['valueCounts'] = counts
             column['statistics'] = stats or None
+
+
+def value_counts(dataset: str, lazy: pl.LazyFrame, column: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """The occurrences of each value of a column with `values`: the allowed ones in order, then any other.
+
+    Counted in a query of its own, which streams: one over the main pass would not. Values compare as strings,
+    so a vocabulary stored as plain strings counts like an Enum. None when the count failed.
+    """
+    try:
+        observed = dict(
+            lazy
+            .select(value_expr(column['path']).cast(pl.String).alias('value'))
+            .drop_nulls()
+            .group_by('value')
+            .len()
+            .collect(engine='streaming')
+            .iter_rows()
+        )
+    except pl.exceptions.PolarsError as error:
+        logger.warning(f'[{dataset}]: no value counts of {column["path"]}: {error}')
+        return None
+    counts = [{'value': value['value'], 'count': observed.pop(value['value'], 0)} for value in column['values']]
+    if observed:
+        logger.warning(f'[{dataset}]: {column["path"]} holds values outside its set: {sorted(observed)}')
+    return counts + [{'value': value, 'count': count} for value, count in sorted(observed.items())]
 
 
 def references(dataset: str, columns: list[dict[str, Any]], lazies: dict[str, pl.LazyFrame]) -> list[dict[str, Any]]:

@@ -115,6 +115,14 @@ def _document() -> dict[str, Any]:
                         'nullable': False,
                         'vocabulary': 'MutationType',
                         'values': [{'value': 'missense'}, {'value': 'nonsense', 'description': None}],
+                        'statistics': {
+                            'nulls': 0,
+                            'valueCounts': [
+                                {'value': 'missense', 'count': 3},
+                                {'value': 'nonsense', 'count': 0},
+                                {'value': 'stop_lost', 'count': 1},
+                            ],
+                        },
                     },
                 ],
             },
@@ -178,6 +186,14 @@ INVALID: dict[str, Callable[[dict[str, Any]], None]] = {
     'minLength on a list': lambda d: _column(d, 'mutations')['constraints'].__setitem__('minLength', 1),
     'minItems on a string': _set('id', 'constraints', {'minItems': 1}),
     'list statistics on a string': lambda d: _column(d, 'targetId')['statistics'].__setitem__('emptyLists', 0),
+    'value counts without values': lambda d: _column(d, 'targetId')['statistics'].__setitem__(
+        'valueCounts', [{'value': 'ENSG1', 'count': 1}]
+    ),
+    'allowed value not counted': lambda d: _column(d, 'mutations[]/type')['statistics']['valueCounts'].pop(1),
+    'allowed values out of order': lambda d: _column(d, 'mutations[]/type')['statistics']['valueCounts'].reverse(),
+    'value counted twice': lambda d: _column(d, 'mutations[]/type')['statistics']['valueCounts'].append(
+        {'value': 'stop_lost', 'count': 2}
+    ),
     'negative item count': lambda d: _column(d, 'mutations')['statistics'].__setitem__('maxItems', -1),
 }
 
