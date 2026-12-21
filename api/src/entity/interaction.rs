@@ -149,7 +149,7 @@ pub struct Interaction {
     /// Open Targets target identifier of the second molecule (target B) in the interaction
     /// [bioregistry:ensembl]. Resolved by the `targetB` field.
     #[graphql(skip)]
-    target_b: Option<String>,
+    target_b: String,
     /// Identifier for target B in source.
     int_b: String,
     /// Biological role of target A in the interaction.
@@ -307,15 +307,10 @@ impl Interaction {
             .await
     }
 
-    /// Target B of the interaction. Null if it isn't a known target.
+    /// Target B of the interaction.
     async fn target_b(&self, ctx: &Context<'_>) -> Result<Option<Target>> {
-        match &self.target_b {
-            Some(target_id) => {
-                ctx.data_unchecked::<DataLoader<TargetLoader>>()
-                    .load_one(target_id.clone())
-                    .await
-            }
-            None => Ok(None),
-        }
+        ctx.data_unchecked::<DataLoader<TargetLoader>>()
+            .load_one(self.target_b.clone())
+            .await
     }
 }

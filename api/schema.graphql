@@ -6422,7 +6422,7 @@ type Interaction {
 	"""
 	targetA: Target
 	"""
-	Target B of the interaction. Null if it isn't a known target.
+	Target B of the interaction.
 	"""
 	targetB: Target
 }
