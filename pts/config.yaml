@@ -2347,6 +2347,7 @@ steps:
         save_stan_inputs: false
         save_variant_outputs: false
         output_partitions: 200
+        fit_partitions: 10000
       properties:
         # one Stan fit per task; pairs are small, so many tasks per executor
         spark.executor.cores: '4'

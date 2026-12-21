@@ -197,6 +197,16 @@ def test_single_variant_pair_is_fitted_to_its_identifying_row(monkeypatch):
     assert seen['numG2'] == QTL_PQTL
 
 
+def test_fit_pairs_runs_in_fit_partitions_and_is_written_through_a_shuffle(spark):
+    # one ClinVar variant per pair: unidentified, so no Stan call
+    rows = _rows(*[_clinvar(f'v{i}', disease=f'd{i}') for i in range(7)])
+    fitted = vb.fit_pairs(spark.createDataFrame(rows.to_pandas()), 7, vb.VidraBayesSettings(fit_partitions=5), False)
+    assert fitted.rdd.getNumPartitions() == 5  # ty: ignore[not-callable]
+    assert sorted(r.diseaseId for r in fitted.collect()) == [f'd{i}' for i in range(7)]
+    # a coalesce would be folded into the fitting stage and run every fit in as many tasks as output files
+    assert '.coalesce(' not in Path(vb.__file__).read_text()
+
+
 def test_failed_fit_is_an_error_row(monkeypatch):
     def boom(*_, **__):
         raise RuntimeError('no stan here')

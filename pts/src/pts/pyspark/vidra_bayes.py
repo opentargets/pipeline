@@ -127,6 +127,10 @@ class VidraBayesSettings(BaseModel):
     save_variant_outputs: bool = False
     """Also fit every pair a second time to write per-variant posteriors to `destination['variant_results']`."""
     output_partitions: int = Field(default=200, gt=0)
+    """Files of each output."""
+    fit_partitions: int = Field(default=10_000, gt=0)
+    """Spark partitions the pairs are fitted in (fewer if there are fewer pairs): enough small tasks to
+    keep every core busy and to make a retried task cheap, without one task per pair."""
     advi: AdviSettings = Field(default_factory=AdviSettings)
 
 
@@ -488,11 +492,15 @@ def restrict_genes(rows: DataFrame, genes: list[str]) -> DataFrame:
 
 
 def fit_pairs(preprocessed: DataFrame, pairs: int, settings: VidraBayesSettings, variant_outputs: bool) -> DataFrame:
-    """Every gene-disease pair fitted on the workers, one pair per Spark partition."""
+    """Every gene-disease pair fitted on the workers, in `fit_partitions` Spark partitions at most.
+
+    Write the result through a shuffle (`repartition`), not `coalesce`: a coalesce is folded into
+    this stage and would run every fit in as many tasks as there are output files.
+    """
     schema = result_schema(variant_outputs)
     return (
         preprocessed
-        .repartition(max(pairs, 1), 'as_gene', 'as_disease')
+        .repartition(max(min(pairs, settings.fit_partitions), 1), 'as_gene', 'as_disease')
         .groupby('as_gene', 'as_disease')
         .applyInArrow(
             arrow_udf(lambda pair: process_pair(pair, settings, variant_outputs), to_arrow_schema(schema)),
@@ -529,12 +537,14 @@ def vidra_bayes(source: str, destination: dict[str, str], settings: dict[str, An
         logger.info('Stan inputs written to {}', destination['stan_inputs'])
 
     fitted = fit_pairs(preprocessed, pairs, options, variant_outputs=False)
-    fitted.coalesce(options.output_partitions).write.mode('overwrite').parquet(destination['results'])
+    fitted.repartition(options.output_partitions).write.mode('overwrite').parquet(destination['results'])
     logger.info(
         '{} result rows written to {}', spark.read.parquet(destination['results']).count(), destination['results']
     )
 
     if options.save_variant_outputs:
         variant_rows = fit_pairs(preprocessed, pairs, options, variant_outputs=True)
-        variant_rows.coalesce(options.output_partitions).write.mode('overwrite').parquet(destination['variant_results'])
+        variant_rows.repartition(options.output_partitions).write.mode('overwrite').parquet(
+            destination['variant_results']
+        )
         logger.info('per-variant posteriors written to {}', destination['variant_results'])
