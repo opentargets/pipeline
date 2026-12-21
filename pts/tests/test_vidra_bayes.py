@@ -9,12 +9,19 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 import pytest
 
 from pts.pyspark import vidra_bayes as vb
 from pts.pyspark.vidra_utils import stan
-from pts.pyspark.vidra_utils.constants import SOURCE_AZ_RARE, SOURCE_CLINVAR, SOURCE_CODING_GWAS, SOURCE_COMMON_QTL
+from pts.pyspark.vidra_utils.constants import (
+    QTL_PQTL,
+    SOURCE_AZ_RARE,
+    SOURCE_CLINVAR,
+    SOURCE_CODING_GWAS,
+    SOURCE_COMMON_QTL,
+)
 
 ROW_COLUMNS = [
     'variant',
@@ -167,6 +174,27 @@ def test_unidentified_pairs_do_not_call_stan():
     rare = vb.fit_pair(_rows(_rare('v1', bo=0.0)), settings)
     assert rare[0]['model'] == vb.MODEL_UNIDENTIFIED
     assert vb.fit_pair(_rows(_clinvar('v1')), settings, variant_outputs=True) == []
+
+
+def test_single_variant_pair_is_fitted_to_its_identifying_row(monkeypatch):
+    seen = {}
+
+    def fake(_model, data, *_args, **_kwargs):
+        seen.update(data)
+        return {'slope': np.zeros(10)}
+
+    monkeypatch.setattr(vb, 'load_models', lambda *_: {vb.SINGLE_VARIANT: None})
+    monkeypatch.setattr(vb, '_variational', fake)
+    settings = vb.VidraBayesSettings()
+    # the AZ row comes first and has no burden test; the pQTL row of the same variant identifies the slope
+    pair = vb.fit_pair(_rows(_rare('v1'), _qtl('v1', qtl=QTL_PQTL, xc=-1.0)), settings)
+    assert pair[0]['model'] == vb.MODEL_SINGLE
+    assert pair[0]['sources'] == [SOURCE_COMMON_QTL]
+    assert seen['numG1'] == SOURCE_COMMON_QTL
+    assert seen['xc'] == -1.0
+    # of two QTL rows, the stronger instrument wins
+    vb.fit_pair(_rows(_qtl('v1', xc=0.1), _qtl('v1', qtl=QTL_PQTL, xc=0.9)), settings)
+    assert seen['numG2'] == QTL_PQTL
 
 
 def test_failed_fit_is_an_error_row(monkeypatch):

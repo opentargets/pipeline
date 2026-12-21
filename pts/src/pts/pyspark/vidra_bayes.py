@@ -308,12 +308,40 @@ def _variant_rows(draws: dict[str, np.ndarray], pair: pl.DataFrame, vector: bool
     return rows
 
 
+def single_variant_row(pair: pl.DataFrame) -> pl.DataFrame:
+    """The one row of a one-variant pair that the single-variant model is fitted to.
+
+    A variant can reach a pair through several sources (an eQTL and a pQTL lead, or a pQTL lead
+    that is also an AZ rare variant). The model takes one row, so the row that identifies a
+    slope wins: a QTL row with a usable `xc` (the strongest instrument, largest `|xc/xcse|`,
+    first), then a rare variant with a burden test, then the rest in their original order.
+    The original pipeline took the first row, so the source that happened to come first decided.
+
+    Examples:
+        >>> pair = pl.DataFrame({
+        ...     'GsourceLab': [1, 0, 0], 'GqtlLab': [2, 0, 1],
+        ...     'xc': [0.0, 0.2, -1.0], 'xcse': [0.1, 0.1, 0.1], 'bO': [0.0, 0.0, 0.0],
+        ... })
+        >>> single_variant_row(pair).select('GsourceLab', 'GqtlLab').rows()
+        [(0, 1)]
+    """
+    xc = pl.col('xc').cast(pl.Float64).fill_nan(None).fill_null(0.0)
+    xcse = pl.col('xcse').cast(pl.Float64).fill_nan(None).fill_null(DEFAULT_XCSE).clip(lower_bound=1e-6)
+    burden = pl.col('bO').cast(pl.Float64).fill_nan(None).fill_null(0.0) != 0.0
+    qtl = (pl.col('GsourceLab') == SOURCE_COMMON_QTL) & (xc.abs() > 1e-4)
+    rank = pl.when(qtl).then(0).when((pl.col('GsourceLab') == SOURCE_AZ_RARE) & burden).then(1).otherwise(2)
+    strength = pl.when(qtl).then(-(xc / xcse).abs()).otherwise(0.0)
+    return pair.sort(rank, strength, maintain_order=True).head(1)
+
+
 def fit_single_variant(pair: pl.DataFrame, settings: VidraBayesSettings, variant_outputs: bool) -> list[dict[str, Any]]:
     """Fit `VIDRA_single_variant` to a one-variant pair, or report it unidentified.
 
+    The pair is first cut to one row (`single_variant_row`); its result reports that row's source.
     A single ClinVar variant has no measured effect, and a single rare variant without a burden
     test cannot separate its slope from the intercept: both get `single_variant_unidentified`.
     """
+    pair = single_variant_row(pair)
     source, qtl = int(pair['GsourceLab'][0]), int(pair['GqtlLab'][0])
     burden = _first(pair, 'bO', 0.0)
     has_burden = burden != 0.0
