@@ -195,8 +195,8 @@ def with_interaction_id(df: pl.DataFrame) -> pl.DataFrame:
 
 
 def transform_rnacentral(df: pl.DataFrame) -> pl.DataFrame:
-    """Map the RNAcentral file to (gene_id, mapped_id) pairs."""
-    return df.select(pl.col('_c5').alias('gene_id'), pl.col('_c0').alias('mapped_id'))
+    """Map the RNAcentral file to (gene_id, mapped_id) pairs, without the gene version suffix."""
+    return df.select(pl.col('_c5').str.replace(r'\.\d+$', '').alias('gene_id'), pl.col('_c0').alias('mapped_id'))
 
 
 def transform_human_mapping(df: pl.DataFrame) -> pl.DataFrame:
@@ -471,10 +471,11 @@ def validate_targets(df: pl.DataFrame, target_ids: pl.Series) -> pl.DataFrame:
 
 def unmatched(*frames: pl.DataFrame) -> pl.DataFrame:
     """Collect the distinct human interactor B ids that map to no target."""
-    return pl.concat([
-        df.filter(pl.col('targetB').is_null() & (pl.col('speciesB').struct.field('taxonId') == 9606)).select('intB')
-        for df in frames
-    ]).unique()
+    human = pl.concat([
+        df.filter(pl.col('speciesB').struct.field('taxonId') == 9606).select('intB', 'targetB') for df in frames
+    ])
+    matched = human.filter(pl.col('targetB').is_not_null()).select('intB')
+    return human.filter(pl.col('targetB').is_null()).select('intB').unique().join(matched, on='intB', how='anti')
 
 
 def select_fields(df: pl.DataFrame) -> pl.DataFrame:
@@ -513,7 +514,7 @@ def evidence(df: pl.DataFrame) -> pl.DataFrame:
     return with_interaction_id(df).drop(DIMENSION_COLUMNS)
 
 
-NOT_NULL_COLUMNS = ['interactionId', 'count', 'speciesA', 'speciesB']
+NOT_NULL_COLUMNS = ['interactionId', 'count', 'targetA', 'targetB', 'speciesA', 'speciesB']
 
 
 def check_interactions(df: pl.DataFrame) -> None:

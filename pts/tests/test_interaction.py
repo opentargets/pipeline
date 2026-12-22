@@ -29,6 +29,7 @@ from pts.transformers.interaction import (
     transform_rnacentral,
     transform_string,
     transform_string_aliases,
+    unmatched,
     validate_targets,
     with_interaction_id,
 )
@@ -404,6 +405,21 @@ def test_rnacentral_maps_columns() -> None:
     assert transform_rnacentral(df).row(0, named=True) == {'gene_id': 'ENSG1', 'mapped_id': 'URS1'}
 
 
+def test_rnacentral_strips_the_gene_version() -> None:
+    df = pl.DataFrame({f'_c{i}': [v] for i, v in enumerate(['URS1', '9606', 'x', 'y', 'z', 'ENSG00000000001.3'])})
+    assert transform_rnacentral(df)['gene_id'].to_list() == ['ENSG00000000001']
+
+
+def test_unmatched_lists_human_interactors_without_any_target() -> None:
+    df = pl.DataFrame({
+        'intB': ['Q1', 'Q1', 'Q2', 'Q3', 'Q4'],
+        'targetB': ['ENSG00000000001', None, None, None, 'ENSG00000000002'],
+        'speciesB': [HUMAN, HUMAN, HUMAN, MOUSE, HUMAN],
+    })
+    # Q1 has a target through another mapping, Q3 is not human
+    assert unmatched(df)['intB'].to_list() == ['Q2']
+
+
 def _string_file(columns: list[str], rows: list[dict]) -> pl.LazyFrame:
     return pl.LazyFrame([{c: r.get(c, '0') for c in columns} for r in rows], schema=dict.fromkeys(columns, pl.String))
 
@@ -519,7 +535,7 @@ def test_interaction_id_is_pinned() -> None:
     ]
 
 
-@pytest.mark.parametrize('column', ['interactionId', 'count', 'speciesA', 'speciesB'])
+@pytest.mark.parametrize('column', ['interactionId', 'count', 'targetA', 'targetB', 'speciesA', 'speciesB'])
 def test_check_interactions_refuses_nulls(column: str) -> None:
     df = with_interaction_id(key_frame()).with_columns(count=pl.lit(1, pl.Int64))
     check_interactions(df)
