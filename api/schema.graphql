@@ -10098,8 +10098,6 @@ type VariantPage {
 
 """
 Predicted consequence of a variant on one transcript.
-
-Field order must match the column list in `variant_transcript_consequences.sql`.
 """
 type VariantTranscriptConsequence {
 	"""

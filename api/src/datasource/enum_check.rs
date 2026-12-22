@@ -271,10 +271,10 @@ pub fn bindings() -> Vec<EnumBinding> {
         ),
         binding!(
             LofteePrediction,
-            "variant_view",
-            "transcriptConsequences.lofteePrediction"
+            "transcript_consequence_by_variant_view",
+            "lofteePrediction"
         ),
-        binding!(Appris, "variant_view", "transcriptConsequences.appris"),
+        binding!(Appris, "transcript_consequence_by_variant_view", "appris"),
         binding!(StudyType, "study_view", "studyType"),
         binding!(
             LdPopulation,

@@ -39,7 +39,7 @@ from ot_datamodels.outputs.target_prioritisation import TargetPrioritisation
 from ot_datamodels.outputs.target_safety_event import TargetSafetyEvent
 from ot_datamodels.outputs.target_tractability import TargetTractability
 from ot_datamodels.outputs.transcript import Transcript
-from ot_datamodels.outputs.variant import Variant
+from ot_datamodels.outputs.variant import TranscriptConsequences, Variant
 from ot_datamodels.spec import Constraints, Node, dataset_spec, walk
 from ot_datamodels.views.association_otf_disease_view import AssociationOtfDiseaseView
 from ot_datamodels.views.association_otf_target_view import AssociationOtfTargetView
@@ -66,6 +66,7 @@ from ot_datamodels.views.target_by_region_view import TargetByRegionView
 from ot_datamodels.views.target_credible_set_view import TargetCredibleSetView
 from ot_datamodels.views.target_prioritisation_view import TargetPrioritisationView
 from ot_datamodels.views.target_view import TargetView
+from ot_datamodels.views.transcript_consequence_by_variant_view import TranscriptConsequenceByVariantView
 from ot_datamodels.views.transcript_view import TranscriptView
 from ot_datamodels.views.variant_credible_set_view import VariantCredibleSetView
 from ot_datamodels.views.variant_view import VariantView
@@ -95,6 +96,7 @@ VIEWS: dict[str, type[DatasetModel]] = {
     'target_credible_set_view': TargetCredibleSetView,
     'target_prioritisation_view': TargetPrioritisationView,
     'target_view': TargetView,
+    'transcript_consequence_by_variant_view': TranscriptConsequenceByVariantView,
     'transcript_view': TranscriptView,
     'variant_credible_set_view': VariantCredibleSetView,
     'variant_view': VariantView,
@@ -154,6 +156,7 @@ PRIMARY_KEYS = {
     'target_credible_set_view': (),
     'target_prioritisation_view': ('targetId',),
     'target_view': ('id',),
+    'transcript_consequence_by_variant_view': ('variantId', 'idx'),
     'transcript_view': ('targetId',),
     'variant_credible_set_view': (),
     'variant_view': ('variantId',),
@@ -485,7 +488,16 @@ DERIVED: dict[tuple[str, str], tuple[type[DatasetModel], str, bool | None]] = {
     ('target_prioritisation_view', 'targetId'): (TargetPrioritisation, 'targetId', None),
     **{('study_view', f.name): (Study, f.name, None) for f in dataset_spec(Study).fields},
     ('study_view', 'credibleSetIds[]'): (CredibleSet, 'id', None),
-    **{('variant_view', f.name): (Variant, f.name, None) for f in dataset_spec(Variant).fields},
+    **{
+        ('variant_view', f.name): (Variant, f.name, None)
+        for f in dataset_spec(Variant).fields
+        if f.name != 'transcriptConsequences'
+    },
+    ('transcript_consequence_by_variant_view', 'variantId'): (Variant, 'variantId', None),
+    **{
+        ('transcript_consequence_by_variant_view', c): (Variant, f'transcriptConsequences[]/{c}', None)
+        for c in TranscriptConsequences.model_fields
+    },
     ('variant_view', 'credibleSetIds[]'): (CredibleSet, 'id', None),
     ('variant_view', 'pharmacogenomicsIds[]'): (Pharmacogenomics, 'pharmacogenomicsId', None),
     **{(view, c): (CredibleSet, c, None) for view, c in CREDIBLE_SET_COLUMNS},
@@ -758,6 +770,7 @@ DECLARED: dict[str, set[str]] = {
         'transcripts[]/flags[]/value',
     },
     'variant_view': {'credibleSetIds', 'pharmacogenomicsIds'},
+    'transcript_consequence_by_variant_view': {'idx'},
     'credible_set_view': {'leadPosition', 'locusSize', 'isTransQtl'},
     'credible_set_locus_view': {'locus', 'locus[]'},
     'study_credible_set_view': {'leadReferenceAllele', 'leadAlternateAllele', 'topL2GApprovedSymbol'},
@@ -1154,18 +1167,21 @@ def test_target_prioritisation_view_items_are_strings() -> None:
 
 
 @pytest.mark.parametrize(
-    ('view', 'output', 'lists'),
-    [(StudyView, Study, ['credibleSetIds']), (VariantView, Variant, ['credibleSetIds', 'pharmacogenomicsIds'])],
+    ('view', 'output', 'dropped', 'lists'),
+    [
+        (StudyView, Study, [], ['credibleSetIds']),
+        (VariantView, Variant, ['transcriptConsequences'], ['credibleSetIds', 'pharmacogenomicsIds']),
+    ],
     ids=['study', 'variant'],
 )
-def test_genetics_views_are_their_output_then_the_id_lists(view, output, lists) -> None:
-    """`studies` without the script's `credible_sets_by_study.studyId` (David, 2026-11-25); `variants` as served."""
-    assert issubclass(view, output)
-    width = len(dataset_spec(output).fields)
-    copied = [f for f in dataset_spec(view).fields[:width] if not _holds_label(view, f.name)]
-    assert copied == [f for f in dataset_spec(output).fields if not _holds_label(view, f.name)]
+def test_genetics_views_are_their_output_then_the_id_lists(view, output, dropped, lists) -> None:
+    """`studies` without the script's `credible_sets_by_study.studyId` (David, 2026-11-25); `variants` as served,
+    their transcript consequences in `transcript_consequence_by_variant_view`."""
+    kept = [f for f in dataset_spec(output).fields if f.name not in dropped]
+    copied = [f for f in dataset_spec(view).fields[: len(kept)] if not _holds_label(view, f.name)]
+    assert copied == [f for f in kept if not _holds_label(view, f.name)]
     assert [f.name for f in dataset_spec(view).fields] == [
-        *(f.name for f in dataset_spec(output).fields),
+        *(f.name for f in kept),
         *lists,
         *(label for label in view.labels if '/' not in label),
     ]
@@ -1174,6 +1190,24 @@ def test_genetics_views_are_their_output_then_the_id_lists(view, output, lists) 
         assert not nodes[column].nullable, column
         assert not nodes[f'{column}[]'].nullable, column
     assert nodes['credibleSetIds[]'].constraints.pattern == _nodes(CredibleSet)['id'].constraints.pattern
+    assert discover_models()[view.dataset_name] is view
+
+
+def test_transcript_consequence_by_variant_is_a_consequence_per_row() -> None:
+    """The variant id and position, then each `transcriptConsequences[]` field as in `variant`, then the labels."""
+    view = TranscriptConsequenceByVariantView
+    fields = dataset_spec(view).fields
+    consequence = _nodes(Variant)['transcriptConsequences[]'].fields
+    assert [f.name for f in fields] == [
+        'variantId',
+        'idx',
+        *(f.name for f in consequence),
+        'variantFunctionalConsequenceLabels',
+        'targetApprovedSymbol',
+    ]
+    assert list(fields[2 : 2 + len(consequence)]) == list(consequence)
+    assert view.clickhouse is not None
+    assert view.clickhouse.order_by == ('variantId', 'idx')
     assert discover_models()[view.dataset_name] is view
 
 

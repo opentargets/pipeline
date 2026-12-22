@@ -2284,6 +2284,7 @@ steps:
         target: output/target
       destination:
         view: view/variant_view
+        transcript_consequence: view/transcript_consequence_by_variant_view
   ##################################################################################################
 
   #: GENETICS VIEW STEPS :##########################################################################

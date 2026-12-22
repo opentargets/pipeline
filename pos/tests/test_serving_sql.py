@@ -156,6 +156,7 @@ ENUM_MODELS = (
     'clinical_report_view',
     'colocalisation_by_credible_set_view',
     'variant_view',
+    'transcript_consequence_by_variant_view',
     'interaction_by_target_view',
     'evidence_gene_burden_view',
     'target_by_region_view',

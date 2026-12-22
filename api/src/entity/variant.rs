@@ -25,7 +25,7 @@ use crate::{
         sequence_ontology::{
             SequenceOntologyTerm, load_sequence_ontology_many, load_sequence_ontology_one,
         },
-        target::{Target, TargetLoader, load_target},
+        target::{Target, load_target},
     },
     query::{
         Entity, QueryExt,
@@ -205,10 +205,12 @@ impl VariantEffect {
 }
 
 /// Predicted consequences on transcript context.
-#[derive(Debug, Clone, Deserialize, SimpleObject)]
+#[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
 pub struct TranscriptConsequence {
+    #[graphql(skip)]
+    variant_id: String,
     /// The sequence ontology identifier of the consequence of the variant based on Ensembl VEP in
     /// the context of the transcript [bioregistry:so].
     #[graphql(skip)]
@@ -253,14 +255,8 @@ pub struct TranscriptConsequence {
     #[allow(dead_code, reason = "read only to keep the column order")]
     #[graphql(skip)]
     variant_functional_consequence_labels: Vec<Option<String>>,
-    #[allow(dead_code, reason = "read only to keep the column order")]
     #[graphql(skip)]
     target_approved_symbol: Option<String>,
-
-    // sort fields
-    #[graphql(skip)]
-    #[serde(skip)]
-    target: Option<Target>,
 }
 
 #[ComplexObject]
@@ -277,27 +273,6 @@ impl TranscriptConsequence {
         ctx: &Context<'_>,
     ) -> async_graphql::Result<Vec<SequenceOntologyTerm>> {
         load_sequence_ontology_many(ctx, &self.variant_functional_consequence_ids).await
-    }
-}
-
-impl TranscriptConsequence {
-    fn target_approved_symbol(&self) -> Option<&str> {
-        self.target.as_ref().map(|t| t.approved_symbol.as_str())
-    }
-
-    /// Sets `target` on each `TranscriptConsequence`, for sorting by target fields.
-    async fn fetch_targets(
-        ctx: &Context<'_>,
-        rows: &mut [TranscriptConsequence],
-    ) -> async_graphql::Result<()> {
-        let loader = ctx.data_unchecked::<DataLoader<TargetLoader>>();
-        let ids = rows.iter().map(|tc| tc.target_id.clone());
-        let targets = loader.load_many(ids).await?;
-
-        for tc in rows {
-            tc.target = targets.get(&tc.target_id).cloned();
-        }
-        Ok(())
     }
 }
 
@@ -343,9 +318,6 @@ pub struct Variant {
     alternate_allele: String,
     /// List of predicted or measured effects of the variant based on various methods.
     variant_effect: Vec<VariantEffect>,
-    /// Predicted consequences on transcript context.
-    #[graphql(skip)]
-    transcript_consequences: Vec<TranscriptConsequence>,
     /// `RsIds` for the variant.
     rs_ids: Vec<String>,
     /// Cross-references for the variant in different databases.
@@ -384,10 +356,6 @@ pub enum TranscriptConsequenceSortField {
     DistanceFromTss,
 }
 
-impl TranscriptConsequenceSortField {
-    fn needs_target(self) -> bool { matches!(self, Self::TargetApprovedSymbol) }
-}
-
 impl SortKey<TranscriptConsequence> for TranscriptConsequenceSortField {
     fn compare(
         &self,
@@ -398,7 +366,7 @@ impl SortKey<TranscriptConsequence> for TranscriptConsequenceSortField {
         let primary = Term::new(direction, Nulls::Last);
         match self {
             Self::TargetApprovedSymbol => {
-                primary.cmp(&a.target_approved_symbol(), &b.target_approved_symbol())
+                primary.cmp(&a.target_approved_symbol, &b.target_approved_symbol)
             }
             Self::DistanceFromFootprint => {
                 primary.cmp(&a.distance_from_footprint, &b.distance_from_footprint)
@@ -409,6 +377,40 @@ impl SortKey<TranscriptConsequence> for TranscriptConsequenceSortField {
 }
 
 // ---- loaders ----
+
+/// A variant's transcript consequences, in stored order.
+#[derive(From)]
+pub struct TranscriptConsequenceLoader {
+    ch: ClickHouse,
+}
+
+impl Loader<String> for TranscriptConsequenceLoader {
+    type Value = Vec<TranscriptConsequence>;
+    type Error = async_graphql::Error;
+
+    async fn load(
+        &self,
+        ids: &[String],
+    ) -> Result<HashMap<String, Vec<TranscriptConsequence>>, Self::Error> {
+        let rows: Vec<TranscriptConsequence> = self
+            .ch
+            .query(
+                "SELECT ?fields FROM transcript_consequence_by_variant_view WHERE variantId IN ? \
+                 ORDER BY variantId, idx",
+            )
+            .bind(ids)
+            .fetch_all()
+            .await?;
+        let mut by_variant: HashMap<String, Vec<TranscriptConsequence>> = HashMap::new();
+        for row in rows {
+            by_variant
+                .entry(row.variant_id.clone())
+                .or_default()
+                .push(row);
+        }
+        Ok(by_variant)
+    }
+}
 
 pub type VariantCache = Cache<String, Option<Variant>>;
 static VARIANT_CACHE: LazyLock<VariantCache> = LazyLock::new(entity_cache);
@@ -567,11 +569,11 @@ impl Variant {
             Sort<TranscriptConsequenceSortField>,
         >,
     ) -> async_graphql::Result<Vec<TranscriptConsequence>> {
-        // If any of the sort keys is by `target.approved_symbol`, we need to fetch the targets.
-        let mut rows = self.transcript_consequences.clone();
-        if sort.iter().any(|s| s.key.needs_target()) {
-            TranscriptConsequence::fetch_targets(ctx, &mut rows).await?;
-        }
+        let rows = ctx
+            .data_unchecked::<DataLoader<TranscriptConsequenceLoader>>()
+            .load_one(self.variant_id.clone())
+            .await?
+            .unwrap_or_default();
         Ok(rows.query().sort(&sort).into_vec())
     }
 

@@ -416,7 +416,7 @@ def test_every_clickhouse_load_builds_with_the_product(load):
     for run, product in (('platform-2612-3', 'platform'), ('ppp-2612-1', 'ppp')):
         runner, _ = _load('backend_clickhouse', run=run)
         loads = _built_loads(runner)
-        assert len(loads) == {'platform': 61, 'ppp': 66}[product]
+        assert len(loads) == {'platform': 62, 'ppp': 67}[product]
         assert {s.product for s in loads} == {product}
 
 
@@ -469,7 +469,7 @@ VIEW_LOADS = [
     'literature_vector_view', 'mouse_phenotype_by_target_view', 'pharmacogenomics_view',
     'pharmacovigilance_by_drug_view', 'so_view', 'study_credible_set_view', 'study_view', 'target_by_region_view',
     'target_credible_set_view', 'target_essentiality_view', 'target_prioritisation_view', 'target_view',
-    'transcript_view', 'variant_credible_set_view', 'variant_view',
+    'transcript_consequence_by_variant_view', 'transcript_view', 'variant_credible_set_view', 'variant_view',
 ]  # fmt: skip
 #: The PPP-only views.
 PPP_ONLY = [
@@ -486,7 +486,7 @@ def test_the_served_views_each_product_loads(load):
         (top,) = [s for s in (runner.task_registry.build(s).spec for s in runner.specs) if s.name == SERVED_LOADS]
         assert isinstance(top, ClickhouseLoadViewsSpec)
         assert list(served_views(top.product)) == expected[product]
-        assert len(served_views(product)) == {'platform': 61, 'ppp': 66}[product]
+        assert len(served_views(product)) == {'platform': 62, 'ppp': 67}[product]
         loaded = {s.dataset for s in _built_loads(runner)}
         assert loaded == set(served_views(product))
 

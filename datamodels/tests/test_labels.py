@@ -29,6 +29,7 @@ def test_the_labelled_views_are_the_evidence_views_and_the_clinical_splits() -> 
         'clinical_target_by_target_view',
         'pharmacogenomics_view',
         'variant_view',
+        'transcript_consequence_by_variant_view',
         'enhancer_to_gene_view',
         'study_view',
         'drug_mechanism_of_action_by_drug_view',

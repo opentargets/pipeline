@@ -29,8 +29,6 @@ use crate::{
 // ---- model ----
 
 /// Predicted consequence of a variant on one transcript.
-///
-/// Field order must match the column list in `variant_transcript_consequences.sql`.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
@@ -66,14 +64,14 @@ pub struct VariantTranscriptConsequence {
     transcript_index: u32,
     /// Score assigned to transcript based on Ensembl VEP consequence.
     consequence_score: f32,
-    // Joined in for sort and search only. The GraphQL `target` and
+    // Labels for sort and search only. The GraphQL `target` and
     // `variantConsequences` fields serve this data.
     #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
+    #[allow(dead_code, reason = "read for sort and search only")]
     target_approved_symbol: Option<String>,
     #[graphql(skip)]
-    #[allow(dead_code, reason = "read only to keep the column order")]
-    variant_consequence_labels: Vec<String>,
+    #[allow(dead_code, reason = "read for sort and search only")]
+    variant_functional_consequence_labels: Vec<Option<String>>,
 }
 
 #[ComplexObject]
@@ -92,7 +90,8 @@ impl VariantTranscriptConsequence {
 
 impl Table for VariantTranscriptConsequence {
     type Col = VariantTranscriptConsequenceCol;
-    const NAME: &'static str = include_str!("../sql/variant_transcript_consequences.sql");
+    const NAME: &'static str = "transcript_consequence_by_variant_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     // Unique within a variant, and every query is for one variant.
     const TIE_BREAKER: &'static str = "transcriptIndex";
 }
@@ -101,7 +100,7 @@ columns!(VariantTranscriptConsequenceCol {
     VariantId                => "variantId"                : Str,
     TargetApprovedSymbol     => "targetApprovedSymbol"     : Str,
     // Labels are stored as e.g. `intron_variant`; search them as shown, `intron variant`.
-    VariantConsequenceLabels => "arrayMap(l -> replaceAll(l, '_', ' '), variantConsequenceLabels)" : StrArray,
+    VariantConsequenceLabels => "arrayMap(l -> replaceAll(ifNull(l, ''), '_', ' '), variantFunctionalConsequenceLabels)" : StrArray,
     Impact                   => "impact"                   : Str,
     DistanceFromFootprint    => "distanceFromFootprint"    : I64,
     DistanceFromTss          => "distanceFromTss"          : I64,

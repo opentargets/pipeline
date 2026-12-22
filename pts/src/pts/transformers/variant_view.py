@@ -1,7 +1,10 @@
-"""Variant view: every variant with its credible-set and pharmacogenomics ids and labels, the served `variant_view`.
+"""Variant view: the served `variant_view` and `transcript_consequence_by_variant_view`.
+
+Every variant with its credible-set and pharmacogenomics ids and labels, and its transcript consequences one per
+row with theirs.
 
 Replaces `variants.sql`. The id lists are held in memory; `variant` is read one part at a time, each written
-as one part.
+as one part of each view.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.polars import to_polars_schema
+from ot_datamodels.views.transcript_consequence_by_variant_view import TranscriptConsequenceByVariantView
 from ot_datamodels.views.variant_view import VariantView
 from otter.config.model import Config
 
@@ -24,6 +28,7 @@ from pts.transformers.utils.dataset import check_destinations_absent, list_parts
 DEFAULT_CONCURRENCY = 8
 ROW_GROUP_SIZE = 100_000
 VIEW_SCHEMA = to_polars_schema(VariantView)
+CONSEQUENCE_SCHEMA = to_polars_schema(TranscriptConsequenceByVariantView)
 ID_LISTS = ['credibleSetIds', 'pharmacogenomicsIds']
 
 
@@ -62,18 +67,46 @@ def build_variant_view(
     return conform(join_labels(view.lazy(), lazy).select(VIEW_SCHEMA.names()).collect(), VariantView)
 
 
-@writes(view=VariantView)
+def build_transcript_consequences(
+    variant: pl.DataFrame, labels: dict[str, tuple[str, pl.DataFrame]]
+) -> pl.DataFrame:
+    """Each variant's transcript consequences, one per row, numbered from 1 per variant as `idx`; conformed.
+
+    Rows are in variant then list order, with their labels.
+
+    Args:
+        variant: variant rows.
+        labels: per label column of `TranscriptConsequenceByVariantView`, its key column and the frame of key and
+            label.
+    """
+    consequences = (
+        variant
+        .lazy()
+        .select('variantId', 'transcriptConsequences')
+        .explode('transcriptConsequences')
+        .filter(pl.col('transcriptConsequences').is_not_null())
+        .with_columns(idx=pl.int_range(1, pl.len() + 1, dtype=pl.UInt32).over('variantId'))
+        .unnest('transcriptConsequences')
+    )
+    lazy = {column: (key, frame.lazy()) for column, (key, frame) in labels.items()}
+    frame = join_labels(consequences, lazy).select(CONSEQUENCE_SCHEMA.names()).collect()
+    return conform(frame, TranscriptConsequenceByVariantView)
+
+
+@writes(view=VariantView, transcript_consequence=TranscriptConsequenceByVariantView)
 def variant_view(
     source: dict[str, str],
     destination: dict[str, str],
     settings: dict[str, Any] | None,
     config: Config | None,
 ) -> None:
-    """Build the variant view and write it, one part per `variant` part, `concurrency` parts at a time.
+    """Build the variant view and the transcript consequences and write them, `concurrency` parts at a time.
+
+    One part of each per `variant` part.
 
     Args:
-        source: `variant`, `credible_set_variant`, `pharmacogenomics` and the label outputs (`so`) locations.
-        destination: the `view` directory.
+        source: `variant`, `credible_set_variant`, `pharmacogenomics` and the label outputs (`so`, `target`) locations.
+        destination: the `view` and `transcript_consequence` directories.
         settings: optional `concurrency`.
         config: unused.
 
@@ -82,29 +115,46 @@ def variant_view(
     """
     concurrency = int((settings or {}).get('concurrency', DEFAULT_CONCURRENCY))
     path = str(destination['view']).rstrip('/')
-    check_destinations_absent([path])
+    consequence_path = str(destination['transcript_consequence']).rstrip('/')
+    check_destinations_absent([path, consequence_path])
     if '://' not in path:
         os.makedirs(path)
+        os.makedirs(consequence_path)
     ids = variant_ids(
         scan_dataset(source['credible_set_variant']).select('credibleSetId', 'variantId'),
         scan_dataset(source['pharmacogenomics']).select('pharmacogenomicsId', 'variantId'),
     )
     labels = {column: (key, frame.collect()) for column, (key, frame) in label_frames(VariantView, source).items()}
+    consequence_labels = {
+        column: (key, frame.collect())
+        for column, (key, frame) in label_frames(TranscriptConsequenceByVariantView, source).items()
+    }
     parts = list_parts(source['variant'], '*.parquet')
     logger.info(f'{ids.height} variants with ids; {len(parts)} variant parts')
 
-    def run(index: int, part: str) -> int:
-        view = build_variant_view(pl.scan_parquet(part).collect(), ids, labels)
-        view.write_parquet(
-            f'{path}/part-{index:05d}.parquet', compression='zstd', statistics=True, row_group_size=ROW_GROUP_SIZE
+    def run(index: int, part: str) -> tuple[int, int]:
+        variant = pl.scan_parquet(part).collect()
+        written = (
+            (path, build_variant_view(variant, ids, labels)),
+            (consequence_path, build_transcript_consequences(variant, consequence_labels)),
         )
-        return view.height
+        for directory, frame in written:
+            frame.write_parquet(
+                f'{directory}/part-{index:05d}.parquet',
+                compression='zstd',
+                statistics=True,
+                row_group_size=ROW_GROUP_SIZE,
+            )
+        return written[0][1].height, written[1][1].height
 
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
         futures = [pool.submit(run, index, part) for index, part in enumerate(parts)]
         try:
-            rows = sum(future.result() for future in futures)
+            counts = [future.result() for future in futures]
         except BaseException:
             pool.shutdown(cancel_futures=True)
             raise
-    logger.info(f'{rows} variants in the variant view')
+    logger.info(
+        f'{sum(c[0] for c in counts)} variants in the variant view, '
+        f'{sum(c[1] for c in counts)} transcript consequences'
+    )
