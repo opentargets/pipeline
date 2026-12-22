@@ -19,7 +19,6 @@ enhancer_to_gene_schema = pl.Schema({
     'intervalType': pl.String(),
     'pmid': pl.String(),
     'biosampleName': pl.String(),
-    'biosampleFromSourceId': pl.String(),
     'biosampleId': pl.String(),
     'studyId': pl.String(),
     'intervalId': pl.String(),

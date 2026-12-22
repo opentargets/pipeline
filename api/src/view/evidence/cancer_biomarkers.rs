@@ -35,7 +35,8 @@ const SOURCE: Source = source!("cancer_biomarkers");
 #[serde(rename_all = "camelCase")]
 #[graphql(name = "EvidenceCancerBiomarkersGeneticVariation")]
 pub struct GeneticVariation {
-    /// Variant identifier.
+    /// Identifier in CHROM_POS_REF_ALT notation of the variant as the source describes it; not
+    /// checked against the variant index.
     id: Option<String>,
     /// Name of the variant biomarker, e.g. `NF1:D1644A`.
     name: String,

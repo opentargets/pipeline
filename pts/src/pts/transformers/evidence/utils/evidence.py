@@ -21,10 +21,12 @@ from enum import StrEnum
 from typing import Any, Literal
 
 import polars as pl
+import polars.selectors as cs
 import polars_hash as plh
 
 from pts.schemas.evidence import evidence_schema
 from pts.transformers.evidence.utils.hashing import render_for_hash
+from pts.transformers.utils.disease_mapping.mapping import temporary_prefix
 from pts.transformers.utils.quality_flags import flag_rows
 from pts.transformers.utils.variant import VARIANT_HASH_LENGTH, hash_long_variant_ids
 
@@ -383,6 +385,60 @@ class Evidence:
                 hash_long_variant_ids(pl.col('variantId'), threshold=VARIANT_HASH_LENGTH).alias('variantId')
             )
         )
+
+    def resolve_variant_ids(self, variants: pl.LazyFrame, *, deletions_by_rsid: bool = False) -> Evidence:
+        """Null each `variantId` the variant index does not have, so that every one left references a variant.
+
+        With `deletions_by_rsid`, a deletion the source writes with `-` as alternate allele, as UniProt does,
+        is first looked up by `variantRsId` instead: it takes the one variant of the index with that rsId, on
+        its chromosome, that deletes as many bases. The index writes deletions left-normalised with an anchor
+        base, so neither their position nor their alleles follow from the source's. Run it after
+        `hash_long_variant_identifiers`, as the index hashes long ids too. Self is returned unchanged if
+        `variantId` is absent.
+
+        Args:
+            variants: the variant index, with `variantId` and, for `deletions_by_rsid`, `chromosome`,
+                `referenceAllele`, `alternateAllele` and `rsIds`.
+            deletions_by_rsid: look `-` deletions up by `variantRsId`.
+
+        Returns:
+            Evidence with the `variantId` values the index lacks resolved or nulled.
+        """
+        names = self.lf.collect_schema().names()
+        if 'variantId' not in names:
+            return self
+        prefix = temporary_prefix(names)
+        known, chromosome, deleted, rescued = (f'{prefix}{n}' for n in ('known', 'chromosome', 'deleted', 'rescued'))
+        index_ids = variants.select('variantId').unique().with_columns(pl.lit(value=True).alias(known))
+        lf = self.lf.join(index_ids, on='variantId', how='left', maintain_order='left')
+        resolved = pl.when(pl.col(known)).then(pl.col('variantId'))
+        if deletions_by_rsid:
+            parts = pl.col('variantId').str.extract_groups(r'^([^_]+)_\d+_([ACGTN]+)_-$')
+            deletions = (
+                variants
+                .filter(pl.col('alternateAllele').str.len_chars() < pl.col('referenceAllele').str.len_chars())
+                .select(
+                    pl.col('rsIds').alias('variantRsId'),
+                    # an Enum in the variant index
+                    pl.col('chromosome').cast(pl.String).alias(chromosome),
+                    (pl.col('referenceAllele').str.len_chars() - pl.col('alternateAllele').str.len_chars())
+                    .cast(pl.UInt32)
+                    .alias(deleted),
+                    pl.col('variantId').alias(rescued),
+                )
+                .explode('variantRsId')
+                .drop_nulls('variantRsId')
+                .group_by('variantRsId', chromosome, deleted)
+                .agg(pl.col(rescued).unique())
+                .filter(pl.col(rescued).list.len() == 1)
+                .with_columns(pl.col(rescued).list.first())
+            )
+            lf = lf.with_columns(
+                parts.struct.field('1').alias(chromosome),
+                parts.struct.field('2').str.len_chars().cast(pl.UInt32).alias(deleted),
+            ).join(deletions, on=['variantRsId', chromosome, deleted], how='left', maintain_order='left')
+            resolved = resolved.otherwise(pl.col(rescued))
+        return Evidence(lf.with_columns(resolved.alias('variantId')).drop(cs.starts_with(prefix)))
 
     def valid(self) -> pl.LazyFrame:
         """Evidence with an empty `qualityControls` list.

@@ -47,10 +47,12 @@ from pts.transformers.clinical_report import (
     order_output_columns,
     require_staged,
     resolve_drug_ids,
+    resolve_side_effects,
     trial_broader_terms,
     trial_drug_intents,
     validate_disease,
 )
+from pts.transformers.ontoma_lut.build import build_lut, disease_id_lut, disease_label_lut
 from tests.clinical_mira.extraction_v2_fixtures import v2_frame, v2_link
 from tests.clinical_mira.mapping_fixtures import DISEASE, DRUG
 
@@ -1136,4 +1138,40 @@ def test_resolve_drug_ids_replaces_retired_ids_and_keeps_each_drug_once():
             {'drugFromSource': 'eragidomide', 'drugId': 'CHEMBL1'},
         ],
         [{'drugFromSource': 'x', 'drugId': None}],
+    ]
+
+
+def test_resolve_side_effects_keeps_unresolved_entries_with_a_null_id() -> None:
+    side_effects = [
+        {'diseaseFromSource': 'CF', 'diseaseFromSourceId': 'OMIM:219700'},  # cross-reference
+        {'diseaseFromSource': 'Cystic fibrosis', 'diseaseFromSourceId': 'EFO:9999999'},  # unknown id, label maps
+        {'diseaseFromSource': 'hospitalisation', 'diseaseFromSourceId': 'EFO:9999999'},  # nothing maps
+        {'diseaseFromSource': 'cystic fibrosis', 'diseaseFromSourceId': None},  # label only
+    ]
+    reports = _build_reports([
+        {**_report_entry('a', {'diseaseFromSource': None, 'diseaseId': None}), 'sideEffects': side_effects},
+        {**_report_entry('b', {'diseaseFromSource': None, 'diseaseId': None}), 'sideEffects': None},
+    ])
+    resolved = resolve_side_effects(
+        reports,
+        id_lut=build_lut([disease_id_lut(DISEASE)]).lazy(),
+        label_lut=build_lut([disease_label_lut(DISEASE)]).lazy(),
+    )
+    side_effect = pl.Struct({'diseaseFromSource': pl.String, 'diseaseFromSourceId': pl.String, 'diseaseId': pl.String})
+    assert resolved.df.schema == {**reports.df.schema, 'sideEffects': pl.List(side_effect)}
+    assert resolved.df.select('id', 'sideEffects').to_dicts() == [
+        {
+            'id': 'a',
+            'sideEffects': [
+                {'diseaseFromSource': 'CF', 'diseaseFromSourceId': 'OMIM:219700', 'diseaseId': 'MONDO_0009061'},
+                {
+                    'diseaseFromSource': 'Cystic fibrosis',
+                    'diseaseFromSourceId': 'EFO:9999999',
+                    'diseaseId': 'MONDO_0009061',
+                },
+                {'diseaseFromSource': 'hospitalisation', 'diseaseFromSourceId': 'EFO:9999999', 'diseaseId': None},
+                {'diseaseFromSource': 'cystic fibrosis', 'diseaseFromSourceId': None, 'diseaseId': 'MONDO_0009061'},
+            ],
+        },
+        {'id': 'b', 'sideEffects': None},
     ]

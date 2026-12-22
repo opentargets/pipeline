@@ -25,7 +25,7 @@ evidence_schema: dict[str, Any] = {
         ]))),
         pl.Field('geneticVariation', pl.List(pl.Struct([
             pl.Field('functionalConsequenceId', pl.String),
-            pl.Field('id', pl.String),
+            pl.Field('variantFromSourceId', pl.String),
             pl.Field('name', pl.String),
         ]))),
     ]),

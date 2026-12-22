@@ -33,7 +33,7 @@ class Go(StructModel):
         min_length=1, description='GO identifier for the annotation'
     )
     source: str = Field(
-        min_length=1, description='Source database and identifer from which the ontology term was sourced'
+        min_length=1, description='Source database and identifier from which the ontology term was sourced'
     )
     evidence: Annotated[GoEvidenceCode, PolarsDtype(pl.Enum)] = Field(
         description='Evidence supporting the GO annotation'

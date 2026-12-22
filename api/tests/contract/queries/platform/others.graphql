@@ -937,7 +937,6 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
         chromosome
         start
         end
-        biosampleFromSourceId
         intervalType
         distanceToTss
         score
@@ -971,7 +970,6 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
         chromosome
         start
         end
-        biosampleFromSourceId
         intervalType
         distanceToTss
         score
@@ -987,7 +985,6 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
         chromosome
         start
         end
-        biosampleFromSourceId
         intervalType
         distanceToTss
         score

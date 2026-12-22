@@ -531,7 +531,7 @@ SMALL_COMPUTE_SERVED = {
         'country String, description Nullable(String), id UInt32, '
         'references Array(Tuple(id String, source String, url String)), '
         f'warningType {_enum8(ChemblWarningType)}, year Nullable(UInt16), efoTerm Nullable(String), '
-        'efoId Nullable(String), efoIdForWarningClass Nullable(String)))'
+        'efoIdFromSource Nullable(String), efoId Nullable(String), efoIdForWarningClass Nullable(String)))'
     ),
     DrugMechanismOfActionByDrugView: (
         f'chemblId String, rows Array(Tuple(mechanismOfAction String, actionType {_enum8(ChemblActionType)}, '

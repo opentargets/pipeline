@@ -58,7 +58,7 @@ class EvidenceClinicalPrecedence(DatasetModel):
     targetId: Annotated[str, Reference('target', 'id')] = Field(
         pattern=ENSEMBL_GENE_ID, description='Open Targets target identifier'
     )
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(
         pattern=ENSEMBL_GENE_ID,
         description=('Ensembl gene identifier of the drug target, from the drug mechanism of action'),
@@ -87,7 +87,7 @@ class EvidenceClinicalPrecedence(DatasetModel):
         pattern=DRUG_ID, description='Open Targets drug identifier'
     )
     datasourceId: Annotated[Literal['clinical_precedence'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['clinical'], enum_of(Datatype)] = Field(description='Type of the evidence')
     qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')

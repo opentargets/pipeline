@@ -21,8 +21,9 @@ def test_pre_target_is_gone(config: UnifiedPipelineConfig) -> None:
     assert 'pts_pre_target' not in config.steps()
 
 
-def test_target_waits_for_its_inputs_and_reactome(config: UnifiedPipelineConfig) -> None:
-    assert config.step_definition('pts_target')['depends_on'] == ['pis_target', 'pis_chembl', 'pts_reactome']
+def test_target_waits_for_its_inputs_reactome_and_go(config: UnifiedPipelineConfig) -> None:
+    """GO, as the step keeps only the annotations to terms of `output/go`."""
+    assert config.step_definition('pts_target')['depends_on'] == ['pis_target', 'pis_chembl', 'pts_reactome', 'pts_go']
 
 
 def test_target_index_readers_wait_for_target(config: UnifiedPipelineConfig) -> None:

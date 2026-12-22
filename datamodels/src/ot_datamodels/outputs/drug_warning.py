@@ -52,8 +52,9 @@ class DrugWarning(DatasetModel):
         'warningType': 'Black Box Warning',
         'year': 2007,
         'efoTerm': 'lack of efficacy',
-        'efoId': 'EFO:0020002',
-        'efoIdForWarningClass': 'EFO:0011052',
+        'efoIdFromSource': 'EFO:0020002',
+        'efoId': 'EFO_0020002',
+        'efoIdForWarningClass': 'EFO_0011052',
     }
 
     chemblIds: list[Annotated[Annotated[str, Reference('drug_molecule', 'id')], Field(pattern=DRUG_ID)]] = Field(
@@ -75,9 +76,20 @@ class DrugWarning(DatasetModel):
         ge=0, le=65535, description='Year when the warning was issued'
     )
     efoTerm: str | None = Field(min_length=1, description='List of disease labels')
+    efoIdFromSource: str | None = Field(
+        min_length=1, description='Disease identifier of the warning as ChEMBL reports it'
+    )
     efoId: Annotated[str, Reference('disease', 'id')] | None = Field(
-        min_length=1, description='List of disease identifiers'
+        min_length=1,
+        description=(
+            'Open Targets disease identifier of the warning: efoIdFromSource, with efoTerm, mapped to the disease '
+            'index; null when it does not map to exactly one disease'
+        ),
     )
     efoIdForWarningClass: Annotated[str, Reference('disease', 'id')] | None = Field(
-        min_length=1, description='Disease identifier categorising the type of warning'
+        min_length=1,
+        description=(
+            'Open Targets disease identifier categorising the type of warning, mapped from the one ChEMBL reports; '
+            'null when it does not map to exactly one disease'
+        ),
     )

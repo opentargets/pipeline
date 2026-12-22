@@ -7,7 +7,6 @@
     e.`end` AS `end`,
     e.geneId AS geneId,
     e.biosampleId AS biosampleId,
-    e.biosampleFromSourceId AS biosampleFromSourceId,
     e.intervalType AS intervalType,
     e.distanceToTss AS distanceToTss,
     e.score AS score,

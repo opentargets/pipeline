@@ -10,7 +10,7 @@
     e.biomarkerName AS biomarkerName,
     arrayMap(
       v -> (
-        v.id,
+        v.variantFromSourceId,
         v.name,
         v.functionalConsequenceId,
         nullIf(

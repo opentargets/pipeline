@@ -174,9 +174,7 @@ steps:
   pts_pharmacogenetics:
     depends_on:
       - pis_pharmacogenetics
-      - pts_ontoma
-      - pts_chembl_molecule
-      - pts_drug_mechanism_of_action
+      - pts_drug_molecule
   pts_literature_publication_match:
     depends_on:
       - pts_literature_ontoma
@@ -212,16 +210,12 @@ steps:
       - pis_literature
   pts_evidence_clinvar:
     depends_on:
-      - pis_evidence_eva
-      - pts_target
-      - pts_disease
       - pis_literature
+      - pts_variant
   pts_evidence_clinvar_somatic:
     depends_on:
-      - pis_evidence_eva
-      - pts_target
-      - pts_disease
       - pis_literature
+      - pts_variant
   pts_evidence_reactome:
     depends_on:
       - pis_evidence_reactome
@@ -236,10 +230,8 @@ steps:
       - pis_literature
   pts_evidence_uniprot_variants:
     depends_on:
-      - pis_evidence_uniprot_variants
-      - pts_target
-      - pts_disease
       - pis_literature
+      - pts_variant
   pts_evidence_encore:
     ppp_only: true
     depends_on:
@@ -327,6 +319,7 @@ steps:
     depends_on:
       - pis_chembl
       - pts_chembl_molecule
+      - pts_ontoma
   pts_chembl_molecule:
     depends_on:
       - pis_chembl
@@ -359,6 +352,7 @@ steps:
       - pts_chembl_molecule
       - pts_disease
       - pts_drug_warning
+      - pts_ontoma
   pts_clinical_indication:
     depends_on:
       - pts_clinical_report
@@ -426,6 +420,7 @@ steps:
       - pis_target
       - pis_chembl
       - pts_reactome
+      - pts_go
 
   # Steps extracted from pts_target
   pts_transcript:
@@ -448,7 +443,6 @@ steps:
       - pts_homology
       - pts_target_tractability
       - pts_target_safety_event
-      - pts_chemical_probes
       - pts_transcript
       - pts_credible_set_annotation
   pts_target_prioritisation_view:

@@ -45,11 +45,11 @@ class GeneticVariation(StructModel):
     functionalConsequenceId: Annotated[str, Reference('so', 'id')] | None = Field(
         pattern=ONTOLOGY_ID, description=('Sequence ontology (SO) identifier of the alteration type of the biomarker')
     )
-    id: Annotated[str, Reference('variant', 'variantId')] | None = Field(
+    variantFromSourceId: str | None = Field(
         pattern=VARIANT_ID,
         description=(
-            'Identifier in CHROM_POS_REF_ALT notation of the biomarker variant, '
-            'when the alteration is a specific variant'
+            'Identifier in CHROM_POS_REF_ALT notation of the biomarker variant as the source describes it, '
+            'when the alteration is a specific variant; not checked against the variant index'
         ),
     )
     name: str = Field(
@@ -102,7 +102,11 @@ class EvidenceCancerBiomarkers(DatasetModel):
         'biomarkers': {
             'geneExpression': [{'id': 'GO_0010628', 'name': 'AR:over'}],
             'geneticVariation': [
-                {'functionalConsequenceId': 'SO_0001777', 'id': '14_105243048_G_T', 'name': 'AKT1:Q79K'}
+                {
+                    'functionalConsequenceId': 'SO_0001777',
+                    'variantFromSourceId': '14_105243048_G_T',
+                    'name': 'AKT1:Q79K',
+                }
             ],
         },
         'qualityControls': [],
@@ -113,13 +117,13 @@ class EvidenceCancerBiomarkers(DatasetModel):
         'score': 1.0,
     }
 
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(
         min_length=1, description='Gene symbol of the target as reported by the Cancer Genome Interpreter'
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
     datasourceId: Annotated[Literal['cancer_biomarkers'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['affected_pathway'], enum_of(Datatype)] = Field(description='Type of the evidence')
     drugFromSource: str = Field(

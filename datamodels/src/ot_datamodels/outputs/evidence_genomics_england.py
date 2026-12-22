@@ -41,7 +41,7 @@ class EvidenceGenomicsEngland(DatasetModel):
         'score': 0.5,
     }
 
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(
         min_length=1, description='Gene symbol of the target as reported in Genomics England PanelApp'
     )
@@ -68,7 +68,7 @@ class EvidenceGenomicsEngland(DatasetModel):
         description=('Mode of inheritance of the gene as curated in the Genomics England PanelApp panel')
     )
     datasourceId: Annotated[Literal['genomics_england'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['genetic_literature'], enum_of(Datatype)] = Field(description='Type of the evidence')
     qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')

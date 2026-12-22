@@ -39,7 +39,7 @@ class EvidenceGwasCredibleSets(DatasetModel):
         'score': 0.05137481540441513,
     }
 
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(
         pattern=ENSEMBL_GENE_ID,
         description=('Ensembl gene identifier of the target prioritised by the locus-to-gene model'),
@@ -47,7 +47,7 @@ class EvidenceGwasCredibleSets(DatasetModel):
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
     datatypeId: Annotated[Literal['genetic_association'], enum_of(Datatype)] = Field(description='Type of the evidence')
     datasourceId: Annotated[Literal['gwas_credible_sets'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     resourceScore: float = Field(
         ge=0.0, le=1.0, description='Locus-to-gene (L2G) score of the target for the GWAS credible set'

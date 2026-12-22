@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import re
 from pathlib import Path
 
 import polars as pl
@@ -87,7 +88,14 @@ def _paths(tmp_path: Path, human: list[str] = HUMAN, rna: list[str] = RNA) -> di
     }
 
 
-def _go(tmp_path: Path, human: list[str] = HUMAN, rna: list[str] = RNA) -> pl.DataFrame:
+def _terms(*lines: list[str]) -> pl.Series:
+    """Every GO id in the annotation `lines`, standing in for the ontology."""
+    return pl.Series(sorted({term for rows in lines for row in rows for term in re.findall(r'GO:\d+', row)}))
+
+
+def _go(
+    tmp_path: Path, human: list[str] = HUMAN, rna: list[str] = RNA, terms: pl.Series | None = None
+) -> pl.DataFrame:
     paths = _paths(tmp_path, human, rna)
     return build_go(
         read_tsv(paths['human'], comment_prefix='!'),
@@ -95,6 +103,7 @@ def _go(tmp_path: Path, human: list[str] = HUMAN, rna: list[str] = RNA) -> pl.Da
         read_tsv(paths['rna_lookup']),
         read_tsv(paths['eco'], comment_prefix='!'),
         ENSEMBL,
+        _terms(human, rna) if terms is None else terms,
     )
 
 
@@ -227,3 +236,11 @@ SPARK_ROWS = [
         ],
     },
 ]
+
+
+def test_annotations_to_terms_the_ontology_lacks_are_dropped(tmp_path: Path) -> None:
+    everything = _terms(HUMAN, RNA)
+    terms = everything.filter(everything != 'GO:0008150')
+    kept = {g['id'] for r in _go(tmp_path, terms=terms).to_dicts() for g in r['go']}
+    assert kept == set(terms.to_list()) & {g['id'] for r in _go(tmp_path).to_dicts() for g in r['go']}
+    assert 'GO:0008150' not in kept

@@ -81,10 +81,12 @@ def test_side_effects_null_when_no_annotation():
 
 
 def test_side_effects_kept_when_annotated():
-    """efo_id/efo_term win over the warning class fallback, and `:` becomes `_`."""
+    """efo_id/efo_term win over the warning class fallback, and the id is kept as ChEMBL writes it."""
     report = extract_clinical_report(_make_drug_warning(), _make_molecule_dictionary(), _make_warning_refs()).df
 
-    assert report['sideEffects'].to_list() == [[{'diseaseId': 'EFO_123', 'diseaseFromSource': 'hepatotoxicity'}]]
+    assert report['sideEffects'].to_list() == [
+        [{'diseaseFromSource': 'hepatotoxicity', 'diseaseFromSourceId': 'EFO:123'}]
+    ]
     assert_no_null_entity_structs(report)
 
 
@@ -96,7 +98,9 @@ def test_side_effects_falls_back_to_warning_class():
         _make_warning_refs(),
     ).df
 
-    assert report['sideEffects'].to_list() == [[{'diseaseId': 'EFO_999', 'diseaseFromSource': 'Hepatotoxicity'}]]
+    assert report['sideEffects'].to_list() == [
+        [{'diseaseFromSource': 'Hepatotoxicity', 'diseaseFromSourceId': 'EFO:999'}]
+    ]
 
 
 def test_unannotated_warning_dropped_from_mixed_group():
@@ -116,5 +120,7 @@ def test_unannotated_warning_dropped_from_mixed_group():
 
     # Both warnings share ref_id + chembl_id, so they collapse into one report
     assert report.height == 1
-    assert report['sideEffects'].to_list() == [[{'diseaseId': 'EFO_123', 'diseaseFromSource': 'hepatotoxicity'}]]
+    assert report['sideEffects'].to_list() == [
+        [{'diseaseFromSource': 'hepatotoxicity', 'diseaseFromSourceId': 'EFO:123'}]
+    ]
     assert_no_null_entity_structs(report)

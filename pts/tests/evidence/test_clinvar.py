@@ -11,7 +11,7 @@ import pytest
 
 from pts.transformers.evidence.clinvar import DIRECTION_ON_TARGET, DIRECTION_ON_TRAIT, SCORE, clinvar
 from pts.transformers.evidence.clinvar_somatic import clinvar_somatic
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import write_disease, write_literature, write_target, write_variant
 
 
 def test_score_sums_significance_and_confidence() -> None:
@@ -55,6 +55,7 @@ def _source(tmp_path: Path, rows: list[dict]) -> dict[str, str]:
         'disease': write_disease(tmp_path / 'src' / 'disease', ['EFO_1']),
         'target': write_target(tmp_path / 'src' / 'target', ['ENSG1', 'ENSG2'], {'ENSG1': 'A1', 'ENSG2': 'A2'}),
         'literature': write_literature(tmp_path / 'src' / 'literature', {}),
+        'variant': write_variant(tmp_path / 'src' / 'variant', ['1_100_A_T']),
     }
 
 
@@ -114,3 +115,24 @@ def test_score_sum_is_exact_to_two_decimals() -> None:
     })
     # spark adds decimal literals, so 0.9 + 0.05 is 0.95 and not 0.9500000000000001
     assert df.select(SCORE)['clinicalSignificances'].to_list() == [0.95, 0.75]
+
+
+def test_a_variant_the_index_lacks_is_nulled_and_its_accession_kept(tmp_path: Path) -> None:
+    rows = [
+        _row('eva', 'A1', 'RCV1', variantFromSourceId='VCV1', variantFunctionalConsequenceId='SO_0001583'),
+        _row(
+            'eva',
+            'A1',
+            'RCV2',
+            variantId='2_200_C_CNNNA',
+            variantFromSourceId='VCV2',
+            variantFunctionalConsequenceId='SO_0001583',
+        ),
+    ]
+    dst = _destination(tmp_path, 'out')
+    clinvar(_source(tmp_path, rows), dst, {}, None)
+    valid = pl.read_parquet(dst['evidence']).sort('studyId')
+    assert valid.select('studyId', 'variantId', 'variantFromSourceId').rows() == [
+        ('RCV1', '1_100_A_T', 'VCV1'),
+        ('RCV2', None, 'VCV2'),
+    ]

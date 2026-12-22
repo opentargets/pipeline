@@ -503,6 +503,35 @@ class TestProcessDrugIndex:
         result = process_drug_index(molecules.lazy(), chemical_probes_df, mechanism_df, reports, disease_df)
         assert _by_id(result, 'maximumClinicalStage') == {'CHEMBL_P': 'APPROVAL', 'CHEMBL_S': 'APPROVAL'}
 
+    def test_parent_of_a_reported_child_is_a_drug(self, chemical_probes_df, disease_df):
+        """A parent with no report and no other drug evidence is a drug through the stage of its child."""
+        molecules = pl.DataFrame(
+            [_molecule('CHEMBL_P'), _molecule('CHEMBL_S', parentId='CHEMBL_P')], schema=MOLECULE_SCHEMA, orient='row'
+        )
+        reports = pl.DataFrame(
+            [_report('r', 'PHASE_2', [('Salt', 'CHEMBL_S')], [('Disease', 'EFO_0001')])],
+            schema=CLINICAL_REPORT_SCHEMA,
+            orient='row',
+        )
+        no_mechanism = pl.DataFrame(schema=MECHANISM_SCHEMA)
+        result = process_drug_index(molecules.lazy(), chemical_probes_df.clear(), no_mechanism, reports, disease_df)
+        assert _by_id(result, 'maximumClinicalStage') == {'CHEMBL_P': 'PHASE_2', 'CHEMBL_S': 'PHASE_2'}
+
+    def test_drug_of_an_excluded_report_stays_a_drug(self, chemical_probes_df, disease_df):
+        """A molecule only in a report excluded by QC is still a drug, without that report's stage."""
+        molecules = pl.DataFrame([_molecule('CHEMBL_X')], schema=MOLECULE_SCHEMA, orient='row')
+        excluded = pl.DataFrame(
+            [_report('r', 'PHASE_4', [('Drug X', 'CHEMBL_X')], [('Disease', 'EFO_0001')])],
+            schema=CLINICAL_REPORT_SCHEMA,
+            orient='row',
+        )
+        no_mechanism = pl.DataFrame(schema=MECHANISM_SCHEMA)
+        valid = excluded.clear()
+        args = (molecules.lazy(), chemical_probes_df.clear(), no_mechanism, valid, disease_df)
+        assert process_drug_index(*args).is_empty()
+        result = process_drug_index(*args, excluded_reports=excluded)
+        assert _by_id(result, 'maximumClinicalStage') == {'CHEMBL_X': 'UNKNOWN'}
+
     def test_output_matches_the_declared_schema(self, drug_index_result):
         assert dict(drug_index_result.schema) == drug_molecule_schema
 

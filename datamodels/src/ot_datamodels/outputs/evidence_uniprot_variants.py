@@ -42,14 +42,14 @@ class EvidenceUniprotVariants(DatasetModel):
         'score': 1.0,
     }
 
-    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifer of the disease/target evidence')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
     targetFromSourceId: str = Field(min_length=1, description='UniProt accession of the target')
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
     confidence: Literal['high', 'medium'] = Field(
         description=("Confidence of the UniProt curated gene-disease association ('high', 'medium')")
     )
     datasourceId: Annotated[Literal['uniprot_variants'], enum_of(Datasource)] = Field(
-        description='Identifer of the evidence source'
+        description='Identifier of the evidence source'
     )
     datatypeId: Annotated[Literal['genetic_association'], enum_of(Datatype)] = Field(description='Type of the evidence')
     diseaseFromSource: str = Field(min_length=1, description='Disease name as curated by UniProt')

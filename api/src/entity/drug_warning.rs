@@ -58,9 +58,13 @@ pub struct DrugWarning {
     year: Option<u16>,
     /// List of disease labels associated with the warning.
     efo_term: Option<String>,
-    /// List of disease identifiers associated with the warning [bioregistry:efo].
+    /// Disease identifier of the warning as ChEMBL reports it.
+    efo_id_from_source: Option<String>,
+    /// Open Targets disease identifier of the warning, mapped from `efoIdFromSource`; null when it
+    /// maps to no single disease [bioregistry:efo].
     efo_id: Option<String>,
-    /// Disease identifier categorising the type of warning [bioregistry:efo]
+    /// Open Targets disease identifier categorising the type of warning; null when it maps to no
+    /// single disease [bioregistry:efo].
     efo_id_for_warning_class: Option<String>,
 }
 

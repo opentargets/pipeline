@@ -36,8 +36,15 @@ def test_cosmic_end_to_end(tmp_path: Path) -> None:
         'diseaseFromSourceMappedId': 'EFO_1',
         'resourceScore': 1.0,
     }
+    # COSMIC gives a disease id only to evidence it could not map
+    unmapped = {
+        'datasourceId': 'cancer_gene_census',
+        'targetFromSourceId': 'A1',
+        'diseaseFromSourceId': 'C121974',
+        'resourceScore': 1.0,
+    }
     with gzip.open(path, 'wt') as f:
-        f.write(json.dumps(row) + '\n')
+        f.write(json.dumps(row) + '\n' + json.dumps(unmapped) + '\n')
     source = {
         'evidence': str(path),
         'disease': write_disease(tmp_path / 'src' / 'disease', ['EFO_1']),
@@ -54,3 +61,5 @@ def test_cosmic_end_to_end(tmp_path: Path) -> None:
     assert valid.select('targetId', 'score', 'directionOnTrait', 'directionOnTarget').rows() == [
         ('ENSG1', 1.0, 'risk', 'GoF')
     ]
+    assert 'diseaseFromSourceId' not in valid.columns
+    assert pl.read_parquet(destination['failed_evidence'])['diseaseFromSourceId'].to_list() == ['C121974']

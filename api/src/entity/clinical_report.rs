@@ -459,19 +459,26 @@ impl ClinicalDiseaseListItem {
 #[derive(Debug, Clone, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
+#[allow(clippy::struct_field_names, reason = "the names are the served column names")]
 pub struct ClinicalSideEffectListItem {
-    /// Open Targets disease identifier for the side effect.
-    #[graphql(skip)]
-    disease_id: String,
     /// Side effect disease name as reported in the source.
     disease_from_source: String,
+    /// Side effect disease identifier as reported in the source.
+    disease_from_source_id: Option<String>,
+    /// Open Targets disease identifier for the side effect; null when the source identifier maps
+    /// to no single disease.
+    #[graphql(skip)]
+    disease_id: Option<String>,
 }
 
 #[ComplexObject]
 impl ClinicalSideEffectListItem {
     /// Disease for the reported side effect.
     async fn disease(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<Disease>> {
-        load_disease(ctx, self.disease_id.clone()).await
+        match &self.disease_id {
+            Some(disease_id) => load_disease(ctx, disease_id.clone()).await,
+            None => Ok(None),
+        }
     }
 }
 

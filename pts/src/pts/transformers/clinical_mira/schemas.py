@@ -158,6 +158,21 @@ class AssociatedDisease(BaseModel):
     )
 
 
+class SideEffect(BaseModel):
+    diseaseFromSource: str | None = Field(
+        default=None,
+        description='The safety-outcome label as reported by the evidence source.',
+    )
+    diseaseFromSourceId: str | None = Field(
+        default=None,
+        description='The safety-outcome identifier as reported by the evidence source.',
+    )
+    diseaseId: str | None = Field(
+        default=None,
+        description='The mapped disease identifier, when mapping is available.',
+    )
+
+
 class ClinicalReportSchema(BaseModel):
     """A traceable clinical-evidence record linking drugs to diseases or safety outcomes."""
 
@@ -205,7 +220,7 @@ class ClinicalReportSchema(BaseModel):
         description='Diseases associated with the drugs in an indication report.',
     )
     drugs: list[AssociatedDrug] = Field(description='Drugs associated with the evidence record.')
-    sideEffects: list[AssociatedDisease] | None = Field(
+    sideEffects: list[SideEffect] | None = Field(
         default=None,
         description='Safety outcomes associated with the drugs in a safety report.',
     )
