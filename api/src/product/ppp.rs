@@ -46,7 +46,7 @@ use crate::{
         target_essentiality::TargetEssentialityLoader,
         target_prioritisation::TargetPrioritisationsLoader,
         transcript::TranscriptsLoader,
-        variant::{VariantLoader, VariantQuery},
+        variant::{TranscriptConsequenceLoader, VariantLoader, VariantQuery},
     },
     product::{Flavor, Product, loader},
     view::{
@@ -128,6 +128,7 @@ impl Product for Ppp {
             .data(loader::<OtarProjectsLoader>(ch))
             .data(loader::<PharmacogenomicsLoader>(ch))
             .data(loader::<ProteinCodingCoordinateVariantLoader>(ch))
+            .data(loader::<TranscriptConsequenceLoader>(ch))
             .data(loader::<PublicationLoader>(ch))
             .data(loader::<TargetsByRegionLoader>(ch))
             .data(loader::<SequenceOntologyTermLoader>(ch))

@@ -17,7 +17,7 @@ def _columns(name: str) -> list[str]:
 
 
 def test_there_are_views():
-    assert len(VIEWS) == 92 - 26
+    assert len(VIEWS) == 93 - 26
 
 
 @pytest.mark.parametrize('name', sorted(VIEWS))

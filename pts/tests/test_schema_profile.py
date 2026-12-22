@@ -227,6 +227,7 @@ def test_run_folder_of_the_discovered_models() -> None:
         'target_essentiality_view',
         'target_prioritisation_view',
         'target_view',
+        'transcript_consequence_by_variant_view',
         'transcript_view',
         'variant_credible_set_view',
         'variant_view',

@@ -38,6 +38,7 @@ from ot_datamodels.views.target_by_region_view import TargetByRegionView
 from ot_datamodels.views.target_credible_set_view import TargetCredibleSetView
 from ot_datamodels.views.target_prioritisation_view import TargetPrioritisationView
 from ot_datamodels.views.target_view import TargetView
+from ot_datamodels.views.transcript_consequence_by_variant_view import TranscriptConsequenceByVariantView
 from ot_datamodels.views.transcript_view import TranscriptView
 from ot_datamodels.views.variant_credible_set_view import VariantCredibleSetView
 from ot_datamodels.views.variant_view import VariantView
@@ -477,6 +478,25 @@ def test_interaction_by_target_view_lands_the_served_interaction():
     assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(InteractionByTargetView)) == INTERACTION_SERVED
 
 
+#: a transcript consequence as variant_transcript_consequences.sql unnested it, plus its position, appris, maneSelect,
+#: approvedSymbol and biotype
+TRANSCRIPT_CONSEQUENCE_SERVED = (
+    'variantId String, idx UInt32, variantFunctionalConsequenceIds Array(String), aminoAcidChange Nullable(String), '
+    'uniprotAccessions Array(String), isEnsemblCanonical Bool, codons Nullable(String), distanceFromFootprint UInt32, '
+    "distanceFromTss Int32, appris Nullable(Enum8('P1' = 1, 'P2' = 2, 'P3' = 3, 'P4' = 4, 'P5' = 5, 'PM' = 6, "
+    "'A1' = 7, 'A2' = 8, 'AM' = 9)), maneSelect Nullable(String), targetId String, impact String, "
+    "lofteePrediction Nullable(Enum8('HC' = 1, 'LC' = 2)), consequenceScore Float32, transcriptIndex UInt32, "
+    'approvedSymbol Nullable(String), biotype String, transcriptId String, '
+    'variantFunctionalConsequenceLabels Array(LowCardinality(Nullable(String))), '
+    'targetApprovedSymbol LowCardinality(Nullable(String))'
+)
+
+
+def test_transcript_consequence_by_variant_view_lands_one_consequence_per_row():
+    landed = ', '.join(f'{n} {_bare(t)}' for n, t in columns(TranscriptConsequenceByVariantView))
+    assert landed == TRANSCRIPT_CONSEQUENCE_SERVED
+
+
 #: `proteinCodingCoords` as protein_coding_coords.sql served it (read off system.columns): groupArray strips
 #: LowCardinality, and the CAST turned the landing Enum8 datasourceId back into a String
 PROTEIN_CODING_COORDS = (
@@ -613,18 +633,17 @@ def test_target_view_lands_target_then_the_id_lists():
 def test_genetics_b_views_land_the_output_then_the_id_lists(view, output, lists):
     """`studies` and `variants`: the output's landing columns, then the lists studies.sql and variants.sql joined
     on, then their labels; `studies` without `credible_sets_by_study.studyId` (David,
-    2026-11-25). The output's columns take the view's `low_cardinality`; each transcript consequence of `variants`
-    ends in its labels."""
+    2026-11-25), `variants` without its transcript consequences. The output's columns take the view's
+    `low_cardinality`."""
     landed = [(n, _bare(t)) for n, t in columns(view)]
     low = view.clickhouse.low_cardinality
-    base = [(f.name, _bare(clickhouse_ddl._type(f.node, False, f.name, low))) for f in dataset_spec(output).fields]
-    if view is VariantView:
-        labels = (
-            ', variantFunctionalConsequenceLabels Array(LowCardinality(Nullable(String))), '
-            'targetApprovedSymbol LowCardinality(Nullable(String))))'
-        )
-        base = [(n, t.removesuffix('))') + labels if n == 'transcriptConsequences' else t) for n, t in base]
+    fields = [f for f in dataset_spec(output).fields if f.name in view.model_fields]
+    base = [(f.name, _bare(clickhouse_ddl._type(f.node, False, f.name, low))) for f in fields]
     assert landed == [*base, *lists]
+    if view is VariantView:
+        assert [f.name for f in dataset_spec(output).fields if f.name not in view.model_fields] == [
+            'transcriptConsequences'
+        ]
 
 
 #: the served colocalisation and l2g_predictions as colocalisation.sql and l2g_predictions.sql built them (design

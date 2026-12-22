@@ -48,7 +48,8 @@ target_prioritisation_view,,table target_prioritisation is now target_prioritisa
 target_view,,table targets is now target_view
 transcript_view,,table transcript is now transcript_view
 variant_credible_set_view,,table variant_credible_sets is now variant_credible_set_view
-variant_view,,"table variants is now variant_view, with each row's mostSevereConsequenceLabel, and in each transcript consequence its targetApprovedSymbol and variantFunctionalConsequenceLabels (the label of each of its variantFunctionalConsequenceIds)"
+variant_view,,"table variants is now variant_view, with each row's mostSevereConsequenceLabel; its transcriptConsequences are in transcript_consequence_by_variant_view"
+transcript_consequence_by_variant_view,,"new table: MergeTree, one row per transcript consequence ordered by (variantId, idx), idx its position in the variant's transcriptConsequences, from 1, with its targetApprovedSymbol and variantFunctionalConsequenceLabels (the label of each of its variantFunctionalConsequenceIds); replaces variant_view.transcriptConsequences and variant_transcript_consequences.sql"
 biosample_view,,dictionary biosample_names is gone: biosample names are view labels
 disease_view,,dictionary disease_names is gone: the target-associations disease search reads table disease_name_view
 so_view,,dictionary sequence_ontology is gone: SO labels are view labels
@@ -64,7 +65,7 @@ enhancer_to_gene_view,distanceToTss,"Int32 → UInt32: integer types come from t
 evidence_expression_atlas_view,log2FoldChangePercentileRank,"Int32 → UInt32: integer types come from the model's bounds (`ge=0, le=2147483647`)"
 target_view,tss,"Int64 → UInt64: integer types come from the model's bounds (`ge=0`)"
 target_view,homologues[].priority,"Int32 → UInt32: integer types come from the model's bounds (`ge=0`)"
-variant_view,transcriptConsequences[].distanceFromFootprint,"Int32 → UInt32: integer types come from the model's bounds (`ge=0, le=2147483647`)"
+transcript_consequence_by_variant_view,distanceFromFootprint,"Int32 → UInt32: integer types come from the model's bounds (`ge=0, le=2147483647`)"
 coding_variant_by_target_view,proteinCodingCoords[].variantEffect,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
 coding_variant_by_variant_view,proteinCodingCoords[].variantEffect,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
 enhancer_to_gene_view,resourceScore[].value,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
@@ -80,7 +81,7 @@ target_view,constraint[].oe,"Float64 → Float32: a float is served with its dty
 target_view,constraint[].oeLower,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
 target_view,constraint[].oeUpper,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
 variant_view,variantEffect[].score,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
-variant_view,transcriptConsequences[].consequenceScore,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+transcript_consequence_by_variant_view,consequenceScore,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
 so,id,"`SO_0001583`, the form the data referencing SO uses, not `SO:0001583`: `SequenceOntologyTerm.id` and `CredibleSetVariant.mostSevereConsequenceId` now return `SO_` ids"
 evidence_cancer_biomarkers,biomarkers.geneExpression.id,"GO ids are `GO:0010628`, as in go and target, not `GO_0010628` (drugResponse `GO:0042493` too)"
 evidence_uniprot_variants,variantAminoAcidChange,"new column: the amino acid change of the variant on the evidence's target, its first transcript consequence on it; computed in pts, which the API joined from variant_view"
