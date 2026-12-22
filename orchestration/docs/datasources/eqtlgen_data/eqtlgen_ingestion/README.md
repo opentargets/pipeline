@@ -1,19 +1,19 @@
 # eQTLGen single-cell eQTL and co-eQTL ingestion
 
-This document was updated on 2026-11-03.
+This document was updated on 2026-12-14.
 
 ```sh
-gs://eqtlgen_data/prod/20261103T135048/bin/                                  # gentropy CLI and cluster init script of the run
-gs://eqtlgen_data/prod/20261103T135048/config/eqtlgen_ingestion.yaml         # DAG config of the run
-gs://eqtlgen_data/prod/20261103T135048/docs/
-gs://eqtlgen_data/prod/20261103T135048/output/{single_cell_eqtl,coeqtl}/study/
-gs://eqtlgen_data/prod/20261103T135048/output/{single_cell_eqtl,coeqtl}/credible_set/
-gs://eqtlgen_data/prod/20261103T135048/output/{single_cell_eqtl,coeqtl}/credible_set_variant/
+gs://eqtlgen_data/prod/20261214T115319/bin/                                  # gentropy CLI and cluster init script of the run
+gs://eqtlgen_data/prod/20261214T115319/config/eqtlgen_ingestion.yaml         # DAG config of the run
+gs://eqtlgen_data/prod/20261214T115319/docs/
+gs://eqtlgen_data/prod/20261214T115319/output/{single_cell_eqtl,coeqtl}/study/
+gs://eqtlgen_data/prod/20261214T115319/output/{single_cell_eqtl,coeqtl}/credible_set/
+gs://eqtlgen_data/prod/20261214T115319/output/{single_cell_eqtl,coeqtl}/credible_set_variant/
 ```
 
 The run ingests the SuSiE fine-mapping of the eQTLGen consortium single-cell eQTLs and co-eQTLs into the new credible set schema (`CredibleSet` and `CredibleSetVariant`). It replaces the release made by hand in a notebook, kept in `gs://eqtlgen_data/prod/20260326T115635/` (see the [eQTLGen README](../README.md)).
 
-Data is produced by the **eqtlgen_ingestion DAG**, with the gentropy step `eqtlgen_ingestion` ([opentargets/gentropy#1342](https://github.com/opentargets/gentropy/pull/1342), commit `9f32c7fc76b06165c20f71e6a2cca046bb6713be`).
+Data is produced by the **eqtlgen_ingestion DAG**, with the gentropy step `eqtlgen_ingestion` ([opentargets/gentropy#1342](https://github.com/opentargets/gentropy/pull/1342), with the study ancestry of [opentargets/gentropy#1373](https://github.com/opentargets/gentropy/pull/1373), commit `529e30f508ef2325f4756e942bdacb7b5f173c90`).
 
 Inputs of the run:
 
@@ -38,6 +38,7 @@ One study per cell type and feature with credible sets: a gene for `single_cell_
 - **Alleles**: `snp_id` is `chromosome:position:reference:alternative` on GRCh38 and `assessed_allele` is the reference allele, so the `single_cell_eqtl` betas are flipped to the alternative allele of `variantId`. `coeqtl` gives z-scores only, so it has no `reportedBeta`.
 - **Genes**: the `coeqtl` `eGene` symbol is mapped to the gene named by it (approved, then obsolete) on the chromosome of the feature and overlapping it.
 - **Sample size**: per variant in `sampleSize`; per study, the largest of its variants (it varies by variant in the `coeqtl` meta-analysis).
+- **Ancestry**: every study is taken as European: `discoverySamples` holds `nSamples` with ancestry `European`, and `ldPopulationStructure` is `nfe` 1.0. eQTLGen gives no allele frequency (`maf` is `NA` in every file), so PTS takes the gnomAD `nfe` frequency to rescale the `single_cell_eqtl` effects. `coeqtl` has no effect sign, so it stays unrescaled.
 - **Biosamples**: B `CL_0000236`, CD4 T `CL_0000624`, CD8 T `CL_0000625`, DC `CL_0000451`, Mono `CL_0000576`, NK `CL_0000623`.
 
 ## Results
@@ -50,6 +51,10 @@ One study per cell type and feature with credible sets: a gene for `single_cell_
 | members per credible set, median (max) | 6 (443) | 2 (333) |
 
 Every credible set has variants and a study, the ids are unique, the lead is a member of its credible set, and the posterior probabilities of each credible set sum to 0.95–1.0.
+
+### Comparison with the run `20261103T135048`
+
+This run differs from the previous one only by the study ancestry (gentropy#1373). The studies, credible sets and credible set variants have the same rows and ids; every column of the credible sets and credible set variants is the same, except 4 credible set `logBayesFactor` values that differ by at most 4e-14 (floating point). The study index gains `discoverySamples` and `ldPopulationStructure` (`nfe` 1.0 in all 25,611 studies); its other columns are the same.
 
 ### Comparison with the release `260326`
 
@@ -72,8 +77,8 @@ Every credible set has variants and a study, the ids are unique, the lead is a m
 ## Known issues
 
 - 18 `coeqtl` studies of `eGene` FAM153B have no `geneId`: the symbol is not in the target index of `do/platform-2610-2`.
-- eQTLGen gives no effect allele frequency, conditional effects or purity, so these are empty.
+- eQTLGen gives no effect allele frequency, conditional effects or purity, so these are empty. The European ancestry of the studies is an assumption, not given by eQTLGen; PTS uses it to take gnomAD `nfe` frequencies.
 
 ## Outputs
 
-`study`, `credible_set` and `credible_set_variant` follow the gentropy [StudyIndex](https://github.com/opentargets/gentropy/blob/9f32c7fc76b06165c20f71e6a2cca046bb6713be/src/gentropy/assets/schemas/study_index.json), [CredibleSet](https://github.com/opentargets/gentropy/blob/9f32c7fc76b06165c20f71e6a2cca046bb6713be/src/gentropy/assets/schemas/credible_set.json) and [CredibleSetVariant](https://github.com/opentargets/gentropy/blob/9f32c7fc76b06165c20f71e6a2cca046bb6713be/src/gentropy/assets/schemas/credible_set_variant.json) schemas. Empty columns: `credible_set` `confidence`, `purityMeanR2`, `purityMinR2`; `credible_set_variant` `effectAlleleFrequency`, `r2Overall`, `conditionalBeta`, `conditionalStandardError`, `rescaled*`, and `reportedBeta`, `reportedStandardError` for `coeqtl`.
+`study`, `credible_set` and `credible_set_variant` follow the gentropy [StudyIndex](https://github.com/opentargets/gentropy/blob/529e30f508ef2325f4756e942bdacb7b5f173c90/src/gentropy/assets/schemas/study_index.json), [CredibleSet](https://github.com/opentargets/gentropy/blob/529e30f508ef2325f4756e942bdacb7b5f173c90/src/gentropy/assets/schemas/credible_set.json) and [CredibleSetVariant](https://github.com/opentargets/gentropy/blob/529e30f508ef2325f4756e942bdacb7b5f173c90/src/gentropy/assets/schemas/credible_set_variant.json) schemas. Empty columns: `credible_set` `confidence`, `purityMeanR2`, `purityMinR2`; `credible_set_variant` `effectAlleleFrequency`, `r2Overall`, `conditionalBeta`, `conditionalStandardError`, `rescaled*`, and `reportedBeta`, `reportedStandardError` for `coeqtl`.

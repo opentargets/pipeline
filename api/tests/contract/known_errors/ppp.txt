@@ -1,0 +1,9 @@
+# GraphQL errors the contract test expects; remove a line when its error is fixed.
+associations.graphql: disease.associationTimeSeries: a custom error message from serde: Matching variant not found
+associations.graphql: disease.associationTimeSeries_aggregationTypes: a custom error message from serde: Matching variant not found
+associations.graphql: disease.associationTimeSeries_endYear: a custom error message from serde: Matching variant not found
+associations.graphql: disease.associationTimeSeries_startYear: a custom error message from serde: Matching variant not found
+associations.graphql: target.associationTimeSeries: a custom error message from serde: Matching variant not found
+associations.graphql: target.associationTimeSeries_aggregationTypes: a custom error message from serde: Matching variant not found
+associations.graphql: target.associationTimeSeries_endYear: a custom error message from serde: Matching variant not found
+associations.graphql: target.associationTimeSeries_startYear: a custom error message from serde: Matching variant not found

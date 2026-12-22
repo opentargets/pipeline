@@ -392,27 +392,27 @@ def _sorted(df: pl.DataFrame) -> pl.DataFrame:
 
 #: `build_homology` on the mixed fixture, sorted by every column; equal to the spark job's.
 MIXED_ORTHOLOGS = [
-    ('ENSG0001', '10090', 'Mouse', 'ortholog_one2one', 'ENSMUSG0001', '1', 'Trp53', 100.0, 88.0, 1),
-    ('ENSG0001', '10090', 'Mouse', None, 'ENSMUSG0006', '1', 'ENSMUSG0006', 100.0, 88.0, 1),
-    ('ENSG0001', '10090', 'Mouse A/J', 'ortholog_one2one', 'ENSMUSG0004', '1', 'Trp53', 100.0, 88.0, 1),
-    ('ENSG0001', '7955', 'Zebrafish', 'ortholog_one2one', 'ENSDARG0001', '1', None, 5.0, 100.0, 3),
+    ('ENSG0001', '10090', 'Mouse', 'ortholog_one2one', 'ENSMUSG0001', True, 'Trp53', 100.0, 88.0, 1),
+    ('ENSG0001', '10090', 'Mouse', None, 'ENSMUSG0006', True, 'ENSMUSG0006', 100.0, 88.0, 1),
+    ('ENSG0001', '10090', 'Mouse A/J', 'ortholog_one2one', 'ENSMUSG0004', True, 'Trp53', 100.0, 88.0, 1),
+    ('ENSG0001', '7955', 'Zebrafish', 'ortholog_one2one', 'ENSDARG0001', True, None, 5.0, 100.0, 3),
     ('ENSG0001', '9606', 'Human', 'within_species_paralog', 'ENSG0003', None, '\tTAB', None, None, 0),
-    ('ENSG0002', '10090', 'Mouse', 'ortholog_one2many', 'ENSMUSG0002', '0', 'ENSMUSG0002', 75.0, 70.0, 1),
+    ('ENSG0002', '10090', 'Mouse', 'ortholog_one2many', 'ENSMUSG0002', False, 'ENSMUSG0002', 75.0, 70.0, 1),
     ('ENSG0002', '9606', 'Human', 'other_paralog', 'ENSG0003', None, '\tTAB', 41.5335, 41.8006, 0),
     ('ENSG0003', '9606', 'Human', 'other_paralog', 'ENSG0002', None, 'ENSG0002', 41.8006, 41.5335, 0),
     ('ENSG0003', '9606', 'Human', 'within_species_paralog', 'ENSG0001', None, 'GENE1-ensembl', None, None, 0),
-    ('ENSG0099', '10090', 'Mouse', 'ortholog_one2one', 'ENSMUSG0005', '1', 'ENSMUSG0005', 100.0, 88.0, 1),
+    ('ENSG0099', '10090', 'Mouse', 'ortholog_one2one', 'ENSMUSG0005', True, 'ENSMUSG0005', 100.0, 88.0, 1),
 ]
 
 #: `resolve_homology` on the mixed fixture, in output order; equal to the spark job's, row order aside.
 MIXED_HOMOLOGY = [
-    ('ENSG0001', '7955', 'Zebrafish', 'ortholog_one2one', 'ENSDARG0001', '1', 'GENE1', 5.0, 100.0, 3),
+    ('ENSG0001', '7955', 'Zebrafish', 'ortholog_one2one', 'ENSDARG0001', True, 'GENE1', 5.0, 100.0, 3),
     ('ENSG0001', '9606', 'Human', 'within_species_paralog', 'ENSG0003', None, '\tTAB', None, None, 0),
-    ('ENSG0001', '10090', 'Mouse', 'ortholog_one2one', 'ENSMUSG0001', '1', 'Trp53', 100.0, 88.0, 1),
-    ('ENSG0001', '10090', 'Mouse A/J', 'ortholog_one2one', 'ENSMUSG0004', '1', 'Trp53', 100.0, 88.0, 1),
-    ('ENSG0001', '10090', 'Mouse', None, 'ENSMUSG0006', '1', 'ENSMUSG0006', 100.0, 88.0, 1),
+    ('ENSG0001', '10090', 'Mouse', 'ortholog_one2one', 'ENSMUSG0001', True, 'Trp53', 100.0, 88.0, 1),
+    ('ENSG0001', '10090', 'Mouse A/J', 'ortholog_one2one', 'ENSMUSG0004', True, 'Trp53', 100.0, 88.0, 1),
+    ('ENSG0001', '10090', 'Mouse', None, 'ENSMUSG0006', True, 'ENSMUSG0006', 100.0, 88.0, 1),
     ('ENSG0002', '9606', 'Human', 'other_paralog', 'ENSG0003', None, '\tTAB', 41.5335, 41.8006, 0),
-    ('ENSG0002', '10090', 'Mouse', 'ortholog_one2many', 'ENSMUSG0002', '0', 'ENSMUSG0002', 75.0, 70.0, 1),
+    ('ENSG0002', '10090', 'Mouse', 'ortholog_one2many', 'ENSMUSG0002', False, 'ENSMUSG0002', 75.0, 70.0, 1),
     ('ENSG0003', '9606', 'Human', 'within_species_paralog', 'ENSG0001', None, 'GENE1', None, None, 0),
     ('ENSG0003', '9606', 'Human', 'other_paralog', 'ENSG0002', None, 'GENE2', 41.8006, 41.5335, 0),
 ]

@@ -1,6 +1,7 @@
 """pos.clickhouse_ddl: ClickHouse landing DDL generated from the dataset models."""
 
 import datetime as dt
+import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -67,6 +68,8 @@ from pos.clickhouse_ddl import (
     CHType,
     LoadSql,
     columns,
+    create_sql,
+    fixture_sql,
     input_dir,
     landing_ddl,
     load_sql,
@@ -848,3 +851,40 @@ def test_a_rebuild_reads_the_rebuilt_table(clickhouse_database):
         _run(client, sql.build)
         assert client.command("SELECT dictGet('keyed_names', 'name', tuple('x'))") == name
     assert client.command('EXISTS TABLE keyed_view_log') == 0
+
+
+def test_fixture_rows_give_keys_unique_ids_and_other_ids_the_first_few(clickhouse_database):
+    """A RocksDB key takes id-0, id-1, ...; an `id` column that is not the key cycles through id-0 to id-2."""
+    client = clickhouse_database
+    for model in (Keyed, Ordered):
+        sql = load_sql(model)
+        _run(client, [*sql.create, fixture_sql(model, 5), *sql.build])
+    assert client.query('SELECT id FROM keyed_view ORDER BY id').result_rows == [(f'id-{i}',) for i in range(5)]
+    assert client.query('SELECT DISTINCT id FROM ordered_view ORDER BY id').result_rows == [
+        ('id-0',),
+        ('id-1',),
+        ('id-2',),
+    ]
+    assert client.command("SELECT dictGet('keyed_names', 'name', tuple('id-0')) != ''") == 1
+
+
+@pytest.mark.parametrize('product', ['platform', 'ppp'])
+def test_create_sql_builds_every_served_view_and_dictionary(clickhouse_database, product):
+    """The test bed the API's contract tests load: every served view of the product, with rows, and id-0 in each
+    keyed one."""
+    client = clickhouse_database
+    _run(client, create_sql(product, 3))
+    views = served_views(product)
+    dictionaries = {d.name for m in views.values() if m.clickhouse for d in m.clickhouse.dictionaries}
+    names = client.query('SELECT name FROM system.tables WHERE database = currentDatabase()').result_rows
+    tables = {name for (name,) in names}
+    assert tables == set(views) | dictionaries
+    assert client.command("SELECT count() FROM target_view WHERE id = 'id-0'") == 1
+
+
+def test_pos_ddl_indices_prints_each_index_mappings(monkeypatch, capsys):
+    monkeypatch.setattr('sys.argv', ['pos-ddl', '--indices', '--product', 'platform'])
+    clickhouse_ddl.main()
+    indices = json.loads(capsys.readouterr().out)
+    assert 'downloads' in indices
+    assert all('mappings' in body or 'settings' in body for body in indices.values())

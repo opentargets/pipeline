@@ -11,7 +11,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.common import MappedDisease
-from ot_datamodels.outputs.patterns import CHEMBL_ID, DIGITS, ONTOLOGY_ID
+from ot_datamodels.outputs.patterns import DIGITS, DRUG_ID, ONTOLOGY_ID
 from ot_datamodels.vocabularies import (
     ClinicalReportType,
     ClinicalSource,
@@ -33,7 +33,7 @@ class Drugs(StructModel):
 
     drugFromSource: str = Field(min_length=1, description='Drug name as reported in the source')
     drugId: Annotated[str, Reference('drug_molecule', 'id')] | None = Field(
-        pattern=CHEMBL_ID, description='Open Targets molecule identifier'
+        pattern=DRUG_ID, description='Open Targets molecule identifier'
     )
 
 

@@ -16,7 +16,7 @@ from ot_datamodels import (
     Reference,
     StructModel,
 )
-from ot_datamodels.outputs.patterns import CHEMBL_ID, DIGITS, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, RS_ID, VARIANT_ID
+from ot_datamodels.outputs.patterns import DIGITS, DRUG_ID, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, RS_ID, VARIANT_ID
 from ot_datamodels.vocabularies import (
     PgxCategory,
     PgxEffectType,
@@ -51,7 +51,7 @@ class Drugs(StructModel):
 
     drugFromSource: str = Field(min_length=1, description='List of drug identifiers from the original data source')
     drugId: Annotated[str, Bioregistry('chembl'), Reference('drug_molecule', 'id')] | None = Field(
-        pattern=CHEMBL_ID, description='List of Open Targets drug identifiers'
+        pattern=DRUG_ID, description='List of Open Targets drug identifiers'
     )
 
 

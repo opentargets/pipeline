@@ -9,7 +9,7 @@ import polars as pl
 from pydantic import Field
 
 from ot_datamodels import Bioregistry, DatasetModel, PolarsDtype, PrimaryKey, Reference
-from ot_datamodels.outputs.patterns import CHEMBL_ID, DIGITS, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
+from ot_datamodels.outputs.patterns import DIGITS, DRUG_ID, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
 from ot_datamodels.vocabularies import (
     ClinicalStage,
     Datasource,
@@ -84,7 +84,7 @@ class EvidenceClinicalPrecedence(DatasetModel):
     diseaseFromSource: str = Field(min_length=1, description='Indication as reported in the clinical report')
     drugFromSource: str = Field(min_length=1, description='Drug name as reported in the clinical report')
     drugId: Annotated[str, Bioregistry('chembl'), Reference('drug_molecule', 'id')] = Field(
-        pattern=CHEMBL_ID, description='Open Targets drug identifier'
+        pattern=DRUG_ID, description='Open Targets drug identifier'
     )
     datasourceId: Annotated[Literal['clinical_precedence'], enum_of(Datasource)] = Field(
         description='Identifer of the evidence source'

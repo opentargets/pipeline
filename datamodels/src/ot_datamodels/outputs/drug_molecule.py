@@ -9,7 +9,7 @@ import polars as pl
 from pydantic import Field
 
 from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, StructModel
-from ot_datamodels.outputs.patterns import CHEMBL_ID
+from ot_datamodels.outputs.patterns import CHEMBL_ID, DRUG_ID
 from ot_datamodels.vocabularies import ChemblMoleculeType, ClinicalStage
 
 
@@ -95,6 +95,7 @@ class DrugMolecule(DatasetModel):
         'tradeNames': [{'label': 'Clavulanate potassium component of augmentin', 'source': 'ChEMBL'}],
         'crossReferences': [{'source': 'drugbank', 'ids': ['DB21154']}],
         'childChemblIds': ['CHEMBL1201113'],
+        'obsoleteIds': ['CHEMBL4297944'],
         'maximumClinicalStage': 'PREAPPROVAL',
         'description': (
             'Small molecule drug with a maximum clinical stage of Preapproval '
@@ -102,7 +103,7 @@ class DrugMolecule(DatasetModel):
         ),
     }
 
-    id: Annotated[str, PrimaryKey()] = Field(pattern=CHEMBL_ID, description='Open Targets molecule identifier')
+    id: Annotated[str, PrimaryKey()] = Field(pattern=DRUG_ID, description='Open Targets molecule identifier')
     canonicalSmiles: str | None = Field(
         min_length=1, description='Standardised chemical structure representation using SMILES notation'
     )
@@ -128,6 +129,9 @@ class DrugMolecule(DatasetModel):
     crossReferences: list[CrossReferences] | None = Field(description='List of identifiers in other databases')
     childChemblIds: list[Annotated[str, Field(pattern=CHEMBL_ID)]] | None = Field(
         description='List of Open Targets molecule identifiers of derivative compounds'
+    )
+    obsoleteIds: list[Annotated[str, Field(pattern=DRUG_ID)]] = Field(
+        description='List of molecule identifiers merged into this molecule, as duplicates of the same substance'
     )
     maximumClinicalStage: Annotated[ClinicalStage, PolarsDtype(pl.Enum)] = Field(
         description="Display name of the highest clinical stage reached by the drug (e.g. 'approved', 'phase III')"

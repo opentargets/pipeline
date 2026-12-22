@@ -22,6 +22,9 @@ MD5_HEX = r'^[0-9a-f]{32}$'
 #: ChEMBL identifier.
 CHEMBL_ID = r'^CHEMBL\d+$'
 
+#: Open Targets drug identifier: a ChEMBL id, or the FDA UNII of an INN substance ChEMBL does not have.
+DRUG_ID = r'^(CHEMBL\d+|[0-9A-Z]{10})$'
+
 #: dbSNP reference SNP identifier.
 RS_ID = r'^rs\d+$'
 

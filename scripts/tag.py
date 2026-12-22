@@ -35,6 +35,11 @@
 #    pts@v26.9.0rc7
 #    pos@v26.12.0
 #
+# Cargo packages (api) keep their version in Cargo.toml as SemVer and are tagged
+# in that form: api@v27.3.0-rc.1, api@v27.3.0, api@v27.3.0-dev.1.my-branch.123abcd.
+# packaging reads both forms, so versions are compared as PEP 440 and written
+# back in the package's own form by format_version.
+#
 
 import re
 import subprocess
@@ -43,9 +48,12 @@ import tomllib
 from pathlib import Path
 from typing import NoReturn
 
-from packaging.version import Version
+from packaging.version import InvalidVersion, Version
 
-PACKAGES = ['orchestration', 'pis', 'pts', 'pos', 'datamodels']
+PACKAGES = ['orchestration', 'pis', 'pts', 'pos', 'datamodels', 'api']
+CARGO_PACKAGES = {'api'}
+CARGO_VERSION = re.compile(r'\d+\.\d+\.\d+(-(rc|dev)\.\d+)?')
+CARGO_FORMS = 'X.Y.Z, X.Y.Z-rc.N or X.Y.Z-dev.N'
 
 
 def list_to_str(lst, sep: str = '|') -> str:
@@ -116,13 +124,36 @@ def infer_type(v: Version) -> str:
     bail(f'unsupported prerelease {v}; only rc/dev/final')
 
 
-def get_package_version(package: str) -> Version:
+def manifest_path(package: str) -> Path:
     root = subprocess_run(['git', 'rev-parse', '--show-toplevel'])
+    return Path(root) / package / ('Cargo.toml' if package in CARGO_PACKAGES else 'pyproject.toml')
+
+
+def get_package_version(package: str) -> Version:
     try:
-        data = tomllib.loads((Path(root) / package / 'pyproject.toml').read_text())
+        data = tomllib.loads(manifest_path(package).read_text())
+        version = data['package' if package in CARGO_PACKAGES else 'project']['version']
     except Exception as e:
         bail(f'reading package version for {package}: {e}')
-    return Version(data['project']['version'])
+    if package in CARGO_PACKAGES and not CARGO_VERSION.fullmatch(version):
+        bail(f'{package} version {version!r} in Cargo.toml must be {CARGO_FORMS}')
+    try:
+        return Version(version)
+    except InvalidVersion:
+        bail(f'{package} version {version!r} is not a valid version')
+
+
+def format_version(package: str, v: Version) -> str:
+    """The version as the package writes it: PEP 440, or SemVer for a Cargo package."""
+    if package not in CARGO_PACKAGES:
+        return str(v)
+    if v.local or v.post is not None or (v.pre and v.pre[0] != 'rc') or (v.pre and v.is_devrelease):
+        bail(f'{package} {v} has no SemVer form here; use {CARGO_FORMS}')
+    if v.is_devrelease:
+        return f'{v.base_version}-dev.{v.dev}'
+    if v.pre:
+        return f'{v.base_version}-rc.{v.pre[1]}'
+    return v.base_version
 
 
 def get_release_tags(package: str, merged: str = 'main') -> list[Version]:
@@ -139,9 +170,13 @@ def get_release_tags(package: str, merged: str = 'main') -> list[Version]:
         if len(parts) != 2 or parts[0] != package:
             print(f'warning: ignoring invalid tag {tag}', file=sys.stderr)
             continue
+        raw = parts[1].removeprefix('v')
+        if package in CARGO_PACKAGES and not CARGO_VERSION.fullmatch(raw):
+            print(f'warning: ignoring tag {tag}, not {CARGO_FORMS}', file=sys.stderr)
+            continue
         try:
-            v = Version(parts[1].removeprefix('v'))
-        except Exception:
+            v = Version(raw)
+        except InvalidVersion:
             print(f'warning: ignoring bad tag {tag}', file=sys.stderr)
             continue
         if not v.is_devrelease:
@@ -170,7 +205,7 @@ def main():
         if current_branch == 'main':
             bail('cannot build dev version from main branch')
 
-        print(f'{package}@v{package_version}.{normalize_branch(current_branch)}.{current_sha}')
+        print(f'{package}@v{format_version(package, package_version)}.{normalize_branch(current_branch)}.{current_sha}')
 
     if build_type in {'rc', 'final'}:
         if current_branch != 'main':
@@ -182,7 +217,7 @@ def main():
             if package_version <= latest_version:
                 bail(f'package version {package_version} must be greater than latest tag {latest_version}')
 
-        print(f'{package}@v{package_version}')
+        print(f'{package}@v{format_version(package, package_version)}')
 
 
 if __name__ == '__main__':

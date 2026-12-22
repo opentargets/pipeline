@@ -11,12 +11,7 @@ from otter.config.model import Config
 
 from pts.schemas.dataset.conform import conform, without_enums
 from pts.task_outputs import writes
-from pts.transformers.clinical_mira import (
-    CATEGORY_RANKS,
-    CATEGORY_RANKS_STR,
-    RANK_TO_CATEGORY_STR,
-    ClinicalStageCategory,
-)
+from pts.transformers.clinical_mira import clinical_stage, stage_for_max
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.quality_flags import valid_rows
 
@@ -51,25 +46,14 @@ def clinical_target(
     logger.info(f'Writing excluded clinical reports to {destination["excluded"]}')
     write_dataset(excluded, str(destination['excluded']))
 
+    # as drug_molecule's maximumClinicalStage: WITHDRAWAL and PHASE_4 count as APPROVAL
     drug_max_stage = (
-        # TODO: bring this from drug molecule AND treat phase iv/withdrawal as approval
         reports
         .explode('drugs', empty_as_null=True)
         .unnest('drugs')
         .filter(pl.col('drugId').is_not_null())
-        .with_columns(
-            clinicalStageRank=pl.col('clinicalStage').replace_strict(
-                CATEGORY_RANKS_STR,
-                default=CATEGORY_RANKS[ClinicalStageCategory.UNKNOWN],
-            )
-        )
         .group_by('drugId')
-        .agg(pl.col('clinicalStageRank').min().alias('drugMaxClinicalStageRank'))
-        .with_columns(
-            # Map rank back to stage string
-            maxClinicalStage=pl.col('drugMaxClinicalStageRank').replace_strict(RANK_TO_CATEGORY_STR)
-        )
-        .drop('drugMaxClinicalStageRank')
+        .agg(maxClinicalStage=stage_for_max(pl.col('clinicalStage')).max().cast(pl.String))
     )
     moa_lut = (
         moa
@@ -90,12 +74,9 @@ def clinical_target(
         .join(moa_lut, 'drugId')
         .with_columns(
             id=plh.concat_str('drugId', 'targetId').chash.sha2_256(),
-            clinicalStageRank=pl.col('clinicalStage').replace_strict(
-                CATEGORY_RANKS_STR,
-                default=CATEGORY_RANKS[ClinicalStageCategory.UNKNOWN],
-            ),
+            clinicalStageOrder=clinical_stage(pl.col('clinicalStage')),
         )
-        .sort('clinicalStageRank')
+        .sort('clinicalStageOrder', descending=True)
         .group_by(['id', 'drugId', 'targetId'], maintain_order=True)
         .agg(
             pl.col('diseases').unique().alias('diseases'),

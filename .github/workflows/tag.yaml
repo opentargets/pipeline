@@ -8,6 +8,7 @@ on:
       - 'pis@v[0-9]+.[0-9]+.[0-9]+*'
       - 'pts@v[0-9]+.[0-9]+.[0-9]+*'
       - 'pos@v[0-9]+.[0-9]+.[0-9]+*'
+      - 'api@v[0-9]+.[0-9]+.[0-9]+*'
 
 jobs:
   decide:
@@ -45,6 +46,7 @@ jobs:
 
   publish:
     needs: [decide, check]
+    if: needs.decide.outputs.package != 'api'
     permissions:
       contents: read
       id-token: write
@@ -56,12 +58,25 @@ jobs:
       package: ${{ needs.decide.outputs.package }}
       version: ${{ needs.decide.outputs.version }}
 
+  publish-api:
+    needs: [decide, check]
+    if: needs.decide.outputs.package == 'api'
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+      attestations: write
+    uses: ./.github/workflows/publish-api.yaml
+    with:
+      final: ${{ needs.decide.outputs.final == 'true' }}
+      version: ${{ needs.decide.outputs.version }}
+
   release:
-    needs: [decide, publish]
+    needs: [decide, publish, publish-api]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    if: ${{ needs.decide.outputs.final == 'true' }}
+    if: ${{ !cancelled() && needs.decide.outputs.final == 'true' && (needs.publish.result == 'success' || needs.publish-api.result == 'success') }}
     steps:
       - id: release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5

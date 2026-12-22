@@ -9,6 +9,7 @@ import pytest
 import yaml
 from loguru import logger
 
+from pts.schemas.drug_molecule import cross_reference_schema
 from pts.transformers import drug_mechanism_of_action as module
 from pts.transformers.clinical_mira.record_store import publish_snapshot
 from pts.transformers.clinical_mira.staged_outputs import MOA, MOA_LITERATURE
@@ -1065,12 +1066,21 @@ class TestEntryPoint:
         )
         write_dataset(
             pl.DataFrame(
-                {'id': ['CHEMBL90'], 'parentId': [None], 'childChemblIds': [[]], 'drugType': ['Small molecule']},
+                {
+                    'id': ['CHEMBL90'],
+                    'parentId': [None],
+                    'childChemblIds': [[]],
+                    'drugType': ['Small molecule'],
+                    'obsoleteIds': [[]],
+                    'crossReferences': [[]],
+                },
                 schema={
                     'id': pl.String,
                     'parentId': pl.String,
                     'childChemblIds': pl.List(pl.String),
                     'drugType': pl.String,
+                    'obsoleteIds': pl.List(pl.String),
+                    'crossReferences': cross_reference_schema,
                 },
             ),
             str(tmp_path / 'chembl_molecule'),

@@ -62,7 +62,7 @@ CLINICALTRIALS_URL = 'https://clinicaltrials.gov/study/'
 class ClinicalStageCategory(str, Enum):
     """Standardised clinical development status categories, in the order of the `ClinicalStage` vocabulary.
 
-    Their ranks are `datasets.CATEGORY_RANKS`.
+    That order is the stage order, least to most advanced: compare stages through `datasets.STAGE_ORDER`.
     """
 
     UNKNOWN = 'UNKNOWN'

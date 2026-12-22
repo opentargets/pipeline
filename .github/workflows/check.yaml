@@ -1,6 +1,9 @@
 ---
 name: Check
 
+permissions:
+  contents: read
+
 on:
   pull_request:
     branches:
@@ -19,20 +22,47 @@ jobs:
     outputs:
       include: ${{ steps.compute.outputs.include }}
       has_pts: ${{ steps.compute.outputs.has_pts }}
+      has_api: ${{ steps.compute.outputs.has_api }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: github.event_name == 'pull_request'
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
       - id: compute
+        # A PR tests the packages it changes and their dependants (scripts/changed_packages.py); a
+        # caller names its packages. Every "Test <package>" job still reports, as a no-op when its
+        # package is left out, so the required checks always arrive.
         # pts has far more tests than the other packages, so it's sharded
         # separately across 4 runners with pytest-split to cut CI wall time.
+        # api is Rust and has its own jobs.
+        env:
+          PACKAGES: ${{ inputs.packages }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          packages='${{ inputs.packages || '["orchestration","pis","pts","pos","datamodels"]' }}'
-          include=$(jq -c '[.[] | select(. != "pts") | {package: .}]' <<< "$packages")
+          if [[ -n "$PACKAGES" ]]; then
+            packages=$PACKAGES
+          elif [[ -n "$BASE" ]]; then
+            packages=$(uv run --script scripts/changed_packages.py "$BASE" "$HEAD")
+          else
+            packages='["orchestration","pis","pts","pos","datamodels","api"]'
+          fi
+          echo "testing: $packages"
+          include=$(jq -c '["orchestration","pis","pos","datamodels"] | map(. as $p | {package: $p, run: ($ps | index($p) != null)})' \
+            --argjson ps "$packages" -n)
           has_pts=$(jq -c 'any(. == "pts")' <<< "$packages")
+          has_api=$(jq -c 'any(. == "api")' <<< "$packages")
           echo "include=$include" >> "$GITHUB_OUTPUT"
           echo "has_pts=$has_pts" >> "$GITHUB_OUTPUT"
+          echo "has_api=$has_api" >> "$GITHUB_OUTPUT"
 
   test:
     needs: matrix
-    if: needs.matrix.outputs.include != '[]'
     name: Test ${{ matrix.package }}
     runs-on: ubuntu-latest
     strategy:
@@ -41,17 +71,20 @@ jobs:
         include: ${{ fromJSON(needs.matrix.outputs.include) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.run
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: matrix.run
         with:
           version: '0.13.13'
           prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
 
       - name: Sync dependencies
+        if: matrix.run
         working-directory: ${{ matrix.package }}
         run: uv sync --locked --all-groups --all-extras
 
       - name: Start ClickHouse
-        if: matrix.package == 'pos'
+        if: matrix.run && matrix.package == 'pos'
         run: |
           docker run -d --name clickhouse -p 8123:8123 -e CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:26.8.2.7
           for _ in $(seq 60); do
@@ -62,7 +95,7 @@ jobs:
           exit 1
 
       - name: Start OpenSearch
-        if: matrix.package == 'pos'
+        if: matrix.run && matrix.package == 'pos'
         # the deployed version (orchestration release.yaml); single node, no security, small heap
         run: |
           docker run -d --name opensearch -p 9200:9200 \
@@ -77,6 +110,7 @@ jobs:
           exit 1
 
       - name: Run tests
+        if: matrix.run
         working-directory: ${{ matrix.package }}
         env:
           POS_REQUIRE_CLICKHOUSE: ${{ matrix.package == 'pos' && '1' || '' }}
@@ -84,6 +118,7 @@ jobs:
         run: uv run --frozen pytest -rxs
 
       - name: run ty # better to do it here because we have deps installed
+        if: matrix.run
         working-directory: ${{ matrix.package }}
         run: uv run --frozen ty check --output-format=github
 
@@ -132,8 +167,144 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
+          [[ "${{ needs.matrix.result }}" == "success" ]] || exit 1
           if [[ "${{ needs.matrix.outputs.has_pts }}" == "true" ]]; then
             [[ "${{ needs.test-pts.result }}" == "success" ]] || exit 1
+          fi
+
+  test-api:
+    needs: matrix
+    if: needs.matrix.outputs.has_api == 'true'
+    name: Test api (${{ matrix.product }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [platform, ppp]
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned toolchain # api/rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      # restore only: api.yaml saves the cache on the base branch, where PRs can read it
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: api
+          shared-key: api-${{ matrix.product }}
+          save-if: false
+
+      - name: clippy
+        run: cargo clippy --locked --all-targets --features product-${{ matrix.product }},shape-check -- -D warnings
+
+      - name: Start ClickHouse # as for pos
+        run: |
+          docker run -d --name clickhouse -p 8123:8123 -e CLICKHOUSE_SKIP_USER_SETUP=1 clickhouse/clickhouse-server:26.8.2.7
+          for _ in $(seq 60); do
+            curl -sf http://localhost:8123/ping && exit 0
+            sleep 1
+          done
+          docker logs clickhouse
+          exit 1
+
+      - name: Start OpenSearch # as for pos
+        run: |
+          docker run -d --name opensearch -p 9200:9200 \
+            -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true -e DISABLE_INSTALL_DEMO_CONFIG=true \
+            -e OPENSEARCH_JAVA_OPTS='-Xms512m -Xmx512m' \
+            opensearchproject/opensearch:3.5.0
+          for _ in $(seq 120); do
+            curl -sf 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s' && exit 0
+            sleep 1
+          done
+          docker logs opensearch
+          exit 1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.13'
+          prune-cache: true # v9 flipped the default; keep the cache free of pre-built wheels
+
+      - name: pos test bed
+        working-directory: pos
+        run: |
+          uv run --locked pos-ddl --create --product ${{ matrix.product }} --rows 30 > "$RUNNER_TEMP/contract.sql"
+          uv run --locked pos-ddl --indices --product ${{ matrix.product }} > "$RUNNER_TEMP/contract.json"
+
+      - name: Run tests
+        env:
+          API_CONTRACT_REQUIRE: '1'
+          API_CONTRACT_SQL: ${{ runner.temp }}/contract.sql
+          API_CONTRACT_INDICES: ${{ runner.temp }}/contract.json
+        run: cargo test --locked --features product-${{ matrix.product }},shape-check
+
+      - name: Check the contract queries are up to date
+        run: |
+          scripts/generate-contract-queries.sh ${{ matrix.product }}
+          git diff --exit-code -- tests/contract/queries \
+            || { echo "::error::api/tests/contract/queries is out of date. Run bash api/scripts/generate-contract-queries.sh and commit the result."; exit 1; }
+
+      - name: Check schema.graphql is up to date
+        if: matrix.product == 'platform'
+        run: |
+          cargo run --quiet --locked --example export-schema --features product-platform > schema.graphql
+          git diff --exit-code -- schema.graphql \
+            || { echo "::error::api/schema.graphql is out of date. Run bash api/scripts/generate-graphql-schema.sh and commit the result."; exit 1; }
+
+      - name: Check schema changes are registered
+        run: |
+          cargo run --quiet --locked --example export-schema --features product-${{ matrix.product }} > "$RUNNER_TEMP/schema.graphql"
+          uv run scripts/check-graphql-changes.py ${{ matrix.product }} "$RUNNER_TEMP/schema.graphql"
+
+  check-api:
+    needs: matrix
+    if: needs.matrix.outputs.has_api == 'true'
+    name: Check api (version, fmt, deny)
+    runs-on: ubuntu-latest
+    env:
+      # rustfmt.toml uses nightly-only options; bump with RUST_NIGHTLY in the Makefile
+      RUST_NIGHTLY: nightly-2026-09-21
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version is one scripts/tag.py can release
+        run: |
+          python3 - <<'PY'
+          import re, sys, tomllib
+          v = tomllib.load(open('api/Cargo.toml', 'rb'))['package']['version']
+          if not re.fullmatch(r'\d+\.\d+\.\d+(-(rc|dev)\.\d+)?', v):  # tag.py CARGO_VERSION
+              sys.exit(f'::error file=api/Cargo.toml::version {v!r} must be X.Y.Z, X.Y.Z-rc.N or X.Y.Z-dev.N')
+          PY
+      - name: rustfmt
+        working-directory: api
+        run: |
+          rustup toolchain install "$RUST_NIGHTLY" --profile minimal --component rustfmt
+          cargo "+$RUST_NIGHTLY" fmt --all --check
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-deny@0.22.3
+      - name: cargo-deny (bans, licenses, sources)
+        working-directory: api
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo deny --locked check bans licenses sources
+      # new advisories appear without a code change, so they warn here and fail in api.yaml
+      - name: cargo-deny (advisories)
+        continue-on-error: true
+        working-directory: api
+        run: cargo deny --locked check advisories
+
+  test-api-gate:
+    name: Test api
+    # one stable context for the api jobs, green when api is not part of this run
+    needs: [matrix, test-api, check-api]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          [[ "${{ needs.matrix.result }}" == "success" ]] || exit 1
+          if [[ "${{ needs.matrix.outputs.has_api }}" == "true" ]]; then
+            [[ "${{ needs.test-api.result }}" == "success" && "${{ needs.check-api.result }}" == "success" ]] || exit 1
           fi
 
   lint:
@@ -149,4 +320,4 @@ jobs:
         run: ./scripts/check_tool_versions.py
       - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with:
-          extra-args: --all-files --skip ty # we run ty during test
+          extra-args: --all-files --skip ty --skip graphql-schema # ty and the api schema run during test

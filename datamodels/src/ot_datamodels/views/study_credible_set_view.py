@@ -1,7 +1,7 @@
 """Study credible set: the `study_credible_set_view` view (pts `credible_set_view`).
 
-One row per GWAS credible set, for the study page: its lead variant and statistics, and its top L2G gene (the
-highest score, then the lowest `geneId`; null without predictions).
+One row per credible set of every study type, for the study page: its lead variant and statistics, and its top
+L2G gene (the highest score, then the lowest `geneId`; null without predictions).
 """
 
 from typing import ClassVar
@@ -36,7 +36,7 @@ class StudyCredibleSetView(DatasetModel):
     dataset_name: ClassVar[str] = 'study_credible_set_view'
     dataset_title: ClassVar[str] = 'Study credible set'
     dataset_description: ClassVar[str] = (
-        'The GWAS credible sets of each study, with their lead variant and top L2G gene'
+        'The credible sets of each study, with their lead variant and top L2G gene'
     )
     dataset_tags: ClassVar[tuple[str, ...]] = ('Genetics',)
     clickhouse: ClassVar[Serving | None] = Serving(

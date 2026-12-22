@@ -35,6 +35,7 @@ EXPECTED_RUNS = {
     },
     'molqtl_ppp': {
         'molqtl/otar2077/microglia/{dataset}': 'gs://eqtl_catalogue_data/otar2065_microglia/prod/${staging_otar2065_microglia_ts}/output',
+        'molqtl/otar2077/aida/{dataset}': 'gs://eqtl_catalogue_data/aida/prod/${staging_aida_ts}/output',
         'molqtl/eQTLGen/single_cell_eqtl/{dataset}': 'gs://eqtlgen_data/prod/${staging_eqtlgen_ts}/output/single_cell_eqtl',
         'molqtl/eQTLGen/coeqtl/{dataset}': 'gs://eqtlgen_data/prod/${staging_eqtlgen_ts}/output/coeqtl',
         'molqtl/deCODE_proteomics/{dataset}': 'gs://decode_data/prod/${staging_decode_ts}/output',

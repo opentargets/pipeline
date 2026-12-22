@@ -188,6 +188,7 @@ class Study(DatasetModel):
             'Study has only cases or only controls',
             'Quantitative trait study has a positive nSamples',
             'Study has min(nCases / nSamples, 1 - nCases / nSamples) of at most 0.001',
+            'Study superseded by another study',
         ]
     ] = Field(description='Control metrics refining study validation')
     analysisFlags: list[Annotated[str, Field(min_length=1)]] = Field(

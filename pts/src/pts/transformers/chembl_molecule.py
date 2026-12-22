@@ -3,8 +3,11 @@
 Builds the Open Targets molecule format from the raw ChEMBL tables. Synonyms and trade
 names come from ``molecule_synonyms``, cross-references from DrugBank, INN names, codes,
 brands and UNII/NCIt ids from the FDA UNII lists (:mod:`pts.transformers.utils.unii`), and
-clinical-trial synonyms from :mod:`pts.transformers.utils.aact_synonyms`. PAINS structural
-alerts are added for every molecule with a structure; ``drug_molecule`` does not read them.
+clinical-trial synonyms from :mod:`pts.transformers.utils.aact_synonyms`. Duplicate ChEMBL
+records of one INN substance are merged (:mod:`pts.transformers.utils.unii_merge`), and INN
+substances ChEMBL does not have become molecules with their UNII as id
+(:mod:`pts.transformers.utils.unii_records`). PAINS structural alerts are added for every
+molecule with a structure; ``drug_molecule`` does not read them.
 """
 
 from pathlib import Path
@@ -21,14 +24,18 @@ from pts.transformers.clinical_mira.trial_links import drug_synonym_entries
 from pts.transformers.utils.aact_synonyms import merge_aact_synonyms, mine_aact_synonyms, parse_aact_entries
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.unii import (
+    CHEMBL_SOURCE,
     NAMES_MEMBER,
     RECORDS_MEMBER,
     annotate_molecules,
     drop_foreign_inn_synonyms,
     inn_substances,
+    name_links,
     read_unii,
     unii_annotations,
 )
+from pts.transformers.utils.unii_merge import apply_merges, merge_plan
+from pts.transformers.utils.unii_records import new_records
 
 SCHEMA_NAME = 'public'
 
@@ -43,7 +50,6 @@ TABLES = {
 }
 """No ``order_by``: every published list sorts at its aggregation site instead."""
 
-CHEMBL_SOURCE = 'ChEMBL'
 
 PAINS_ALERT_SET = 'PAINS'
 """ChEMBL's name for the pan-assay interference set (Baell and Holloway, J Med Chem 2010)."""
@@ -136,7 +142,8 @@ def process_molecules(
             existing ChEMBL labels) before the final name-coalesce so that AACT labels
             never become the molecule name.
         unii: (optional) the UNII records and names lists. When provided, molecules are
-            annotated before AACT mining, so UNII names anchor trial drug names, and
+            annotated, by structure or by name, before AACT mining, so UNII names anchor
+            trial drug names, and
             AACT synonyms that are another molecule family's INN are dropped after it.
 
     Returns:
@@ -161,9 +168,11 @@ def process_molecules(
     cross_references = _process_molecule_cross_references(mols)
     hierarchy = _process_molecule_hierarchy(mols)
 
+    # one row per molecule: a ChEMBL id DrugBank maps to several ids is several rows of `mols`
     mol_combined = (
         mols
-        .drop('syns')
+        .drop('syns', 'drugbank_id')
+        .unique('id', keep='first', maintain_order=True)
         .join(synonyms, on='id', how='left')
         .join(cross_references, on='id', how='left')
         .join(hierarchy, on='id', how='left')
@@ -171,10 +180,29 @@ def process_molecules(
     )
 
     inns = None
-    if unii is not None:
+    if unii is None:
+        mol_combined = mol_combined.with_columns(obsoleteIds=pl.lit([], dtype=pl.List(pl.String)))
+    else:
         records, names = unii
+        merges, forms = merge_plan(mol_combined, records, names)
+        logger.info(
+            f'UNII: {merges["unii"].n_unique()} merge groups retire '
+            f'{merges.filter(pl.col("id") != pl.col("survivor")).height} molecules; {forms.height} forms linked'
+        )
+        mol_combined = apply_merges(mol_combined, merges, forms)
         inns = inn_substances(records, names)
-        mol_combined = annotate_molecules(mol_combined, unii_annotations(records, names))
+        annotations = unii_annotations(records, names)
+        links = name_links(mol_combined, records, names, annotations)
+        logger.info(f'UNII: {links.height} INN substances linked to a molecule by name')
+        created = new_records(mol_combined, records, names, annotations, links)
+        logger.info(f'UNII: {created.height} INN substances without a ChEMBL molecule become molecules')
+        mol_combined = pl.concat(
+            [
+                annotate_molecules(mol_combined, annotations, links),
+                created.with_columns(obsoleteIds=pl.lit([], dtype=pl.List(pl.String))),
+            ],
+            how='diagonal_relaxed',
+        )
 
     # Optionally mine and merge AACT synonyms BEFORE the name-coalesce so that
     # AACT labels are never selected as the molecule name.
@@ -237,6 +265,7 @@ def process_molecules(
             'tradeNames',
             'crossReferences',
             'structuralAlerts',
+            'obsoleteIds',
         )
     )
 

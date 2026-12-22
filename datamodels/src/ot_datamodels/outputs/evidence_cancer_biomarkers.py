@@ -9,8 +9,8 @@ from pydantic import Field
 
 from ot_datamodels import Bioregistry, DatasetModel, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.patterns import (
-    CHEMBL_ID,
     DIGITS,
+    DRUG_ID,
     ENSEMBL_GENE_ID,
     ISO_DATE,
     ONTOLOGY_ID,
@@ -127,7 +127,7 @@ class EvidenceCancerBiomarkers(DatasetModel):
         description=('Drug or drug family associated with the biomarker, as reported by the Cancer Genome Interpreter'),
     )
     drugId: Annotated[str, Reference('drug_molecule', 'id')] | None = Field(
-        pattern=CHEMBL_ID,
+        pattern=DRUG_ID,
         description=(
             'Open Targets drug identifier, when the drug reported by the Cancer Genome Interpreter could be mapped'
         ),

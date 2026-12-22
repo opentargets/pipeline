@@ -1,0 +1,70 @@
+---
+name: api
+
+# Saves the Rust caches PRs restore (check.yaml), and scans what changes without a commit:
+# RustSec advisories and the runtime base image. Schedules run on the default branch only.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - api/**
+      - .github/workflows/api.yaml
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cache:
+    if: github.event_name == 'push'
+    name: Cache api (${{ matrix.product }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [platform, ppp]
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned toolchain # api/rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: api
+          shared-key: api-${{ matrix.product }}
+      - name: Build what Test api builds
+        run: |
+          cargo clippy --locked --all-targets --features product-${{ matrix.product }},shape-check
+          cargo test --locked --no-run --features product-${{ matrix.product }},shape-check
+          cargo build --locked --example export-schema --features product-${{ matrix.product }}
+
+  scan:
+    name: Scan api
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-deny@0.22.3
+      - name: cargo-deny (advisories)
+        working-directory: api
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo deny --locked check advisories
+      # the image adds only the binary to its base, so the base carries every OS package
+      - name: Find the runtime base image
+        run: echo "IMAGE=$(grep -E '^FROM ' api/Dockerfile | tail -1 | awk '{print $2}')" >> "$GITHUB_ENV"
+      - name: trivy (fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          cache: false

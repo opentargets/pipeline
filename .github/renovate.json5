@@ -12,7 +12,7 @@
   dependencyDashboard: {
     enabled: false,
   },
-  enabledManagers: ['pep621', 'github-actions', 'dockerfile', 'pre-commit', 'custom.regex'],
+  enabledManagers: ['pep621', 'cargo', 'github-actions', 'dockerfile', 'pre-commit', 'custom.regex'],
   'pre-commit': {
     enabled: true,
   },
@@ -42,6 +42,22 @@
     },
     {
       customType: 'regex',
+      description: 'Rust toolchain pinned by api',
+      managerFilePatterns: ['/^api/rust-toolchain\\.toml$/', '/^api/Cargo\\.toml$/'],
+      matchStrings: ['channel = "(?<currentValue>\\d+\\.\\d+\\.\\d+)"', 'rust-version = "(?<currentValue>\\d+\\.\\d+\\.\\d+)"'],
+      depNameTemplate: 'rust',
+      packageNameTemplate: 'rust-lang/rust',
+      datasourceTemplate: 'github-tags',
+    },
+    {
+      customType: 'regex',
+      description: 'cargo-deny installed in the api workflows',
+      managerFilePatterns: ['/^\\.github/workflows/(check|api)\\.yaml$/'],
+      matchStrings: ['tool: (?<depName>cargo-deny)@(?<currentValue>\\d+\\.\\d+\\.\\d+)'],
+      datasourceTemplate: 'crate',
+    },
+    {
+      customType: 'regex',
       description: 'uv constraint in this file',
       managerFilePatterns: ['/^\\.github/renovate\\.json5$/'],
       matchStrings: ["constraints: \\{\\s+uv: '(?<currentValue>[^']+)'"],
@@ -51,7 +67,7 @@
     {
       customType: 'regex',
       description: 'polars fence in uv constraint-dependencies',
-      managerFilePatterns: ['/^pts/pyproject\\.toml$/'],
+      managerFilePatterns: ['/^(pts|pos|datamodels)/pyproject\\.toml$/'],
       matchStrings: ['"(?<depName>polars)(?<currentValue><[^"]+)"'],
       datasourceTemplate: 'pypi',
       versioningTemplate: 'pep440',
@@ -98,6 +114,31 @@
       matchFileNames: ['pos/**'],
       commitMessagePrefix: 'pos:',
       additionalBranchPrefix: 'pos-',
+    },
+    {
+      matchFileNames: ['api/**'],
+      commitMessagePrefix: 'api:',
+      additionalBranchPrefix: 'api-',
+    },
+    // the toolchain, the MSRV and the rust image move together
+    {
+      matchFileNames: ['api/**'],
+      matchDepNames: ['rust'],
+      groupName: 'rust toolchain',
+    },
+    // one PR for api's compatible crate updates, as for the Python packages; a 0.x minor is breaking in cargo
+    {
+      matchManagers: ['cargo'],
+      matchUpdateTypes: ['patch'],
+      groupName: 'api crates',
+      groupSlug: 'crates',
+    },
+    {
+      matchManagers: ['cargo'],
+      matchUpdateTypes: ['minor'],
+      matchCurrentVersion: '>=1.0.0',
+      groupName: 'api crates',
+      groupSlug: 'crates',
     },
     // pts and pos lock ot-datamodels' requirements: relock them on these PRs
     {
@@ -149,7 +190,8 @@
       minimumReleaseAge: null,
     },
     {
-      matchFileNames: ['pts/**'],
+      // one PR for every package that locks polars, so they stay on one version (scripts/check_tool_versions.py)
+      matchFileNames: ['pts/**', 'pos/**', 'datamodels/**'],
       matchPackageNames: ['polars'],
       groupName: 'polars',
     },

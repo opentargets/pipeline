@@ -25,7 +25,7 @@ from pts.transformers.drug_mechanism_of_action_candidates import (
     build_trial_candidates,
     stage_excluded,
 )
-from pts.transformers.utils import add_parent_chembl_ids
+from pts.transformers.utils import OBSOLETE_ID_COLUMNS, add_parent_chembl_ids, obsolete_id_map, resolve_obsolete_ids
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.target import chembl_accession_lookup
 
@@ -111,6 +111,10 @@ def drug_mechanism_of_action(
     logger.info(f'Reading target data from {source["target"]}')
     gene_df = scan_dataset(str(source['target'])).select('id', 'proteinIds').collect()
 
+    obsolete = None
+    if source.get('chembl_molecule') is not None:
+        obsolete = obsolete_id_map(scan_dataset(str(source['chembl_molecule'])).select(OBSOLETE_ID_COLUMNS))
+
     logger.info('Processing mechanisms of action')
     output_df = process_mechanism_of_action(
         tables['drug_mechanism'],
@@ -121,6 +125,7 @@ def drug_mechanism_of_action(
         tables['target_components'],
         tables['component_sequences'],
         gene_df,
+        obsolete,
     )
 
     destinations = destination if isinstance(destination, dict) else {'output': destination}
@@ -155,6 +160,7 @@ def process_mechanism_of_action(
     target_components: pl.DataFrame,
     component_sequences: pl.DataFrame,
     gene_df: pl.DataFrame,
+    obsolete: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Build mechanisms of action by joining raw ChEMBL tables with target and gene data.
 
@@ -167,11 +173,15 @@ def process_mechanism_of_action(
         target_components: Raw ChEMBL target_components table.
         component_sequences: Raw ChEMBL component_sequences table.
         gene_df: The target dataset's `id` and `proteinIds`.
+        obsolete: (optional) Retired molecule ids and the ids they were merged into, from
+            :func:`pts.transformers.utils.obsolete_id_map`.
 
     Returns:
         Processed mechanism of action DataFrame, one row per surviving `mec_id`.
     """
-    ids = add_parent_chembl_ids(drug_mechanism, molecule_dictionary, molecule_hierarchy, key='mec_id')
+    ids = add_parent_chembl_ids(
+        drug_mechanism, molecule_dictionary, molecule_hierarchy, key='mec_id', obsolete=obsolete
+    )
     mechanism_refs_agg = mechanism_refs.group_by('mec_id', maintain_order=True).agg(
         pl.struct(
             pl.col('ref_type'),
@@ -232,8 +242,12 @@ def build_inferred_candidates(source: dict[str, Path], settings: dict[str, Any])
         scan_dataset(str(source['clinical_report'])).select('id', 'source', 'drugs', 'clinicalStage')
     ).collect()
     chembl_molecule = (
-        scan_dataset(str(source['chembl_molecule'])).select('id', 'parentId', 'childChemblIds', 'drugType').collect()
+        scan_dataset(str(source['chembl_molecule']))
+        .select('id', 'parentId', 'childChemblIds', 'drugType', 'obsoleteIds', 'crossReferences')
+        .collect()
     )
+    obsolete = obsolete_id_map(chembl_molecule)
+    chembl_molecule = chembl_molecule.drop('obsoleteIds', 'crossReferences')
     target = scan_dataset(str(source['target'])).select(LABEL_COLUMNS).collect()
     filters = {
         'class_level_genes': settings['class_level_genes'],
@@ -252,7 +266,8 @@ def build_inferred_candidates(source: dict[str, Path], settings: dict[str, Any])
         logger.info(f'{parts[-1].height} trial candidates of {moa.height} mechanisms')
     if SOURCE_LITERATURE in present:
         logger.info(f'Reading the staged literature mechanisms from {source[SOURCE_LITERATURE]}')
-        moa = MOA_LITERATURE.read(str(source[SOURCE_LITERATURE]))
+        # the snapshot names drugs by the ids of an earlier release
+        moa = resolve_obsolete_ids(MOA_LITERATURE.read(str(source[SOURCE_LITERATURE])), ['drugId'], obsolete)
         parts.append(build_literature_candidates(moa, clinical_report, chembl_molecule, target, **filters))
         logger.info(f'{parts[-1].height} literature candidates of {moa.height} mechanisms')
     return pl.concat(parts)

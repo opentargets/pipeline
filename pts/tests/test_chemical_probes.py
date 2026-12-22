@@ -7,6 +7,7 @@ import openpyxl
 import polars as pl
 import pytest
 
+from pts.schemas.drug_molecule import cross_reference_schema
 from pts.transformers.chemical_probes import (
     PROBES_SETS,
     chemical_probes,
@@ -381,11 +382,26 @@ def test_probes_targets_drops_blank_gene_name_and_other_organisms(tmp_path):
     assert process_probes_targets_data(xlsx)['pdid'].to_list() == ['PD-1']
 
 
+def _molecules(*ids: str, obsolete: dict[str, list[str]] | None = None) -> pl.DataFrame:
+    obsolete = obsolete or {}
+    return pl.DataFrame(
+        {'id': list(ids), 'obsoleteIds': [obsolete.get(i, []) for i in ids], 'crossReferences': [[] for _ in ids]},
+        schema={'id': pl.String, 'obsoleteIds': pl.List(pl.String), 'crossReferences': cross_reference_schema},
+    )
+
+
 def test_process_drugs_xrefs_keeps_chembl_ids_only(tmp_path):
     csv = tmp_path / 'links.csv'
     csv.write_text('compound_id,pdid,name,ChEMBL\n1,PD-1,"multi\nline",CHEMBL1\n2,PD-2,b,CHEMBL2\n3,PD-3,c,\n')
-    got = process_drugs_xrefs(str(csv), pl.DataFrame({'id': ['CHEMBL1', 'CHEMBL3']}))
+    got = process_drugs_xrefs(str(csv), _molecules('CHEMBL1', 'CHEMBL3'))
     assert got.columns == ['pdid', 'drugId']
+    assert got.rows() == [('PD-1', 'CHEMBL1')]
+
+
+def test_process_drugs_xrefs_resolves_a_retired_id(tmp_path):
+    csv = tmp_path / 'links.csv'
+    csv.write_text('compound_id,pdid,name,ChEMBL\n1,PD-1,a,CHEMBL2\n2,PD-1,a,CHEMBL1\n')
+    got = process_drugs_xrefs(str(csv), _molecules('CHEMBL1', obsolete={'CHEMBL1': ['CHEMBL2']}))
     assert got.rows() == [('PD-1', 'CHEMBL1')]
 
 
@@ -450,7 +466,7 @@ def _write_inputs(src: Path) -> dict[str, str]:
     (src / 'links.csv').write_text(
         'compound_id,pdid,ChEMBL\n1,PD-A,CHEMBL1\n2,PD-A,CHEMBL1\n3,PD-B,CHEMBL2\n4,PD-B,\n5,PD-HQ,CHEMBL3\n'
     )
-    pl.DataFrame({'id': ['CHEMBL1', 'CHEMBL3']}).write_parquet(src / 'chembl_molecule.parquet')
+    _molecules('CHEMBL1', 'CHEMBL3').write_parquet(src / 'chembl_molecule.parquet')
     first = target([
         ('ENSG_BRD4', 'BRD4', ['O60885']),
         ('ENSG_EGFR', 'EGFR', ['P00533']),

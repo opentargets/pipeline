@@ -1,0 +1,2573 @@
+# variables: {"target": "id-0", "disease": "id-0"}
+query ContractTarget($target: String!, $disease: String!) {
+  target(ensemblId: $target) {
+    id
+    alternativeGenes
+    approvedSymbol
+    approvedName
+    biotype
+    canonicalTranscript {
+      id
+      start
+      end
+      chromosome
+      strand
+    }
+    chemicalProbes {
+      targetFromSourceId
+      id
+      drugFromSourceId
+      drugId
+      mechanismOfAction
+      origin
+      control
+      isHighQuality
+      probesDrugsScore
+      scoreInCells
+      scoreInOrganisms
+      urls {
+        niceName
+        url
+      }
+    }
+    dbXrefs {
+      id
+      source
+    }
+    functionDescriptions
+    geneticConstraint {
+      constraintType
+      score
+      exp
+      obs
+      oe
+      oeLower
+      oeUpper
+      upperRank
+      upperBin
+      upperBin6
+    }
+    genomicLocation {
+      start
+      end
+      chromosome
+      strand
+    }
+    geneOntology {
+      id
+      source
+      evidence
+      aspect
+      geneProduct
+      term {
+        id
+        label
+      }
+    }
+    hallmarks {
+      attributes {
+        pmid
+        description
+        name
+      }
+      cancerHallmarks {
+        pmid
+        description
+        impact
+        label
+      }
+    }
+    homologues {
+      speciesId
+      speciesName
+      homologyType
+      targetGeneId
+      isHighConfidence
+      targetGeneSymbol
+      queryPercentageIdentity
+      targetPercentageIdentity
+    }
+    pathways {
+      pathwayId
+      pathway
+      topLevelTerm
+    }
+    proteinIds {
+      id
+      source
+    }
+    safetyLiabilities {
+      event
+      eventId
+      effects {
+        direction
+        dosing
+      }
+      biosamples {
+        tissueLabel
+        tissueId
+        cellLabel
+        cellFormat
+        cellId
+      }
+      datasource
+      literature
+      url
+      studies {
+        description
+        name
+        type
+      }
+    }
+    subcellularLocations {
+      location
+      source
+      termSL
+      labelSL
+      targetModifier
+    }
+    synonyms {
+      label
+      source
+    }
+    symbolSynonyms {
+      label
+      source
+    }
+    nameSynonyms {
+      label
+      source
+    }
+    obsoleteSymbols {
+      label
+      source
+    }
+    obsoleteNames {
+      label
+      source
+    }
+    targetClass {
+      id
+      label
+      level
+    }
+    tractability {
+      modality
+      label
+      value
+    }
+    transcriptIds
+    transcripts {
+      count
+      rows {
+        transcriptId
+        biotype
+        proteinId
+        uniprotSwissprotIds
+        uniprotTremblIds
+        uniprotIsoformIds
+        alphafoldIds
+        isEnsemblCanonical
+        start
+        end
+        transcriptionStartSite
+        flags {
+          label
+          value
+        }
+        exons {
+          exonId
+          start
+          end
+          chromosome
+          strand
+        }
+        chromosome
+        strand
+      }
+    }
+    transcripts_canonical: transcripts(canonical: true) {
+      count
+      rows {
+        transcriptId
+        biotype
+        proteinId
+        uniprotSwissprotIds
+        uniprotTremblIds
+        uniprotIsoformIds
+        alphafoldIds
+        isEnsemblCanonical
+        start
+        end
+        transcriptionStartSite
+        chromosome
+        strand
+      }
+    }
+    mousePhenotypes {
+      count
+      rows {
+        targetInModel
+        targetInModelMgiId
+        targetInModelEnsemblId
+        modelPhenotypeId
+        modelPhenotypeLabel
+        biologicalModels {
+          allelicComposition
+          geneticBackground
+          id
+          literature
+        }
+        modelPhenotypeClasses {
+          id
+          label
+        }
+      }
+    }
+    baselineExpression {
+      count
+      rows {
+        targetId
+        targetFromSourceId
+        tissueBiosampleFromSource
+        celltypeBiosampleFromSource
+        min
+        q1
+        median
+        q3
+        max
+        distributionScore
+        specificityScore
+        datasourceId
+        datatypeId
+        unit
+        qualityControls
+        tissueBiosample {
+          biosampleId
+          biosampleName
+          description
+          xrefs
+          synonyms
+          parents
+          ancestors
+          children
+          descendants
+        }
+        tissueBiosampleParent {
+          biosampleId
+          biosampleName
+          description
+          xrefs
+          synonyms
+          parents
+          ancestors
+          children
+          descendants
+        }
+        celltypeBiosample {
+          biosampleId
+          biosampleName
+          description
+          xrefs
+          synonyms
+          parents
+          ancestors
+          children
+          descendants
+        }
+        celltypeBiosampleParent {
+          biosampleId
+          biosampleName
+          description
+          xrefs
+          synonyms
+          parents
+          ancestors
+          children
+          descendants
+        }
+      }
+    }
+    prioritisation {
+      items {
+        key
+        value
+      }
+    }
+    depMapEssentiality {
+      count
+      rows {
+        tissueId
+        tissueName
+        screens {
+          depmapId
+          cellLineName
+          diseaseFromSource
+          diseaseCellLineId
+          mutation
+          geneEffect
+          expression
+        }
+      }
+    }
+    isEssential
+    interactions {
+      count
+      rows {
+        intA
+        intB
+        intABiologicalRole
+        intBBiologicalRole
+        score
+        count
+        sourceDatabase
+        speciesA {
+          mnemonic
+          scientificName
+          taxonId
+        }
+        speciesB {
+          mnemonic
+          scientificName
+          taxonId
+        }
+        evidences {
+          evidenceScore
+          expansionMethodMiIdentifier
+          expansionMethodShortName
+          hostOrganismScientificName
+          hostOrganismTaxId
+          interactionDetectionMethodMiIdentifier
+          interactionDetectionMethodShortName
+          interactionIdentifier
+          interactionTypeMiIdentifier
+          interactionTypeShortName
+          participantDetectionMethodA {
+            miIdentifier
+            shortName
+          }
+          participantDetectionMethodB {
+            miIdentifier
+            shortName
+          }
+          pubmedId
+        }
+        targetA {
+          id
+        }
+        targetB {
+          id
+        }
+      }
+    }
+    interactions_scoreThreshold: interactions(scoreThreshold: 0.5) {
+      count
+      rows {
+        intA
+        intB
+        intABiologicalRole
+        intBBiologicalRole
+        score
+        count
+        sourceDatabase
+      }
+    }
+    interactions_sourceDatabase: interactions(sourceDatabase: intact) {
+      count
+      rows {
+        intA
+        intB
+        intABiologicalRole
+        intBBiologicalRole
+        score
+        count
+        sourceDatabase
+      }
+    }
+    literatureOcurrences {
+      count
+      rows {
+        pmid
+        pmcid
+        relevances {
+          id
+          relevance
+        }
+        publicationDate
+      }
+      stats {
+        earliestPubDate
+      }
+    }
+    literatureOcurrences_additionalIds: literatureOcurrences(additionalIds: [$disease]) {
+      count
+      rows {
+        pmid
+        pmcid
+        publicationDate
+      }
+    }
+    literatureOcurrences_startYear: literatureOcurrences(startYear: 1) {
+      count
+      rows {
+        pmid
+        pmcid
+        publicationDate
+      }
+    }
+    literatureOcurrences_startMonth: literatureOcurrences(startMonth: 1) {
+      count
+      rows {
+        pmid
+        pmcid
+        publicationDate
+      }
+    }
+    literatureOcurrences_endYear: literatureOcurrences(endYear: 1) {
+      count
+      rows {
+        pmid
+        pmcid
+        publicationDate
+      }
+    }
+    literatureOcurrences_endMonth: literatureOcurrences(endMonth: 1) {
+      count
+      rows {
+        pmid
+        pmcid
+        publicationDate
+      }
+    }
+    pharmacogenomics {
+      count
+      rows {
+        datasourceId
+        datatypeId
+        drugs {
+          drugFromSource
+          drugId
+          drug {
+            id
+          }
+        }
+        evidenceLevel
+        genotype
+        genotypeAnnotationText
+        genotypeId
+        haplotypeFromSourceId
+        haplotypeId
+        literature
+        pgxCategory
+        phenotypeFromSourceId
+        phenotypeText
+        variantAnnotation {
+          baseAlleleOrGenotype
+          comparisonAlleleOrGenotype
+          directionality
+          effect
+          effectDescription
+          effectType
+          entity
+          literature
+        }
+        studyId
+        targetFromSourceId
+        variantFunctionalConsequenceId
+        variantRsId
+        variantId
+        isDirectTarget
+        target {
+          id
+        }
+        variantFunctionalConsequence {
+          id
+          label
+        }
+      }
+    }
+    pharmacogenomics_sort: pharmacogenomics(sort: [{key: EVIDENCE_LEVEL, direction: ASCENDING}]) {
+      count
+      rows {
+        datasourceId
+        datatypeId
+        evidenceLevel
+        genotype
+        genotypeAnnotationText
+        genotypeId
+        haplotypeFromSourceId
+        haplotypeId
+        literature
+        pgxCategory
+        phenotypeFromSourceId
+        phenotypeText
+        studyId
+        targetFromSourceId
+        variantFunctionalConsequenceId
+        variantRsId
+        variantId
+        isDirectTarget
+      }
+    }
+    pharmacogenomics_search: pharmacogenomics(search: {text: "a", fields: [GENOTYPE_ID, TARGET_APPROVED_SYMBOL, DRUG_IDS, DRUG_FROM_SOURCES, GENOTYPE_ANNOTATION_TEXT, PHENOTYPE_TEXT, PGX_CATEGORY, EVIDENCE_LEVEL]}) {
+      count
+      rows {
+        datasourceId
+        datatypeId
+        evidenceLevel
+        genotype
+        genotypeAnnotationText
+        genotypeId
+        haplotypeFromSourceId
+        haplotypeId
+        literature
+        pgxCategory
+        phenotypeFromSourceId
+        phenotypeText
+        studyId
+        targetFromSourceId
+        variantFunctionalConsequenceId
+        variantRsId
+        variantId
+        isDirectTarget
+      }
+    }
+    similarEntities {
+      count
+      rows {
+        category
+        id
+        score
+        object {
+          __typename
+          ... on Target { id }
+          ... on Drug { id }
+          ... on Disease { id }
+        }
+      }
+    }
+    similarEntities_additionalIds: similarEntities(additionalIds: [$disease]) {
+      count
+      rows {
+        category
+        id
+        score
+      }
+    }
+    similarEntities_entityNames: similarEntities(entityNames: ["a"]) {
+      count
+      rows {
+        category
+        id
+        score
+      }
+    }
+    similarEntities_threshold: similarEntities(threshold: 0.5) {
+      count
+      rows {
+        category
+        id
+        score
+      }
+    }
+    credibleSets {
+      count
+      rows {
+        credibleSetId
+      }
+    }
+    credibleSetsView {
+      count
+      rows {
+        targetId
+        credibleSetId
+        pValueMantissa
+        pValueExponent
+        beta
+        fineMappingMethod
+        confidence
+        isTransQtl
+        leadVariantId
+        leadChromosome
+        leadPosition
+        leadReferenceAllele
+        leadAlternateAllele
+        studyId
+        studyType
+        condition
+        biosampleId
+        biosampleName
+        locusSize
+      }
+    }
+    credibleSetsView_studyTypes: credibleSetsView(studyTypes: [tuqtl, pqtl, eqtl, sqtl, sctuqtl, scpqtl, sceqtl, scsqtl, gwas]) {
+      count
+      rows {
+        targetId
+        credibleSetId
+        pValueMantissa
+        pValueExponent
+        beta
+        fineMappingMethod
+        confidence
+        isTransQtl
+        leadVariantId
+        leadChromosome
+        leadPosition
+        leadReferenceAllele
+        leadAlternateAllele
+        studyId
+        studyType
+        condition
+        biosampleId
+        biosampleName
+        locusSize
+      }
+    }
+    credibleSetsView_sort: credibleSetsView(sort: [{key: LEAD_VARIANT, direction: ASCENDING}, {key: STUDY, direction: ASCENDING}, {key: STUDY_TYPE, direction: ASCENDING}, {key: BIOSAMPLE_NAME, direction: ASCENDING}, {key: CONDITION, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}, {key: BETA, direction: ASCENDING}, {key: CONFIDENCE, direction: ASCENDING}, {key: FINE_MAPPING_METHOD, direction: ASCENDING}, {key: LOCUS_SIZE, direction: ASCENDING}]) {
+      count
+      rows {
+        targetId
+        credibleSetId
+        pValueMantissa
+        pValueExponent
+        beta
+        fineMappingMethod
+        confidence
+        isTransQtl
+        leadVariantId
+        leadChromosome
+        leadPosition
+        leadReferenceAllele
+        leadAlternateAllele
+        studyId
+        studyType
+        condition
+        biosampleId
+        biosampleName
+        locusSize
+      }
+    }
+    credibleSetsView_search: credibleSetsView(search: {text: "a", fields: [LEAD_VARIANT_ID, STUDY_ID, STUDY_TYPE, BIOSAMPLE_NAME, CONDITION, FINE_MAPPING_METHOD]}) {
+      count
+      rows {
+        targetId
+        credibleSetId
+        pValueMantissa
+        pValueExponent
+        beta
+        fineMappingMethod
+        confidence
+        isTransQtl
+        leadVariantId
+        leadChromosome
+        leadPosition
+        leadReferenceAllele
+        leadAlternateAllele
+        studyId
+        studyType
+        condition
+        biosampleId
+        biosampleName
+        locusSize
+      }
+    }
+  }
+  targets(ensemblIds: [$target]) {
+    count
+    rows {
+      id
+      alternativeGenes
+      approvedSymbol
+      approvedName
+      biotype
+      functionDescriptions
+      transcriptIds
+      isEssential
+    }
+  }
+  region(chromosome: chr7, start: 140000000, end: 141000000) {
+    chromosome
+    start
+    end
+    targets {
+      count
+      rows {
+        id
+        alternativeGenes
+        approvedSymbol
+        approvedName
+        biotype
+        canonicalTranscript {
+          id
+          start
+          end
+          chromosome
+          strand
+        }
+        chemicalProbes {
+          targetFromSourceId
+          id
+          drugFromSourceId
+          drugId
+          mechanismOfAction
+          origin
+          control
+          isHighQuality
+          probesDrugsScore
+          scoreInCells
+          scoreInOrganisms
+          urls {
+            niceName
+            url
+          }
+        }
+        dbXrefs {
+          id
+          source
+        }
+        functionDescriptions
+        geneticConstraint {
+          constraintType
+          score
+          exp
+          obs
+          oe
+          oeLower
+          oeUpper
+          upperRank
+          upperBin
+          upperBin6
+        }
+        genomicLocation {
+          start
+          end
+          chromosome
+          strand
+        }
+        geneOntology {
+          id
+          source
+          evidence
+          aspect
+          geneProduct
+          term {
+            id
+            label
+          }
+        }
+        hallmarks {
+          attributes {
+            pmid
+            description
+            name
+          }
+          cancerHallmarks {
+            pmid
+            description
+            impact
+            label
+          }
+        }
+        homologues {
+          speciesId
+          speciesName
+          homologyType
+          targetGeneId
+          isHighConfidence
+          targetGeneSymbol
+          queryPercentageIdentity
+          targetPercentageIdentity
+        }
+        pathways {
+          pathwayId
+          pathway
+          topLevelTerm
+        }
+        proteinIds {
+          id
+          source
+        }
+        safetyLiabilities {
+          event
+          eventId
+          effects {
+            direction
+            dosing
+          }
+          biosamples {
+            tissueLabel
+            tissueId
+            cellLabel
+            cellFormat
+            cellId
+          }
+          datasource
+          literature
+          url
+          studies {
+            description
+            name
+            type
+          }
+        }
+        subcellularLocations {
+          location
+          source
+          termSL
+          labelSL
+          targetModifier
+        }
+        synonyms {
+          label
+          source
+        }
+        symbolSynonyms {
+          label
+          source
+        }
+        nameSynonyms {
+          label
+          source
+        }
+        obsoleteSymbols {
+          label
+          source
+        }
+        obsoleteNames {
+          label
+          source
+        }
+        targetClass {
+          id
+          label
+          level
+        }
+        tractability {
+          modality
+          label
+          value
+        }
+        transcriptIds
+        transcripts {
+          count
+          rows {
+            transcriptId
+            biotype
+            proteinId
+            uniprotSwissprotIds
+            uniprotTremblIds
+            uniprotIsoformIds
+            alphafoldIds
+            isEnsemblCanonical
+            start
+            end
+            transcriptionStartSite
+            flags {
+              label
+              value
+            }
+            exons {
+              exonId
+              start
+              end
+              chromosome
+              strand
+            }
+            chromosome
+            strand
+          }
+        }
+        transcripts_canonical: transcripts(canonical: true) {
+          count
+          rows {
+            transcriptId
+            biotype
+            proteinId
+            uniprotSwissprotIds
+            uniprotTremblIds
+            uniprotIsoformIds
+            alphafoldIds
+            isEnsemblCanonical
+            start
+            end
+            transcriptionStartSite
+            chromosome
+            strand
+          }
+        }
+        associatedDiseases {
+          count
+          rows {
+            score
+            datasourceScores {
+              id
+              score
+            }
+            datatypeScores {
+              id
+              score
+            }
+            disease {
+              id
+            }
+          }
+        }
+        associatedDiseases_Bs: associatedDiseases(Bs: [$disease]) {
+          count
+          rows {
+            score
+          }
+        }
+        associatedDiseases_BFilter: associatedDiseases(BFilter: "a") {
+          count
+          rows {
+            score
+          }
+        }
+        associatedDiseases_includeMeasurements: associatedDiseases(includeMeasurements: true) {
+          count
+          rows {
+            score
+          }
+        }
+        associatedDiseases_indirectWeight: associatedDiseases(indirectWeight: 0.5) {
+          count
+          rows {
+            score
+          }
+        }
+        associatedDiseases_datasourcePolicyOverrides: associatedDiseases(datasourcePolicyOverrides: [{id: clinical_precedence, policy: {weight: 0.5, required: true, propagate: true}}]) {
+          count
+          rows {
+            score
+          }
+        }
+        associatedDiseases_sort: associatedDiseases(sort: {key: "eva", direction: ASCENDING}) {
+          count
+          rows {
+            score
+          }
+        }
+        mousePhenotypes {
+          count
+          rows {
+            targetInModel
+            targetInModelMgiId
+            targetInModelEnsemblId
+            modelPhenotypeId
+            modelPhenotypeLabel
+            biologicalModels {
+              allelicComposition
+              geneticBackground
+              id
+              literature
+            }
+            modelPhenotypeClasses {
+              id
+              label
+            }
+          }
+        }
+        evidenceViews(efoIds: [$disease]) {
+          clinicalPrecedence {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              drugId
+              drugName
+              drugTargetIds
+              drugTargetSymbols
+              directionOnTarget
+              directionOnTrait
+              clinicalStage
+              clinicalReportId
+              studyStartDate
+            }
+          }
+          clinicalPrecedence_sort: clinicalPrecedence(sort: [{key: SCORE, direction: ASCENDING}, {key: CLINICAL_STAGE, direction: ASCENDING}, {key: STUDY_START_DATE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              drugId
+              drugName
+              drugTargetIds
+              drugTargetSymbols
+              directionOnTarget
+              directionOnTrait
+              clinicalStage
+              clinicalReportId
+              studyStartDate
+            }
+          }
+          clinicalPrecedence_search: clinicalPrecedence(search: {text: "a", fields: [DISEASE_NAME, TARGET_APPROVED_SYMBOL, DRUG_TARGET_SYMBOLS, DRUG_NAME, DIRECTION_ON_TARGET, DIRECTION_ON_TRAIT, CLINICAL_STAGE, CLINICAL_REPORT_ID, STUDY_START_DATE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              drugId
+              drugName
+              drugTargetIds
+              drugTargetSymbols
+              directionOnTarget
+              directionOnTrait
+              clinicalStage
+              clinicalReportId
+              studyStartDate
+            }
+          }
+          gwasCredibleSets {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              credibleSetId
+              leadVariantId
+              leadChromosome
+              leadPosition
+              leadReferenceAllele
+              leadAlternateAllele
+              pValueMantissa
+              pValueExponent
+              beta
+              fineMappingMethod
+              confidence
+              studyId
+              traitFromSource
+              projectId
+              publicationFirstAuthor
+              publicationDate
+              pubmedId
+              nSamples
+            }
+          }
+          gwasCredibleSets_sort: gwasCredibleSets(sort: [{key: SCORE, direction: ASCENDING}, {key: LEAD_VARIANT, direction: ASCENDING}, {key: SAMPLE_SIZE, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}, {key: BETA, direction: ASCENDING}, {key: CONFIDENCE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              credibleSetId
+              leadVariantId
+              leadChromosome
+              leadPosition
+              leadReferenceAllele
+              leadAlternateAllele
+              pValueMantissa
+              pValueExponent
+              beta
+              fineMappingMethod
+              confidence
+              studyId
+              traitFromSource
+              projectId
+              publicationFirstAuthor
+              publicationDate
+              pubmedId
+              nSamples
+            }
+          }
+          gwasCredibleSets_search: gwasCredibleSets(search: {text: "a", fields: [LEAD_VARIANT_ID, TRAIT_FROM_SOURCE, DISEASE_NAME, STUDY_ID, FINE_MAPPING_METHOD, PUBLICATION_FIRST_AUTHOR, PUBLICATION_DATE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              credibleSetId
+              leadVariantId
+              leadChromosome
+              leadPosition
+              leadReferenceAllele
+              leadAlternateAllele
+              pValueMantissa
+              pValueExponent
+              beta
+              fineMappingMethod
+              confidence
+              studyId
+              traitFromSource
+              projectId
+              publicationFirstAuthor
+              publicationDate
+              pubmedId
+              nSamples
+            }
+          }
+          geneBurden {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              releaseVersion
+              urls
+              directionOnTarget
+              directionOnTrait
+              allelicRequirements
+              ancestry
+              ancestryId
+              resourceScore
+              cohortId
+              projectId
+              statisticalMethod
+              statisticalMethodOverview
+              studyCases
+              studyCasesWithQualifyingVariants
+              studySampleSize
+              oddsRatio
+              oddsRatioConfidenceIntervalLower
+              oddsRatioConfidenceIntervalUpper
+              beta
+              betaConfidenceIntervalLower
+              betaConfidenceIntervalUpper
+              pValueMantissa
+              pValueExponent
+              literature
+            }
+          }
+          geneBurden_sort: geneBurden(sort: [{key: SCORE, direction: ASCENDING}, {key: CASES_WITH_QUALIFYING_VARIANTS, direction: ASCENDING}, {key: CASES, direction: ASCENDING}, {key: SAMPLE_SIZE, direction: ASCENDING}, {key: ODDS_RATIO, direction: ASCENDING}, {key: BETA, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              releaseVersion
+              urls
+              directionOnTarget
+              directionOnTrait
+              allelicRequirements
+              ancestry
+              ancestryId
+              resourceScore
+              cohortId
+              projectId
+              statisticalMethod
+              statisticalMethodOverview
+              studyCases
+              studyCasesWithQualifyingVariants
+              studySampleSize
+              oddsRatio
+              oddsRatioConfidenceIntervalLower
+              oddsRatioConfidenceIntervalUpper
+              beta
+              betaConfidenceIntervalLower
+              betaConfidenceIntervalUpper
+              pValueMantissa
+              pValueExponent
+              literature
+            }
+          }
+          geneBurden_search: geneBurden(search: {text: "a", fields: [DISEASE_NAME, DISEASE_FROM_SOURCE, COHORT_ID, PROJECT_ID, ANCESTRY, ANCESTRY_ID, STATISTICAL_METHOD, ALLELIC_REQUIREMENTS]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              releaseVersion
+              urls
+              directionOnTarget
+              directionOnTrait
+              allelicRequirements
+              ancestry
+              ancestryId
+              resourceScore
+              cohortId
+              projectId
+              statisticalMethod
+              statisticalMethodOverview
+              studyCases
+              studyCasesWithQualifyingVariants
+              studySampleSize
+              oddsRatio
+              oddsRatioConfidenceIntervalLower
+              oddsRatioConfidenceIntervalUpper
+              beta
+              betaConfidenceIntervalLower
+              betaConfidenceIntervalUpper
+              pValueMantissa
+              pValueExponent
+              literature
+            }
+          }
+          gene2Phenotype {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              variantFunctionalConsequenceId
+              variantFunctionalConsequenceLabel
+              directionOnTarget
+              directionOnTrait
+              allelicRequirements
+              studyId
+              confidence
+              literature
+            }
+          }
+          gene2Phenotype_sort: gene2Phenotype(sort: [{key: SCORE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              variantFunctionalConsequenceId
+              variantFunctionalConsequenceLabel
+              directionOnTarget
+              directionOnTrait
+              allelicRequirements
+              studyId
+              confidence
+              literature
+            }
+          }
+          gene2Phenotype_search: gene2Phenotype(search: {text: "a", fields: [DISEASE_NAME, DISEASE_FROM_SOURCE, VARIANT_FUNCTIONAL_CONSEQUENCE_LABEL, ALLELIC_REQUIREMENTS, STUDY_ID, CONFIDENCE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              variantFunctionalConsequenceId
+              variantFunctionalConsequenceLabel
+              directionOnTarget
+              directionOnTrait
+              allelicRequirements
+              studyId
+              confidence
+              literature
+            }
+          }
+          uniprotLiterature {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              confidence
+              literature
+            }
+          }
+          uniprotLiterature_sort: uniprotLiterature(sort: [{key: SCORE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              confidence
+              literature
+            }
+          }
+          uniprotLiterature_search: uniprotLiterature(search: {text: "a", fields: [DISEASE_NAME, DISEASE_FROM_SOURCE, TARGET_FROM_SOURCE_ID]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              confidence
+              literature
+            }
+          }
+          uniprotVariants {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              variantId
+              variantHgvsId
+              variantRsId
+              variantAminoAcidChange
+              variantConsequenceId
+              variantConsequenceLabel
+              confidence
+              literature
+            }
+          }
+          uniprotVariants_sort: uniprotVariants(sort: [{key: SCORE, direction: ASCENDING}, {key: VARIANT, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              variantId
+              variantHgvsId
+              variantRsId
+              variantAminoAcidChange
+              variantConsequenceId
+              variantConsequenceLabel
+              confidence
+              literature
+            }
+          }
+          uniprotVariants_search: uniprotVariants(search: {text: "a", fields: [DISEASE_NAME, DISEASE_FROM_SOURCE, TARGET_FROM_SOURCE_ID, VARIANT_ID, VARIANT_RS_ID, VARIANT_AMINO_ACID_CHANGE, VARIANT_CONSEQUENCE_LABEL, CONFIDENCE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              variantId
+              variantHgvsId
+              variantRsId
+              variantAminoAcidChange
+              variantConsequenceId
+              variantConsequenceLabel
+              confidence
+              literature
+            }
+          }
+          genomicsEnglandPanelApp {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              allelicRequirements
+              panelId
+              panelName
+              confidence
+              literature
+            }
+          }
+          genomicsEnglandPanelApp_sort: genomicsEnglandPanelApp(sort: [{key: SCORE, direction: ASCENDING}, {key: CONFIDENCE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              allelicRequirements
+              panelId
+              panelName
+              confidence
+              literature
+            }
+          }
+          genomicsEnglandPanelApp_search: genomicsEnglandPanelApp(search: {text: "a", fields: [DISEASE_NAME, TARGET_APPROVED_SYMBOL, ALLELIC_REQUIREMENTS, PANEL_NAME]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              allelicRequirements
+              panelId
+              panelName
+              confidence
+              literature
+            }
+          }
+          expressionAtlas {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              studyId
+              studyOverview
+              contrast
+              confidence
+              log2FoldChangeValue
+              log2FoldChangePercentileRank
+              resourceScore
+            }
+          }
+          expressionAtlas_sort: expressionAtlas(sort: [{key: SCORE, direction: ASCENDING}, {key: LOG2_FOLD_CHANGE, direction: ASCENDING}, {key: PERCENTILE, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              studyId
+              studyOverview
+              contrast
+              confidence
+              log2FoldChangeValue
+              log2FoldChangePercentileRank
+              resourceScore
+            }
+          }
+          expressionAtlas_search: expressionAtlas(search: {text: "a", fields: [DISEASE_NAME, STUDY_ID, CONTRAST, CONFIDENCE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              studyId
+              studyOverview
+              contrast
+              confidence
+              log2FoldChangeValue
+              log2FoldChangePercentileRank
+              resourceScore
+            }
+          }
+          crispr {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              diseaseCellLines {
+                id
+                name
+                tissue
+                tissueId
+              }
+              resourceScore
+              literature
+            }
+          }
+          crispr_sort: crispr(sort: [{key: SCORE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              resourceScore
+              literature
+            }
+          }
+          crispr_search: crispr(search: {text: "a", fields: [DISEASE_NAME, DISEASE_FROM_SOURCE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              resourceScore
+              literature
+            }
+          }
+          cancerBiomarkers {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              biomarkerName
+              biomarkerGeneticVariations {
+                id
+                name
+                functionalConsequenceId
+                functionalConsequenceLabel
+              }
+              biomarkerGeneExpressions {
+                name
+                id
+                label
+              }
+              drugId
+              drugName
+              drugFromSource
+              drugResponseId
+              drugResponseName
+              confidence
+              literature
+              urls {
+                niceName
+                url
+              }
+            }
+          }
+          cancerBiomarkers_search: cancerBiomarkers(search: {text: "a", fields: [DISEASE_NAME, BIOMARKER_NAME, DRUG_NAME, DRUG_FROM_SOURCE, DRUG_RESPONSE_NAME, CONFIDENCE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              biomarkerName
+              drugId
+              drugName
+              drugFromSource
+              drugResponseId
+              drugResponseName
+              confidence
+              literature
+            }
+          }
+          crisprScreen {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              diseaseFromSourceMappedId
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              datasourceId
+              datatypeId
+              projectId
+              studyId
+              studyOverview
+              contrast
+              cellType
+              crisprScreenLibrary
+              statisticalTestTail
+              phenotypicConsequenceScore
+              resourceScore
+              literature
+            }
+          }
+          crisprScreen_sort: crisprScreen(sort: [{key: SCORE, direction: ASCENDING}, {key: SIGNIFICANCE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              diseaseFromSourceMappedId
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              datasourceId
+              datatypeId
+              projectId
+              studyId
+              studyOverview
+              contrast
+              cellType
+              crisprScreenLibrary
+              statisticalTestTail
+              phenotypicConsequenceScore
+              resourceScore
+              literature
+            }
+          }
+          crisprScreen_search: crisprScreen(search: {text: "a", fields: [DISEASE_FROM_SOURCE, STUDY_ID, CONTRAST, STUDY_OVERVIEW, CELL_TYPE, SOURCE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              diseaseFromSourceMappedId
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              datasourceId
+              datatypeId
+              projectId
+              studyId
+              studyOverview
+              contrast
+              cellType
+              crisprScreenLibrary
+              statisticalTestTail
+              phenotypicConsequenceScore
+              resourceScore
+              literature
+            }
+          }
+          reactome {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              pathways {
+                id
+                name
+              }
+              reactionId
+              reactionName
+              targetModulation
+              variantAminoacidDescriptions
+              literature
+            }
+          }
+          reactome_sort: reactome(sort: [{key: SCORE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              reactionId
+              reactionName
+              targetModulation
+              variantAminoacidDescriptions
+              literature
+            }
+          }
+          reactome_search: reactome(search: {text: "a", fields: [DISEASE_NAME, PATHWAY_NAMES, REACTION_NAME, TARGET_FROM_SOURCE_ID, TARGET_MODULATION]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetFromSourceId
+              reactionId
+              reactionName
+              targetModulation
+              variantAminoacidDescriptions
+              literature
+            }
+          }
+          orphanet {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetApprovedName
+              variantFunctionalConsequenceId
+              variantFunctionalConsequenceLabel
+              directionOnTarget
+              directionOnTrait
+              alleleOrigins
+              confidence
+              literature
+            }
+          }
+          orphanet_sort: orphanet(sort: [{key: SCORE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetApprovedName
+              variantFunctionalConsequenceId
+              variantFunctionalConsequenceLabel
+              directionOnTarget
+              directionOnTrait
+              alleleOrigins
+              confidence
+              literature
+            }
+          }
+          orphanet_search: orphanet(search: {text: "a", fields: [DISEASE_FROM_SOURCE, TARGET_APPROVED_NAME, VARIANT_FUNCTIONAL_CONSEQUENCE_LABEL, ALLELE_ORIGINS]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetApprovedName
+              variantFunctionalConsequenceId
+              variantFunctionalConsequenceLabel
+              directionOnTarget
+              directionOnTrait
+              alleleOrigins
+              confidence
+              literature
+            }
+          }
+          cancerGeneCensus {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              mutatedSamples {
+                functionalConsequenceId
+                functionalConsequenceLabel
+                numberMutatedSamples
+                numberSamplesTested
+                numberSamplesWithMutationType
+              }
+              mutatedSamplesRatio
+              literature
+            }
+          }
+          cancerGeneCensus_sort: cancerGeneCensus(sort: [{key: MUTATED_SAMPLES, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              mutatedSamplesRatio
+              literature
+            }
+          }
+          cancerGeneCensus_search: cancerGeneCensus(search: {text: "a", fields: [DISEASE_NAME, MUTATION_TYPES, LITERATURE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              mutatedSamplesRatio
+              literature
+            }
+          }
+          clingen {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              allelicRequirements
+              confidence
+            }
+          }
+          clingen_sort: clingen(sort: [{key: SCORE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              allelicRequirements
+              confidence
+            }
+          }
+          clingen_search: clingen(search: {text: "a", fields: [DISEASE_FROM_SOURCE, ALLELIC_REQUIREMENTS, CONFIDENCE]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              allelicRequirements
+              confidence
+            }
+          }
+          eva {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              variantId
+              variantChromosome
+              variantPosition
+              variantReferenceAllele
+              variantAlternateAllele
+              variantHgvsId
+              variantRsId
+              studyId
+              variantFunctionalConsequenceId
+              variantFunctionalConsequenceLabel
+              directionOnTarget
+              directionOnTrait
+              clinicalSignificances
+              allelicRequirements
+              alleleOrigins
+              confidence
+              literature
+              cohortPhenotypes
+            }
+          }
+          eva_sort: eva(sort: [{key: SCORE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              variantId
+              variantChromosome
+              variantPosition
+              variantReferenceAllele
+              variantAlternateAllele
+              variantHgvsId
+              variantRsId
+              studyId
+              variantFunctionalConsequenceId
+              variantFunctionalConsequenceLabel
+              directionOnTarget
+              directionOnTrait
+              clinicalSignificances
+              allelicRequirements
+              alleleOrigins
+              confidence
+              literature
+              cohortPhenotypes
+            }
+          }
+          evaSomatic {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              variantId
+              variantChromosome
+              variantPosition
+              variantReferenceAllele
+              variantAlternateAllele
+              variantHgvsId
+              variantRsId
+              studyId
+              variantFunctionalConsequenceId
+              variantFunctionalConsequenceLabel
+              directionOnTarget
+              directionOnTrait
+              clinicalSignificances
+              allelicRequirements
+              alleleOrigins
+              confidence
+              literature
+              cohortPhenotypes
+            }
+          }
+          europePmc {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              targetId
+              targetApprovedSymbol
+              literature
+              pmcIds
+              publicationYear
+              textMiningSentences {
+                dEnd
+                dStart
+                section
+                tEnd
+                tStart
+                text
+              }
+              resourceScore
+            }
+          }
+          intogen {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              mutatedSamples {
+                functionalConsequenceId
+                functionalConsequenceLabel
+                numberMutatedSamples
+                numberSamplesTested
+                numberSamplesWithMutationType
+              }
+              resourceScore
+              significantDriverMethods
+              cohortId
+              cohortShortName
+              cohortDescription
+            }
+          }
+          intogen_sort: intogen(sort: [{key: SCORE, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}]) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              resourceScore
+              significantDriverMethods
+              cohortId
+              cohortShortName
+              cohortDescription
+            }
+          }
+          intogen_search: intogen(search: {text: "a", fields: [DISEASE_NAME, COHORT_SHORT_NAME, COHORT_DESCRIPTION]}) {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              resourceScore
+              significantDriverMethods
+              cohortId
+              cohortShortName
+              cohortDescription
+            }
+          }
+          impc {
+            count
+            rows {
+              id
+              score
+              diseaseId
+              diseaseName
+              diseaseFromSource
+              targetId
+              targetApprovedSymbol
+              targetInModel
+              directionOnTarget
+              directionOnTrait
+              biologicalModelId
+              biologicalModelGeneticBackground
+              biologicalModelAllelicComposition
+              diseaseModelAssociatedModelPhenotypes {
+                id
+                label
+              }
+              diseaseModelAssociatedHumanPhenotypes {
+                id
+                label
+              }
+            }
+          }
+        }
+        evidenceViews_enableIndirect: evidenceViews(efoIds: [$disease], enableIndirect: true) {
+          __typename
+        }
+        drugAndClinicalCandidates {
+          count
+          rows {
+            id
+            diseases {
+              diseaseFromSource
+              disease {
+                id
+              }
+            }
+            maxClinicalStage
+            drugName
+            clinicalReportCount
+            drug {
+              id
+            }
+            clinicalReports {
+              id
+            }
+          }
+        }
+        drugAndClinicalCandidates_sort: drugAndClinicalCandidates(sort: [{key: MAX_CLINICAL_STAGE, direction: ASCENDING}, {key: CLINICAL_REPORT_COUNT, direction: ASCENDING}, {key: DRUG_NAME, direction: ASCENDING}]) {
+          count
+          rows {
+            id
+            maxClinicalStage
+            drugName
+            clinicalReportCount
+          }
+        }
+        drugAndClinicalCandidates_search: drugAndClinicalCandidates(search: {text: "a", fields: [DRUG_NAME]}) {
+          count
+          rows {
+            id
+            maxClinicalStage
+            drugName
+            clinicalReportCount
+          }
+        }
+        baselineExpression {
+          count
+          rows {
+            targetId
+            targetFromSourceId
+            tissueBiosampleFromSource
+            celltypeBiosampleFromSource
+            min
+            q1
+            median
+            q3
+            max
+            distributionScore
+            specificityScore
+            datasourceId
+            datatypeId
+            unit
+            qualityControls
+            tissueBiosample {
+              biosampleId
+              biosampleName
+              description
+              xrefs
+              synonyms
+              parents
+              ancestors
+              children
+              descendants
+            }
+            tissueBiosampleParent {
+              biosampleId
+              biosampleName
+              description
+              xrefs
+              synonyms
+              parents
+              ancestors
+              children
+              descendants
+            }
+            celltypeBiosample {
+              biosampleId
+              biosampleName
+              description
+              xrefs
+              synonyms
+              parents
+              ancestors
+              children
+              descendants
+            }
+            celltypeBiosampleParent {
+              biosampleId
+              biosampleName
+              description
+              xrefs
+              synonyms
+              parents
+              ancestors
+              children
+              descendants
+            }
+          }
+        }
+        prioritisation {
+          items {
+            key
+            value
+          }
+        }
+        depMapEssentiality {
+          count
+          rows {
+            tissueId
+            tissueName
+            screens {
+              depmapId
+              cellLineName
+              diseaseFromSource
+              diseaseCellLineId
+              mutation
+              geneEffect
+              expression
+            }
+          }
+        }
+        isEssential
+        interactions {
+          count
+          rows {
+            intA
+            intB
+            intABiologicalRole
+            intBBiologicalRole
+            score
+            count
+            sourceDatabase
+            speciesA {
+              mnemonic
+              scientificName
+              taxonId
+            }
+            speciesB {
+              mnemonic
+              scientificName
+              taxonId
+            }
+            evidences {
+              evidenceScore
+              expansionMethodMiIdentifier
+              expansionMethodShortName
+              hostOrganismScientificName
+              hostOrganismTaxId
+              interactionDetectionMethodMiIdentifier
+              interactionDetectionMethodShortName
+              interactionIdentifier
+              interactionTypeMiIdentifier
+              interactionTypeShortName
+              participantDetectionMethodA {
+                miIdentifier
+                shortName
+              }
+              participantDetectionMethodB {
+                miIdentifier
+                shortName
+              }
+              pubmedId
+            }
+            targetA {
+              id
+            }
+            targetB {
+              id
+            }
+          }
+        }
+        interactions_scoreThreshold: interactions(scoreThreshold: 0.5) {
+          count
+          rows {
+            intA
+            intB
+            intABiologicalRole
+            intBBiologicalRole
+            score
+            count
+            sourceDatabase
+          }
+        }
+        interactions_sourceDatabase: interactions(sourceDatabase: intact) {
+          count
+          rows {
+            intA
+            intB
+            intABiologicalRole
+            intBBiologicalRole
+            score
+            count
+            sourceDatabase
+          }
+        }
+        literatureOcurrences {
+          count
+          rows {
+            pmid
+            pmcid
+            relevances {
+              id
+              relevance
+            }
+            publicationDate
+          }
+          stats {
+            earliestPubDate
+          }
+        }
+        literatureOcurrences_additionalIds: literatureOcurrences(additionalIds: [$disease]) {
+          count
+          rows {
+            pmid
+            pmcid
+            publicationDate
+          }
+        }
+        literatureOcurrences_startYear: literatureOcurrences(startYear: 1) {
+          count
+          rows {
+            pmid
+            pmcid
+            publicationDate
+          }
+        }
+        literatureOcurrences_startMonth: literatureOcurrences(startMonth: 1) {
+          count
+          rows {
+            pmid
+            pmcid
+            publicationDate
+          }
+        }
+        literatureOcurrences_endYear: literatureOcurrences(endYear: 1) {
+          count
+          rows {
+            pmid
+            pmcid
+            publicationDate
+          }
+        }
+        literatureOcurrences_endMonth: literatureOcurrences(endMonth: 1) {
+          count
+          rows {
+            pmid
+            pmcid
+            publicationDate
+          }
+        }
+        pharmacogenomics {
+          count
+          rows {
+            datasourceId
+            datatypeId
+            drugs {
+              drugFromSource
+              drugId
+              drug {
+                id
+              }
+            }
+            evidenceLevel
+            genotype
+            genotypeAnnotationText
+            genotypeId
+            haplotypeFromSourceId
+            haplotypeId
+            literature
+            pgxCategory
+            phenotypeFromSourceId
+            phenotypeText
+            variantAnnotation {
+              baseAlleleOrGenotype
+              comparisonAlleleOrGenotype
+              directionality
+              effect
+              effectDescription
+              effectType
+              entity
+              literature
+            }
+            studyId
+            targetFromSourceId
+            variantFunctionalConsequenceId
+            variantRsId
+            variantId
+            isDirectTarget
+            target {
+              id
+            }
+            variantFunctionalConsequence {
+              id
+              label
+            }
+          }
+        }
+        pharmacogenomics_sort: pharmacogenomics(sort: [{key: EVIDENCE_LEVEL, direction: ASCENDING}]) {
+          count
+          rows {
+            datasourceId
+            datatypeId
+            evidenceLevel
+            genotype
+            genotypeAnnotationText
+            genotypeId
+            haplotypeFromSourceId
+            haplotypeId
+            literature
+            pgxCategory
+            phenotypeFromSourceId
+            phenotypeText
+            studyId
+            targetFromSourceId
+            variantFunctionalConsequenceId
+            variantRsId
+            variantId
+            isDirectTarget
+          }
+        }
+        pharmacogenomics_search: pharmacogenomics(search: {text: "a", fields: [GENOTYPE_ID, TARGET_APPROVED_SYMBOL, DRUG_IDS, DRUG_FROM_SOURCES, GENOTYPE_ANNOTATION_TEXT, PHENOTYPE_TEXT, PGX_CATEGORY, EVIDENCE_LEVEL]}) {
+          count
+          rows {
+            datasourceId
+            datatypeId
+            evidenceLevel
+            genotype
+            genotypeAnnotationText
+            genotypeId
+            haplotypeFromSourceId
+            haplotypeId
+            literature
+            pgxCategory
+            phenotypeFromSourceId
+            phenotypeText
+            studyId
+            targetFromSourceId
+            variantFunctionalConsequenceId
+            variantRsId
+            variantId
+            isDirectTarget
+          }
+        }
+        similarEntities {
+          count
+          rows {
+            category
+            id
+            score
+            object {
+              __typename
+              ... on Target { id }
+              ... on Drug { id }
+              ... on Disease { id }
+            }
+          }
+        }
+        similarEntities_additionalIds: similarEntities(additionalIds: [$disease]) {
+          count
+          rows {
+            category
+            id
+            score
+          }
+        }
+        similarEntities_entityNames: similarEntities(entityNames: ["a"]) {
+          count
+          rows {
+            category
+            id
+            score
+          }
+        }
+        similarEntities_threshold: similarEntities(threshold: 0.5) {
+          count
+          rows {
+            category
+            id
+            score
+          }
+        }
+        credibleSets {
+          count
+          rows {
+            credibleSetId
+          }
+        }
+        credibleSetsView {
+          count
+          rows {
+            targetId
+            credibleSetId
+            pValueMantissa
+            pValueExponent
+            beta
+            fineMappingMethod
+            confidence
+            isTransQtl
+            leadVariantId
+            leadChromosome
+            leadPosition
+            leadReferenceAllele
+            leadAlternateAllele
+            studyId
+            studyType
+            condition
+            biosampleId
+            biosampleName
+            locusSize
+          }
+        }
+        credibleSetsView_studyTypes: credibleSetsView(studyTypes: [tuqtl, pqtl, eqtl, sqtl, sctuqtl, scpqtl, sceqtl, scsqtl, gwas]) {
+          count
+          rows {
+            targetId
+            credibleSetId
+            pValueMantissa
+            pValueExponent
+            beta
+            fineMappingMethod
+            confidence
+            isTransQtl
+            leadVariantId
+            leadChromosome
+            leadPosition
+            leadReferenceAllele
+            leadAlternateAllele
+            studyId
+            studyType
+            condition
+            biosampleId
+            biosampleName
+            locusSize
+          }
+        }
+        credibleSetsView_sort: credibleSetsView(sort: [{key: LEAD_VARIANT, direction: ASCENDING}, {key: STUDY, direction: ASCENDING}, {key: STUDY_TYPE, direction: ASCENDING}, {key: BIOSAMPLE_NAME, direction: ASCENDING}, {key: CONDITION, direction: ASCENDING}, {key: P_VALUE, direction: ASCENDING}, {key: BETA, direction: ASCENDING}, {key: CONFIDENCE, direction: ASCENDING}, {key: FINE_MAPPING_METHOD, direction: ASCENDING}, {key: LOCUS_SIZE, direction: ASCENDING}]) {
+          count
+          rows {
+            targetId
+            credibleSetId
+            pValueMantissa
+            pValueExponent
+            beta
+            fineMappingMethod
+            confidence
+            isTransQtl
+            leadVariantId
+            leadChromosome
+            leadPosition
+            leadReferenceAllele
+            leadAlternateAllele
+            studyId
+            studyType
+            condition
+            biosampleId
+            biosampleName
+            locusSize
+          }
+        }
+        credibleSetsView_search: credibleSetsView(search: {text: "a", fields: [LEAD_VARIANT_ID, STUDY_ID, STUDY_TYPE, BIOSAMPLE_NAME, CONDITION, FINE_MAPPING_METHOD]}) {
+          count
+          rows {
+            targetId
+            credibleSetId
+            pValueMantissa
+            pValueExponent
+            beta
+            fineMappingMethod
+            confidence
+            isTransQtl
+            leadVariantId
+            leadChromosome
+            leadPosition
+            leadReferenceAllele
+            leadAlternateAllele
+            studyId
+            studyType
+            condition
+            biosampleId
+            biosampleName
+            locusSize
+          }
+        }
+      }
+    }
+  }
+}

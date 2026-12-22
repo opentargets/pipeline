@@ -1,6 +1,6 @@
 # deCODE proteomics
 
-This document was updated on 2026-11-03.
+This document was updated on 2026-12-16.
 
 Data source comes from the [deCODE Genetics summary data](https://www.decode.com/summarydata/). The data source is linked to 2 publications:
 
@@ -263,3 +263,7 @@ Test keeps 16-vCPU workers because the gnomAD `variant_direction` dataset stays 
 ### 2026-11-03 (v4 fine-mapping)
 
 * New DAG `decode_smp_finemapping`: PICS fine-mapping of the frozen `smp` summary statistics on gentropy `v4.0.0-dev.13`, with the new credible set schema. Run `gs://decode_data/prod/20261103T122701/`, see [its README](decode_smp_finemapping/README.md). `pis` keeps reading this frozen release until PTS reads `CredibleSet` and `CredibleSetVariant`.
+
+### 2026-12-16
+
+* [Pan-UKBB + FinnGen R12 LD index](https://github.com/opentargets/issues/issues/4693): `decode_smp_finemapping` run `gs://decode_data/prod/20261216T100422/` on gentropy `v4.1.0-dev.1`, with the LD index `gs://linkage_disequilibrium/ld_index/20261126/` in place of the gnomAD v2.1.1 one; 46,203 credible sets (46,333 in `20261103T122701`). The run was submitted by hand rather than from Airflow, and reuses the `study_locus` and the `study` of run `20261103T122701`; see [its README](decode_smp_finemapping/README.md).

@@ -13,6 +13,7 @@ from pts.transformers.utils.unii import (
     annotate_molecules,
     drop_foreign_inn_synonyms,
     inn_substances,
+    name_links,
     read_unii,
     unii_annotations,
 )
@@ -48,6 +49,8 @@ def names() -> pl.DataFrame:
             ('adalimumab [INN] [JAN]', 'cn', 'U_ADA'),
             ('ADALIMUMAB', 'of', 'U_ADA'),
             ('HUMIRA', 'bn', 'U_ADA'),
+            ('LU-200134', 'cd', 'U_ADA'),
+            ('D2E7', 'cd', 'U_ADA'),
             ('twinol [INN]', 'cn', 'U_TWIN1'),
             ('twinamide [INN]', 'cn', 'U_TWIN2'),
             ('something [INN]', 'cn', 'U_NOINN'),
@@ -108,15 +111,48 @@ class TestInnSubstances:
             ('U_TWIN2', 'twinamide', 'KEY-TWIN'),
         }
 
+    def test_an_untagged_inn_is_the_official_name(self) -> None:
+        records = pl.DataFrame(
+            [
+                ('U_REMD', 'REMDESIVIR', None, '1', 'KEY-REMD', 'chemical'),
+                ('U_CODE', '47D11', None, '2', None, 'protein'),
+                ('U_DARA', 'DARAXONRASIB', None, '3', 'KEY-DARA', 'chemical'),
+            ],
+            schema=RECORD_COLUMNS,
+            orient='row',
+        )
+        names = pl.DataFrame(
+            [
+                ('REMDESIVIR', 'of', 'U_REMD'),
+                ('REMDESIVIR [USAN]', 'cn', 'U_REMD'),
+                ('GS-5734', 'cd', 'U_REMD'),
+                # a code alone is no INN
+                ('47D11', 'cd', 'U_CODE'),
+                # a tagged INN wins over the official name
+                ('daraxonrasib [INN]', 'cn', 'U_DARA'),
+                ('Daraxonrasib Other', 'of', 'U_DARA'),
+            ],
+            schema=['NAME', 'TYPE', 'UNII'],
+            orient='row',
+        )
+        assert set(inn_substances(records, names).rows()) == {
+            ('U_REMD', 'remdesivir', 'KEY-REMD'),
+            ('U_DARA', 'daraxonrasib', 'KEY-DARA'),
+        }
+
 
 class TestUniiAnnotations:
-    def test_one_row_per_inchikey_of_a_single_inn_substance(self) -> None:
+    def test_one_row_per_inn_substance(self) -> None:
         out = unii_annotations(records(), names())
-        # no structure (adalimumab) and a key shared by two INN substances (KEY-TWIN) are out
-        assert out['inchiKey'].to_list() == ['KEY-DARA']
+        assert dict(out.select('unii', 'inchiKey').iter_rows()) == {
+            'U_ADA': None,
+            'U_DARA': 'KEY-DARA',
+            'U_TWIN1': 'KEY-TWIN',
+            'U_TWIN2': 'KEY-TWIN',
+        }
 
     def test_inn_first_then_official_names_and_codes_without_case_duplicates(self) -> None:
-        (row,) = unii_annotations(records(), names()).to_dicts()
+        (row,) = unii_annotations(records(), names()).filter(pl.col('unii') == 'U_DARA').to_dicts()
         assert row['inn'] == 'daraxonrasib'
         # `Daraxonrasib` (of) repeats the INN; `RM1` is too short; sys and cn names are left out
         assert row['synonyms'] == ['daraxonrasib', 'RMC-6236']
@@ -247,3 +283,80 @@ class TestDropForeignInnSynonyms:
             {'id': 'CHEMBL_B', 'name': 'B', 'synonyms': _labels(('adalimumab', 'ChEMBL'))},
         ])
         assert out['CHEMBL_B']['synonyms'] == _labels(('adalimumab', 'ChEMBL'))
+
+
+class TestNameLinks:
+    @staticmethod
+    def _links(rows: list[dict]) -> dict[str, str]:
+        mols = molecules(rows)
+        return dict(name_links(mols, records(), names(), unii_annotations(records(), names())).iter_rows())
+
+    def test_a_chembl_name_links_a_substance_without_a_structure(self) -> None:
+        assert self._links([{'id': 'CHEMBL1', 'name': 'ADALIMUMAB'}]) == {'CHEMBL1': 'U_ADA'}
+
+    def test_the_parent_links_when_it_carries_the_name(self) -> None:
+        # codes match without case, hyphen or space differences
+        out = self._links([
+            {'id': 'CHEMBL1', 'name': 'ADALIMUMAB'},
+            {'id': 'CHEMBL2', 'parentId': 'CHEMBL1', 'synonyms': _labels(('lu 200134', 'ChEMBL'))},
+        ])
+        assert out == {'CHEMBL1': 'U_ADA'}
+
+    def test_the_one_child_carrying_the_name_links_not_its_parent(self) -> None:
+        # e.g. the Lu-177 form of a peptide, under its unlabelled parent
+        out = self._links([
+            {'id': 'CHEMBL1', 'name': 'X'},
+            {'id': 'CHEMBL2', 'parentId': 'CHEMBL1', 'synonyms': _labels(('lu 200134', 'ChEMBL'))},
+        ])
+        assert out == {'CHEMBL2': 'U_ADA'}
+
+    def test_two_children_carrying_the_name_link_neither(self) -> None:
+        out = self._links([
+            {'id': 'CHEMBL1', 'name': 'X'},
+            {'id': 'CHEMBL2', 'parentId': 'CHEMBL1', 'name': 'ADALIMUMAB'},
+            {'id': 'CHEMBL3', 'parentId': 'CHEMBL1', 'name': 'LU-200134'},
+        ])
+        assert out == {}
+
+    def test_unii_and_trial_synonyms_and_short_codes_are_not_evidence(self) -> None:
+        out = self._links([
+            {'id': 'CHEMBL1', 'synonyms': _labels(('ADALIMUMAB', 'UNII'))},
+            {'id': 'CHEMBL2', 'synonyms': _labels(('ADALIMUMAB', 'AACT'))},
+            {'id': 'CHEMBL3', 'name': 'D2E7'},
+        ])
+        assert out == {}
+
+    def test_evidence_in_two_families_links_neither(self) -> None:
+        assert self._links([{'id': 'CHEMBL1', 'name': 'ADALIMUMAB'}, {'id': 'CHEMBL2', 'name': 'LU-200134'}]) == {}
+
+    def test_a_substance_matched_by_structure_is_not_linked_by_name(self) -> None:
+        assert self._links([{'id': 'CHEMBL1', 'inchiKey': 'KEY-DARA'}, {'id': 'CHEMBL2', 'name': 'RMC-6236'}]) == {}
+
+    def test_a_family_matched_by_structure_is_not_linked_by_name(self) -> None:
+        out = self._links([
+            {'id': 'CHEMBL1', 'inchiKey': 'KEY-DARA'},
+            {'id': 'CHEMBL2', 'parentId': 'CHEMBL1', 'name': 'ADALIMUMAB'},
+        ])
+        assert out == {}
+
+    def test_a_molecule_named_as_another_substance_is_not_linked(self) -> None:
+        # `twinol` is U_TWIN1's INN, a name type that is not evidence but still conflicts
+        out = self._links([{'id': 'CHEMBL1', 'name': 'TWINOL', 'synonyms': _labels(('ADALIMUMAB', 'ChEMBL'))}])
+        assert out == {}
+
+    def test_a_parent_with_another_substances_structure_is_not_linked(self) -> None:
+        assert self._links([{'id': 'CHEMBL1', 'name': 'ADALIMUMAB', 'inchiKey': 'KEY-NOINN'}]) == {}
+
+    def test_a_linked_molecule_is_annotated(self) -> None:
+        mols = molecules([{'id': 'CHEMBL1', 'synonyms': _labels(('Adalimumab', 'ChEMBL'))}])
+        annotations = unii_annotations(records(), names())
+        links = name_links(mols, records(), names(), annotations)
+        (row,) = annotate_molecules(mols, annotations, links).to_dicts()
+        assert row['name'] == 'ADALIMUMAB'
+        # D2E7 is long enough for a synonym, too short for evidence
+        assert row['synonyms'] == _labels(('Adalimumab', 'ChEMBL'), ('D2E7', 'UNII'), ('LU-200134', 'UNII'))
+        assert row['tradeNames'] == _labels(('HUMIRA', 'UNII'))
+        assert row['crossReferences'] == [
+            {'source': 'UNII', 'ids': ['U_ADA']},
+            {'source': 'NCIt', 'ids': ['C65216']},
+        ]

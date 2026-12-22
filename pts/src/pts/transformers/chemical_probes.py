@@ -14,6 +14,7 @@ from ot_datamodels.outputs.chemical_probe import ChemicalProbe
 from otter.config.model import Config
 
 from pts.task_outputs import writes
+from pts.transformers.utils import OBSOLETE_ID_COLUMNS, obsolete_id_map, resolve_obsolete_ids
 from pts.transformers.utils.dataset import read_spreadsheet, scan_dataset, write_dataset
 from pts.transformers.utils.target import ensg_lookup
 
@@ -92,7 +93,7 @@ def chemical_probes(
         settings: unused.
         config: unused.
     """
-    chembl_molecule = scan_dataset(source['chembl_molecule']).select('id').collect()
+    chembl_molecule = scan_dataset(source['chembl_molecule']).select(OBSOLETE_ID_COLUMNS).collect()
     lookup = ensg_lookup(scan_dataset(source['target']).select('id', 'approvedSymbol', 'proteinIds')).collect()
 
     evidence = generate_chemical_probes_evidence(
@@ -241,11 +242,12 @@ def process_targets_xrefs(probes_excel: str) -> pl.DataFrame:
 def process_drugs_xrefs(drugs_csv: str, chembl_molecule: pl.DataFrame) -> pl.DataFrame:
     """Look-up table between the probes IDs in P&Ds and ChEMBL.
 
-    Only includes drugIds that exist in the ChEMBL molecule dataset.
+    Only includes drugIds that exist in the ChEMBL molecule dataset, after resolving
+    retired ids to the molecules they were merged into.
 
     Args:
         drugs_csv: path to the drugs CSV file.
-        chembl_molecule: ChEMBL molecules, for validating drugIds.
+        chembl_molecule: ChEMBL molecules (`id`, `obsoleteIds`), for validating drugIds.
 
     Returns:
         DataFrame with pdid and drugId columns, filtered to valid ChEMBL IDs.
@@ -256,6 +258,8 @@ def process_drugs_xrefs(drugs_csv: str, chembl_molecule: pl.DataFrame) -> pl.Dat
         .select('pdid', pl.col('ChEMBL').alias('drugId'))
         .filter(pl.col('drugId').is_not_null())
         .collect()
+        .pipe(resolve_obsolete_ids, ['drugId'], obsolete_id_map(chembl_molecule))
+        .unique(maintain_order=True)
         .join(valid_ids, on='drugId', how='inner', maintain_order='left')
     )
 

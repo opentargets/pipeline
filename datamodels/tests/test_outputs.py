@@ -60,7 +60,9 @@ def test_every_dataset_has_a_title() -> None:
 def test_products_default_and_ppp_only() -> None:
     assert DATASETS['disease'].products == ('platform', 'ppp')
     ppp_only = {name for name, model in DATASETS.items() if model.products == ('ppp',)}
-    assert ppp_only == {'evidence_encore', 'evidence_ot_crispr', 'evidence_ot_crispr_validation', 'otar'}
+    assert ppp_only == {
+        'biosample_enrichment', 'evidence_encore', 'evidence_ot_crispr', 'evidence_ot_crispr_validation', 'otar',
+    }  # fmt: skip
     for model in DATASETS.values():
         assert model.products
         assert set(model.products) <= {'platform', 'ppp'}

@@ -2,9 +2,11 @@
 
 import os
 import sys
+from typing import ClassVar
 
 import pytest
 import yaml
+from otter.manifest.model import Result
 from otter.task.model import Spec
 from otter.task.task_registry import TaskRegistry
 
@@ -27,7 +29,9 @@ def test_parse_local_path():
     assert parse_release_uri('/tmp/runs/platform-2612-3').release == '26.12'
 
 
-@pytest.mark.parametrize('uri', ['gs://x/do/2612-3', 'gs://x/do/platform-26-3', 'gs://x/do/foo-2612-3', ''])
+@pytest.mark.parametrize(
+    'uri', ['gs://x/do/2612-3', 'gs://x/do/platform-26-3', 'gs://x/do/foo-2612-3', 'gs://x/do/platform-2612-3x', '']
+)
 def test_parse_rejects(uri):
     with pytest.raises(ValueError, match='<product>-YYMM-N'):
         parse_release_uri(uri)
@@ -47,11 +51,14 @@ def test_products():
 
 
 class _NoManifest:
+    #: the step results the runner reported, in order
+    results: ClassVar[list[Result]] = []
+
     def __init__(self, *_):
         pass
 
-    async def update(self, *_):
-        pass
+    async def update(self, step_manifest, *_):
+        self.results.append(step_manifest.result)
 
 
 ECHO = [
@@ -68,9 +75,10 @@ def _run_main(tmp_path, monkeypatch, mocker, release_uri, tasks=ECHO):
     monkeypatch.setattr(sys, 'argv', argv)
     # the manifest is the only remote write
     monkeypatch.setattr('otter.core.Manifest', _NoManifest)
+    monkeypatch.setattr(_NoManifest, 'results', [])
     build = mocker.spy(TaskRegistry, 'build')
     core.main()
-    return {t.spec.name: t.spec.who for t in build.spy_return_list}
+    return {t.spec.name: getattr(t.spec, 'who', None) for t in build.spy_return_list}
 
 
 def test_main_injects_scratchpad(tmp_path, monkeypatch, mocker):
@@ -79,6 +87,30 @@ def test_main_injects_scratchpad(tmp_path, monkeypatch, mocker):
         'hello_world namespace': 'ppp2609',
         'hello_world bucket': 'gs://open-targets-ppp-data-releases/26.09',
         'hello_world source': 'gs://x/vh/ppp-2609-1-rerun|ppp',
+    }
+
+
+def test_main_returns_when_the_step_succeeds(tmp_path, monkeypatch, mocker):
+    """Exit 0: main returns."""
+    assert _run_main(tmp_path, monkeypatch, mocker, 'gs://x/do/platform-2612-3', ECHO[:1]) == {
+        'hello_world namespace': 'platform2612'
+    }
+    assert _NoManifest.results == [Result.SUCCESS]
+
+
+def test_main_exits_1_when_a_task_fails(tmp_path, monkeypatch, mocker):
+    tasks = [{'name': 'copy missing', 'source': str(tmp_path / 'missing'), 'destination': 'copied'}]
+    with pytest.raises(SystemExit) as e:
+        _run_main(tmp_path, monkeypatch, mocker, 'gs://x/do/platform-2612-3', tasks)
+    assert e.value.code == 1
+    assert _NoManifest.results == [Result.FAILURE]
+
+
+def test_main_takes_an_empty_pos_scratch_as_normal_mode(tmp_path, monkeypatch, mocker):
+    monkeypatch.setenv('POS_SCRATCH', '')
+    tasks = [{'name': 'hello_world bucket', 'who': '${release_gcs_bucket}|${run_location}'}]
+    assert _run_main(tmp_path, monkeypatch, mocker, 'gs://x/do/platform-2612-3', tasks) == {
+        'hello_world bucket': 'gs://open-targets-data-releases|gs://x/do/platform-2612-3'
     }
 
 

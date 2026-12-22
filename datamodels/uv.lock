@@ -34,7 +34,7 @@ wheels = [
 
 [[package]]
 name = "ot-datamodels"
-version = "27.3.0rc5"
+version = "27.3.0rc13"
 source = { editable = "." }
 dependencies = [
     { name = "polars" },
@@ -52,7 +52,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "polars", specifier = ">=1.41.2" },
+    { name = "polars", specifier = ">=2.2.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
 ]
 

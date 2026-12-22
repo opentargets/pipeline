@@ -4,6 +4,7 @@ repos:
     rev: v0.17.6
     hooks:
       - id: ruff-check
+        exclude: ^api/ # upstream's benchmark script, outside the shared ruff rules
 
   - repo: https://github.com/astral-sh/ty-pre-commit
     rev: v0.0.115
@@ -47,3 +48,12 @@ repos:
       - id: pretty-format-json
         args: [--no-sort-keys]
         files: ^pos/src/pos/croissant/assets/
+
+  - repo: local
+    hooks:
+      - id: graphql-schema
+        name: api schema.graphql
+        language: system
+        entry: bash api/scripts/generate-graphql-schema.sh
+        files: ^api/
+        pass_filenames: false

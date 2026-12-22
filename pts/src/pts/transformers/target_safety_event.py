@@ -178,7 +178,7 @@ def process_aop(aopwiki_df: pl.DataFrame) -> pl.DataFrame:
                 )
             )
             .alias('effects'),
-            pl.col('biosamples').cast(pl.List(biosample)).alias('biosample'),
+            pl.col('biosamples').cast(pl.List(biosample), strict=False).alias('biosample'),
             _study(_null(), _null(), pl.lit('cell-based')).alias('study'),
         )
         .explode('biosample', empty_as_null=True)
@@ -240,7 +240,7 @@ def process_brennan(brennan_df: pl.DataFrame) -> pl.DataFrame:
             )
         )
         .alias('effects'),
-        pl.col('biosamples').cast(biosample).alias('biosample'),
+        pl.col('biosamples').cast(biosample, strict=False).alias('biosample'),
         _study(
             pl.col('studies').struct.field('description'),
             pl.col('studies').struct.field('name'),

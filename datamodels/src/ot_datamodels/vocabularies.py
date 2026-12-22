@@ -568,8 +568,10 @@ TranscriptFlagValue = Literal[
     'alternative_M',
 ]
 
-# gnomAD populations, gentropy v3.4.0 `common/types.py` (LDPopulation; VariantPopulation with `_adj`)
-LdPopulation = Literal['afr', 'amr', 'asj', 'eas', 'nfe', 'est', 'fin', 'nwe', 'seu', 'csa']
+# LD populations, gentropy v4.1 `common/types.py` (LDPopulation), with the Pan-UKBB `csa`
+# (Central/South Asian) and `mid` (Middle Eastern) panels
+LdPopulation = Literal['afr', 'amr', 'asj', 'eas', 'nfe', 'est', 'fin', 'nwe', 'seu', 'csa', 'mid']
+# gnomAD populations, gentropy v3.4.0 `common/types.py` (VariantPopulation with `_adj`)
 GnomadPopulation = Literal[
     'afr_adj',
     'amr_adj',

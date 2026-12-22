@@ -8,7 +8,7 @@ from typing import Annotated, ClassVar, Literal
 from pydantic import Field
 
 from ot_datamodels import DatasetModel, PrimaryKey, Reference
-from ot_datamodels.outputs.patterns import CHEMBL_ID
+from ot_datamodels.outputs.patterns import DRUG_ID
 
 
 class Pharmacovigilance(DatasetModel):
@@ -35,7 +35,7 @@ class Pharmacovigilance(DatasetModel):
     }
 
     chembl_id: Annotated[str, Reference('drug_molecule', 'id'), PrimaryKey()] = Field(
-        pattern=CHEMBL_ID, description='Unique identifier for the drug or clinical candidate'
+        pattern=DRUG_ID, description='Unique identifier for the drug or clinical candidate'
     )
     event: Annotated[str, PrimaryKey()] = Field(
         min_length=1, description='Reported adverse drug reaction associated with the drug'

@@ -1,0 +1,17 @@
+data_release = "26.12"
+log_level = "trace"
+bind_address = "0.0.0.0:8080"
+# cert_file = ""
+# key_file = ""
+
+clickhouse_url = "http://localhost:8123"
+clickhouse_max_execution_time = "30s"
+opensearch_url = "http://localhost:9200"
+opensearch_timeout = "10s"
+max_depth = 20
+max_complexity = 100_000
+
+# [plugins.ai-api]
+# base_url = "http://localhost:8081"
+# [plugins.gsea]
+# base_url = "http://localhost:8082"

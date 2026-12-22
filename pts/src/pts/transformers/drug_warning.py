@@ -15,8 +15,8 @@ from otter.config.model import Config
 from pts.postgres import read_dump_tables
 from pts.schemas.dataset.conform import conform
 from pts.task_outputs import writes
-from pts.transformers.utils import add_parent_chembl_ids
-from pts.transformers.utils.dataset import write_dataset
+from pts.transformers.utils import OBSOLETE_ID_COLUMNS, add_parent_chembl_ids, obsolete_id_map
+from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
 SCHEMA_NAME = 'public'
 
@@ -47,7 +47,7 @@ ORDER_BY = {
 
 @writes(DrugWarning)
 def drug_warning(
-    source: Path,
+    source: dict[str, Path],
     destination: Path,
     _settings: dict[str, Any],
     config: Config,
@@ -55,24 +55,35 @@ def drug_warning(
     """Transform ChEMBL drug warnings into the Open Targets format.
 
     Args:
-        source: Path to the ChEMBL ``pg_dump`` archive.
+        source: Dictionary with paths to:
+            - chembl: Path to the ChEMBL ``pg_dump`` archive.
+            - chembl_molecule: (optional) Path to the ChEMBL molecule intermediate, whose
+              retired ids are resolved to the molecules they were merged into.
         destination: Path to write the output parquet file.
         _settings: Custom settings (not used).
         config: Config object, for ``work_path``.
     """
-    logger.info(f'Restoring {list(TABLES)} from {source}')
+    logger.info(f'Restoring {list(TABLES)} from {source["chembl"]}')
     # scratch_root is not optional in production: the restore stages the archive,
     # the extracted dump and the whole pgdata directory into it, several gigabytes
     # of it. On the pipeline VM `work_path` is the dedicated work disk; the
     # container root filesystem and /tmp, where tempfile would otherwise put this,
     # are on a much smaller boot disk that it would fill.
     tables = read_dump_tables(
-        str(source), TABLES, schema_name=SCHEMA_NAME, order_by=ORDER_BY, scratch_root=config.work_path
+        str(source['chembl']), TABLES, schema_name=SCHEMA_NAME, order_by=ORDER_BY, scratch_root=config.work_path
     )
+
+    obsolete = None
+    if source.get('chembl_molecule') is not None:
+        obsolete = obsolete_id_map(scan_dataset(str(source['chembl_molecule'])).select(OBSOLETE_ID_COLUMNS))
 
     logger.info('Preparing drug warnings')
     output_df = process_drug_warnings(
-        tables['drug_warning'], tables['warning_refs'], tables['molecule_dictionary'], tables['molecule_hierarchy']
+        tables['drug_warning'],
+        tables['warning_refs'],
+        tables['molecule_dictionary'],
+        tables['molecule_hierarchy'],
+        obsolete,
     )
 
     logger.info('deduplicate warnings that resolve to the same drug')
@@ -87,6 +98,7 @@ def process_drug_warnings(
     refs: pl.DataFrame,
     molecules: pl.DataFrame,
     hierarchy: pl.DataFrame,
+    obsolete: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Build drug warnings by joining raw ChEMBL tables.
 
@@ -95,11 +107,13 @@ def process_drug_warnings(
         refs: Raw ChEMBL warning_refs table.
         molecules: Raw ChEMBL molecule_dictionary table.
         hierarchy: Raw ChEMBL molecule_hierarchy table.
+        obsolete: (optional) Retired molecule ids and the ids they were merged into, from
+            :func:`pts.transformers.utils.obsolete_id_map`.
 
     Returns:
         One row per warning_id, in the Open Targets output format.
     """
-    ids = add_parent_chembl_ids(warnings, molecules, hierarchy, key='warning_id')
+    ids = add_parent_chembl_ids(warnings, molecules, hierarchy, key='warning_id', obsolete=obsolete)
     references = _aggregate_references(refs)
 
     return (

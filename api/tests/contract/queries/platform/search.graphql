@@ -1,0 +1,104 @@
+# variables: {}
+query ContractSearch {
+  search(queryString: "a") {
+    total
+    hits {
+      id
+      name
+      entity
+      category
+      description
+      keywords
+      prefixes
+      ngrams
+      highlights
+      multiplier
+      score
+      object {
+        __typename
+        ... on Disease { id }
+        ... on Drug { id }
+        ... on Study { id }
+        ... on Target { id }
+        ... on Variant { variantId }
+      }
+    }
+    aggregations {
+      total
+      entities {
+        name
+        total
+        categories {
+          name
+          total
+        }
+      }
+    }
+  }
+  search_entityNames: search(queryString: "a", entityNames: [disease, drug, study, target, variant]) {
+    total
+  }
+  facets(queryString: "a") {
+    total
+    hits {
+      id
+      label
+      category
+      datasourceId
+      entityIds
+      highlights
+      score
+    }
+    categories {
+      name
+      total
+    }
+  }
+  facets_entityNames: facets(queryString: "a", entityNames: [disease, target]) {
+    total
+  }
+  facets_category: facets(queryString: "a", category: "a") {
+    total
+  }
+  mapIds(queryTerms: ["a"]) {
+    mappings {
+      term
+      hits {
+        id
+        name
+        entity
+        category
+        description
+        keywords
+        prefixes
+        ngrams
+        highlights
+        multiplier
+        score
+        object {
+          __typename
+          ... on Disease { id }
+          ... on Drug { id }
+          ... on Study { id }
+          ... on Target { id }
+          ... on Variant { variantId }
+        }
+      }
+    }
+    aggregations {
+      total
+      entities {
+        name
+        total
+        categories {
+          name
+          total
+        }
+      }
+    }
+    total
+  }
+  mapIds_entityNames: mapIds(queryTerms: ["a"], entityNames: [disease, drug, study, target, variant]) {
+    total
+  }
+}

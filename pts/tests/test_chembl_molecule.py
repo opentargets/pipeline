@@ -246,6 +246,47 @@ class TestCrossReferences:
         assert {x['source'] for x in row['crossReferences']} == {'drugbank'}
         assert row['crossReferences'] == [{'source': 'drugbank', 'ids': ['DB00001']}]
 
+    def test_two_drugbank_ids_give_one_molecule_through_the_unii_merge(self):
+        """A ChEMBL id DrugBank maps to two ids stays one row, which the UNII merge requires.
+
+        CHEMBL3 is a salt form of CHEMBL1's substance, so the merge links a form and checks ids are unique.
+        """
+        t = tables()
+        molecule_dictionary = t['molecule_dictionary'].with_columns(
+            pref_name=pl.when(pl.col('chembl_id') == 'CHEMBL1')
+            .then(pl.lit('FOOMAB'))
+            .when(pl.col('chembl_id') == 'CHEMBL3')
+            .then(pl.lit('FOOMAB HYDROCHLORIDE'))
+            .otherwise('pref_name')
+        )
+        drugbank_lookup = pl.DataFrame(
+            [('CHEMBL1', 'DB00002'), ('CHEMBL1', 'DB00001')], schema=RAW_DRUGBANK_SCHEMA, orient='row'
+        )
+        records = pl.DataFrame(
+            [('U_FOO', None, '1', None, None, 'chemical')],
+            schema=dict.fromkeys(['UNII', 'NCIT', 'INN_ID', 'INCHIKEY', 'SMILES', 'SUBSTANCE_TYPE'], pl.String),
+            orient='row',
+        )
+        names = pl.DataFrame(
+            [('foomab [INN]', 'of', 'U_FOO'), ('foomab hydrochloride', 'of', 'U_FOO')],
+            schema=['NAME', 'TYPE', 'UNII'],
+            orient='row',
+        )
+        result = process_molecules(
+            molecule_dictionary,
+            t['compound_structures'],
+            t['molecule_hierarchy'],
+            t['molecule_synonyms'],
+            drugbank_lookup,
+            NO_ALERTS,
+            None,
+            (records, names),
+        )
+        rows = rows_by_id(result)
+        assert result['id'].is_unique().all()
+        assert rows['CHEMBL3']['parentId'] == 'CHEMBL1'
+        assert {'source': 'drugbank', 'ids': ['DB00001', 'DB00002']} in rows['CHEMBL1']['crossReferences']
+
     def test_no_drugbank_id_means_no_cross_references(self):
         """With no ChEMBL source left, a molecule with no DrugBank id has none at all."""
         t = tables()
@@ -383,7 +424,9 @@ class TestMergeAndTwoSource:
             orient='row',
         )
         records = pl.DataFrame(
-            [('U_DARA', 'C188048', '12345', 'KEY-DARA')], schema=['UNII', 'NCIT', 'INN_ID', 'INCHIKEY'], orient='row'
+            [('U_DARA', 'C188048', '12345', 'KEY-DARA', 'C1CC', 'chemical')],
+            schema=['UNII', 'NCIT', 'INN_ID', 'INCHIKEY', 'SMILES', 'SUBSTANCE_TYPE'],
+            orient='row',
         )
         names = pl.DataFrame(
             [('daraxonrasib [INN]', 'cn', 'U_DARA'), ('RMC-6236', 'cd', 'U_DARA')],
@@ -415,6 +458,51 @@ class TestMergeAndTwoSource:
             {'source': 'NCIt', 'ids': ['C188048']},
         ]
         assert 'daraxonrasib' not in {s['label'] for s in other['synonyms']}
+
+    def test_an_inn_substance_chembl_does_not_have_becomes_a_molecule(self):
+        molecule_dictionary = pl.DataFrame(
+            [(1, 'CHEMBL1', 'Otherol', 'Small molecule')], schema=tables()['molecule_dictionary'].schema, orient='row'
+        )
+        compound_structures = pl.DataFrame(
+            [(1, 'C', 'KEY-OTHER', None)], schema=tables()['compound_structures'].schema, orient='row'
+        )
+        molecule_hierarchy = pl.DataFrame([(1, 1)], schema=['molregno', 'parent_molregno'], orient='row')
+        molecule_synonyms = pl.DataFrame(
+            schema={'molsyn_id': pl.Int64, 'molregno': pl.Int64, 'synonyms': pl.String, 'syn_type': pl.String}
+        )
+        records = pl.DataFrame(
+            [('FN3VWV28BC', 'C184', '1', None, None, 'protein')],
+            schema=dict.fromkeys(['UNII', 'NCIT', 'INN_ID', 'INCHIKEY', 'SMILES', 'SUBSTANCE_TYPE'], pl.String),
+            orient='row',
+        )
+        names = pl.DataFrame([('iparomlimab [INN]', 'cn', 'FN3VWV28BC')], schema=['NAME', 'TYPE', 'UNII'], orient='row')
+        trial = {'links': [v2_link('iparomlimab', 'nsclc', synonyms=['ql1604x'])]}
+        batch = v2_frame({'NCT1': trial, 'NCT2': trial})
+
+        result = process_molecules(
+            molecule_dictionary,
+            compound_structures,
+            molecule_hierarchy,
+            molecule_synonyms,
+            tables()['drugbank_lookup'],
+            NO_ALERTS,
+            batch,
+            (records, names),
+        )
+        assert dict(result.schema) == dict(chembl_molecule_schema)
+        row = rows_by_id(result)['FN3VWV28BC']
+        assert (row['name'], row['drugType'], row['parentId'], row['obsoleteIds']) == (
+            'IPAROMLIMAB',
+            'Antibody',
+            None,
+            [],
+        )
+        # trial names anchor on the new molecule like on any other
+        assert {'label': 'ql1604x', 'source': 'AACT'} in row['synonyms']
+        assert row['crossReferences'] == [
+            {'source': 'UNII', 'ids': ['FN3VWV28BC']},
+            {'source': 'NCIt', 'ids': ['C184']},
+        ]
 
     def test_process_molecules_without_aact_batch_still_works(self):
         """process_molecules without a batch arg behaves as before (no AACT)."""

@@ -9,7 +9,7 @@ import polars as pl
 from pydantic import Field
 
 from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, Reference, StructModel
-from ot_datamodels.outputs.patterns import CHEMBL_ID
+from ot_datamodels.outputs.patterns import DRUG_ID
 from ot_datamodels.vocabularies import ChemblWarningType
 
 
@@ -56,7 +56,7 @@ class DrugWarning(DatasetModel):
         'efoIdForWarningClass': 'EFO:0011052',
     }
 
-    chemblIds: list[Annotated[Annotated[str, Reference('drug_molecule', 'id')], Field(pattern=CHEMBL_ID)]] = Field(
+    chemblIds: list[Annotated[Annotated[str, Reference('drug_molecule', 'id')], Field(pattern=DRUG_ID)]] = Field(
         description='List of Open Targets molecule identifiers'
     )
     toxicityClass: str | None = Field(

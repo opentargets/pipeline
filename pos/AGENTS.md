@@ -32,22 +32,25 @@ datasets) from it. A task with `products: [...]` runs only for those products.
 | --- | --- | --- |
 | `backend_clickhouse` | syncs `view/` to the work dir, creates and loads the ClickHouse database | ClickHouse `:8123` on an empty disk: it fails if the database has tables |
 | `backend_opensearch` | syncs `output/` and `search/` to the work dir, writes `croissant.json` to `release_uri`, creates and loads the OpenSearch indices | OpenSearch `:9200` on an empty disk: it fails if an index exists; a complete `output/` (every dataset another dataset references must be present, or croissant generation fails) |
-| `tarballs` | streams `/mnt/clickhouse` and `/mnt/opensearch` through tar, pigz and `rclone rcat` to `<release_uri>/disk_images/` | the two disks, restored from snapshots |
+| `tarballs` | streams `/mnt/clickhouse` and `/mnt/opensearch` through tar, pigz and `rclone rcat` to `<release_uri>/disk_images/<x>.tgz.partial`, moved to `<x>.tgz` once every stage exited 0; on a failure it deletes the `.partial` and leaves an earlier `<x>.tgz` as it was (`rcat` commits whatever it got at EOF) | the two disks, restored from snapshots |
 | `bigquery` | loads every modelled output into `platform_staging`, then swaps each table into `platform` (Platform only) | BigQuery access |
-| `gcs_sync` | `<release_uri>` to the public release bucket, except `view/` | |
+| `gcs_sync` | `rclone sync` of `<release_uri>` to `<release_gcs_bucket>/<release>/`, except `view/` and `*.partial`: the release folder ends up holding the run, so the files an earlier publish of the release left that the run lacks are deleted (`max_delete` 5000, then it fails). Nothing else writes there but `publish_manifest`'s `manifest.json`, which every run also holds | |
 | `aws_sync` | `rclone sync` to S3 of only what `config/aws_sync.txt` lists: `croissant.json`, `output/`, `manifest.json` and `release_data_integrity*`; no `view/`, `search/`, `disk_images/` or anything else (Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `ftp_sync` | manual, from a workstation: `uv run pos -s ftp_sync -r <release_uri>`; over SSH to the EBI cluster, where `gcloud` runs; leaves out `view/` and `excluded/` (Platform only) | SSH key for `$USER` (unset in a container, so paramiko would log in as root) |
 | `publish_manifest` | last, after every other step: copies `<release_uri>/manifest.json` to the release bucket and S3 (S3 Platform only) | `AWS_SHARED_CREDENTIALS_FILE` |
 | `scratch_cleanup` | scratch mode only: drops the scratch BigQuery datasets (Platform only; for PPP it does nothing and exits 0) | BigQuery access |
 
 - `backend_opensearch` writes nothing to the release buckets besides `croissant.json`.
-- Every rclone call goes through `pos.rclone` (`copy`, `sync`, `copyto`, `rcat_command`), the only place that
+- Every rclone call goes through `pos.rclone` (`copy`, `sync`, `copyto`, `moveto`, `deletefile`, `rcat_command`), the only place that
   knows rclone's flags, `config/rclone.conf` and its remote syntax. Tasks and `config.yaml` pass plain `gs://`
   or `s3://` URIs, or local paths; `tests/test_rclone.py` pins the command lines.
 - The two backend steps are independent, each needs only its own server: run them on separate VMs or one after the other on one.
-- `bigquery` tables are `ot_datamodels` datasets present under `<release_uri>/output/`;
-  `ot_release` is kept. It leaves prod untouched if any staging load fails or is empty.
-  Rerun it after a failed swap: staging stays complete.
+- `bigquery` tables are the `ot_datamodels` datasets whose model lists the run's product (`products`); each must
+  have a `*.parquet` directly under `<release_uri>/output/<name>/`, and an output of a dataset the product does not
+  publish fails the step too, both before anything is loaded. A folder with no model is left out with a WARNING.
+  It leaves prod untouched if any staging load fails or is empty. The swap copies `ot_release` only after every
+  data table's copy succeeded, then drops prod tables it did not publish (retired datasets). Rerun it after a
+  failed swap: staging stays complete, and prod `ot_release` still names the previous release.
 - The ClickHouse tables are declared on the served view models (ClickHouse landing tables, below), and the
   OpenSearch indices on the search models (OpenSearch indices, below).
   `config/clickhouse/` holds the server config (`config.d/`, `users.d/`) and nothing else;
@@ -64,9 +67,12 @@ Croissant's metadata is pos's own: one document with `_id` `croissant` in the `d
 `pos.opensearch_load.load_index(client, index, prefix, files)` is the whole load, from one read of the mappings file:
 it creates the index with `refresh_interval` -1 (failing if it exists), bulk-loads the files, puts the file's own
 `refresh_interval` back (none: the server default) and refreshes; the task only finds the files and connects.
-The first bulk request (`CHUNK_SIZE`, 2000 documents) with a document the server rejects stops the load: its first
-`LOGGED_FAILURES` (10) failures are logged with the server's reason, `OpenSearchLoadError` gives the request's failure
-count, the index and the first reason, and the index keeps refresh off. A failed bulk request raises `OpenSearchLoadError` naming the index.
+`THREAD_COUNT` (4) threads each take the next `CHUNK_SIZE` (2000) documents and send them as one bulk request. The
+first failed request stops the load: no thread takes another chunk, so at most the `THREAD_COUNT - 1` chunks other
+threads had already taken are sent after it. A request with a document the server rejects logs its first
+`LOGGED_FAILURES` (10) failures with the server's reason, and `OpenSearchLoadError` gives that request's failure
+count, the index and the first reason. A request that fails as a whole raises `OpenSearchLoadError` naming the
+index. Either way the index keeps refresh off.
 
 ## ClickHouse landing tables
 
@@ -97,7 +103,10 @@ builds a union, and the API chooses tables from the datasource ids.
 A load drops and creates the landing table, inserts the parquet files (on an error it truncates and inserts
 them all once more), checks a RocksDB key is unique in the landing table, builds the table (`allow_nullable_key`
 when an `order_by` column is nullable, `OPTIMIZE FINAL` on a MergeTree) and its dictionaries, then drops the
-landing table. A view with no parquet fails its load. `load_view` raises `ClickhouseLoadError` naming the view, the
+landing table. A view with no parquet fails its load, and so does a parquet without one of the view's columns
+(`INSERT_SETTINGS` sets `input_format_parquet_allow_missing_columns` to 0; ClickHouse's default 1 would load it as
+the type's default). pts writes every column: each `view/` writer validates against its model (`@writes`, or
+`copy_view`'s `validate`), and no view model has an optional column. `load_view` raises `ClickhouseLoadError` naming the view, the
 file and the generated landing table when the retry fails too.
 
 **Load order** (`config/config.yaml`): `clickhouse_load_views load served views` appends one `clickhouse_load
@@ -117,10 +126,16 @@ cd pos && uv run pos-ddl evidence_eva_view
 cd pos && uv run pos-ddl --all --product ppp
 ```
 
+The API's contract tests (`api/AGENTS.md`) load a product's test bed from the same code:
+`pos-ddl --create --product P --rows N` prints the SQL that creates every served view and its
+dictionaries through `load_sql`, with N generated rows each (`fixture_sql`: a RocksDB key takes
+`id-0`, `id-1`, ...; every other `id` or `<x>Id` string cycles through `id-0` to `id-2`), and
+`pos-ddl --indices --product P` prints the product's OpenSearch indices as `{name: mappings}`.
+
 ## Scratch mode
 
-`POS_SCRATCH=1` (unset otherwise; any other value fails) runs a step against scratch
-destinations, for test runs that must not touch the public release:
+`POS_SCRATCH=1` runs a step against scratch destinations (unset or empty is normal mode;
+any other value fails), for test runs that must not touch the public release:
 
 - The run location moves from `release_uri` to
   `gs://open-targets-pos-scratch/runs/<prefix>-<run>`, so the manifest and every
@@ -135,7 +150,7 @@ destinations, for test runs that must not touch the public release:
 - `scratch_cleanup` (`scratch: only`) drops the scratch datasets; it refuses any
   project but `open-targets-eu-dev` and any dataset not ending in `_scratch` or
   `_scratch_staging`.
-- The log opens with a `SCRATCH MODE` line listing the swapped values.
+- A `SCRATCH MODE` warning, after otter's start-up lines, lists the swapped values.
 - A task gated with `scratch: skip|only` runs only outside or only in scratch mode.
 - An image without scratch mode ignores the variable: orchestration refuses scratch on
   older images.
@@ -153,7 +168,9 @@ destinations, for test runs that must not touch the public release:
     snapshots.
 - **ClickHouse config:** the image ships `config.d/` and `users.d/` at
   `/app/config/clickhouse/`. Extract them and write them to the ClickHouse data disk
-  root before starting ClickHouse, so `tarballs` contains them.
+  root before starting ClickHouse, so `tarballs` contains them. pos loads as `default`; the `readonly` user
+  has the `readonly` profile (`readonly` 2: no writes or DDL, per-query settings allowed, as the API's client
+  sends them; `tests/test_clickhouse_users.py`). The Platform deployment mounts its own `users.xml`.
 - **Secrets:** `AWS_SHARED_CREDENTIALS_FILE` for `aws_sync` and `publish_manifest`, as a
   file mount from Secret Manager; the service account reads the secret for the mount.
 - **Exit code:** non-zero on failure.
@@ -234,7 +251,8 @@ Enum parquet (top level, list, struct) into generated `Enum8` landing tables.
 server it skips), under a prefix unique to the test, deleted afterwards: each search model's `example` under five
 ids, and croissant's descriptor built over every output dataset. It checks the mapping (against an empty index made
 from the same file), the count, the restored `refresh_interval` and that each document is found, and that a document
-the mapping rejects fails the load with `OpenSearchLoadError`, the other documents loaded. Locally: `docker run -d --rm --name pos-test-opensearch
+the mapping rejects fails the load with `OpenSearchLoadError`, the other documents loaded, and that at most
+`THREAD_COUNT` one-document requests (one of slack) start after the rejected one returns. Locally: `docker run -d --rm --name pos-test-opensearch
 -p 9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true opensearchproject/opensearch:3.5.0`.
 
 The live tests run on the servers the release deploys: `tests/test_server_images.py` fails unless every OpenSearch and

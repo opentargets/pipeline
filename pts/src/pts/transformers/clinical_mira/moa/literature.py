@@ -10,10 +10,11 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
+import polars_hash as plh
 from loguru import logger
 from otter.storage.synchronous.handle import StorageHandle
 
-from pts.transformers.clinical_mira import CATEGORY_RANKS_STR, ClinicalStageCategory
+from pts.transformers.clinical_mira import STAGE_ORDER, ClinicalStageCategory, clinical_stage
 
 PER_DRUG = 25
 PER_FILE_CAP = 300
@@ -30,6 +31,11 @@ CD_COLUMNS = ['parent', 'mappedId', 'pub', 'pmid', 'pmcid', 'section', 'year', '
 HASH_SEED = 7
 
 
+def _sentence_hash(column: str) -> pl.Expr:
+    """xxhash64 of `column`, a null as the empty string: stable across polars versions, unlike `Expr.hash`."""
+    return plh.NonCryptographicHashingNameSpace(pl.col(column).fill_null('')).xxhash64(seed=HASH_SEED)
+
+
 def clinical_parents(drug_molecule: pl.DataFrame) -> pl.DataFrame:
     """Map molecule ids to their parent, keeping the parents that reached the clinic.
 
@@ -43,16 +49,14 @@ def clinical_parents(drug_molecule: pl.DataFrame) -> pl.DataFrame:
         Frame with ``id`` and ``parent``, one row per molecule (parents map to themselves) whose
         parent qualifies.
     """
-    newest = CATEGORY_RANKS_STR[ClinicalStageCategory.APPROVAL.value]
-    oldest = CATEGORY_RANKS_STR[ClinicalStageCategory.EARLY_PHASE_1.value]
     qualifying = (
         drug_molecule
         .filter(pl.col('parentId').is_null())
         .filter(
-            pl
-            .col('maximumClinicalStage')
-            .replace_strict(CATEGORY_RANKS_STR, default=None, return_dtype=pl.Int64)
-            .is_between(newest, oldest)
+            clinical_stage(pl.col('maximumClinicalStage')).is_between(
+                pl.lit(ClinicalStageCategory.EARLY_PHASE_1.value, STAGE_ORDER),
+                pl.lit(ClinicalStageCategory.APPROVAL.value, STAGE_ORDER),
+            )
         )
         .select(parent='id')
     )
@@ -78,7 +82,7 @@ def pass_file(match: pl.DataFrame, parents: pl.DataFrame) -> tuple[pl.DataFrame,
         ``CD_COLUMNS`` columns. ``gp`` holds the distinct ``pub``, ``h``, ``gene`` of valid gene mentions.
     """
     t = match.filter(pl.col('isValid') & pl.col('type').is_in(['CD', 'GP'])).with_columns(
-        pub=pl.coalesce('pmid', 'pmcid'), h=pl.col('text').hash(seed=HASH_SEED)
+        pub=pl.coalesce('pmid', 'pmcid'), h=_sentence_hash('text')
     )
     gp = t.filter(pl.col('type') == 'GP').select('pub', 'h', gene='mappedId').unique()
     cd = (

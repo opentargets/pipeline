@@ -1,6 +1,6 @@
 # GWAS Catalog data source
 
-This document was updated on 2026-11-11.
+This document was updated on 2026-12-16.
 
 Data stored under 4 buckets:
 
@@ -430,3 +430,7 @@ To adjust the parameters for google batch infrastructure refer to the `google_ba
 ### 2026-11-11
 
 - [chore: 2026/11 GWAS Catalog harmonisation](https://github.com/opentargets/issues/issues/4677): 4,907 of the 4,908 new summary statistics harmonised into `gs://gwas_catalog_inputs/harmonised_summary_statistics/`; GCST90473587 (12 GB unzipped) runs out of disk in the batch task and is not harmonised. The harmonisation batch tasks run with an external IP address, as gentropy 3.4.0-rc.3 fetches the gcs connector jar from github.com.
+
+### 2026-12-16
+
+- [Pan-UKBB + FinnGen R12 LD index](https://github.com/opentargets/issues/issues/4693): top hits run `gs://gwas_catalog_top_hits/prod/20261215T154922/` and summary statistics PICS run `gs://gwas_catalog_sumstats_pics/prod/20261214T144141/`, on gentropy `v4.1.0-dev.1` with the LD index `gs://linkage_disequilibrium/ld_index/20261126/` in place of the gnomAD v2.1.1 one. Both runs were submitted by hand rather than from Airflow; see the run docs.

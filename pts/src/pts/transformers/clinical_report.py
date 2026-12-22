@@ -37,6 +37,7 @@ from pts.transformers.clinical_mira.staged_outputs import DISEASE_ENTITIES, DRUG
 from pts.transformers.clinical_mira.trial_links import report_entities_frame
 from pts.transformers.clinical_mira.ttd_curation import apply_ttd_curation, known_disease_ids, read_ttd_curation
 from pts.transformers.ontoma_lut.build import DISEASE_COLUMNS, DRUG_COLUMNS
+from pts.transformers.utils import OBSOLETE_ID_COLUMNS, obsolete_id_map, resolve_obsolete_ids
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 from pts.transformers.utils.quality_flags import flag_rows
 
@@ -177,6 +178,7 @@ def clinical_report(
     aact_lead_sponsors = aact_tables['sponsors'].filter(pl.col('lead_or_collaborator') == 'lead')
 
     molecule_index = scan_dataset(source['chembl_molecule']).select(DRUG_COLUMNS).collect()
+    obsolete = obsolete_id_map(scan_dataset(source['chembl_molecule']).select(OBSOLETE_ID_COLUMNS))
     disease_index = scan_dataset(source['disease']).select(DISEASE_COLUMNS).collect()
 
     logger.info('extract clinical report')
@@ -249,10 +251,11 @@ def clinical_report(
     output = (
         map_report_entities(reports=reports, **mapping)
         .pipe(map_broader_diseases, trial_broader_terms(trial_entities), **mapping)
+        .pipe(resolve_report_drugs, obsolete)
         .pipe(
             apply_ttd_curation,
             ttd_downgrades,
-            ttd_corrections,
+            resolve_obsolete_ids(ttd_corrections, ['drugId'], obsolete),
             drug_ids=molecule_index['id'],
             disease_ids=known_disease_ids(disease_index),
         )
@@ -278,6 +281,46 @@ def clinical_report(
 
     logger.info(f'destination paths: {destination}')
     write_dataset(conform(order_output_columns(output.df), ClinicalReportOutput), destination['output'])
+
+
+def resolve_report_drugs(reports: ClinicalReport, obsolete: pl.DataFrame) -> ClinicalReport:
+    """The reports with each retired drug id replaced by the id it was merged into.
+
+    Args:
+        reports: the reports with mapped drugs.
+        obsolete: retired molecule ids and the ids they were merged into, from
+            :func:`pts.transformers.utils.obsolete_id_map`.
+
+    Returns:
+        ClinicalReport with the drug ids resolved, see :func:`resolve_drug_ids`.
+    """
+    return reports if obsolete.is_empty() else ClinicalReport(df=resolve_drug_ids(reports.df, obsolete))
+
+
+def resolve_drug_ids(reports: pl.DataFrame, obsolete: pl.DataFrame) -> pl.DataFrame:
+    """`reports` with the retired `drugId`s in `drugs` resolved.
+
+    A drug that becomes another of the report's drugs is kept once.
+
+    Args:
+        reports: reports with a `drugs` list of `{drugFromSource, drugId}`.
+        obsolete: retired molecule ids and the ids they were merged into.
+
+    Returns:
+        `reports` with `drugs` resolved.
+    """
+    old, new = obsolete['obsoleteId'], obsolete['id']
+    return reports.with_columns(
+        pl
+        .col('drugs')
+        .list.eval(
+            pl.struct(
+                pl.element().struct.field('drugFromSource'),
+                pl.element().struct.field('drugId').replace(old, new),
+            )
+        )
+        .list.unique(maintain_order=True)
+    )
 
 
 def staged_mining_reports(source: dict[str, str], staged: pl.DataFrame) -> dict[str, ClinicalReport]:

@@ -539,5 +539,5 @@ MOA_LITERATURE = MoaOutput(
         'addendum_sha256': hashlib.sha256(schemas.load_literature_addendum().encode('utf-8')).hexdigest(),
         'schema_sha256': schema_digest(schemas.MoaExtraction),
     },
-    logic_version=1,
+    logic_version=2,
 )
