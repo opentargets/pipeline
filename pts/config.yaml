@@ -2349,8 +2349,10 @@ steps:
         output_partitions: 200
         fit_partitions: 10000
       properties:
-        # one Stan fit per task; pairs are small, so many tasks per executor
-        spark.executor.cores: '4'
+        # one Stan fit per task, one task per core. Dataproc sizes executor memory for two
+        # executors per worker, so the cores of an executor must be half the worker's vCPUs
+        # (8 on the pts_vidra n2d-highmem-16 workers); 4 left half of every worker idle.
+        spark.executor.cores: '8'
         spark.task.cpus: '1'
   ##################################################################################################
 
