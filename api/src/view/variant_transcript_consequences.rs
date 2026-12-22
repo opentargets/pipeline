@@ -100,7 +100,7 @@ columns!(VariantTranscriptConsequenceCol {
     VariantId                => "variantId"                : Str,
     TargetApprovedSymbol     => "targetApprovedSymbol"     : Str,
     // Labels are stored as e.g. `intron_variant`; search them as shown, `intron variant`.
-    VariantConsequenceLabels => "arrayMap(l -> replaceAll(l, '_', ' '), variantFunctionalConsequenceLabels)" : StrArray,
+    VariantConsequenceLabels => "arrayMap(l -> replaceAll(ifNull(l, ''), '_', ' '), variantFunctionalConsequenceLabels)" : StrArray,
     Impact                   => "impact"                   : Str,
     DistanceFromFootprint    => "distanceFromFootprint"    : I64,
     DistanceFromTss          => "distanceFromTss"          : I64,
