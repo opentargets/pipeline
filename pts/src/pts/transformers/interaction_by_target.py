@@ -1,7 +1,7 @@
-"""Interaction view dataset generation.
+"""Interactions by target: the served `interaction_by_target_view`.
 
-One row per `targetA` in the served `interaction_view` shape: its interactions in `interaction` order,
-each with its evidence in `interaction_evidence` order.
+One row per interaction, numbered from 1 within its `targetA` in `interaction` order, each with its evidence in
+`interaction_evidence` order.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from typing import Any
 
 import polars as pl
 from loguru import logger
-from ot_datamodels.views.interaction_view import InteractionView, InteractionViewEvidence, InteractionViewRow
+from ot_datamodels.views.interaction_by_target_view import InteractionByTargetEvidence, InteractionByTargetView
 from otter.config.model import Config
 
 from pts.schemas.dataset.conform import conform, without_enums
@@ -27,7 +27,7 @@ def _evidences(evidence: pl.LazyFrame) -> pl.LazyFrame:
     """`interactionId` and its served `evidences`, in evidence order."""
     fields = [
         _unsigned(pl.col(name)) if name == 'hostOrganismTaxId' else pl.col(name)
-        for name in InteractionViewEvidence.model_fields
+        for name in InteractionByTargetEvidence.model_fields
     ]
     return (
         evidence
@@ -37,8 +37,8 @@ def _evidences(evidence: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
-def interaction_view_frame(interaction: pl.LazyFrame, evidence: pl.LazyFrame) -> pl.DataFrame:
-    """Every `targetA` of `interaction` in `InteractionView` columns, before `conform`.
+def interaction_by_target_frame(interaction: pl.LazyFrame, evidence: pl.LazyFrame) -> pl.DataFrame:
+    """Every interaction in `InteractionByTargetView` columns, before `conform`.
 
     Evidence naming no interaction is dropped, as the served LEFT JOIN from interactions did.
 
@@ -54,37 +54,33 @@ def interaction_view_frame(interaction: pl.LazyFrame, evidence: pl.LazyFrame) ->
     if missing:
         raise ValueError(f'interactions with no evidence: {missing}')
     species_b = pl.col('speciesB')
-    row = [
-        species_b.struct.with_fields(_unsigned(species_b.struct.field('taxonId')))
+    columns = [
+        pl.int_range(1, pl.len() + 1, dtype=pl.UInt32).over('targetA').alias('idx')
+        if name == 'idx'
+        else species_b.struct.with_fields(_unsigned(species_b.struct.field('taxonId')))
         if name == 'speciesB'
         else pl.col(name)
-        for name in InteractionViewRow.model_fields
+        for name in InteractionByTargetView.model_fields
     ]
-    return (
-        joined
-        .rechunk()
-        .select('targetA', interaction=pl.struct(row))
-        .group_by('targetA', maintain_order=True)
-        .agg(interactions=pl.col('interaction'))
-    )
+    return joined.select(columns)
 
 
-@writes(view=InteractionView)
-def interaction_view(
+@writes(view=InteractionByTargetView)
+def interaction_by_target(
     source: dict[str, str],
     destination: dict[str, str],
     settings: dict[str, Any] | None,
     config: Config | None,
 ) -> None:
-    """Build the interaction view and write it.
+    """Build the interactions by target and write them.
 
     Args:
         source: `interaction` and `evidence` locations.
-        destination: `view`, the interaction view directory.
+        destination: `view`, the view directory.
         settings: unused.
         config: unused.
     """
-    logger.info('build interaction view')
-    result = interaction_view_frame(scan_dataset(source['interaction']), scan_dataset(source['evidence']))
-    logger.info(f'{result.height} targets in the interaction view')
-    write_dataset(conform(result, InteractionView), str(destination['view']))
+    logger.info('build interactions by target')
+    result = interaction_by_target_frame(scan_dataset(source['interaction']), scan_dataset(source['evidence']))
+    logger.info(f"{result.height} interactions of {result['targetA'].n_unique()} targets")
+    write_dataset(conform(result, InteractionByTargetView), str(destination['view']))

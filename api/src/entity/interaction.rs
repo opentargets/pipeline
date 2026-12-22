@@ -131,8 +131,6 @@ pub struct ParticipantDetectionMethod {
 /// other molecules. This dataset contains pair-wise interactions deposited in several databases
 /// capturing: physical interactions (e.g. IntAct), directional interactions (e.g. Signor), pathway
 /// relationships (e.g. Reactome) or functional interactions (e.g. STRINGdb).
-// Rows are decoded by position, so field order must match the column order of
-// `src/sql/interactions.sql`. Update both together.
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
@@ -141,7 +139,7 @@ pub struct Interaction {
     /// [bioregistry:ensembl]. Resolved by the `targetA` field.
     #[graphql(skip)]
     target_a: String,
-    #[allow(dead_code, reason = "read only to keep the column order")]
+    #[allow(dead_code, reason = "read only as the tie breaker")]
     #[graphql(skip)]
     idx: u32,
     /// Identifier for target A in source.
@@ -157,6 +155,7 @@ pub struct Interaction {
     /// Biological role of target B in the interaction.
     int_b_biological_role: String,
     /// Scoring or confidence value assigned to the interaction.
+    #[serde(rename = "scoring")]
     score: Option<f64>,
     /// Number of interaction occurrences reported in the source databases.
     count: u8,
@@ -172,17 +171,18 @@ pub struct Interaction {
 
 impl Table for Interaction {
     type Col = InteractionCol;
-    const NAME: &'static str = include_str!("../sql/interactions.sql");
+    const NAME: &'static str = "interaction_by_target_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
     // Unique within one target, which every query filters on.
     const TIE_BREAKER: &'static str = "idx";
 }
 
 columns!(InteractionCol {
     TargetA        => "targetA"                : Str,
-    Score          => "score"                  : F64,
+    Score          => "scoring"                : F64,
     // Scores are in [0, 1] and only Reactome/Signor have none. Treating a missing score as 1
     // those interactions passing every threshold, as before.
-    ScoreOrMax     => "ifNull(score, 1)"       : F64,
+    ScoreOrMax     => "ifNull(scoring, 1)"     : F64,
     // Enum8 in ClickHouse, filtered on its number.
     SourceDatabase => "toInt8(sourceDatabase)" : I64,
 });
@@ -219,7 +219,7 @@ impl QueryParams {
 
     fn to_spec(&self) -> Result<PageSpec<Interaction>> {
         use InteractionCol as C;
-        // The key of the EmbeddedRocksDB `interaction_view` table.
+        // The leading column of the table's sort key.
         let mut filters = vec![
             Filter::new(C::TargetA, Op::Eq, Value::Str(self.target_id.clone()))
                 .map_err(Error::new)?,

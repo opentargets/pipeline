@@ -2212,15 +2212,15 @@ steps:
         - transform interaction
   ##################################################################################################
 
-  #: INTERACTION_VIEW STEP :#######################################################################
-  interaction_view:
-    - name: transform interaction_view
-      transformer: interaction_view
+  #: INTERACTION_BY_TARGET STEP :###################################################################
+  interaction_by_target:
+    - name: transform interaction_by_target
+      transformer: interaction_by_target
       source:
         interaction: output/interaction
         evidence: output/interaction_evidence
       destination:
-        view: view/interaction_view
+        view: view/interaction_by_target_view
   ##################################################################################################
 
   #: SERVED VIEW STEPS :############################################################################

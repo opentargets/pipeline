@@ -1,4 +1,4 @@
-"""Tests for the interaction view transformer.
+"""Tests for the interactions by target transformer.
 
 Each case carries over a semantic of the `interaction.sql` serving script it replaces.
 """
@@ -10,18 +10,19 @@ import pytest
 from ot_datamodels.outputs.interaction import Interaction
 from ot_datamodels.outputs.interaction_evidence import InteractionEvidence
 from ot_datamodels.polars import to_polars_schema
-from ot_datamodels.views.interaction_view import InteractionView
+from ot_datamodels.views.interaction_by_target_view import InteractionByTargetView
 
 from pts.schemas.dataset.conform import conform
 from pts.schemas.dataset.validate import validate_dataset
 from pts.task_outputs import OutputValidation
-from pts.transformers import interaction_view as module
-from pts.transformers.interaction_view import interaction_view, interaction_view_frame
+from pts.transformers import interaction_by_target as module
+from pts.transformers.interaction_by_target import interaction_by_target, interaction_by_target_frame
 
 INTERACTION = to_polars_schema(Interaction)
 EVIDENCE = to_polars_schema(InteractionEvidence)
-ROW = [
+COLUMNS = [
     'targetA',
+    'idx',
     'intA',
     'targetB',
     'intB',
@@ -45,14 +46,18 @@ def _evidence(*rows: dict) -> pl.DataFrame:
 
 
 def _view(interactions: pl.DataFrame, evidence: pl.DataFrame) -> pl.DataFrame:
-    return interaction_view_frame(interactions.lazy(), evidence.lazy())
+    return interaction_by_target_frame(interactions.lazy(), evidence.lazy())
 
 
 def _by_target(view: pl.DataFrame) -> dict[str, list[dict]]:
-    return dict(zip(view['targetA'], view['interactions'].to_list(), strict=True))
+    """The rows of each target, in view order."""
+    targets: dict[str, list[dict]] = {}
+    for row in view.iter_rows(named=True):
+        targets.setdefault(row['targetA'], []).append(row)
+    return targets
 
 
-def test_interactions_of_a_target_nest_in_output_order():
+def test_interactions_of_a_target_are_numbered_in_output_order():
     interactions = _interactions(
         {'targetA': 'T1', 'targetB': 'B2', 'interactionId': 2},
         {'targetA': 'T2', 'targetB': 'B9', 'interactionId': 9},
@@ -62,9 +67,11 @@ def test_interactions_of_a_target_nest_in_output_order():
 
     view = _view(interactions, evidence)
 
-    assert view.columns == ['targetA', 'interactions']
-    assert [[i['targetB'] for i in v] for v in _by_target(view).values()] == [['B2', 'B1'], ['B9']]
-    assert list(_by_target(view)['T1'][0]) == ROW
+    assert view.columns == COLUMNS
+    assert [[(i['idx'], i['targetB']) for i in v] for v in _by_target(view).values()] == [
+        [(1, 'B2'), (2, 'B1')],
+        [(1, 'B9')],
+    ]
 
 
 def test_evidences_keep_output_order_and_the_served_fields():
@@ -78,13 +85,13 @@ def test_evidences_keep_output_order_and_the_served_fields():
     (interactions_of,) = _by_target(_view(interactions, evidence)).values()
 
     assert [[e['pubmedId'] for e in i['evidences']] for i in interactions_of] == [['p3', 'p2'], ['p1']]
-    assert list(interactions_of[0]['evidences'][0]) == list(InteractionView.example['interactions'][0]['evidences'][0])
+    assert list(interactions_of[0]['evidences'][0]) == list(InteractionByTargetView.example['evidences'][0])
 
 
 def test_enums_the_api_reads_as_strings_are_strings():
-    view = conform(_view(_interactions({'interactionId': 1}), _evidence({'interactionId': 1})), InteractionView)
+    view = conform(_view(_interactions({'interactionId': 1}), _evidence({'interactionId': 1})), InteractionByTargetView)
 
-    rows = view.select('interactions').explode('interactions').unnest('interactions')
+    rows = view
     evidences = rows.explode('evidences').unnest('evidences')
     assert rows.schema['sourceDatabase'] == pl.Enum(['intact', 'reactome', 'signor', 'string'])
     assert rows.schema['speciesA'] == pl.Struct({
@@ -165,11 +172,9 @@ def test_many_parts_build():
 
     view = _view(interactions, evidence)
 
-    assert view.height == len({i // 7 for i in range(n)})
-    assert view['interactions'].list.len().sum() == n
-    assert view['interactions'].list.eval(pl.element().struct.field('evidences').list.len()).explode().sum() == len(
-        evidence
-    )
+    assert view.height == n
+    assert view['targetA'].n_unique() == len({i // 7 for i in range(n)})
+    assert view['evidences'].list.len().sum() == len(evidence)
 
 
 def test_writes_its_model(tmp_path: Path):
@@ -183,10 +188,10 @@ def test_writes_its_model(tmp_path: Path):
         source[name] = str(tmp_path / name)
     destination = {'view': str(tmp_path / 'view')}
 
-    interaction_view(source, destination, {}, None)
+    interaction_by_target(source, destination, {}, None)
 
-    assert OutputValidation.of(interaction_view, module).outputs == {'view': InteractionView}
-    validate_dataset(InteractionView, destination['view'])
+    assert OutputValidation.of(interaction_by_target, module).outputs == {'view': InteractionByTargetView}
+    validate_dataset(InteractionByTargetView, destination['view'])
     written = pl.read_parquet(destination['view'])
-    assert written.schema == to_polars_schema(InteractionView)
+    assert written.schema == to_polars_schema(InteractionByTargetView)
     assert written.height == 2

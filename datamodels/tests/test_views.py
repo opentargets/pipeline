@@ -56,7 +56,7 @@ from ot_datamodels.views.drug_mechanism_of_action_by_drug_view import MECHANISM_
 from ot_datamodels.views.drug_view import DrugView
 from ot_datamodels.views.drug_warning_by_drug_view import DrugWarningByDrugView
 from ot_datamodels.views.evidence_views import EVIDENCE_VIEWS
-from ot_datamodels.views.interaction_view import InteractionView
+from ot_datamodels.views.interaction_by_target_view import InteractionByTargetView
 from ot_datamodels.views.l2g_prediction_by_credible_set_view import L2gPredictionByCredibleSetView
 from ot_datamodels.views.mouse_phenotype_by_target_view import MousePhenotypeByTargetView
 from ot_datamodels.views.pharmacovigilance_by_drug_view import PharmacovigilanceByDrugView
@@ -85,7 +85,7 @@ VIEWS: dict[str, type[DatasetModel]] = {
     'drug_mechanism_of_action_by_drug_view': DrugMechanismOfActionByDrugView,
     'drug_view': DrugView,
     'drug_warning_by_drug_view': DrugWarningByDrugView,
-    'interaction_view': InteractionView,
+    'interaction_by_target_view': InteractionByTargetView,
     'l2g_prediction_by_credible_set_view': L2gPredictionByCredibleSetView,
     'mouse_phenotype_by_target_view': MousePhenotypeByTargetView,
     'pharmacovigilance_by_drug_view': PharmacovigilanceByDrugView,
@@ -144,7 +144,7 @@ PRIMARY_KEYS = {
     'drug_mechanism_of_action_by_drug_view': ('chemblId',),
     'drug_view': ('id',),
     'drug_warning_by_drug_view': ('chemblId',),
-    'interaction_view': ('targetA',),
+    'interaction_by_target_view': ('targetA', 'idx'),
     'l2g_prediction_by_credible_set_view': ('credibleSetId',),
     'mouse_phenotype_by_target_view': ('targetFromSourceId',),
     'pharmacovigilance_by_drug_view': ('chembl_id',),
@@ -324,14 +324,14 @@ DERIVED: dict[tuple[str, str], tuple[type[DatasetModel], str, bool | None]] = {
     ('disease_view', 'indirectStudyIds[]'): (Study, 'studyId', None),
     **{('drug_view', f.name): (DrugMolecule, f.name, None) for f in dataset_spec(DrugMolecule).fields},
     ('drug_view', 'pharmacogenomicsIds[]'): (Pharmacogenomics, 'pharmacogenomicsId', None),
-    ('interaction_view', 'targetA'): (Interaction, 'targetA', None),
+    ('interaction_by_target_view', 'targetA'): (Interaction, 'targetA', None),
     **{
-        ('interaction_view', f'interactions[]/{c}'): (Interaction, c, None)
-        for c in ('targetA', 'intA', 'targetB', 'intB', 'scoring', 'count', 'sourceDatabase')
+        ('interaction_by_target_view', f'{c}'): (Interaction, c, None)
+        for c in ('intA', 'targetB', 'intB', 'scoring', 'count', 'sourceDatabase')
     },
-    ('interaction_view', 'interactions[]/speciesA/taxonId'): (Interaction, 'speciesA/taxonId', None),
+    ('interaction_by_target_view', 'speciesA/taxonId'): (Interaction, 'speciesA/taxonId', None),
     **{
-        ('interaction_view', f'interactions[]/evidences[]/{c}'): (InteractionEvidence, c, None)
+        ('interaction_by_target_view', f'evidences[]/{c}'): (InteractionEvidence, c, None)
         for c in (
             'evidenceScore',
             'expansionMethodMiIdentifier',
@@ -704,24 +704,23 @@ DECLARED: dict[str, set[str]] = {
         'adverse_events[]/name',
         'adverse_events[]/meddraCode',
     },
-    'interaction_view': {
-        'interactions',
-        'interactions[]',
-        'interactions[]/intABiologicalRole',
-        'interactions[]/intBBiologicalRole',
-        'interactions[]/speciesA',
-        'interactions[]/speciesA/mnemonic',
-        'interactions[]/speciesA/scientificName',
-        'interactions[]/speciesB',
-        'interactions[]/speciesB/mnemonic',
-        'interactions[]/speciesB/scientificName',
-        'interactions[]/speciesB/taxonId',
-        'interactions[]/evidences',
-        'interactions[]/evidences[]',
-        'interactions[]/evidences[]/hostOrganismTaxId',
-        'interactions[]/evidences[]/interactionResources',
-        'interactions[]/evidences[]/interactionResources/databaseVersion',
-        'interactions[]/evidences[]/interactionResources/sourceDatabase',
+    'interaction_by_target_view': {
+        'idx',
+        'intABiologicalRole',
+        'intBBiologicalRole',
+        'speciesA',
+        'speciesA/mnemonic',
+        'speciesA/scientificName',
+        'speciesB',
+        'speciesB/mnemonic',
+        'speciesB/scientificName',
+        'speciesB/taxonId',
+        'evidences',
+        'evidences[]',
+        'evidences[]/hostOrganismTaxId',
+        'evidences[]/interactionResources',
+        'evidences[]/interactionResources/databaseVersion',
+        'evidences[]/interactionResources/sourceDatabase',
     },
     'target_view': {
         'homologues',
@@ -874,6 +873,7 @@ def test_association_otf_views_types() -> None:
 
 INTERACTION_ROW = [
     'targetA',
+    'idx',
     'intA',
     'targetB',
     'intB',
@@ -904,36 +904,34 @@ INTERACTION_EVIDENCE = [
 ]
 
 
-def test_interaction_view_is_the_served_interaction_columns() -> None:
-    nodes = _nodes(InteractionView)
+def test_interaction_by_target_view_is_the_served_interaction_columns() -> None:
+    nodes = _nodes(InteractionByTargetView)
 
-    assert [f.name for f in dataset_spec(InteractionView).fields] == ['targetA', 'interactions']
-    assert [f.name for f in nodes['interactions[]'].fields] == INTERACTION_ROW
+    assert [f.name for f in dataset_spec(InteractionByTargetView).fields] == INTERACTION_ROW
     for species in ('speciesA', 'speciesB'):
-        assert [f.name for f in nodes[f'interactions[]/{species}'].fields] == ['mnemonic', 'scientificName', 'taxonId']
-    assert [f.name for f in nodes['interactions[]/evidences[]'].fields] == INTERACTION_EVIDENCE
-    resources = nodes['interactions[]/evidences[]/interactionResources']
+        assert [f.name for f in nodes[f'{species}'].fields] == ['mnemonic', 'scientificName', 'taxonId']
+    assert [f.name for f in nodes['evidences[]'].fields] == INTERACTION_EVIDENCE
+    resources = nodes['evidences[]/interactionResources']
     assert [f.name for f in resources.fields] == ['databaseVersion', 'sourceDatabase']
-    assert nodes['interactions'].constraints.min_length == 1
-    assert nodes['interactions[]/evidences'].constraints.min_length == 1
-    assert discover_models()['interaction_view'] is InteractionView
+    assert nodes['evidences'].constraints.min_length == 1
+    assert discover_models()['interaction_by_target_view'] is InteractionByTargetView
 
 
-#: the values interaction_view declares in a served type, by the output value each serves
+#: the values interaction_by_target_view declares in a served type, by the output value each serves
 INTERACTION_SERVED_AS: dict[str, tuple[type[DatasetModel], str]] = {
-    'interactions[]/intABiologicalRole': (Interaction, 'intABiologicalRole'),
-    'interactions[]/intBBiologicalRole': (Interaction, 'intBBiologicalRole'),
-    'interactions[]/speciesA/mnemonic': (Interaction, 'speciesA/mnemonic'),
-    'interactions[]/speciesA/scientificName': (Interaction, 'speciesA/scientificName'),
-    'interactions[]/speciesB/mnemonic': (Interaction, 'speciesB/mnemonic'),
-    'interactions[]/speciesB/scientificName': (Interaction, 'speciesB/scientificName'),
-    'interactions[]/speciesB/taxonId': (Interaction, 'speciesB/taxonId'),
-    'interactions[]/evidences[]/hostOrganismTaxId': (InteractionEvidence, 'hostOrganismTaxId'),
-    'interactions[]/evidences[]/interactionResources/databaseVersion': (
+    'intABiologicalRole': (Interaction, 'intABiologicalRole'),
+    'intBBiologicalRole': (Interaction, 'intBBiologicalRole'),
+    'speciesA/mnemonic': (Interaction, 'speciesA/mnemonic'),
+    'speciesA/scientificName': (Interaction, 'speciesA/scientificName'),
+    'speciesB/mnemonic': (Interaction, 'speciesB/mnemonic'),
+    'speciesB/scientificName': (Interaction, 'speciesB/scientificName'),
+    'speciesB/taxonId': (Interaction, 'speciesB/taxonId'),
+    'evidences[]/hostOrganismTaxId': (InteractionEvidence, 'hostOrganismTaxId'),
+    'evidences[]/interactionResources/databaseVersion': (
         InteractionEvidence,
         'interactionResources/databaseVersion',
     ),
-    'interactions[]/evidences[]/interactionResources/sourceDatabase': (
+    'evidences[]/interactionResources/sourceDatabase': (
         InteractionEvidence,
         'interactionResources/sourceDatabase',
     ),
@@ -941,7 +939,7 @@ INTERACTION_SERVED_AS: dict[str, tuple[type[DatasetModel], str]] = {
 
 
 @pytest.mark.parametrize('path', sorted(INTERACTION_SERVED_AS))
-def test_interaction_view_declared_values_are_their_output_s_as_served(path: str) -> None:
+def test_interaction_by_target_view_declared_values_are_their_output_s_as_served(path: str) -> None:
     """The output value without LowCardinality and Enum (a String keeping the allowed values); taxon ids Nullable
     and in UInt32's range, IntAct's negative pseudo-taxids wrapped (David, 2026-11-24)."""
     output, output_path = INTERACTION_SERVED_AS[path]
@@ -952,14 +950,14 @@ def test_interaction_view_declared_values_are_their_output_s_as_served(path: str
     if path.endswith(('/taxonId', '/hostOrganismTaxId')):
         expected = dataclasses.replace(expected, nullable=True, constraints=Constraints(ge=0, le=2**32 - 1))
 
-    assert _nodes(InteractionView)[path] == expected
-    assert path not in _low_cardinality(InteractionView)
+    assert _nodes(InteractionByTargetView)[path] == expected
+    assert path not in _low_cardinality(InteractionByTargetView)
 
 
-def test_interaction_view_source_database_stays_the_enum() -> None:
-    nodes = _nodes(InteractionView)
-    assert nodes['interactions[]/sourceDatabase'].dtype == pl.Enum(list(get_args(v.InteractionSource)))
-    assert nodes['interactions[]/evidences[]/interactionResources/sourceDatabase'].dtype == pl.String()
+def test_interaction_by_target_view_source_database_stays_the_enum() -> None:
+    nodes = _nodes(InteractionByTargetView)
+    assert nodes['sourceDatabase'].dtype == pl.Enum(list(get_args(v.InteractionSource)))
+    assert nodes['evidences[]/interactionResources/sourceDatabase'].dtype == pl.String()
 
 
 #: the served protein coding coordinate, in the tuple's field order

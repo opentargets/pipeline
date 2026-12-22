@@ -1,14 +1,15 @@
-"""Interaction view: the `interaction_view` view (pts `interaction_view`).
+"""Interactions by target: the `interaction_by_target_view` view (pts `interaction_by_target`).
 
-One row per `targetA`: its interactions in `interaction` order, each with its evidence in
-`interaction_evidence` order, in the served column order and types.
+One row per interaction, by `targetA` then `idx`, its position in `interaction` order among the target's interactions,
+each with its evidence in `interaction_evidence` order, in the served column order and types.
 """
 
-from typing import ClassVar
+from typing import Annotated, ClassVar
 
+import polars as pl
 from pydantic import Field
 
-from ot_datamodels import DatasetModel, StructModel
+from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, StructModel
 from ot_datamodels.derive import from_output
 from ot_datamodels.outputs.interaction import Interaction, SpeciesA, SpeciesB
 from ot_datamodels.outputs.interaction_evidence import InteractionEvidence, InteractionResources
@@ -20,7 +21,6 @@ _TaxonId = int
 _UINT32_MAX = 4294967295
 
 TargetA = from_output(Interaction, 'targetA', primary_key=True)
-RowTargetA = from_output(Interaction, 'targetA')
 IntA = from_output(Interaction, 'intA')
 TargetB = from_output(Interaction, 'targetB')
 IntB = from_output(Interaction, 'intB')
@@ -48,15 +48,15 @@ def _description(model: type[StructModel | DatasetModel], field: str) -> str:
     return description
 
 
-class InteractionViewResources(StructModel):
-    """`interactions[].evidences[].interactionResources`."""
+class InteractionByTargetResources(StructModel):
+    """`evidences[].interactionResources`."""
 
     databaseVersion: str = Field(min_length=1, description=_description(InteractionResources, 'databaseVersion'))
     sourceDatabase: InteractionSource = Field(description=_description(InteractionResources, 'sourceDatabase'))
 
 
-class InteractionViewEvidence(StructModel):
-    """`interactions[].evidences[]`."""
+class InteractionByTargetEvidence(StructModel):
+    """`evidences[]`."""
 
     evidenceScore: EvidenceScore
     expansionMethodMiIdentifier: ExpansionMethodMiIdentifier
@@ -68,7 +68,7 @@ class InteractionViewEvidence(StructModel):
     interactionDetectionMethodMiIdentifier: InteractionDetectionMethodMiIdentifier
     interactionDetectionMethodShortName: InteractionDetectionMethodShortName
     interactionIdentifier: InteractionIdentifier
-    interactionResources: InteractionViewResources = Field(
+    interactionResources: InteractionByTargetResources = Field(
         description=_description(InteractionEvidence, 'interactionResources')
     )
     interactionTypeMiIdentifier: InteractionTypeMiIdentifier
@@ -78,26 +78,47 @@ class InteractionViewEvidence(StructModel):
     pubmedId: PubmedId
 
 
-class InteractionViewSpeciesA(StructModel):
-    """`interactions[].speciesA`."""
+class InteractionByTargetSpeciesA(StructModel):
+    """`speciesA`."""
 
     mnemonic: SpeciesMnemonic = Field(description=_description(SpeciesA, 'mnemonic'))
     scientificName: SpeciesScientificName = Field(description=_description(SpeciesA, 'scientificName'))
     taxonId: SpeciesATaxonId
 
 
-class InteractionViewSpeciesB(StructModel):
-    """`interactions[].speciesB`."""
+class InteractionByTargetSpeciesB(StructModel):
+    """`speciesB`."""
 
     mnemonic: str = Field(min_length=1, description=_description(SpeciesB, 'mnemonic'))
     scientificName: str | None = Field(min_length=1, description=_description(SpeciesB, 'scientificName'))
     taxonId: _TaxonId | None = Field(ge=0, le=_UINT32_MAX, description=_description(SpeciesB, 'taxonId'))
 
 
-class InteractionViewRow(StructModel):
-    """`interactions[]`."""
+_INTERACTION = Interaction.example
+_EVIDENCE = InteractionEvidence.example
 
-    targetA: RowTargetA
+
+class InteractionByTargetView(DatasetModel):
+    """Interactions by target."""
+
+    dataset_name: ClassVar[str] = 'interaction_by_target_view'
+    dataset_title: ClassVar[str] = 'Interactions by target'
+    dataset_description: ClassVar[str] = (
+        'Molecular interactions as served, one row per interaction by target A, with its evidence nested in'
+    )
+    clickhouse: ClassVar[Serving | None] = Serving(engine='mergetree', order_by=('targetA', 'idx'))
+    example: ClassVar[dict] = {
+        'targetA': _INTERACTION['targetA'],
+        'idx': 1,
+        **{c: _INTERACTION[c] for c in ('intA', 'targetB', 'intB', 'intABiologicalRole', 'intBBiologicalRole')},
+        **{c: _INTERACTION[c] for c in ('scoring', 'count', 'sourceDatabase', 'speciesA', 'speciesB')},
+        'evidences': [{c: _EVIDENCE[c] for c in InteractionByTargetEvidence.model_fields}],
+    }
+
+    targetA: TargetA
+    idx: Annotated[int, PrimaryKey(), PolarsDtype(pl.UInt32)] = Field(
+        ge=1, description="Position of the interaction among target A's, in interaction dataset order, from 1"
+    )
     intA: IntA
     targetB: TargetB
     intB: IntB
@@ -106,35 +127,8 @@ class InteractionViewRow(StructModel):
     scoring: Scoring
     count: Count
     sourceDatabase: SourceDatabase
-    speciesA: InteractionViewSpeciesA = Field(description=_description(Interaction, 'speciesA'))
-    speciesB: InteractionViewSpeciesB = Field(description=_description(Interaction, 'speciesB'))
-    evidences: list[InteractionViewEvidence] = Field(min_length=1, description='Evidence supporting the interaction')
-
-
-_INTERACTION = Interaction.example
-_EVIDENCE = InteractionEvidence.example
-
-
-class InteractionView(DatasetModel):
-    """Interaction view."""
-
-    dataset_name: ClassVar[str] = 'interaction_view'
-    dataset_title: ClassVar[str] = 'Interaction view'
-    dataset_description: ClassVar[str] = (
-        'Molecular interactions as served, one row per target A with its interactions and their evidence nested in'
-    )
-    clickhouse: ClassVar[Serving | None] = Serving(engine='rocksdb')
-    example: ClassVar[dict] = {
-        'targetA': _INTERACTION['targetA'],
-        'interactions': [
-            {
-                **{c: _INTERACTION[c] for c in InteractionViewRow.model_fields if c != 'evidences'},
-                'evidences': [{c: _EVIDENCE[c] for c in InteractionViewEvidence.model_fields}],
-            }
-        ],
-    }
-
-    targetA: TargetA
-    interactions: list[InteractionViewRow] = Field(
-        min_length=1, description='Interactions of target A, in interaction dataset order'
+    speciesA: InteractionByTargetSpeciesA = Field(description=_description(Interaction, 'speciesA'))
+    speciesB: InteractionByTargetSpeciesB = Field(description=_description(Interaction, 'speciesB'))
+    evidences: list[InteractionByTargetEvidence] = Field(
+        min_length=1, description='Evidence supporting the interaction'
     )

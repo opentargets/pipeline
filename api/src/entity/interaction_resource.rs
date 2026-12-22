@@ -31,7 +31,7 @@ impl InteractionResourceQuery {
         let ch = ctx.data_unchecked::<ClickHouse>();
         let sql = "SELECT DISTINCT
             interactionResources.databaseVersion AS databaseVersion,
-            -- An Enum8 here, a String in `interaction_view`'s evidences.
+            -- An Enum8 here, a String in `interaction_by_target_view`'s evidences.
             toString(interactionResources.sourceDatabase) AS sourceDatabase
         FROM interaction_evidence_view";
         Ok(ch.query(sql).fetch_all::<InteractionResource>().await?)

@@ -471,7 +471,7 @@ steps:
     depends_on:
       - pis_interaction
       - pts_target
-  pts_interaction_view:
+  pts_interaction_by_target:
     machine_type: n2d-highmem-32
     depends_on:
       - pts_interaction
