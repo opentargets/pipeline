@@ -74,10 +74,12 @@ whose name carries the CmdStan version and the hash of the `.stan` files. Upload
 (`install_vidra_stan.sh`) extracts it on every node, and the pts init action installs cmdstanpy through
 the cluster's `PTS_EXTRAS: vidra` metadata. A change to a `.stan` file needs a new tarball.
 
-## Validation
+## Validation and cost
 
-The standalone pipeline's validation set (`scripts/validation/validation_set.csv` in the VIDRA repo, 2,201
-gene-disease pairs) is the comparison set for a port run: `vidra_bayes` takes a `genes` setting (a text
-file of gene ids) to restrict a run. Differences to expect against the published VIDRA run: rows lost
-where a GWAS lead has no rescaled effect, rows whose QTL effect cannot be aligned to the GWAS lead, and the new
-annotation set.
+A full run on the `ppp-2612-2` release (all genes, run outside Airflow with this DAG's configs and cluster spec)
+took 9 minutes for `vidra_input` and 69 minutes for `vidra_bayes` on up to 27 workers, and produced 443,466
+gene-phenotype pairs with no errors. Against the standalone pipeline's published results, with drug mechanisms
+from the same release as labels, the mechanism-of-action AUROC was 0.64 (664 labelled pairs) against 0.54 (396).
+`vidra_bayes` takes a `genes` setting (a text file of gene ids) to restrict a test run. `fit_partitions` sets how
+many tasks the fits are spread over; the step writes through a shuffle so that fitting is not limited to the
+number of output files.
