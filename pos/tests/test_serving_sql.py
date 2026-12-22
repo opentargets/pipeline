@@ -118,7 +118,7 @@ def _as_strings(dtype):
 
 
 SCALARS = {
-    pl.String: 'x', pl.Boolean: True, pl.Int32: 1, pl.Int64: 1, pl.Float32: 0.5, pl.Float64: 0.5,
+    pl.String: 'x', pl.Boolean: True, pl.Int32: 1, pl.Int64: 1, pl.UInt32: 1, pl.Float32: 0.5, pl.Float64: 0.5,
     pl.Date: dt.date(2026, 1, 1),
 }  # fmt: skip
 
@@ -150,13 +150,13 @@ def _labels(value, dtype, path: str) -> Iterator[tuple[str, object]]:
 
 
 #: Models with an Enum at the top level, in a list and in a struct (target_view: and a Bool in a list of structs;
-#: interaction_view: in a list of structs; drug_mechanism_of_action_by_drug_view: a top-level list, and in a list
+#: interaction_by_target_view: at the top level; drug_mechanism_of_action_by_drug_view: a top-level list, and in a list
 #: of structs; disease_phenotype_by_disease_view: Nullable, in a list of structs in a list of structs)).
 ENUM_MODELS = (
     'clinical_report_view',
     'colocalisation_by_credible_set_view',
     'variant_view',
-    'interaction_view',
+    'interaction_by_target_view',
     'evidence_gene_burden_view',
     'target_by_region_view',
     'target_view',

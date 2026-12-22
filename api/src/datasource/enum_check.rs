@@ -342,8 +342,8 @@ pub fn bindings() -> Vec<EnumBinding> {
         binding!(IntervalType, "enhancer_to_gene_view", "intervalType"),
         binding!(
             InteractionSourceDatabase,
-            "interaction_view",
-            "interactions.sourceDatabase"
+            "interaction_by_target_view",
+            "sourceDatabase"
         ),
         binding!(
             InteractionSourceDatabase,

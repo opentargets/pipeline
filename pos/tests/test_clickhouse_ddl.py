@@ -28,7 +28,7 @@ from ot_datamodels.views.disease_phenotype_by_disease_view import DiseasePhenoty
 from ot_datamodels.views.disease_view import DiseaseView
 from ot_datamodels.views.drug_mechanism_of_action_by_drug_view import DrugMechanismOfActionByDrugView
 from ot_datamodels.views.drug_warning_by_drug_view import DrugWarningByDrugView
-from ot_datamodels.views.interaction_view import InteractionView
+from ot_datamodels.views.interaction_by_target_view import InteractionByTargetView
 from ot_datamodels.views.l2g_prediction_by_credible_set_view import L2gPredictionByCredibleSetView
 from ot_datamodels.views.mouse_phenotype_by_target_view import MousePhenotypeByTargetView
 from ot_datamodels.views.pharmacovigilance_by_drug_view import PharmacovigilanceByDrugView
@@ -456,8 +456,7 @@ _DETECTION = 'Array(Tuple(miIdentifier Nullable(String), shortName Nullable(Stri
 #: the served interaction table as interaction.sql built it (read off system.columns): no LowCardinality survives
 #: groupArray, the speciesA names and interactionResources.sourceDatabase are String, taxon ids UInt32
 INTERACTION_SERVED = (
-    'targetA String, interactions Array(Tuple('
-    'targetA String, intA String, targetB Nullable(String), intB String, '
+    'targetA String, idx UInt32, intA String, targetB Nullable(String), intB String, '
     'intABiologicalRole String, intBBiologicalRole String, scoring Nullable(Float64), count UInt8, '
     f'sourceDatabase {_enum8(InteractionSource)}, '
     'speciesA Tuple(mnemonic String, scientificName String, taxonId UInt32), '
@@ -470,12 +469,12 @@ INTERACTION_SERVED = (
     'interactionResources Tuple(databaseVersion String, sourceDatabase String), '
     'interactionTypeMiIdentifier Nullable(String), interactionTypeShortName Nullable(String), '
     f'participantDetectionMethodA {_DETECTION}, participantDetectionMethodB {_DETECTION}, '
-    'pubmedId Nullable(String)))))'
+    'pubmedId Nullable(String)))'
 )
 
 
-def test_interaction_view_lands_the_served_interaction():
-    assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(InteractionView)) == INTERACTION_SERVED
+def test_interaction_by_target_view_lands_the_served_interaction():
+    assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(InteractionByTargetView)) == INTERACTION_SERVED
 
 
 #: `proteinCodingCoords` as protein_coding_coords.sql served it (read off system.columns): groupArray strips
