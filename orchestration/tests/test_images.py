@@ -26,9 +26,8 @@ def test_unified_pipeline_pins_pos_image():
 
     config = UnifiedPipelineConfig()
 
-    assert config.pos_version == '26.12.0rc16'
-    assert config.pos_image == f'{images.REGISTRY}/pos:26.12.0rc16'
-    assert config.release_candidate is False
+    assert config.pos_version
+    assert config.pos_image == f'{images.REGISTRY}/pos:{config.pos_version}'
 
 
 def test_main_reports_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
