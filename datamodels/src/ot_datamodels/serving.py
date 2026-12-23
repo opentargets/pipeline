@@ -11,7 +11,7 @@ from typing import Literal
 
 @dataclass(frozen=True)
 class Serving:
-    """How a view is served: its engine, a MergeTree's sort orders and its LowCardinality strings.
+    """How a view is served: its engine, a MergeTree's sort orders, its LowCardinality strings and ZSTD columns.
 
     Attributes:
         engine: `rocksdb` (point lookups on the model's one `PrimaryKey`) or `mergetree` (ordered by `order_by`).
@@ -20,12 +20,14 @@ class Serving:
             ClickHouse reads for a query filtering on that order's leading columns; MergeTree only.
         low_cardinality: the string primitives served as `LowCardinality(String)`, by `spec.walk` path (`column`,
             `column[]`, `column/field`); every other type comes from the model.
+        zstd: the top-level columns compressed with `ZSTD(3)` rather than the default LZ4; MergeTree only.
     """
 
     engine: Literal['rocksdb', 'mergetree']
     order_by: tuple[str, ...] = ()
     projections: tuple[tuple[str, tuple[str, ...]], ...] = ()
     low_cardinality: frozenset[str] = frozenset()
+    zstd: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.engine not in ('rocksdb', 'mergetree'):
@@ -36,6 +38,8 @@ class Serving:
             raise ValueError('a rocksdb table takes no order_by')
         if self.engine == 'rocksdb' and self.projections:
             raise ValueError('a rocksdb table takes no projections')
+        if self.engine == 'rocksdb' and self.zstd:
+            raise ValueError('a rocksdb table takes no zstd columns')
         names = [name for name, _ in self.projections]
         if len(set(names)) != len(names) or not all(order_by for _, order_by in self.projections):
             raise ValueError(f'projections need unique names and a sort order each: {self.projections}')

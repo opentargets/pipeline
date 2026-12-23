@@ -1219,7 +1219,7 @@ type CredibleSet {
 """
 A colocalisation of this credible set with another one, as shown in the credible set page's
 GWAS and molQTL colocalisation tables. Study, lead variant and P-value fields describe the
-**other** credible set.
+**other** credible set; they are null when it is not in the release.
 """
 type CredibleSetColocalisation {
 	"""
@@ -1237,15 +1237,15 @@ type CredibleSetColocalisation {
 	"""
 	Study of the other credible set.
 	"""
-	studyId: String!
+	studyId: String
 	"""
 	Source project of the other credible set's study.
 	"""
-	projectId: String!
+	projectId: String
 	"""
 	Trait, as reported by the source, of the other credible set's study.
 	"""
-	traitFromSource: String!
+	traitFromSource: String
 	"""
 	First author of the publication of the other credible set's study.
 	"""
@@ -1277,19 +1277,19 @@ type CredibleSetColocalisation {
 	"""
 	Whether the other credible set is a trans-QTL.
 	"""
-	isTransQtl: Boolean!
+	isTransQtl: Boolean
 	"""
 	Lead variant of the other credible set.
 	"""
-	leadVariantId: String!
+	leadVariantId: String
 	"""
 	Chromosome of the lead variant.
 	"""
-	leadChromosome: Chromosome!
+	leadChromosome: Chromosome
 	"""
 	Position of the lead variant (`GRCh38`).
 	"""
-	leadPosition: Int!
+	leadPosition: Int
 	"""
 	Mantissa of the other credible set's lead variant P-value.
 	"""

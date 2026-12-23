@@ -2291,7 +2291,13 @@ steps:
   colocalisation_view:
     - name: transform colocalisation_view
       transformer: colocalisation_view
-      source: output/colocalisation
+      source:
+        colocalisation: output/colocalisation
+        credible_set_view: view/credible_set_view
+        study: output/study
+        target: output/target
+        biosample: output/biosample
+        variant: output/variant
       destination:
         view: view/colocalisation_by_credible_set_view
       settings:

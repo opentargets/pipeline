@@ -135,6 +135,17 @@ where
     Ok(u8::deserialize(d)? != 0)
 }
 
+/// Decode a `Nullable(UInt8)` flag column as an `Option<bool>`, as [`flag`] does.
+///
+/// # Errors
+/// If the column cannot be read as a `Nullable(UInt8)`.
+pub fn optional_flag<'de, D>(d: D) -> Result<Option<bool>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<u8>::deserialize(d)?.map(|v| v != 0))
+}
+
 /// Decode a ClickHouse `String` column into a serde enum by name.
 ///
 /// # Errors

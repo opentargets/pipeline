@@ -10,16 +10,21 @@ from pathlib import Path
 import polars as pl
 import pytest
 from ot_datamodels import DatasetModel
+from ot_datamodels.outputs.biosample import Biosample
 from ot_datamodels.outputs.colocalisation import Colocalisation
 from ot_datamodels.outputs.l2g_prediction import L2gPrediction
+from ot_datamodels.outputs.study import Study
+from ot_datamodels.outputs.target import Target
+from ot_datamodels.outputs.variant import Variant
 from ot_datamodels.polars import to_polars_schema
-from ot_datamodels.views.colocalisation_by_credible_set_view import ColocalisationByCredibleSetView
+from ot_datamodels.views.colocalisation_by_credible_set_view import LABELS, ColocalisationByCredibleSetView
+from ot_datamodels.views.credible_set_view import CredibleSetView
 from ot_datamodels.views.l2g_prediction_by_credible_set_view import L2gPredictionByCredibleSetView
 from otter.config.model import Config
 
 from pts.schemas.dataset.validate import validate_dataset
 from pts.task_outputs import OutputValidation
-from pts.transformers.colocalisation_view import FIELDS, colocalisation_view, colocalisation_view_frame
+from pts.transformers.colocalisation_view import colocalisation_view, colocalisation_view_frame, other_credible_sets
 from pts.transformers.l2g_prediction_view import l2g_prediction_view_frame
 from pts.transformers.utils.buckets import for_each_bucket, read_bucket, write_buckets
 
@@ -40,22 +45,39 @@ def _by_key(view: pl.DataFrame) -> dict:
 
 # colocalisation
 
+#: no credible set has labels
+NO_LABELS = pl.DataFrame(
+    schema={c: to_polars_schema(ColocalisationByCredibleSetView)[c] for c in ('otherCredibleSetId', *LABELS)}
+)
+
+
+def _by_set(view: pl.DataFrame) -> dict[str, list[dict]]:
+    """The view's rows by credible set, each set's in `idx` order."""
+    by_set: dict[str, list[dict]] = {}
+    for row in view.sort('credibleSetId', 'idx').iter_rows(named=True):
+        by_set.setdefault(row['credibleSetId'], []).append(row)
+    return by_set
+
+
+def _view(rows: pl.DataFrame, others: pl.DataFrame = NO_LABELS) -> pl.DataFrame:
+    return colocalisation_view_frame(rows, others)
+
 
 def test_every_row_is_served_from_both_sides():
     rows = _rows(Colocalisation, {'leftLocusId': _id(1), 'rightLocusId': _id(2), 'rightStudyType': 'eqtl'})
 
-    view = colocalisation_view_frame(rows)
+    view = _view(rows)
 
-    assert view.columns == ['credibleSetId', 'colocalisation']
-    by_set = _by_key(view)
+    assert view.schema == to_polars_schema(ColocalisationByCredibleSetView)
+    by_set = _by_set(view)
     assert list(by_set) == [_id(1), _id(2)]
     (left,), (right,) = by_set[_id(1)], by_set[_id(2)]
-    assert (left['credibleSetId'], left['otherCredibleSetId'], left['rightStudyType']) == (_id(1), _id(2), 'eqtl')
-    assert (right['credibleSetId'], right['otherCredibleSetId'], right['rightStudyType']) == (_id(2), _id(1), 'gwas')
-    assert list(left) == FIELDS
+    assert (left['idx'], left['otherCredibleSetId'], left['rightStudyType']) == (1, _id(2), 'eqtl')
+    assert (right['idx'], right['otherCredibleSetId'], right['rightStudyType']) == (1, _id(1), 'gwas')
     shared = ['chromosome', 'colocalisationMethod', 'numberColocalisingVariants', 'h3', 'h4', 'clpp']
     expected = {k: Colocalisation.example[k] for k in shared}
     assert {k: left[k] for k in shared} == {k: right[k] for k in shared} == expected
+    assert {left[c] for c in LABELS} == {None}
 
 
 def test_a_gwas_pair_listed_both_ways_is_served_once_per_set():
@@ -67,7 +89,7 @@ def test_a_gwas_pair_listed_both_ways_is_served_once_per_set():
         {'leftLocusId': _id(1), 'rightLocusId': _id(2), 'rightStudyType': 'gwas', 'betaRatioSignAverage': None},
     )
 
-    by_set = _by_key(colocalisation_view_frame(rows))
+    by_set = _by_set(_view(rows))
 
     assert [len(by_set[_id(1)]), len(by_set[_id(2)])] == [1, 1]
     assert by_set[_id(1)][0]['betaRatioSignAverage'] is None
@@ -80,12 +102,12 @@ def test_tuples_differing_in_any_field_are_kept():
         {'leftLocusId': _id(2), 'rightLocusId': _id(1), 'rightStudyType': 'gwas', 'h3': 0.2},
     )
 
-    by_set = _by_key(colocalisation_view_frame(rows))
+    by_set = _by_set(_view(rows))
 
     assert [t['h3'] for t in by_set[_id(1)]] == [0.1, 0.2]
 
 
-def test_tuples_are_sorted_by_every_field():
+def test_tuples_are_numbered_in_the_order_of_every_field():
     rows = _rows(
         Colocalisation,
         {'leftLocusId': _id(1), 'rightLocusId': _id(9), 'rightStudyType': 'eqtl'},
@@ -101,16 +123,85 @@ def test_tuples_are_sorted_by_every_field():
         },
     )
 
-    (tuples,) = _by_key(colocalisation_view_frame(rows).filter(pl.col('credibleSetId') == _id(1))).values()
+    tuples = _by_set(_view(rows))[_id(1)]
 
     # rightStudyType in the vocabulary's order, as the Enum8; a null last
-    assert [(t['otherCredibleSetId'][-1], t['rightStudyType'], t['h4'], t['betaRatioSignAverage']) for t in tuples] == [
-        ('3', 'tuqtl', Colocalisation.example['h4'], 1.0),
-        ('3', 'pqtl', 0.5, 1.0),
-        ('3', 'pqtl', 0.5, None),
-        ('3', 'pqtl', 0.9, 1.0),
-        ('9', 'eqtl', Colocalisation.example['h4'], 1.0),
+    assert [
+        (t['idx'], t['otherCredibleSetId'][-1], t['rightStudyType'], t['h4'], t['betaRatioSignAverage'])
+        for t in tuples
+    ] == [
+        (1, '3', 'tuqtl', Colocalisation.example['h4'], 1.0),
+        (2, '3', 'pqtl', 0.5, 1.0),
+        (3, '3', 'pqtl', 0.5, None),
+        (4, '3', 'pqtl', 0.9, 1.0),
+        (5, '9', 'eqtl', Colocalisation.example['h4'], 1.0),
     ]
+
+
+def _write(frame: pl.DataFrame, folder: Path) -> str:
+    folder.mkdir(parents=True)
+    frame.write_parquet(folder / 'part-00000.parquet')
+    return str(folder)
+
+
+def _label_sources(tmp_path: Path, *credible_sets: dict) -> dict[str, str]:
+    """Each label's output by dataset name: the credible set view's `credible_sets`, every other output's example."""
+    sources = {
+        model.dataset_name: _write(_rows(model, {}), tmp_path / 'labels' / model.dataset_name)
+        for model in {label.output for label in LABELS.values()} - {CredibleSetView}
+    }
+    sources['credible_set_view'] = _write(_rows(CredibleSetView, *credible_sets), tmp_path / 'labels' / 'cs')
+    return sources
+
+
+def test_the_labels_describe_the_other_credible_set(tmp_path: Path):
+    """The lookups chain: the other set gives its study and lead variant, the study its target and biosample."""
+    study, variant = Study.example, Variant.example
+    sources = _label_sources(
+        tmp_path,
+        {
+            'credibleSetId': _id(2),
+            'studyId': study['studyId'],
+            'leadVariantId': variant['variantId'],
+            'leadPosition': 7,
+            'isTransQtl': 1,
+        },
+    )
+    rows = _rows(Colocalisation, {'leftLocusId': _id(1), 'rightLocusId': _id(2)})
+
+    by_set = _by_set(_view(rows, other_credible_sets(sources)))
+
+    (left,), (right,) = by_set[_id(1)], by_set[_id(2)]
+    assert {c: left[c] for c in LABELS} == {
+        'studyId': study['studyId'],
+        'isTransQtl': 1,
+        'leadVariantId': variant['variantId'],
+        'leadChromosome': CredibleSetView.example['chromosome'],
+        'leadPosition': 7,
+        'pValueMantissa': CredibleSetView.example['leadPValueMantissa'],
+        'pValueExponent': CredibleSetView.example['leadPValueExponent'],
+        'projectId': study['projectId'],
+        'traitFromSource': study['traitFromSource'],
+        'publicationFirstAuthor': study['publicationFirstAuthor'],
+        'condition': study['condition'],
+        'targetId': study['geneId'],
+        'biosampleId': study['biosampleFromSourceId'],
+        'targetApprovedSymbol': Target.example['approvedSymbol'] if Target.example['id'] == study['geneId'] else None,
+        'biosampleName': (
+            Biosample.example['biosampleName']
+            if Biosample.example['biosampleId'] == study['biosampleFromSourceId']
+            else None
+        ),
+        'biosampleDescription': (
+            Biosample.example['description']
+            if Biosample.example['biosampleId'] == study['biosampleFromSourceId']
+            else None
+        ),
+        'leadReferenceAllele': variant['referenceAllele'],
+        'leadAlternateAllele': variant['alternateAllele'],
+    }
+    # the left set is not in the credible set view
+    assert {right[c] for c in LABELS} == {None}
 
 
 def _coloc_rows(count: int) -> pl.DataFrame:
@@ -132,7 +223,7 @@ def _coloc_rows(count: int) -> pl.DataFrame:
 
 
 def _sorted(view: pl.DataFrame) -> pl.DataFrame:
-    return view.sort('credibleSetId')
+    return view.sort('credibleSetId', 'idx')
 
 
 def _write_parts(rows: pl.DataFrame, folder: Path, parts: int) -> None:
@@ -142,16 +233,23 @@ def _write_parts(rows: pl.DataFrame, folder: Path, parts: int) -> None:
         rows.slice(start, size).write_parquet(folder / f'part-{n:05d}.parquet')
 
 
+def _step_sources(tmp_path: Path, rows: pl.DataFrame, parts: int) -> dict[str, str]:
+    """The step's sources: `rows` in `parts` parts, and the labels of every even credible set."""
+    _write_parts(rows, tmp_path / 'output', parts)
+    even = [{'credibleSetId': _id(i), 'leadPosition': i} for i in range(0, 50, 2)]
+    return {'colocalisation': str(tmp_path / 'output'), **_label_sources(tmp_path, *even)}
+
+
 @pytest.mark.parametrize('bucket_count', [1, 7])
 def test_bucketed_step_writes_the_unbucketed_view(tmp_path: Path, bucket_count: int):
     rows = _coloc_rows(3000)
-    _write_parts(rows, tmp_path / 'output', 4)
+    sources = _step_sources(tmp_path, rows, 4)
     destination = {'view': str(tmp_path / 'view')}
     config = Config(step='colocalisation_view', steps=['colocalisation_view'], work_path=tmp_path / 'work')
 
     settings = {'bucket_count': bucket_count, 'concurrency': 3}
 
-    colocalisation_view(str(tmp_path / 'output'), destination, settings, config)
+    colocalisation_view(sources, destination, settings, config)
 
     module = importlib.import_module(colocalisation_view.__module__)
     assert OutputValidation.of(colocalisation_view, module).outputs == {'view': ColocalisationByCredibleSetView}
@@ -159,29 +257,32 @@ def test_bucketed_step_writes_the_unbucketed_view(tmp_path: Path, bucket_count: 
     written = pl.read_parquet(destination['view'])
     assert written.schema == to_polars_schema(ColocalisationByCredibleSetView)
     assert len(list((tmp_path / 'view').glob('*.parquet'))) == bucket_count
-    assert _sorted(written).equals(_sorted(colocalisation_view_frame(rows)))
-    assert written['credibleSetId'].n_unique() == written.height == 50
+    assert _sorted(written).equals(_sorted(_view(rows, other_credible_sets(sources))))
+    assert written['credibleSetId'].n_unique() == 50
+    labelled = written.filter(pl.col('leadPosition').is_not_null())
+    assert labelled.height and (labelled['leadPosition'] % 2 == 0).all()
+    assert labelled['leadPosition'].cast(pl.Int64).to_list() == [
+        int(i, 16) for i in labelled['otherCredibleSetId']
+    ]
     assert not list((tmp_path / 'work').iterdir())
 
 
 def test_the_step_refuses_an_existing_destination(tmp_path: Path):
-    _write_parts(_coloc_rows(10), tmp_path / 'output', 1)
+    sources = _step_sources(tmp_path, _coloc_rows(10), 1)
     (tmp_path / 'view').mkdir()
 
     with pytest.raises(ValueError, match='already exists'):
-        colocalisation_view(str(tmp_path / 'output'), {'view': str(tmp_path / 'view')}, {}, None)
+        colocalisation_view(sources, {'view': str(tmp_path / 'view')}, {}, None)
 
 
 def test_many_chunks_build_the_coloc_view():
     rows = pl.concat([_coloc_rows(600) for _ in range(5)], rechunk=False)
     assert rows.n_chunks() > 1
 
-    view = colocalisation_view_frame(rows)
+    view = _view(rows)
 
-    assert view.height == 50
-    assert view['colocalisation'].list.len().sum() == colocalisation_view_frame(_coloc_rows(600))[
-        'colocalisation'
-    ].list.len().sum()
+    assert view['credibleSetId'].n_unique() == 50
+    assert view.height == _view(_coloc_rows(600)).height
 
 
 def test_string_typed_input_is_served_in_vocabulary_order(tmp_path: Path):
@@ -203,12 +304,13 @@ def test_string_typed_input_is_served_in_vocabulary_order(tmp_path: Path):
     )
     assert {rows.schema[c] for c in ('rightStudyType', 'chromosome', 'colocalisationMethod')} == {pl.String}
     _write_parts(rows, tmp_path / 'output', 2)
+    sources = {'colocalisation': str(tmp_path / 'output'), **_label_sources(tmp_path)}
     destination = {'view': str(tmp_path / 'view')}
     config = Config(step='colocalisation_view', steps=['colocalisation_view'], work_path=tmp_path / 'work')
 
-    colocalisation_view(str(tmp_path / 'output'), destination, {'bucket_count': 3, 'concurrency': 2}, config)
+    colocalisation_view(sources, destination, {'bucket_count': 3, 'concurrency': 2}, config)
 
-    served = _by_key(pl.read_parquet(destination['view']))
+    served = _by_set(pl.read_parquet(destination['view']))
     view = {k: [(t['otherCredibleSetId'], t['rightStudyType'], t['chromosome']) for t in v] for k, v in served.items()}
     assert view == {
         a: [(b, 'tuqtl', '2'), (b, 'eqtl', '2'), (b, 'gwas', '2')],

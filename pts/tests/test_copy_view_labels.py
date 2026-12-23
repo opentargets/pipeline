@@ -166,12 +166,13 @@ def test_every_labelled_view_is_written_from_its_output_and_its_label_outputs() 
         'transcript_consequence_by_variant_view',
         'study_view',
         'drug_mechanism_of_action_by_drug_view',
+        'colocalisation_by_credible_set_view',
     }
     assert set(labelled) - set(tasks) == own
     for name in own:
         (task,) = [t for t in _tasks() if f'view/{name}' in _destinations(t)]
         for label in labelled[name].labels.values():
-            assert task['source'][label.output.dataset_name] == f'output/{label.output.dataset_name}', name
+            assert task['source'][label.output.dataset_name] == _path(label.output), name
     for name, model in labelled.items():
         if name in own:
             continue

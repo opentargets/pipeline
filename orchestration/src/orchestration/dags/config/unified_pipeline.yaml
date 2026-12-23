@@ -590,6 +590,7 @@ steps:
   pts_colocalisation_view:
     depends_on:
       - pts_colocalisation
+      - pts_credible_set_view
   gentropy_l2g_feature_matrix:
     depends_on:
       - pts_colocalisation

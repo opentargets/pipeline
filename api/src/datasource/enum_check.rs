@@ -296,7 +296,7 @@ pub fn bindings() -> Vec<EnumBinding> {
         binding!(
             StudyType,
             "colocalisation_by_credible_set_view",
-            "colocalisation.rightStudyType"
+            "rightStudyType"
         ),
         binding!(
             FineMappingMethod,
@@ -317,10 +317,8 @@ pub fn bindings() -> Vec<EnumBinding> {
         ),
         chromosome!("variant_view", "chromosome"),
         chromosome!("credible_set_view", "chromosome"),
-        chromosome!(
-            "colocalisation_by_credible_set_view",
-            "colocalisation.chromosome"
-        ),
+        chromosome!("colocalisation_by_credible_set_view", "chromosome"),
+        chromosome!("colocalisation_by_credible_set_view", "leadChromosome"),
         chromosome!("study_credible_set_view", "leadChromosome"),
         chromosome!("target_credible_set_view", "leadChromosome"),
         chromosome!("variant_credible_set_view", "leadChromosome"),

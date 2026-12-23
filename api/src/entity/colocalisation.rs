@@ -22,7 +22,7 @@ use crate::{
 /// GWAS-GWAS and GWAS-molQTL credible set colocalisation results. Dataset includes colocalising
 /// pairs as well as the method and statistics used to estimate the colocalisation.
 #[allow(clippy::struct_field_names)]
-#[derive(Debug, Clone, Deserialize, SimpleObject)]
+#[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
 #[graphql(complex)]
 pub struct Colocalisation {
@@ -49,13 +49,6 @@ pub struct Colocalisation {
     clpp: f64,
     /// Average sign of the beta ratio between colocalised variants.
     beta_ratio_sign_average: Option<f64>,
-}
-
-#[derive(Debug, Clone, Deserialize, SimpleObject, Row, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ColocalisationRow {
-    credible_set_id: String,
-    colocalisation: Vec<Colocalisation>,
 }
 
 // ---- filters ---
@@ -98,18 +91,21 @@ impl Loader<String> for ColocalisationLoader {
     type Error = async_graphql::Error;
 
     async fn load(&self, key: &[String]) -> Result<HashMap<String, Self::Value>, Self::Error> {
-        let rows: Vec<ColocalisationRow> = self
+        let rows: Vec<Colocalisation> = self
             .ch
             .query(
-                "SELECT ?fields FROM colocalisation_by_credible_set_view WHERE credibleSetId IN ?",
+                "SELECT ?fields FROM colocalisation_by_credible_set_view WHERE credibleSetId IN ? \
+                 ORDER BY credibleSetId, idx",
             )
             .bind(key)
             .fetch_all()
             .await?;
         let mut results: HashMap<String, Vec<Colocalisation>> = HashMap::new();
         for row in rows {
-            let id = row.credible_set_id.clone();
-            results.entry(id).or_insert(row.colocalisation);
+            results
+                .entry(row.credible_set_id.clone())
+                .or_default()
+                .push(row);
         }
         Ok(results)
     }
