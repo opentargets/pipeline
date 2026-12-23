@@ -592,3 +592,23 @@ PgxEffectType = Literal['drug', 'functional', 'phenotype']
 
 # Open Targets tractability: small molecule, antibody, PROTAC, other clinical modalities
 TractabilityModality = Literal['SM', 'AB', 'PR', 'OC']
+
+# VIDRA dose-response fits, the constants pts writes (pts.pyspark.vidra_bayes): the parameters of
+# VIDRA.stan in output order, then the fits
+VidraParameter = Literal[
+    'slope',
+    'intercept',
+    'slope_eqtl',
+    'slope_pqtl',
+    'slope_coding_gwas',
+    'slope_az_rare',
+    'slope_clinvar',
+    'meta_slope',
+]
+VidraModel = Literal[
+    'multiple_variant_fullrank',
+    'multiple_variant_meanfield',
+    'single_variant',
+    'single_variant_unidentified',
+    'error_report',
+]
