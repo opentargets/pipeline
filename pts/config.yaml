@@ -685,7 +685,7 @@ steps:
   #: TARGET_SURFACE_ACCESSIBILITY STEP :##############################################################
   # The cell surface call of each target by source (UniProt, HPA, GO, Deliverome and the staged evidence
   # extraction), and the evidence behind each. model and effort must give the tag pinned as surfaceome_tag in
-  # pis/config.yaml. Not yet in the unified_pipeline DAG.
+  # pis/config.yaml. target_prioritisation reads it for isInMembrane.
   target_surface_accessibility:
     - name: transform target_surface_accessibility
       transformer: surfaceome.target_surface_accessibility
@@ -1642,6 +1642,7 @@ steps:
         baseline_expression: output/baseline_expression
         uniprot_slterms: input/target_prioritisation/uniprot_locations.tsv.gz
         mouse_pheno_scores: input/target_prioritisation/mouse_pheno_scores.csv
+        surface_accessibility: output/target_surface_accessibility
       destination: output/target_prioritisation
   ##################################################################################################
 

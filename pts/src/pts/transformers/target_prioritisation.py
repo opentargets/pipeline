@@ -17,6 +17,7 @@ from otter.config.model import Config
 
 from pts.schemas.dataset.conform import without_enums
 from pts.task_outputs import writes
+from pts.transformers.surfaceome.flags import surface_flags
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
 ONCOTSG = ['TSG', 'oncogene', 'Oncogene', 'oncogene,TSG', 'TSG,oncogene', 'fusion,oncogene', 'oncogene,fusion']
@@ -115,6 +116,7 @@ def compute_target_prioritisation(
     baseline_expression: pl.DataFrame | pl.LazyFrame,
     uniprot_slterms: pl.DataFrame,
     mouse_pheno_scores: pl.DataFrame,
+    surface_accessibility: pl.DataFrame,
 ) -> pl.DataFrame:
     """Compute all target prioritisation features.
 
@@ -131,6 +133,7 @@ def compute_target_prioritisation(
             (target, biosample).
         uniprot_slterms: UniProt subcellular location terms.
         mouse_pheno_scores: Mouse phenotype scores, with a double `score`.
+        surface_accessibility: target_surface_accessibility, at least targetId, datasourceId and call.
 
     Returns:
         One row per target with the 18 target prioritisation columns, sorted.
@@ -143,6 +146,7 @@ def compute_target_prioritisation(
         queryset
         .pipe(biotype_query, targets)
         .pipe(target_membrane_query, targets, parent_child_cousins)
+        .pipe(surface_query, surface_accessibility)
         .pipe(ligand_pocket_query, tractability.rechunk())
         .pipe(safety_query, target_safety_event.rechunk())
         .pipe(constraint_query, targets)
@@ -221,13 +225,11 @@ def find_parent_child_cousins(uniprot_df: pl.DataFrame) -> pl.DataFrame:
             'Is_a',
             pl.col('SubcellID_child').alias('Child_SLterms'),
             pl.col('SubcellID_are_part').alias('Contains_SLterms'),
-            pl
-            .concat_str(
+            pl.concat_str(
                 [pl.col('SubcellID'), join_list('SubcellID_child'), join_list('SubcellID_are_part')],
                 separator=',',
                 ignore_nulls=True,
-            )
-            .alias('concat'),
+            ).alias('concat'),
         )
         .with_columns(pl.col('concat').str.split(',').alias('toSearch'))
     )
@@ -260,7 +262,7 @@ def target_membrane_query(
     targets: pl.DataFrame,
     parent_child_cousins: pl.DataFrame,
 ) -> pl.DataFrame:
-    """Determine membrane and secreted status."""
+    """Determine secreted status; membrane status is :py:func:`surface_query`'s."""
     membrane_terms = search_terms(parent_child_cousins, 'Cell membrane')
     secreted_terms = search_terms(parent_child_cousins, 'Secreted')
 
@@ -355,14 +357,6 @@ def target_membrane_query(
     loc, result = pl.col('loc'), pl.col('result')
     return joined.with_columns(
         pl
-        .when((loc == 'secreted&inMembrane') | (loc == 'inMembrane'))
-        .then(int32(1))
-        .when((loc != 'secreted&inMembrane') | (loc != 'inMembrane'))
-        .then(int32(0))
-        .when(loc.is_null() & (result == 'hasInfo'))
-        .then(int32(0))
-        .alias('Nr_mb'),
-        pl
         .when((loc == 'secreted&inMembrane') | (loc == 'onlySecreted'))
         .then(int32(1))
         .when((loc == 'inMembrane') & (result == 'hasInfo'))
@@ -374,6 +368,14 @@ def target_membrane_query(
         .otherwise(int32(0))
         .alias('Nr_secreted'),
     )
+
+
+def surface_query(queryset: pl.DataFrame, surface_accessibility: pl.DataFrame) -> pl.DataFrame:
+    """Whether the protein is reachable at the cell surface, as ``surfaceome.flags.surface_flags`` combines it."""
+    flags = surface_flags(surface_accessibility).select(
+        pl.col('targetId').alias('targetid'), pl.col('atSurface').alias('Nr_mb')
+    )
+    return queryset.join(flags, on='targetid', how='left', maintain_order='left')
 
 
 def ligand_pocket_query(queryset: pl.DataFrame, tractability: pl.DataFrame) -> pl.DataFrame:
@@ -473,9 +475,7 @@ def orthologs_mouse_query(queryset: pl.DataFrame, homology: pl.DataFrame) -> pl.
     """Compute mouse ortholog maximum identity percentage."""
     orthologs = (
         homology
-        .select(
-            pl.col('targetId').alias('targetid'), 'homologyType', 'speciesName', 'queryPercentageIdentity'
-        )
+        .select(pl.col('targetId').alias('targetid'), 'homologyType', 'speciesName', 'queryPercentageIdentity')
         .with_columns(homology_type().alias('homoType'))
         .filter(pl.col('homoType').str.contains('ortholog', literal=True) & (pl.col('speciesName') == 'Mouse'))
         .group_by('targetid')
@@ -495,9 +495,7 @@ def orthologs_mouse_query(queryset: pl.DataFrame, homology: pl.DataFrame) -> pl.
 def driver_gene_query(queryset: pl.DataFrame, targets: pl.DataFrame) -> pl.DataFrame:
     """Identify cancer driver genes."""
     attributes = explode_outer(
-        targets.select(
-            pl.col('id').alias('targetid'), pl.col('hallmarks').struct.field('attributes').alias('col')
-        ),
+        targets.select(pl.col('id').alias('targetid'), pl.col('hallmarks').struct.field('attributes').alias('col')),
         'col',
     ).select('targetid', pl.col('col').struct.field('description'))
     onco_targets = (
@@ -706,8 +704,8 @@ def target_prioritisation(
     Args:
         source: Mapping with keys ``targets``, ``tractability``, ``target_safety_event``,
             ``chemical_probes``, ``homology``, ``mouse_phenotypes``, ``molecule``,
-            ``mechanism_of_action``, ``baseline_expression`` (parquet), ``uniprot_slterms`` (TSV)
-            and ``mouse_pheno_scores`` (CSV).
+            ``mechanism_of_action``, ``baseline_expression``, ``surface_accessibility`` (parquet),
+            ``uniprot_slterms`` (TSV) and ``mouse_pheno_scores`` (CSV).
         destination: Output path for the target prioritisation parquet.
         settings: Unused.
         config: Unused.
@@ -732,6 +730,9 @@ def target_prioritisation(
         'uniprot_slterms': scan_dataset(source['uniprot_slterms'], format='tsv', infer_schema=False).collect(),
         'mouse_pheno_scores': scan_dataset(source['mouse_pheno_scores'], format='csv', infer_schema=False)
         .select('id', cast_double('score'))
+        .collect(),
+        'surface_accessibility': scan_dataset(source['surface_accessibility'])
+        .select('targetId', 'datasourceId', 'call')
         .collect(),
     }
 

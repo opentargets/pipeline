@@ -379,8 +379,7 @@ steps:
   #: TARGET_SURFACE_ACCESSIBILITY STEP :###########################################################
   # Copies the pinned surfaceome snapshot from gs://surfaceome_staging, its claims apart so the snapshot directory
   # stays one dataset, and the Deliverome triage and deep dive tiers of the pinned Zenodo record. The step also
-  # reads the UniProt location vocabulary the target_prioritisation step copies. Not yet in the unified_pipeline
-  # DAG: add it once the full snapshot is staged and pinned.
+  # reads the UniProt location vocabulary the target_prioritisation step copies.
   target_surface_accessibility:
     - name: copy_many surfaceome snapshot
       sources:

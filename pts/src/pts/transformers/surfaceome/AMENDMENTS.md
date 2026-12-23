@@ -945,3 +945,21 @@ GO and HPA are not taken:
 Every other source is unchanged. The viewer counts agreement by kind of evidence, each kind once: curated
 databases (UniProt, GO), experiments (HPA, CSPA), prediction (SURFY), literature read by a model (the
 extraction when it answers, else the deep dive, else the triage).
+
+isInMembrane from the surface calls, 2026-12-23 (Polina's choice, rule A). `target_prioritisation` computed
+`isInMembrane` from `target.subcellularLocations`: 1 for any UniProt or HPA location under Cell membrane. That
+flags proteins on the inner side of the membrane (SRC, GNAQ) and misses ones UniProt files elsewhere. It now reads
+`target_surface_accessibility` through `surfaceome.flags.surface_flags`, the viewer's rule: the extraction's call
+when it has one (surface or contextual is 1, not_surface 0); otherwise each kind of evidence votes once (its
+sources' majority; literature is the deep dive, else the triage) and the majority of the kinds that vote decides;
+a tie or no definite call is null. `isSecreted` is unchanged.
+
+- 26.12 (Sonnet snapshot): 3,775 targets 1, 17,416 0, 57,542 null (was 4,219, 14,817, 59,697). 2,543 stay 1;
+  1,600 go from 1 to 0 (SRC, GNAQ), 1,186 from 0 to 1 (CALR, HSPA5: contextual in the extraction, both
+  Deliverome sources and UniProt). `isSecreted` is identical on all 78,733 targets.
+- SurfaceBench: 97.2% right of 145 called (no false positives), against 60.0% before. Our prompts were tuned on
+  SurfaceBench, so this flatters the new rule.
+- The DAG now runs `pis_target_surface_accessibility` and `pts_target_surface_accessibility`, and
+  `pts_target_prioritisation` depends on the latter. The release still copies the Haiku snapshot pinned in
+  `pis/config.yaml`; the numbers above use the Sonnet one. The DAG's `pts_version` needs an image that has
+  this step before a release run.

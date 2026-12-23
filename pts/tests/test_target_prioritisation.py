@@ -27,6 +27,7 @@ from pts.transformers.target_prioritisation import (
     orthologs_mouse_query,
     paralogs_query,
     safety_query,
+    surface_query,
     target_membrane_query,
     target_prioritisation,
 )
@@ -445,25 +446,36 @@ MEMBRANE_TARGETS = [
     ('T16', [loc('HPA_additional', 'SL-9'), loc('uniprot', 'SL-5')]),
 ]
 
-MEMBRANE_EXPECTED = [
-    ('T1', 1, 0),
-    ('T2', 0, 1),
-    ('T3', 1, 1),
-    ('T4', 1, 0),
-    ('T5', 0, 1),
-    ('T6', 1, 1),
-    ('T7', 0, 0),
-    ('T8', None, None),
-    ('T9', None, None),
-    ('T10', 0, 0),
-    ('T11', 1, 0),
-    ('T12', 0, 1),
-    ('T13', 0, 0),
-    ('T13', None, None),
-    ('T14', 0, 0),
-    ('T15', 0, 0),
-    ('T16', 0, 0),
+SECRETED_EXPECTED = [
+    ('T1', 0),
+    ('T2', 1),
+    ('T3', 1),
+    ('T4', 0),
+    ('T5', 1),
+    ('T6', 1),
+    ('T7', 0),
+    ('T8', None),
+    ('T9', None),
+    ('T10', 0),
+    ('T11', 0),
+    ('T12', 1),
+    ('T13', 0),
+    ('T13', None),
+    ('T14', 0),
+    ('T15', 0),
+    ('T16', 0),
 ]
+
+
+SURFACE_SCHEMA = {'targetId': pl.String, 'datasourceId': pl.String, 'call': pl.String}
+SURFACE_CALLS = [
+    ('T1', 'evidence_extraction', 'surface'),
+    ('T1', 'uniprot', 'not_surface'),
+    ('T13', 'uniprot', 'not_surface'),
+    ('T13', 'surfy', 'surface'),
+    ('T13', 'hpa', 'not_surface'),
+]
+"""T1: the extraction decides. T13: databases and experiments say no, prediction yes, so the majority is no."""
 
 
 def targets(rows: list[dict]) -> pl.DataFrame:
@@ -478,9 +490,16 @@ def membrane_targets() -> pl.DataFrame:
 def test_membrane_secreted():
     pcc = find_parent_child_cousins(frame(UNIPROT, UNIPROT_SCHEMA))
     qs = queryset([t for t, _ in MEMBRANE_TARGETS])
-    got = target_membrane_query(qs, membrane_targets(), pcc).select('targetid', 'Nr_mb', 'Nr_secreted')
-    assert got.schema == {'targetid': pl.String, 'Nr_mb': pl.Int32, 'Nr_secreted': pl.Int32}
-    assert sorted(got.rows(), key=str) == sorted(MEMBRANE_EXPECTED, key=str)
+    got = target_membrane_query(qs, membrane_targets(), pcc).select('targetid', 'Nr_secreted')
+    assert got.schema == {'targetid': pl.String, 'Nr_secreted': pl.Int32}
+    assert sorted(got.rows(), key=str) == sorted(SECRETED_EXPECTED, key=str)
+
+
+def test_membrane_is_the_surface_flag_of_target_surface_accessibility():
+    calls = frame(SURFACE_CALLS, SURFACE_SCHEMA)
+    got = surface_query(queryset(['T1', 'T13', 'T13', 'T9']), calls)
+    assert got.schema == {'targetid': pl.String, 'Nr_mb': pl.Int32}
+    assert got.rows() == [('T1', 1), ('T13', 0), ('T13', 0), ('T9', None)]
 
 
 # ---------------------------------------------------------------------------
@@ -743,6 +762,7 @@ def inputs() -> dict[str, pl.DataFrame]:
         ),
         'uniprot_slterms': frame(UNIPROT, UNIPROT_SCHEMA),
         'mouse_pheno_scores': frame(PHENO, PHENO_SCHEMA),
+        'surface_accessibility': frame(SURFACE_CALLS, SURFACE_SCHEMA),
     }
 
 
@@ -773,9 +793,10 @@ def test_compute_target_prioritisation_schema_and_values():
     assert rows['T1']['tissueSpecificity'] == 2.0 * 0.7 - 1.0
     assert rows['T1']['hasPocket'] == 0
     assert rows['T2']['hasPocket'] is None
+    assert rows['T1']['isInMembrane'] == 1
     assert [(r['isInMembrane'], r['isSecreted']) for r in got.filter(targetId='T13').iter_rows(named=True)] == [
         (0, 0),
-        (None, None),
+        (0, None),
     ]
 
 
@@ -798,7 +819,7 @@ def test_target_prioritisation_null_and_empty_lists():
     }
     got = compute_target_prioritisation(**data).sort('targetId')
     assert got['targetId'].to_list() == ['T1', 'T2', 'T3']
-    assert got['isInMembrane'].to_list() == [None, None, None]
+    assert got['isInMembrane'].to_list() == [1, None, None]
     assert got['isSecreted'].to_list() == [None, None, None]
     # a single lof rank divides by zero
     assert got['geneticConstraint'].to_list() == [None, None, None]

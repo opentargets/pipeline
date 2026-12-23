@@ -111,6 +111,7 @@ steps:
   pis_so:
   pis_target:
   pis_target_prioritisation:
+  pis_target_surface_accessibility:
   # PTS STEPS
   pts_variant_ppp:
     ppp_only: true
@@ -374,6 +375,7 @@ steps:
       - pts_drug_molecule
       - pis_target_prioritisation
       - pts_baseline_expression
+      - pts_target_surface_accessibility
   pts_association:
     ppp_only: false
     depends_on:
@@ -438,6 +440,12 @@ steps:
   pts_target_tractability:
     depends_on:
       - pts_target
+  pts_target_surface_accessibility:
+    depends_on:
+      - pis_target_surface_accessibility
+      - pis_target_prioritisation
+      - pts_target
+      - pts_go
   pts_homology:
     depends_on:
       - pts_target

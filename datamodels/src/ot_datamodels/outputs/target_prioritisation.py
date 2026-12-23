@@ -21,7 +21,7 @@ class TargetPrioritisation(DatasetModel):
     dataset_tags: ClassVar[tuple[str, ...]] = ('Target',)
     example: ClassVar[dict] = {
         'targetId': 'ENSG00000000003',
-        'isInMembrane': 0,
+        'isInMembrane': 1,
         'isSecreted': 0,
         'hasSafetyEvent': -1,
         'hasPocket': 0,
@@ -44,7 +44,14 @@ class TargetPrioritisation(DatasetModel):
         pattern=ENSEMBL_GENE_ID, description='Unique identifier for the target, typically an Ensembl gene ID'
     )
     isInMembrane: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(
-        ge=0, le=255, description=('Indicates if the target protein is located in the cell or plasma membrane')
+        ge=0,
+        le=255,
+        description=(
+            'Indicates if the target protein is reachable at the cell surface (1), including only in some cells or '
+            'states, or not (0), as target_surface_accessibility combines its sources: the evidence extraction call '
+            'when it has one, otherwise the majority of the kinds of evidence (curated databases, experiments, '
+            'prediction, literature read by a model); null when no source settles it'
+        ),
     )
     isSecreted: Annotated[int, PolarsDtype(pl.Int32)] | None = Field(
         ge=0, le=255, description=('Indicates if the target protein is secreted or predicted to be secreted')
