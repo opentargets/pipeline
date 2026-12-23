@@ -22,7 +22,8 @@ nodes:
         generator_options:
           collected_loci_path: '{output_path}/study_locus_lb_clumped_20260802'
           manifest_output_path: '{output_path}/finemapping_manifest.csv'
-          output_path: '{output_path}/credible_set_datasets'
+          credible_set_path: '{output_path}/credible_set'
+          credible_set_variant_path: '{output_path}/credible_set_variant'
           #!WARNING: DO NOT CHANGE THE DATE for the log_path, as it is used to back reference the already fine-mapped loci.
           log_path: '{output_path}/finemapping_logs/20250204'
 
