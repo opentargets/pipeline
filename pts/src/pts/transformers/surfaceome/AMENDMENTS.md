@@ -540,8 +540,8 @@ it on the 26.12 target dataset, run locally:
   orchestration DAG validation and staging config 20; pos Croissant 35; pis 22; datamodels 2,080.
   The staging image `fef063d` predates the merge, so the next staging run needs a new pts tag.
 
-Decisions, 2026-12-11 (nothing built or run; details in `SURFACEOME_FULL_RUN_PLAN.md` section 5 and
-`SURFACEOME_OUTPUT_OPTIONS.md`):
+Decisions, 2026-12-11 (nothing built or run; details in the full run plan, section 5, and
+the output options note, both planning notes kept outside this repo):
 
 - No PR until the pipeline is settled.
 - Output schema: the extraction fields as now plus `sentences` (sentences read; 0 when no literature was
@@ -570,7 +570,7 @@ sentences; 96 `insufficient_evidence` rows with no claims have sentences (the mo
   `stable_surface_attachment`). The pinned 26.12 snapshot therefore fails validation in a release.
   Decided 2026-12-14: the extraction schema enforces the pair (one shape per verdict, each with its own
   reasons), and staging turns any reason the verdict does not allow into `other`, keeping the verdict.
-  Both ship with the next Haiku run (`SURFACEOME_FULL_RUN_PLAN.md` section 5, item 4).
+  Both ship with the next Haiku run (the full run plan (planning notes, kept outside this repo) section 5, item 4).
 
 Verdict-reason pair enforced, 2026-12-14 (plan section 5, item 4; no model call): the extraction's
 `verdict` and `reason` become one field, `verdictAndReason`, an `anyOf` of four objects, one per verdict,
@@ -963,3 +963,8 @@ a tie or no definite call is null. `isSecreted` is unchanged.
   `pts_target_prioritisation` depends on the latter. The release still copies the Haiku snapshot pinned in
   `pis/config.yaml`; the numbers above use the Sonnet one. The DAG's `pts_version` needs an image that has
   this step before a release run.
+
+Release pin, 2026-12-23 (Polina's go-ahead): `surfaceome_tag` is now the full Sonnet 5.5 run of 2026-12-17,
+`claude-sonnet-5-5-p636c517b-x8c320516`, and the step's model setting is claude-sonnet-5-5, so the release
+copies the snapshot every 26.12 number above was measured on. The test that expected the Haiku pin to fail is
+gone.

@@ -703,7 +703,7 @@ steps:
         target_surface_accessibility: output/target_surface_accessibility
         target_surface_accessibility_evidence: output/target_surface_accessibility_evidence
       settings:
-        model: claude-haiku-5-5
+        model: claude-sonnet-5-5
         effort: medium
   ##################################################################################################
 
