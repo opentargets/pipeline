@@ -64,6 +64,9 @@ __all__ = [
     'IntervalType',
     'LdPopulation',
     'LiteratureKeywordType',
+    'LiteratureQualityControl',
+    'LiteratureSource',
+    'LiteratureXrefSource',
     'LofteePrediction',
     'MechanismCuration',
     'Origin',
@@ -73,11 +76,14 @@ __all__ = [
     'PgxEvidenceLevel',
     'PharmacogenomicsDatasource',
     'PharmacogenomicsDatatype',
+    'PreprintServer',
     'Provider',
+    'PublicationType',
     'SafetyStudyType',
     'SpeciesMnemonic',
     'SpeciesScientificName',
     'Strand',
+    'StudyDesign',
     'StudyType',
     'TractabilityModality',
     'TranscriptBiotype',
@@ -337,6 +343,115 @@ GeneBurdenSex = Literal['men', 'women']
 TrialStudyType = Literal['INTERVENTIONAL', 'OBSERVATIONAL', 'EXPANDED_ACCESS']
 # ClinicalTrials.gov ReferenceType, https://clinicaltrials.gov/api/v2/studies/enums (2026-11-22)
 TrialReferenceType = Literal['BACKGROUND', 'RESULT', 'DERIVED']
+
+# Literature records: the Europe PMC literature export sources kept (literature_work.source)
+LiteratureSource = Literal['MED', 'PMC', 'PPR', 'NBK']
+# Literature records: the preprint servers of Europe PMC preprints (`bookOrReportDetails.publisher`, 2026-11-30);
+# append new ones
+PreprintServer = Literal[
+    'research_square',
+    'biorxiv',
+    'preprints_org',
+    'medrxiv',
+    'psyarxiv',
+    'authorea',
+    'f1000research',
+    'ssrn',
+    'arxiv',
+    'chemrxiv',
+    'peerj_preprints',
+    'qeios',
+    'wellcome_open_research',
+    'scielo_preprints',
+    'ecoevorxiv',
+    'scienceopen_preprints',
+    'open_research_europe',
+    'mededpublish',
+    'access_microbiology',
+    'metaarxiv',
+    'hrb_open_research',
+    'arpha_preprints',
+    'verixiv',
+    'gates_open_research',
+    'beilstein_archives',
+    'nihr_open_research',
+    'africarxiv',
+    'agrirxiv',
+    'paleorxiv',
+    'open_research_africa',
+    'biohackrxiv',
+    'aas_open_research',
+    'emerald_open_research',
+    'aijr_preprints',
+    'health_open_research',
+    'amrc_open_research',
+    'zenodo',
+    'cold_spring_harbor_laboratory_press',
+    'osf_preprints',
+]
+# Literature records: the sources of the cross-references (literature_work.dbXrefs[].source): identifier
+# namespaces, and the preprint servers a preprint's DOI identifies it on
+LiteratureXrefSource = Literal[
+    'pubmed', 'pmc', 'europepmc', 'doi', 'ncbi_bookshelf', 'author_manuscript', PreprintServer
+]
+# Literature records: what a document is, condensed from the Europe PMC `pubTypeList` (PubMed publication
+# types and PMC/JATS article types); append new ones
+PublicationType = Literal[
+    'ARTICLE',
+    'REVIEW',
+    'CASE_REPORT',
+    'CLINICAL_TRIAL_PROTOCOL',
+    'GUIDELINE',
+    'DATA_PAPER',
+    'PREPRINT',
+    'PREPRINT_WITHDRAWN',
+    'LETTER',
+    'COMMENT',
+    'EDITORIAL',
+    'NEWS',
+    'CONFERENCE',
+    'ERRATUM',
+    'CORRECTED_REPUBLISHED',
+    'RETRACTED',
+    'RETRACTION_NOTICE',
+    'EXPRESSION_OF_CONCERN',
+    'DUPLICATE_PUBLICATION',
+    'BOOK',
+    'OTHER',
+]
+# Literature records: how a study was done, the study-design values of the same `pubTypeList` (MEDLINE
+# indexing); append new ones
+StudyDesign = Literal[
+    'RANDOMIZED_CONTROLLED_TRIAL',
+    'CONTROLLED_CLINICAL_TRIAL',
+    'CLINICAL_TRIAL',
+    'CLINICAL_TRIAL_PHASE_I',
+    'CLINICAL_TRIAL_PHASE_II',
+    'CLINICAL_TRIAL_PHASE_III',
+    'CLINICAL_TRIAL_PHASE_IV',
+    'PRAGMATIC_CLINICAL_TRIAL',
+    'ADAPTIVE_CLINICAL_TRIAL',
+    'EQUIVALENCE_TRIAL',
+    'OBSERVATIONAL_STUDY',
+    'MULTICENTER_STUDY',
+    'COMPARATIVE_STUDY',
+    'EVALUATION_STUDY',
+    'VALIDATION_STUDY',
+    'TWIN_STUDY',
+    'SYSTEMATIC_REVIEW',
+    'META_ANALYSIS',
+    'NETWORK_META_ANALYSIS',
+    'VETERINARY',
+]
+# Literature records: integrity flags of a record, from its own publication types and links and from links
+# of other records pointing at it; append new ones
+LiteratureQualityControl = Literal[
+    'retracted',
+    'has correction',
+    'expression of concern',
+    'withdrawn',
+    'duplicate publication',
+]
 
 # C: external standards
 
