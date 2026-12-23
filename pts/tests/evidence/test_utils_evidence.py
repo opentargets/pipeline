@@ -967,6 +967,22 @@ class TestResolveEvidenceDate:
         assert out['studyStartDate'].to_list() == start
         assert out[QC_COLUMN].to_list() == [[], *[[EvidenceFlags.INVALID_DATE]] * 4]
 
+    @pytest.mark.parametrize(
+        'date',
+        ['2020-99-99', '2023-02-29', '0000-00-00', '20201301', '2020-1-1', '2020-01', '2020-01-01T00:00', ' 2020', ''],
+    )
+    def test_an_invalid_date_is_flagged_and_does_not_hide_a_valid_one(self, date: str) -> None:
+        lf = pl.LazyFrame({'publicationDate': [date, date], 'curationDate': [None, '2021-05-01']})
+        out = Evidence(lf).resolve_evidence_date(this_year=2026).lf.collect()
+        assert out['evidenceDate'].to_list() == [None, '2021-05-01']
+        assert out[QC_COLUMN].to_list() == [[EvidenceFlags.INVALID_DATE], []]
+        assert out['publicationDate'].to_list() == [date, date]
+
+    def test_calendar_dates_and_plain_years_are_usable(self) -> None:
+        dates = ['2024-02-29', '1900-01-31', '2013', '2028']
+        out = Evidence(pl.LazyFrame({'publicationDate': dates})).resolve_evidence_date(this_year=2026).lf.collect()
+        assert out['evidenceDate'].to_list() == dates
+
     def test_a_plausible_date_next_to_an_implausible_one_is_used_without_a_flag(self) -> None:
         lf = pl.LazyFrame({
             'publicationDate': ['2030-06-01', '2020-01-01'],

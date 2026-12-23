@@ -28,7 +28,7 @@ import polars_hash as plh
 
 from pts.schemas.evidence import evidence_schema
 from pts.transformers.evidence.utils.hashing import render_for_hash
-from pts.transformers.utils.dates import is_implausible_year
+from pts.transformers.utils.dates import usable_date
 from pts.transformers.utils.disease_mapping.mapping import temporary_prefix
 from pts.transformers.utils.quality_flags import ValidationResult, flag_rows, valid_rows
 from pts.transformers.utils.variant import VARIANT_HASH_LENGTH, hash_long_variant_ids
@@ -291,10 +291,10 @@ class Evidence:
         return Evidence(_join_matching_spark_order(self.lf, dated, on='id', how='left'))
 
     def resolve_evidence_date(self, this_year: int | None = None) -> Evidence:
-        """Assign `evidenceDate` as the earliest plausible date of the present `DATE_COLUMNS`.
+        """Assign `evidenceDate` as the earliest usable date of the present `DATE_COLUMNS`.
 
-        A date without a leading year, or too far in the future (`is_implausible_year`), is not used; its
-        own column keeps it. `evidenceDate` is always added, even when none of `DATE_COLUMNS` are present.
+        A malformed or impossible date, or one too far in the future (`usable_date`), is not used; its own
+        column keeps it. `evidenceDate` is always added, even when none of `DATE_COLUMNS` are present.
 
         Args:
             this_year: the current year, by default today's.
@@ -304,10 +304,7 @@ class Evidence:
         """
         this_year = this_year or dt.datetime.now(tz=dt.UTC).year
         present = [c for c in DATE_COLUMNS if c in self.lf.collect_schema().names()]
-        usable = [
-            pl.when(~is_implausible_year(pl.col(c).str.extract(r'^(\d{4})').cast(pl.Int32), this_year)).then(pl.col(c))
-            for c in present
-        ]
+        usable = [usable_date(pl.col(c), this_year) for c in present]
         # `pl.min_horizontal` ignores nulls
         expression = pl.min_horizontal(usable) if usable else pl.lit(None, dtype=pl.String)
         return Evidence(
