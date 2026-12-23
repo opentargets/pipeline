@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 import polars as pl
 from ot_datamodels.outputs.evidence_crispr import EvidenceCrispr
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -42,7 +43,8 @@ def linear_rescale(
 SCORE = linear_rescale(pl.col('resourceScore'), 41.5, 100.0, 0.415, 1.0)
 
 CRISPR = EvidenceDatasource(
-    datasource_id='crispr',
+    datasource_id=Datasource.CRISPR,
+    datatype_id=Datatype.AFFECTED_PATHWAY,
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId'],
     score=SCORE,
 )
@@ -130,8 +132,8 @@ def generate(gene_scores: str, cell_types: str, cell_passport: str, cell_line_ma
             pl.col('PRIORITY').str.strip_chars().cast(pl.Float32, strict=False).alias('resourceScore'),
             pl.col('targetId').alias('targetFromSourceId'),
             pl.concat_list(pl.lit(PMID)).alias('literature'),
-            pl.lit('crispr').alias('datasourceId'),
-            pl.lit('affected_pathway').alias('datatypeId'),
+            pl.lit(Datasource.CRISPR).alias('datasourceId'),
+            pl.lit(Datatype.AFFECTED_PATHWAY).alias('datatypeId'),
         )
         .filter(pl.col('cancerType') != 'pancancer')
         .join(cell_lines, on='cancerType', how='left', maintain_order='left')

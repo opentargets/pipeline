@@ -6,13 +6,14 @@ from dataclasses import dataclass
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.vocabularies import Datasource, Datatype
 
 from pts.schemas.evidence import evidence_schema
 from pts.transformers.evidence.utils.evidence import Evidence
 from pts.transformers.evidence.utils.luts import ValidationLuts
 
 #: Columns every raw evidence frame must carry.
-REQUIRED_COLUMNS = ['datasourceId', 'targetFromSourceId', 'diseaseFromSourceMappedId']
+REQUIRED_COLUMNS = ['datasourceId', 'datatypeId', 'targetFromSourceId', 'diseaseFromSourceMappedId']
 
 #: Columns the recipe adds, so `unique_fields` may name them without the raw frame having them.
 DERIVED_COLUMNS = {'targetId', 'diseaseId'}
@@ -23,13 +24,15 @@ class EvidenceDatasource:
     """One datasource's post-processing settings.
 
     Args:
-        datasource_id: the `datasourceId` to keep; rows with any other value are dropped.
+        datasource_id: the `datasourceId` of all its evidence.
+        datatype_id: the `datatypeId` of all its evidence.
         unique_fields: the fields that identify an evidence row, used to derive `id`.
         score: expression producing the evidence score.
         excluded_biotypes: target biotypes to flag as invalid.
     """
 
-    datasource_id: str
+    datasource_id: Datasource
+    datatype_id: Datatype
     unique_fields: list[str]
     score: pl.Expr
     excluded_biotypes: list[str] | None = None
@@ -68,7 +71,7 @@ class EvidenceDatasource:
             Evidence(raw)
             .validate_diseases(luts.disease)
             .validate_target(luts.target, self.excluded_biotypes)
-            .validate_datasource(self.datasource_id)
+            .assign_datasource(self.datasource_id, self.datatype_id)
             .assign_evidence_identifier(self.unique_fields)
             .validate_uniqueness()
         )

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import get_args
 
 import polars as pl
 import pytest
@@ -22,8 +21,8 @@ WEIGHTS = [
 EVIDENCE_SCHEMA = {
     'targetId': pl.String,
     'diseaseId': pl.String,
-    'datasourceId': pl.Enum(get_args(Datasource)),
-    'datatypeId': pl.Enum(get_args(Datatype)),
+    'datasourceId': pl.Enum(Datasource),
+    'datatypeId': pl.Enum(Datatype),
     'score': pl.Float64,
     'evidenceDate': pl.String,
     'clinicalReportId': pl.String,

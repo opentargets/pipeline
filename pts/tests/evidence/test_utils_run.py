@@ -2,22 +2,25 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import polars as pl
 import pytest
 import yaml
 from ot_datamodels.outputs.evidence_eva import EvidenceEva
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 from pydantic import ValidationError
 
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
-from pts.transformers.evidence.utils.evidence import QC_COLUMN, EvidenceFlags
+from pts.transformers.evidence.utils.evidence import QC_COLUMN
 from pts.transformers.evidence.utils.luts import ValidationLuts
 from pts.transformers.evidence.utils.run import EvidenceSettings, run_evidence
 from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 SPEC = EvidenceDatasource(
-    datasource_id='eva',
+    datasource_id=Datasource.EVA,
+    datatype_id=Datatype.GENETIC_ASSOCIATION,
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId'],
     score=pl.col('resourceScore'),
 )
@@ -26,6 +29,7 @@ SPEC = EvidenceDatasource(
 def raw(**columns: list) -> pl.LazyFrame:
     base = {
         'datasourceId': ['eva', 'eva'],
+        'datatypeId': ['genetic_association', 'genetic_association'],
         'targetFromSourceId': ['ENSG1', 'NOT_A_TARGET'],
         'diseaseFromSourceMappedId': ['EFO_1', 'EFO_1'],
         'resourceScore': [0.5, 0.5],
@@ -42,7 +46,7 @@ class TestCheckRawEvidence:
             SPEC.check_raw(raw().drop('diseaseFromSourceMappedId'))
 
     def test_rejects_a_missing_unique_field(self) -> None:
-        spec = EvidenceDatasource(datasource_id='eva', unique_fields=['studyLocusId'], score=pl.lit(1.0))
+        spec = dataclasses.replace(SPEC, unique_fields=['studyLocusId'])
         with pytest.raises(ValueError, match='studyLocusId'):
             spec.check_raw(raw())
 
@@ -53,7 +57,7 @@ class TestCheckRawEvidence:
         SPEC.check_raw(raw(notInSchema=['x', 'y']))
 
     def test_postprocess_checks_the_raw_evidence(self) -> None:
-        spec = EvidenceDatasource(datasource_id='eva', unique_fields=['studyLocusId'], score=pl.lit(1.0))
+        spec = dataclasses.replace(SPEC, unique_fields=['studyLocusId'])
         luts = ValidationLuts(
             disease=pl.DataFrame({'diseaseFromSourceMappedId': ['EFO_1'], 'diseaseId': ['EFO_1']}),
             target=pl.DataFrame({'targetFromSourceId': ['ENSG1'], 'targetId': ['ENSG1'], 'biotype': ['pc']}),
@@ -68,7 +72,7 @@ class TestRecipeLiterature:
             disease=pl.DataFrame({'diseaseFromSourceMappedId': ['EFO_1'], 'diseaseId': ['EFO_1']}),
             target=pl.DataFrame({'targetFromSourceId': ['ENSG1'], 'targetId': ['ENSG1'], 'biotype': ['pc']}),
         )
-        assert SPEC.postprocess(raw(), luts).split([EvidenceFlags.INVALID_TARGET]).valid.collect().height == 1
+        assert SPEC.postprocess(raw(), luts).split([EvidenceQualityControl.INVALID_TARGET]).valid.collect().height == 1
 
     def test_refuses_literature_without_a_publication_table(self) -> None:
         luts = ValidationLuts(disease=pl.DataFrame(), target=pl.DataFrame())
@@ -93,7 +97,7 @@ class TestRunEvidence:
         failed = pl.read_parquet(dst / 'failed')
         assert valid['targetId'].to_list() == ['ENSG1']
         assert failed['targetFromSourceId'].to_list() == ['NOT_A_TARGET']
-        assert EvidenceFlags.INVALID_TARGET in failed[QC_COLUMN].item().to_list()
+        assert EvidenceQualityControl.INVALID_TARGET in failed[QC_COLUMN].item().to_list()
 
     def test_dates_evidence_from_literature(self, tmp_path: Path) -> None:
         dst = tmp_path / 'out'
@@ -189,7 +193,8 @@ def test_evidence_without_a_date_is_published_with_the_flag(tmp_path: Path) -> N
         settings=SETTINGS,
     )
     valid = pl.read_parquet(dst / 'valid')
-    assert valid.select('targetId', 'evidenceDate', QC_COLUMN).rows() == [('ENSG1', None, [EvidenceFlags.INVALID_DATE])]
+    undated = ('ENSG1', None, [EvidenceQualityControl.INVALID_DATE])
+    assert valid.select('targetId', 'evidenceDate', QC_COLUMN).rows() == [undated]
     assert pl.read_parquet(dst / 'failed')['targetFromSourceId'].to_list() == ['NOT_A_TARGET']
 
 
@@ -203,6 +208,7 @@ def test_every_evidence_step_excludes_all_flags_but_the_date() -> None:
     steps = yaml.safe_load((Path(__file__).parents[2] / 'config.yaml').read_text())['steps']
     tasks = [t for ts in steps.values() for t in ts or [] if str(t.get('transformer')).startswith('evidence.')]
     assert len(tasks) >= 23
+    excluding = set(EvidenceQualityControl) - {EvidenceQualityControl.INVALID_DATE}
     for task in tasks:
         settings = EvidenceSettings.model_validate(task.get('settings', {}))
-        assert set(settings.invalid_qc_reasons) == set(EvidenceFlags) - {EvidenceFlags.INVALID_DATE}, task['name']
+        assert set(settings.invalid_qc_reasons) == excluding, task['name']

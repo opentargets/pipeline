@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import polars as pl
+from ot_datamodels.vocabularies import DirectionOnTarget, DirectionOnTrait
 
 from pts.transformers.utils.spark_math import divide, spark_log10
 
@@ -16,7 +17,7 @@ def confidence_score(mapping: dict[str, float]) -> pl.Expr:
     return pl.col('confidence').replace_strict(mapping, default=None, return_dtype=pl.Float64)
 
 
-def direction_when_disease_present(value: str) -> pl.Expr:
+def direction_when_disease_present(value: DirectionOnTarget | DirectionOnTrait) -> pl.Expr:
     """`CASE WHEN diseaseId IS NOT NULL THEN '<value>' END` -- shared by several direction fields."""
     return pl.when(pl.col('diseaseId').is_not_null()).then(pl.lit(value)).otherwise(None)
 

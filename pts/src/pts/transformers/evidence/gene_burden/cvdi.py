@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.vocabularies import Datasource, Datatype
 
-from pts.transformers.evidence.gene_burden.common import DATASOURCE_ID, DATATYPE_ID, to_parsed
+from pts.transformers.evidence.gene_burden.common import to_parsed
 from pts.transformers.utils.dataset import read_spreadsheet
 from pts.transformers.utils.spark_casts import cast_double
 from pts.transformers.utils.spark_frames import spark_distinct
@@ -216,8 +217,8 @@ def parse_cvdi(path: str) -> pl.LazyFrame:
         significant
         .select(
             *_ODDS_COLUMNS,
-            datasourceId=pl.lit(DATASOURCE_ID),
-            datatypeId=pl.lit(DATATYPE_ID),
+            datasourceId=pl.lit(Datasource.GENE_BURDEN),
+            datatypeId=pl.lit(Datatype.GENETIC_ASSOCIATION),
             projectId=pl.lit(PROJECT_ID),
             cohortId=pl.lit('UK Biobank 450k/All of Us/MGB'),
             diseaseFromSource=pl.col('phenotype').str.replace_all('_', ' ', literal=True),

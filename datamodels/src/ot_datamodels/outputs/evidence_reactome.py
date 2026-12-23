@@ -9,7 +9,7 @@ from pydantic import Field
 
 from ot_datamodels import Bioregistry, DatasetModel, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.patterns import DIGITS, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, enum_of
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 
 class Pathways(StructModel):
@@ -57,10 +57,8 @@ class EvidenceReactome(DatasetModel):
         min_length=1, description='UniProt accession of the target as annotated in Reactome'
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
-    datasourceId: Annotated[Literal['reactome'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['affected_pathway'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.REACTOME] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.AFFECTED_PATHWAY] = Field(description='Type of the evidence')
     diseaseFromSource: str = Field(min_length=1, description='Disease label as annotated in Reactome')
     diseaseFromSourceId: str = Field(
         min_length=1, description='Disease Ontology (DOID) identifier as annotated in Reactome'
@@ -81,7 +79,7 @@ class EvidenceReactome(DatasetModel):
     variantAminoacidDescriptions: list[Annotated[str, Field(min_length=1)]] | None = Field(
         description=('Protein-level descriptions of the disease variants annotated in Reactome')
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(

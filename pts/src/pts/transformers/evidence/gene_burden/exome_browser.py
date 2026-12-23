@@ -6,9 +6,10 @@ import gzip
 from dataclasses import dataclass
 
 import polars as pl
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.storage.synchronous.handle import StorageHandle
 
-from pts.transformers.evidence.gene_burden.common import DATASOURCE_ID, DATATYPE_ID, to_parsed
+from pts.transformers.evidence.gene_burden.common import to_parsed
 from pts.transformers.utils.spark_math import pvalue_exponent, pvalue_mantissa
 
 #: The tests reported, in the order a tie is broken.
@@ -86,8 +87,8 @@ def to_evidence(significant: pl.DataFrame, study: Study, release: str) -> pl.Laz
     return (
         significant
         .select(
-            datasourceId=pl.lit(DATASOURCE_ID),
-            datatypeId=pl.lit(DATATYPE_ID),
+            datasourceId=pl.lit(Datasource.GENE_BURDEN),
+            datatypeId=pl.lit(Datatype.GENETIC_ASSOCIATION),
             targetFromSourceId=pl.col('gene_id'),
             diseaseFromSource=pl.lit(study.disease),
             curatedDiseaseFromSourceMappedId=pl.lit(study.disease_id),

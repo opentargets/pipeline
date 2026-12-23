@@ -6,6 +6,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_europepmc import EvidenceEuropepmc
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -55,7 +56,8 @@ SECTIONS_OF_INTEREST = [
 ]
 
 EUROPEPMC = EvidenceDatasource(
-    datasource_id='europepmc',
+    datasource_id=Datasource.EUROPEPMC,
+    datatype_id=Datatype.LITERATURE,
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId', 'literature'],
     # min_horizontal skips a null or NaN resourceScore, so it scores 1.0
     score=pl.min_horizontal(divide(pl.col('resourceScore'), 100.0), pl.lit(1.0)),
@@ -107,8 +109,8 @@ def compute_evidence(cooccurrences: pl.LazyFrame) -> pl.LazyFrame:
         )
         .filter(pl.col('resourceScore') > 1)
         .select(
-            pl.lit('europepmc').alias('datasourceId'),
-            pl.lit('literature').alias('datatypeId'),
+            pl.lit(Datasource.EUROPEPMC).alias('datasourceId'),
+            pl.lit(Datatype.LITERATURE).alias('datatypeId'),
             'targetFromSourceId',
             'diseaseFromSourceMappedId',
             'resourceScore',

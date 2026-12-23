@@ -24,6 +24,7 @@ def test_long_variant_ids_are_hashed(tmp_path: Path) -> None:
     rows = [
         {
             'datasourceId': 'uniprot_variants',
+            'datatypeId': 'genetic_association',
             'targetFromSourceId': 'A1',
             'diseaseFromSourceMappedId': 'EFO_1',
             'diseaseFromSource': 'd',
@@ -68,6 +69,7 @@ def test_variant_ids_are_resolved_against_the_variant_index(tmp_path: Path) -> N
     rows = [
         {
             'datasourceId': 'uniprot_variants',
+            'datatypeId': 'genetic_association',
             'targetFromSourceId': 'A1',
             'diseaseFromSourceMappedId': 'EFO_1',
             'diseaseFromSource': 'd',

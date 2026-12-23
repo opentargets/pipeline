@@ -9,7 +9,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PrimaryKey, Reference
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, enum_of
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 
 class EvidenceCrisprScreen(DatasetModel):
@@ -53,10 +53,8 @@ class EvidenceCrisprScreen(DatasetModel):
     targetFromSourceId: str = Field(min_length=1, description='Gene symbol of the target as reported by CRISPRbrain')
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
     studyId: str = Field(min_length=1, description='Name of the CRISPRbrain screen')
-    datatypeId: Annotated[Literal['affected_pathway'], enum_of(Datatype)] = Field(description='Type of the evidence')
-    datasourceId: Annotated[Literal['crispr_screen'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
+    datatypeId: Literal[Datatype.AFFECTED_PATHWAY] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.CRISPR_SCREEN] = Field(description='Identifier of the evidence source')
     projectId: str = Field(
         pattern=ONTOLOGY_ID,
         description=("Identifier of the project that generated the data ('crispr_brain' for CRISPRbrain)"),
@@ -93,7 +91,7 @@ class EvidenceCrisprScreen(DatasetModel):
             'positive hits, negative for negative hits'
         )
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(

@@ -16,8 +16,8 @@ from ot_datamodels.vocabularies import (
     Datatype,
     DirectionOnTarget,
     DirectionOnTrait,
+    EvidenceQualityControl,
     TrialStopReasonCategory,
-    enum_of,
 )
 
 
@@ -86,11 +86,9 @@ class EvidenceClinicalPrecedence(DatasetModel):
     drugId: Annotated[str, Bioregistry('chembl'), Reference('drug_molecule', 'id')] = Field(
         pattern=DRUG_ID, description='Open Targets drug identifier'
     )
-    datasourceId: Annotated[Literal['clinical_precedence'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['clinical'], enum_of(Datatype)] = Field(description='Type of the evidence')
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    datasourceId: Literal[Datasource.CLINICAL_PRECEDENCE] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.CLINICAL] = Field(description='Type of the evidence')
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
@@ -106,10 +104,10 @@ class EvidenceClinicalPrecedence(DatasetModel):
             'the reason the trial was stopped'
         ),
     )
-    directionOnTrait: Annotated[DirectionOnTrait, PolarsDtype(pl.Enum)] = Field(
+    directionOnTrait: DirectionOnTrait = Field(
         description='Predicted direction of effect on the trait'
     )
-    directionOnTarget: Annotated[DirectionOnTarget, PolarsDtype(pl.Enum)] | None = Field(
+    directionOnTarget: DirectionOnTarget | None = Field(
         description=(
             'Gain or loss of function effect of the evidence on the target based '
             'on the type of drug mechanism of action'

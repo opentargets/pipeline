@@ -8,9 +8,6 @@ import polars as pl
 
 from pts.schemas.gene_burden import GENE_BURDEN_PARSED
 
-DATASOURCE_ID = 'gene_burden'
-DATATYPE_ID = 'genetic_association'
-
 
 def lookup(expr: pl.Expr, mapping: dict[str, str]) -> pl.Expr:
     """Spark's `create_map(...)[expr]`: the mapped value, null for a missing or null key."""

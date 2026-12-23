@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import polars as pl
+from ot_datamodels.vocabularies import Datasource, Datatype
 
-from pts.transformers.evidence.gene_burden.common import DATASOURCE_ID, DATATYPE_ID, lookup, to_parsed
+from pts.transformers.evidence.gene_burden.common import lookup, to_parsed
 from pts.transformers.utils.dataset import read_spreadsheet
 from pts.transformers.utils.spark_casts import cast_double, to_int
 from pts.transformers.utils.spark_frames import spark_distinct
@@ -142,8 +143,8 @@ def parse_genes_and_health(path: str) -> pl.LazyFrame:
     return (
         associations
         .select(
-            datasourceId=pl.lit(DATASOURCE_ID),
-            datatypeId=pl.lit(DATATYPE_ID),
+            datasourceId=pl.lit(Datasource.GENE_BURDEN),
+            datatypeId=pl.lit(Datatype.GENETIC_ASSOCIATION),
             projectId=pl.lit(PROJECT_ID),
             literature=pl.lit(['41896352']),
             targetFromSourceId=pl.col('targetFromSourceId'),

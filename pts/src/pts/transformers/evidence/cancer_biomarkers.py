@@ -7,6 +7,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_cancer_biomarkers import EvidenceCancerBiomarkers
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -57,7 +58,8 @@ EVIDENCE_KEYS = [
 ]
 
 CANCER_BIOMARKERS = EvidenceDatasource(
-    datasource_id='cancer_biomarkers',
+    datasource_id=Datasource.CANCER_BIOMARKERS,
+    datatype_id=Datatype.AFFECTED_PATHWAY,
     unique_fields=[
         'targetId',
         'targetFromSourceId',
@@ -271,8 +273,8 @@ def generate(associations: str, source: str, biomarker_disease: str, drugs: str)
     return (
         enriched
         .select(
-            pl.lit('cancer_biomarkers').alias('datasourceId'),
-            pl.lit('affected_pathway').alias('datatypeId'),
+            pl.lit(Datasource.CANCER_BIOMARKERS).alias('datasourceId'),
+            pl.lit(Datatype.AFFECTED_PATHWAY).alias('datatypeId'),
             pl.col('drug').alias('drugFromSource'),
             'drugId',
             pl.col('Association').alias('drugResponse'),

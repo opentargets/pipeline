@@ -70,7 +70,7 @@ class AssociationByDatasourceIndirect(DatasetModel):
     aggregationType: Annotated[Literal['datasourceId'], enum_of(AggregationType)] = Field(
         description='Evidence column used to aggregate data: datasourceId'
     )
-    aggregationValue: Annotated[Datasource, PolarsDtype(pl.Enum), PrimaryKey()] = Field(
+    aggregationValue: Annotated[Datasource, PrimaryKey()] = Field(
         description='Datasource identifier of the group: eg. gwas_credible_set'
     )
     associationScore: float = Field(

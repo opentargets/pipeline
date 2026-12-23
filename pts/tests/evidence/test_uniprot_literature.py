@@ -22,6 +22,7 @@ def test_evidence_is_scored_and_unknown_disease_is_flagged(tmp_path: Path) -> No
     rows = [
         {
             'datasourceId': 'uniprot_literature',
+            'datatypeId': 'genetic_literature',
             'targetFromSourceId': 'A1',
             'diseaseFromSourceMappedId': disease,
             'diseaseFromSource': 'd',

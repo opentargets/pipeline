@@ -1,6 +1,7 @@
 """Tests for ot_datamodels.spec: how model annotations become the field tree."""
 
 import datetime as dt
+from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Literal
 
 import polars as pl
@@ -304,3 +305,43 @@ def test_a_marker_on_a_struct_is_rejected() -> None:
 def test_a_marker_twice_is_rejected() -> None:
     with pytest.raises(SchemaDefinitionError, match='PolarsDtype given more than once'):
         _node(Annotated[int, PolarsDtype(pl.Int32), PolarsDtype(pl.Int16)])
+
+
+class _Shade(StrEnum):
+    RED = 'red'
+    BLUE = 'blue'
+
+
+class _Size(StrEnum):
+    BIG = 'big'
+
+
+def test_an_enum_field_allows_and_stores_every_member() -> None:
+    node = _spec(shade=_Shade | None).fields[0].node
+
+    assert node.nullable
+    assert node.dtype == pl.Enum(['red', 'blue'])
+    assert node.constraints.allowed == ('red', 'blue')
+    assert node.vocabulary is _Shade
+
+
+def test_a_literal_of_members_allows_them_and_stores_the_whole_enum() -> None:
+    node = _spec(shade=Literal[_Shade.BLUE]).fields[0].node
+
+    assert node.dtype == pl.Enum(['red', 'blue'])
+    assert node.constraints.allowed == ('blue',)
+    assert node.vocabulary is _Shade
+
+
+@pytest.mark.parametrize(
+    ('annotation', 'match'),
+    [
+        (Literal[_Shade.RED, _Size.BIG], 'must be all str or all int'),
+        (Literal[_Shade.RED, 'blue'], 'must be all str or all int'),
+        (Annotated[_Shade, PolarsDtype(pl.Enum)], 'PolarsDtype does not apply'),
+        (Annotated[_Shade, Field(min_length=1)], 'not supported on an enum'),
+    ],
+)
+def test_rejects_an_enum_field_it_cannot_store(annotation: Any, match: str) -> None:
+    with pytest.raises(SchemaDefinitionError, match=match):
+        _spec(shade=annotation)

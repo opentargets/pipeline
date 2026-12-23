@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import polars as pl
 from loguru import logger
+from ot_datamodels.vocabularies import Datasource, Datatype
 
 from pts.schemas.gene_burden import CURATED_INPUT_COLUMNS
-from pts.transformers.evidence.gene_burden.common import DATASOURCE_ID, DATATYPE_ID, to_parsed
+from pts.transformers.evidence.gene_burden.common import to_parsed
 from pts.transformers.utils.spark_csv import read_spark_csv, spark_csv_double, spark_csv_int
 from pts.transformers.utils.spark_frames import spark_distinct
 
@@ -52,8 +53,8 @@ def parse_curated(path: str) -> pl.LazyFrame:
     return (
         curated
         .select(
-            datasourceId=pl.lit(DATASOURCE_ID),
-            datatypeId=pl.lit(DATATYPE_ID),
+            datasourceId=pl.lit(Datasource.GENE_BURDEN),
+            datatypeId=pl.lit(Datatype.GENETIC_ASSOCIATION),
             projectId=pl.col('projectId'),
             targetFromSourceId=pl.col('targetFromSourceId'),
             diseaseFromSource=pl.col('diseaseFromSource'),

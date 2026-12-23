@@ -10,7 +10,8 @@ Only a strict subset of Pydantic is supported, and anything outside it raises
 * types: `str`, `bool`, `int`, `float` (see `PolarsDtype` to change their Polars precision), `datetime.date`,
   `Literal[...]` of all-`str` or all-`int` values (a `str` one stored as a Polars `Enum` with
   `PolarsDtype(pl.Enum)`: its categories are the values, in order; or with `PolarsDtype(pl.Enum([...]))`, the
-  Enum of a whole vocabulary the values are part of, in its order), `list[T]`, `StructModel` subclasses, and
+  Enum of a whole vocabulary the values are part of, in its order), a `StrEnum` or a `Literal` of members of
+  one (stored as the Polars `Enum` of the whole `StrEnum`), `list[T]`, `StructModel` subclasses, and
   `T | None` for any of those;
 * constraints: `ge`/`gt`/`le`/`lt` on numbers and dates, `pattern`/`min_length`/`max_length` on strings,
   `min_length`/`max_length` on lists -- on a column, a struct field or a list element alike
@@ -30,6 +31,7 @@ import functools
 import types
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 import annotated_types as at
@@ -131,6 +133,7 @@ class Node:
         fields: the fields of a struct.
         reference: the dataset/column the value resolves against, if any.
         bioregistry: the identifier registry the value belongs to, if any.
+        vocabulary: the `StrEnum` the value's `allowed` constraint names members of, if any.
     """
 
     kind: Literal['primitive', 'list', 'struct']
@@ -141,6 +144,7 @@ class Node:
     fields: tuple['FieldSpec', ...] = ()
     reference: Reference | None = None
     bioregistry: str | None = None
+    vocabulary: type[StrEnum] | None = None
 
 
 @dataclass(frozen=True)
@@ -305,6 +309,21 @@ def _node(annotation: Any, metadata: list[Any], *, path: str, seen: tuple[type, 
         element = _node(_single_arg(annotation, path), [], path=f'{path}[]', seen=seen)
         return Node('list', pl.List(element.dtype), nullable, constraints, element=element)
 
+    if (vocabulary := _vocabulary(annotation)) is not None:
+        if dtype_override is not None:
+            raise SchemaDefinitionError(f'{path}: {vocabulary.__name__} sets the dtype, PolarsDtype does not apply')
+        _accept_only(constraints, frozenset(), path, 'an enum')
+        members = get_args(annotation) or tuple(vocabulary)
+        return Node(
+            'primitive',
+            pl.Enum(vocabulary),
+            nullable,
+            Constraints(allowed=tuple(member.value for member in members)),
+            reference=reference,
+            bioregistry=bioregistry,
+            vocabulary=vocabulary,
+        )
+
     if get_origin(annotation) is Literal:
         values = get_args(annotation)
         kinds = {type(value) for value in values}
@@ -357,6 +376,14 @@ def _node(annotation: Any, metadata: list[Any], *, path: str, seen: tuple[type, 
         )
 
     raise SchemaDefinitionError(f'{path}: unsupported type {annotation!r}')
+
+
+def _vocabulary(annotation: Any) -> type[StrEnum] | None:
+    """The `StrEnum` an annotation is, or whose members its `Literal` lists; None for any other type."""
+    if get_origin(annotation) is Literal:
+        kinds = {type(value) for value in get_args(annotation)}
+        annotation = kinds.pop() if len(kinds) == 1 else None
+    return annotation if isinstance(annotation, type) and issubclass(annotation, StrEnum) else None
 
 
 def _unwrap_annotated(annotation: Any, metadata: list[Any], path: str) -> tuple[Any, list[Any]]:

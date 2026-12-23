@@ -19,7 +19,7 @@ from ot_datamodels import (
 )
 from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.spec import FieldSpec, Node, dataset_spec, walk
-from ot_datamodels.vocabularies import Datasource, enum_of
+from ot_datamodels.vocabularies import Datasource
 
 
 class _Pair(StructModel):
@@ -39,7 +39,7 @@ class _Out(DatasetModel):
         Reference('target', 'id'),
         Bioregistry('ensembl'),
     ] = Field(pattern=r'^ENSG\d{11}$', description='a target id')
-    datasource_id: Annotated[Literal['eva'], enum_of(Datasource)] = Field(description='a datasource')
+    datasource_id: Literal[Datasource.EVA] = Field(description='a datasource')
     score: float = Field(ge=0, le=1, description='a score')
     count: int = Field(ge=0, le=2**32 - 1, description='a count')
     label: Annotated[str | None, Note('free text')] = Field(min_length=1, description='a label')

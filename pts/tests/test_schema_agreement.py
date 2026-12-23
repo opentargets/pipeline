@@ -37,12 +37,12 @@ import pytest
 from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, StructModel, to_polars_schema
 from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.spec import Constraints, Node, dataset_spec, walk
+from ot_datamodels.vocabularies import EvidenceQualityControl
 from pandera.config import ValidationDepth, config_context
 from pydantic import Field, ValidationError
 
 from pts.schemas.dataset.conform import enums_as_strings
 from pts.schemas.dataset.converter import to_base_pandera
-from pts.transformers.evidence.utils.evidence import EvidenceFlags
 
 
 class _Leaf(StructModel):
@@ -182,9 +182,18 @@ def _nan_to_none(value: Any) -> Any:
     return value
 
 
+def _with_members(row: dict[str, Any], model: type[DatasetModel]) -> dict[str, Any]:
+    """`row` with the top-level values of an enum field as its members, the only form strict Pydantic takes."""
+    vocabularies = {f.name: f.node.vocabulary for f in dataset_spec(model).fields if f.node.vocabulary}
+    return {
+        name: vocabulary(value) if (vocabulary := vocabularies.get(name)) and value in set(vocabulary) else value
+        for name, value in row.items()
+    }
+
+
 def pydantic_accepts(model: type[DatasetModel], row: dict[str, Any]) -> bool:
     try:
-        model.model_validate(_nan_to_none(row))
+        model.model_validate(_with_members(_nan_to_none(row), model))
     except ValidationError:
         return False
     return True
@@ -290,8 +299,8 @@ def test_example_reaches_every_value(model: type[DatasetModel]) -> None:
 
 @pytest.mark.parametrize('model', _EVIDENCE_MODELS, ids=lambda m: m.dataset_name)
 def test_evidence_may_carry_only_the_date_flag(model: type[DatasetModel]) -> None:
-    undated = model.example | {'evidenceDate': None, 'qualityControls': [EvidenceFlags.INVALID_DATE.value]}
-    excluded = undated | {'qualityControls': [EvidenceFlags.DUPLICATED.value]}
+    undated = model.example | {'evidenceDate': None, 'qualityControls': [EvidenceQualityControl.INVALID_DATE.value]}
+    excluded = undated | {'qualityControls': [EvidenceQualityControl.DUPLICATED.value]}
 
     assert pydantic_accepts(model, undated)
     assert pandera_accepts(model, Mutation('undated', undated))

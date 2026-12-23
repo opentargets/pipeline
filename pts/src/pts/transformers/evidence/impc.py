@@ -13,12 +13,13 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.evidence_impc import EvidenceImpc
+from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait, EvidenceQualityControl
 from otter.config.model import Config
 
 from pts.schemas.impc import DISEASE_MODEL_SUMMARY_SCHEMA
 from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
-from pts.transformers.evidence.utils.evidence import Evidence, EvidenceFlags
+from pts.transformers.evidence.utils.evidence import Evidence
 from pts.transformers.evidence.utils.expressions import direction_when_disease_present
 from pts.transformers.evidence.utils.luts import ValidationLuts, build_luts
 from pts.transformers.evidence.utils.ontology import add_efo_mapping
@@ -66,7 +67,8 @@ UNIQUE_FIELDS = [
 TIE_BREAK = [MODEL_ID, 'diseaseFromSourceId', 'targetInModelMgiId', 'targetInModelEnsemblId']
 
 IMPC = EvidenceDatasource(
-    datasource_id='impc',
+    datasource_id=Datasource.IMPC,
+    datatype_id=Datatype.ANIMAL_MODEL,
     # order feeds the id, as in the spark config
     unique_fields=[
         'targetId',
@@ -80,8 +82,8 @@ IMPC = EvidenceDatasource(
     ],
     score=divide(pl.col('resourceScore'), 100),
 )
-DIRECTION_ON_TRAIT = direction_when_disease_present('risk')
-DIRECTION_ON_TARGET = direction_when_disease_present('LoF')
+DIRECTION_ON_TRAIT = direction_when_disease_present(DirectionOnTrait.RISK)
+DIRECTION_ON_TARGET = direction_when_disease_present(DirectionOnTarget.LOF)
 
 #: Evidence columns in the order the spark step produced them.
 _EVIDENCE_COLUMNS = [
@@ -194,7 +196,7 @@ def deduplicate(evidence: pl.DataFrame) -> pl.DataFrame:
         )
         .unique(subset=UNIQUE_FIELDS, keep='first', maintain_order=True)
         .drop(MODEL_ID, strict=False)
-        .with_columns(datasourceId=pl.lit('impc'), datatypeId=pl.lit('animal_model'))
+        .with_columns(datasourceId=pl.lit(Datasource.IMPC), datatypeId=pl.lit(Datatype.ANIMAL_MODEL))
     )
     logger.info(f'{tied} of {deduplicated.height} impc evidence partitions tie on the top resourceScore')
     return deduplicated
@@ -206,7 +208,7 @@ def postprocess(supported: pl.DataFrame, unsupported: pl.DataFrame, luts: Valida
     They are processed apart, so an unsupported row never makes a supported one its duplicate.
     """
     flagged = IMPC.postprocess(unsupported.lazy(), luts).lf.pipe(
-        flag_rows, pl.lit(value=True), EvidenceFlags.NO_VALID_PHENOTYPE
+        flag_rows, pl.lit(value=True), EvidenceQualityControl.NO_VALID_PHENOTYPE
     )
     return Evidence(pl.concat([IMPC.postprocess(supported.lazy(), luts).lf, flagged]))
 

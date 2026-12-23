@@ -7,6 +7,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.evidence_clinical_precedence import EvidenceClinicalPrecedence
+from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait
 from otter.config.model import Config
 
 from pts.schemas.dataset.conform import without_enums
@@ -110,19 +111,20 @@ def _direction_on_target() -> pl.Expr:
     return (
         pl
         .when(action_type.is_in(LOF_ACTION_TYPES))
-        .then(pl.lit('LoF'))
+        .then(pl.lit(DirectionOnTarget.LOF))
         .when(action_type.is_in(GOF_ACTION_TYPES))
-        .then(pl.lit('GoF'))
+        .then(pl.lit(DirectionOnTarget.GOF))
         .otherwise(None)
     )
 
 
 CLINICAL_PRECEDENCE = EvidenceDatasource(
-    datasource_id='clinical_precedence',
+    datasource_id=Datasource.CLINICAL_PRECEDENCE,
+    datatype_id=Datatype.CLINICAL,
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId', 'drugId', 'clinicalReportId'],
     score=_score(),
 )
-DIRECTION_ON_TRAIT = direction_when_disease_present('protect')
+DIRECTION_ON_TRAIT = direction_when_disease_present(DirectionOnTrait.PROTECT)
 DIRECTION_ON_TARGET = _direction_on_target()
 
 
@@ -208,8 +210,8 @@ def generate(
             'drugFromSource',
             'drugId',
             'targetFromSourceId',
-            pl.lit('clinical_precedence').alias('datasourceId'),
-            pl.lit('clinical').alias('datatypeId'),
+            pl.lit(Datasource.CLINICAL_PRECEDENCE).alias('datasourceId'),
+            pl.lit(Datatype.CLINICAL).alias('datatypeId'),
             'actionType',
         )
         .unique(maintain_order=True)

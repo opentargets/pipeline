@@ -9,7 +9,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PrimaryKey, Reference
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, enum_of
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 
 class EvidenceOtCrispr(DatasetModel):
@@ -83,11 +83,9 @@ class EvidenceOtCrispr(DatasetModel):
             'End of the distribution the target was picked from; null for PhIReWORK studies, which are not directional'
         ),
     )
-    datasourceId: Annotated[Literal['ot_crispr'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['ot_partner'], enum_of(Datatype)] = Field(description='Type of the evidence')
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    datasourceId: Literal[Datasource.OT_CRISPR] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.OT_PARTNER] = Field(description='Type of the evidence')
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(

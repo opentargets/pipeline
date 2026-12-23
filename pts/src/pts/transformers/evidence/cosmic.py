@@ -6,6 +6,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_cancer_gene_census import EvidenceCancerGeneCensus
+from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -16,12 +17,15 @@ from pts.transformers.evidence.utils.run import write_evidence
 from pts.transformers.utils.dataset import scan_dataset
 
 CANCER_GENE_CENSUS = EvidenceDatasource(
-    datasource_id='cancer_gene_census',
+    datasource_id=Datasource.CANCER_GENE_CENSUS,
+    datatype_id=Datatype.SOMATIC_MUTATION,
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId'],
     score=pl.col('resourceScore'),
 )
-DIRECTION_ON_TRAIT = direction_when_disease_present('risk')
-DIRECTION_ON_TARGET = pl.col('TSorOncogene').replace_strict({'oncogene': 'GoF', 'tsg': 'LoF'}, default=None)
+DIRECTION_ON_TRAIT = direction_when_disease_present(DirectionOnTrait.RISK)
+DIRECTION_ON_TARGET = pl.col('TSorOncogene').replace_strict(
+    {'oncogene': DirectionOnTarget.GOF, 'tsg': DirectionOnTarget.LOF}, default=None, return_dtype=pl.String
+)
 
 
 @writes(evidence=EvidenceCancerGeneCensus)

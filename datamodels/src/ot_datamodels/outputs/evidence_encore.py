@@ -10,7 +10,7 @@ from pydantic import Field
 from ot_datamodels import Bioregistry, DatasetModel, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.common import Biomarker
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, enum_of
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 
 class DiseaseCellLines(StructModel):
@@ -89,10 +89,8 @@ class EvidenceEncore(DatasetModel):
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
     biomarkerList: list[Biomarker] = Field(description='List of biomarkers associated with the biological model')
-    datasourceId: Annotated[Literal['encore'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['ot_partner'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.ENCORE] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.OT_PARTNER] = Field(description='Type of the evidence')
     diseaseCellLines: list[DiseaseCellLines] = Field(description='Cancer cell lines used to generate evidence')
     diseaseFromSource: str = Field(min_length=1, description='Disease label from the original source')
     geneticInteractionScore: float = Field(
@@ -119,7 +117,7 @@ class EvidenceEncore(DatasetModel):
     validationReadouts: list[ValidationReadouts] = Field(
         description='Readouts of the validation screens of the genetic interaction'
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(

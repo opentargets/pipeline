@@ -32,6 +32,7 @@ def test_cosmic_end_to_end(tmp_path: Path) -> None:
     path.parent.mkdir(parents=True)
     row = {
         'datasourceId': 'cancer_gene_census',
+        'datatypeId': 'somatic_mutation',
         'targetFromSourceId': 'A1',
         'diseaseFromSourceMappedId': 'EFO_1',
         'resourceScore': 1.0,
@@ -39,6 +40,7 @@ def test_cosmic_end_to_end(tmp_path: Path) -> None:
     # COSMIC gives a disease id only to evidence it could not map
     unmapped = {
         'datasourceId': 'cancer_gene_census',
+        'datatypeId': 'somatic_mutation',
         'targetFromSourceId': 'A1',
         'diseaseFromSourceId': 'C121974',
         'resourceScore': 1.0,

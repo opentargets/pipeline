@@ -4,12 +4,11 @@ One row per evidence: the disease is `A`, the target `B`, and the
 labels are lower-cased for search.
 """
 
-from typing import Annotated, ClassVar
+from typing import ClassVar
 
-import polars as pl
 from pydantic import Field
 
-from ot_datamodels import DatasetModel, PolarsDtype, from_output
+from ot_datamodels import DatasetModel, from_output
 from ot_datamodels.outputs.association_overall_direct import AssociationOverallDirect
 from ot_datamodels.outputs.association_overall_indirect import AssociationOverallIndirect
 from ot_datamodels.outputs.evidence_eva import EvidenceEva
@@ -59,8 +58,8 @@ class AssociationOtfDiseaseView(DatasetModel):
     rowId: RowId
     A: DiseaseId
     B: TargetId
-    datatypeId: Annotated[Datatype, PolarsDtype(pl.Enum)] = Field(description='Type of the evidence')
-    datasourceId: Annotated[Datasource, PolarsDtype(pl.Enum)] = Field(description='Identifier of the evidence source')
+    datatypeId: Datatype = Field(description='Type of the evidence')
+    datasourceId: Datasource = Field(description='Identifier of the evidence source')
     rowScore: RowScore
     searchA: str | None = Field(description='Lower-cased disease identifier and name, separated by a space')
     searchB: str | None = Field(

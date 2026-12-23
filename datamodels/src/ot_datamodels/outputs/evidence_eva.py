@@ -5,12 +5,17 @@ Generated from the 26.12 release output (3,670,754 rows) and its croissant metad
 
 from typing import Annotated, ClassVar, Literal
 
-import polars as pl
 from pydantic import Field
 
-from ot_datamodels import Bioregistry, DatasetModel, PolarsDtype, PrimaryKey, Reference
+from ot_datamodels import Bioregistry, DatasetModel, PrimaryKey, Reference
 from ot_datamodels.outputs.patterns import DIGITS, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, RS_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait, enum_of
+from ot_datamodels.vocabularies import (
+    Datasource,
+    Datatype,
+    DirectionOnTarget,
+    DirectionOnTrait,
+    EvidenceQualityControl,
+)
 
 
 class EvidenceEva(DatasetModel):
@@ -64,10 +69,8 @@ class EvidenceEva(DatasetModel):
     alleleOrigins: list[Annotated[str, Field(min_length=1)]] | None = Field(
         description=("Origin(s) of the variant allele as reported in ClinVar (e.g. 'germline')")
     )
-    datasourceId: Annotated[Literal['eva'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['genetic_association'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.EVA] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.GENETIC_ASSOCIATION] = Field(description='Type of the evidence')
     allelicRequirements: list[Annotated[str, Field(min_length=1)]] | None = Field(
         description='Mode(s) of inheritance reported in the ClinVar submissions'
     )
@@ -108,7 +111,7 @@ class EvidenceEva(DatasetModel):
     literature: list[Annotated[str, Field(pattern=DIGITS)]] | None = Field(
         description='PubMed identifiers cited in the ClinVar submissions'
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
@@ -127,10 +130,10 @@ class EvidenceEva(DatasetModel):
             'review status'
         ),
     )
-    directionOnTrait: Annotated[DirectionOnTrait, PolarsDtype(pl.Enum)] | None = Field(
+    directionOnTrait: DirectionOnTrait | None = Field(
         description='Predicted direction of effect on the trait'
     )
-    directionOnTarget: Annotated[DirectionOnTarget, PolarsDtype(pl.Enum)] | None = Field(
+    directionOnTarget: DirectionOnTarget | None = Field(
         description=(
             'Gain or loss of function effect of the evidence on the target '
             'resulting from genetic variants, pharmacological modulation, or other '

@@ -1,6 +1,7 @@
 """Tests for the view models: their shape against pts's schemas, and the columns derived from outputs."""
 
 import dataclasses
+import json
 from typing import get_args
 
 import polars as pl
@@ -520,7 +521,8 @@ def test_dataset_name_and_example(name: str) -> None:
     model = VIEWS[name]
     assert model.dataset_name == name
     assert model.__module__ == f'{VIEWS_PACKAGE}.{name}'
-    model.model_validate(model.example)
+    # JSON mode: strict Python mode takes only the member itself for an enum
+    model.model_validate_json(json.dumps(model.example, default=str))
 
 
 @pytest.mark.parametrize(('view', 'path'), sorted(DERIVED), ids=[f'{v}:{p}' for v, p in sorted(DERIVED)])

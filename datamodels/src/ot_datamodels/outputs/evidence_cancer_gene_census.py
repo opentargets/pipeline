@@ -5,12 +5,17 @@ Generated from the 26.12 release output (74,341 rows) and its croissant metadata
 
 from typing import Annotated, ClassVar, Literal
 
-import polars as pl
 from pydantic import Field
 
-from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, Reference, StructModel
+from ot_datamodels import DatasetModel, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.patterns import DIGITS, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait, enum_of
+from ot_datamodels.vocabularies import (
+    Datasource,
+    Datatype,
+    DirectionOnTarget,
+    DirectionOnTrait,
+    EvidenceQualityControl,
+)
 
 
 class MutatedSamples(StructModel):
@@ -78,14 +83,12 @@ class EvidenceCancerGeneCensus(DatasetModel):
         pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the target as reported by COSMIC'
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
-    datatypeId: Annotated[Literal['somatic_mutation'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datatypeId: Literal[Datatype.SOMATIC_MUTATION] = Field(description='Type of the evidence')
     studyId: str | None = Field(pattern=DIGITS, description='COSMIC identifier of the study reporting the mutations')
     mutatedSamples: list[MutatedSamples] = Field(
         description=('Counts of COSMIC samples with mutations in the target, by mutation type')
     )
-    datasourceId: Annotated[Literal['cancer_gene_census'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
+    datasourceId: Literal[Datasource.CANCER_GENE_CENSUS] = Field(description='Identifier of the evidence source')
     resourceScore: float = Field(
         ge=0.0,
         le=1.0,
@@ -94,7 +97,7 @@ class EvidenceCancerGeneCensus(DatasetModel):
     literature: list[Annotated[str, Field(pattern=DIGITS)]] | None = Field(
         description=('PubMed identifiers of the publications reporting the mutations in COSMIC')
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
@@ -112,10 +115,10 @@ class EvidenceCancerGeneCensus(DatasetModel):
             'relationship; equal to the COSMIC resource score'
         ),
     )
-    directionOnTrait: Annotated[DirectionOnTrait, PolarsDtype(pl.Enum)] = Field(
+    directionOnTrait: DirectionOnTrait = Field(
         description='Predicted direction of effect on the trait'
     )
-    directionOnTarget: Annotated[DirectionOnTarget, PolarsDtype(pl.Enum)] | None = Field(
+    directionOnTarget: DirectionOnTarget | None = Field(
         description=(
             'Gain of function for oncogenes and loss of function for tumour '
             'suppressor genes, as classified in the Cancer Gene Census'

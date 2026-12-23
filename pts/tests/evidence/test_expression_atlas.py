@@ -37,6 +37,7 @@ def test_excluded_biotype_is_flagged_invalid(tmp_path: Path) -> None:
     src.mkdir()
     pl.DataFrame({
         'datasourceId': ['expression_atlas'] * 2,
+        'datatypeId': ['rna_expression'] * 2,
         'targetFromSourceId': ['A1', 'A2'],
         'diseaseFromSourceMappedId': ['EFO_1'] * 2,
         'contrast': ['c'] * 2,

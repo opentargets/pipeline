@@ -1,6 +1,7 @@
 """The per-source evidence views and the clinical splits: names, products, columns, nullability and serving."""
 
 import dataclasses
+import json
 
 import pytest
 
@@ -125,7 +126,7 @@ def test_a_whole_copy_is_its_output(source):
     assert dataset_spec(model).primary_key == ('id',)
     assert model.clickhouse is not None
     assert (model.clickhouse.engine, model.clickhouse.order_by) == ('rocksdb', ())
-    model.model_validate(model.example)
+    model.model_validate_json(json.dumps(model.example, default=str))
 
 
 LOW_CARDINALITY_IDS = {'diseaseId', 'targetId'}
@@ -160,7 +161,7 @@ def test_an_index_view_is_its_columns_with_non_null_keys(name):
     whole = BY_NAME[f'{output_name}_view'].clickhouse
     assert whole is not None
     assert serving.low_cardinality == whole.low_cardinality & set(INDEX_COLUMNS[suffix])
-    model.model_validate(model.example)
+    model.model_validate_json(json.dumps(model.example, default=str))
 
 
 @pytest.mark.parametrize('name', sorted(SPLITS))
@@ -178,4 +179,4 @@ def test_a_clinical_split_is_its_columns_with_a_non_null_key(name):
     assert serving is not None
     assert (serving.engine, serving.order_by) == ('mergetree', order_by)
     assert serving.low_cardinality == {c for c in ('drugId', 'diseaseId', 'targetId') if c in nodes}
-    model.model_validate(model.example)
+    model.model_validate_json(json.dumps(model.example, default=str))

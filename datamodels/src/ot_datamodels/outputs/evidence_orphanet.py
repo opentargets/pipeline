@@ -5,12 +5,17 @@ Generated from the 26.12 release output (6,781 rows) and its croissant metadata.
 
 from typing import Annotated, ClassVar, Literal
 
-import polars as pl
 from pydantic import Field
 
-from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, Reference
+from ot_datamodels import DatasetModel, PrimaryKey, Reference
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait, enum_of
+from ot_datamodels.vocabularies import (
+    Datasource,
+    Datatype,
+    DirectionOnTarget,
+    DirectionOnTrait,
+    EvidenceQualityControl,
+)
 
 
 class EvidenceOrphanet(DatasetModel):
@@ -51,10 +56,8 @@ class EvidenceOrphanet(DatasetModel):
         pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the target as reported by Orphanet'
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
-    datasourceId: Annotated[Literal['orphanet'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['genetic_association'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.ORPHANET] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.GENETIC_ASSOCIATION] = Field(description='Type of the evidence')
     alleleOrigins: list[Literal['germline', 'somatic']] = Field(
         description=('Origin of the variant allele; germline and somatic for all Orphanet associations')
     )
@@ -74,7 +77,7 @@ class EvidenceOrphanet(DatasetModel):
             'of function) derived from the Orphanet association type'
         ),
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
@@ -92,10 +95,10 @@ class EvidenceOrphanet(DatasetModel):
             'relationship, derived from the Orphanet assessment status'
         ),
     )
-    directionOnTrait: Annotated[DirectionOnTrait, PolarsDtype(pl.Enum)] = Field(
+    directionOnTrait: DirectionOnTrait = Field(
         description='Predicted direction of effect on the trait'
     )
-    directionOnTarget: Annotated[DirectionOnTarget, PolarsDtype(pl.Enum)] | None = Field(
+    directionOnTarget: DirectionOnTarget | None = Field(
         description=(
             'Gain or loss of function effect of the evidence on the target '
             'resulting from genetic variants, pharmacological modulation, or other '

@@ -12,6 +12,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.evidence_gene2phenotype import EvidenceGene2phenotype
+from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait
 from otter.config.model import Config
 
 from pts.schemas.gene2phenotype import G2P_INPUT_SCHEMA
@@ -58,7 +59,8 @@ CONFIDENCE_SCORES: dict[str, float] = {
 }
 
 GENE2PHENOTYPE = EvidenceDatasource(
-    datasource_id='gene2phenotype',
+    datasource_id=Datasource.GENE2PHENOTYPE,
+    datatype_id=Datatype.GENETIC_LITERATURE,
     # order feeds the id, as in the spark config
     unique_fields=[
         'targetId',
@@ -71,13 +73,13 @@ GENE2PHENOTYPE = EvidenceDatasource(
     ],
     score=confidence_score(CONFIDENCE_SCORES),
 )
-DIRECTION_ON_TRAIT = direction_when_disease_present('risk')
+DIRECTION_ON_TRAIT = direction_when_disease_present(DirectionOnTrait.RISK)
 DIRECTION_ON_TARGET = (
     pl
     .when(pl.col('variantFunctionalConsequenceId') == 'SO_0002315')
-    .then(pl.lit('GoF'))
+    .then(pl.lit(DirectionOnTarget.GOF))
     .when(pl.col('variantFunctionalConsequenceId') == 'SO_0002317')
-    .then(pl.lit('LoF'))
+    .then(pl.lit(DirectionOnTarget.LOF))
     .otherwise(None)
 )
 
@@ -126,8 +128,8 @@ def parse_gene2phenotype(paths: list[str]) -> pl.LazyFrame:
         .otherwise(None),
         diseaseFromSource=pl.col('disease name').str.replace_all(_RELATED_PREFIX, ''),
         variantFunctionalConsequenceId=_functional_consequence('variant consequence'),
-        datasourceId=pl.lit('gene2phenotype'),
-        datatypeId=pl.lit('genetic_literature'),
+        datasourceId=pl.lit(Datasource.GENE2PHENOTYPE),
+        datatypeId=pl.lit(Datatype.GENETIC_LITERATURE),
     )
 
 

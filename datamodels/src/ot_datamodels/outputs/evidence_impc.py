@@ -5,12 +5,17 @@ Generated from the 26.12 release output (4,659,348 rows) and its croissant metad
 
 from typing import Annotated, ClassVar, Literal
 
-import polars as pl
 from pydantic import Field
 
-from ot_datamodels import Bioregistry, DatasetModel, PolarsDtype, PrimaryKey, Reference, StructModel
+from ot_datamodels import Bioregistry, DatasetModel, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.patterns import DIGITS, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait, enum_of
+from ot_datamodels.vocabularies import (
+    Datasource,
+    Datatype,
+    DirectionOnTarget,
+    DirectionOnTrait,
+    EvidenceQualityControl,
+)
 
 
 class DiseaseModelAssociatedModelPhenotypes(StructModel):
@@ -113,11 +118,9 @@ class EvidenceImpc(DatasetModel):
         description='List of PubMed or preprint reference identifiers'
     )
     biologicalModelId: str | None = Field(min_length=1, description='MGI identifier of the mouse model')
-    datasourceId: Annotated[Literal['impc'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['animal_model'], enum_of(Datatype)] = Field(description='Type of the evidence')
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    datasourceId: Literal[Datasource.IMPC] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.ANIMAL_MODEL] = Field(description='Type of the evidence')
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
@@ -135,10 +138,10 @@ class EvidenceImpc(DatasetModel):
             'relationship; the PhenoDigm score divided by 100'
         ),
     )
-    directionOnTrait: Annotated[DirectionOnTrait, PolarsDtype(pl.Enum)] = Field(
+    directionOnTrait: DirectionOnTrait = Field(
         description='Predicted direction of effect on the trait'
     )
-    directionOnTarget: Annotated[DirectionOnTarget, PolarsDtype(pl.Enum)] = Field(
+    directionOnTarget: DirectionOnTarget = Field(
         description=(
             'Gain or loss of function effect of the evidence on the target '
             'resulting from genetic variants, pharmacological modulation, or other '
