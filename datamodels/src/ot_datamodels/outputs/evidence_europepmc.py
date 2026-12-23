@@ -96,7 +96,9 @@ class EvidenceEuropepmc(DatasetModel):
         description='PubMed Central identifiers of the full text publication'
     )
     publicationYear: int | None = Field(ge=0, le=65535, description='Year of publication of the article')
-    qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')
+    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+        description='Evidence quality flags; evidence with any other flag is excluded'
+    )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
         pattern=ONTOLOGY_ID, description='Open Targets disease identifier'
     )

@@ -17,7 +17,7 @@ from pts.transformers.evidence.crispr_screens import (
     generate,
     parsing_experiment,
 )
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 GENES_HEADER = [
     'Gene', 'TSS', 'Phenotype', 'P Value', 'Gene Score', 'Hit Class', 'P Value (-Log10)', 'P Value (Signed -Log10)',
@@ -375,7 +375,7 @@ def test_crispr_screens_step_scores_and_splits(tmp_path: Path) -> None:
             'literature': write_literature(src / 'literature', {'30297964': '2018-10-08'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

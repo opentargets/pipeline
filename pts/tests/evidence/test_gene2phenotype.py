@@ -18,7 +18,7 @@ from pts.transformers.evidence.gene2phenotype import (
     parse_gene2phenotype,
 )
 from pts.transformers.utils.disease_mapping.normalise import normalise_symbol, normalise_term
-from tests.evidence.fixtures import write_disease, write_literature, write_ontoma_lut, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_ontoma_lut, write_target
 
 COLUMNS = list(G2P_INPUT_SCHEMA)
 PARSED_COLUMNS = [
@@ -321,7 +321,7 @@ def test_maps_scores_and_splits_valid_from_failed(tmp: Path) -> None:
         },
     )
     destination = _destination(tmp / 'out')
-    gene2phenotype(source, destination, {}, None)
+    gene2phenotype(source, destination, SETTINGS, None)
 
     valid = pl.read_parquet(destination['evidence']).sort('targetId')
     assert valid.select(
@@ -340,7 +340,7 @@ def test_unmapped_disease_lands_in_failed_evidence(tmp: Path) -> None:
         {'skin_panel': [_line(gene_symbol='CFTR', disease_name='nothing at all', confidence='strong', panel='Skin')]},
     )
     destination = _destination(tmp / 'out')
-    gene2phenotype(source, destination, {}, None)
+    gene2phenotype(source, destination, SETTINGS, None)
 
     failed = pl.read_parquet(destination['failed_evidence'])
     assert failed['diseaseFromSource'].to_list() == ['nothing at all']
@@ -352,7 +352,7 @@ def test_unmapped_disease_lands_in_failed_evidence(tmp: Path) -> None:
 def test_empty_panels_write_empty_outputs(tmp: Path) -> None:
     source = _sources(tmp / 'src', {})
     destination = _destination(tmp / 'out')
-    gene2phenotype(source, destination, {}, None)
+    gene2phenotype(source, destination, SETTINGS, None)
     full_source = _sources(
         tmp / 'full_src',
         {
@@ -363,7 +363,7 @@ def test_empty_panels_write_empty_outputs(tmp: Path) -> None:
         },
     )
     full = _destination(tmp / 'full_out')
-    gene2phenotype(full_source, full, {}, None)
+    gene2phenotype(full_source, full, SETTINGS, None)
 
     for key in ('evidence', 'failed_evidence'):
         empty, non_empty = pl.read_parquet(destination[key]), pl.read_parquet(full[key])

@@ -108,7 +108,7 @@ def gwas_credible_sets(
         source: `l2g_predictions`, `credible_set`, `study_index`, `disease`, `target` and
             `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: `locus_to_gene_threshold`.
+        settings: `locus_to_gene_threshold`, and `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     raw = generate(
@@ -124,5 +124,6 @@ def gwas_credible_sets(
         target=source['target'],
         literature=source['literature'],
         destination=destination,
+        settings=settings,
         model=EvidenceGwasCredibleSets,
     )

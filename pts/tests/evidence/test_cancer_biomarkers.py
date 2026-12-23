@@ -16,7 +16,7 @@ from pts.transformers.evidence.cancer_biomarkers import (
     get_variant_id,
     initcap,
 )
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 ASSOCIATIONS_HEADER = [
     'Alteration',
@@ -529,7 +529,7 @@ def test_cancer_biomarkers_step_scores_and_splits(tmp_path: Path) -> None:
             'literature': write_literature(src / 'literature', {'111': '2013-01-01', '222': '2015-06-01'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

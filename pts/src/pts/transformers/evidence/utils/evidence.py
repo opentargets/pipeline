@@ -5,7 +5,7 @@ new `Evidence`, so a caller can chain the full sequence -- `validate_diseases` -
 `validate_target` -> `validate_datasource` -> `assign_evidence_identifier` ->
 `validate_uniqueness` -> `resolve_publication_date` ->
 `resolve_evidence_date` -> `calculate_evidence_score` -> `assign_direction_on_trait` ->
-`assign_direction_on_target` -> `hash_long_variant_identifiers` -> `valid()`/`invalid()` -- exactly
+`assign_direction_on_target` -> `hash_long_variant_identifiers` -> `split()` -- exactly
 as the removed pyspark post-processing step chained the pyspark class. The shared recipe
 (`postprocess`) stops at `calculate_evidence_score`; the steps after it belong to the datasources
 that use them.
@@ -16,6 +16,8 @@ that use them.
 
 from __future__ import annotations
 
+import datetime as dt
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
@@ -26,8 +28,9 @@ import polars_hash as plh
 
 from pts.schemas.evidence import evidence_schema
 from pts.transformers.evidence.utils.hashing import render_for_hash
+from pts.transformers.utils.dates import is_implausible_year
 from pts.transformers.utils.disease_mapping.mapping import temporary_prefix
-from pts.transformers.utils.quality_flags import flag_rows
+from pts.transformers.utils.quality_flags import ValidationResult, flag_rows, valid_rows
 from pts.transformers.utils.variant import VARIANT_HASH_LENGTH, hash_long_variant_ids
 
 QC_COLUMN = 'qualityControls'
@@ -38,12 +41,15 @@ DATE_COLUMNS = ['publicationDate', 'curationDate', 'studyStartDate', 'releaseDat
 
 
 class EvidenceFlags(StrEnum):
+    """Evidence quality flags; `invalid_qc_reasons` in the config names those that exclude evidence."""
+
     INVALID_DISEASE = 'No valid disease'
     INVALID_TARGET = 'No valid target'
     DUPLICATED = 'Duplicated'
     NO_VALID_SCORE = 'No valid score'
     INVALID_BIOTYPE = 'Invalid biotype'
     NO_VALID_PHENOTYPE = 'No valid phenotype'
+    INVALID_DATE = 'Missing or invalid evidence date'
 
 
 def _harmonise_expr(expr: pl.Expr, source_dtype: Any, target_dtype: Any) -> pl.Expr:
@@ -284,20 +290,31 @@ class Evidence:
         )
         return Evidence(_join_matching_spark_order(self.lf, dated, on='id', how='left'))
 
-    def resolve_evidence_date(self) -> Evidence:
-        """Assign `evidenceDate` as the earliest of the present `DATE_COLUMNS`.
+    def resolve_evidence_date(self, this_year: int | None = None) -> Evidence:
+        """Assign `evidenceDate` as the earliest plausible date of the present `DATE_COLUMNS`.
 
-        `evidenceDate` is always added, even when none of `DATE_COLUMNS` are present.
+        A date without a leading year, or too far in the future (`is_implausible_year`), is not used; its
+        own column keeps it. `evidenceDate` is always added, even when none of `DATE_COLUMNS` are present.
+
+        Args:
+            this_year: the current year, by default today's.
 
         Returns:
-            Evidence with a new `evidenceDate` column.
+            Evidence with a new `evidenceDate` column, and `EvidenceFlags.INVALID_DATE` set where it is null.
         """
+        this_year = this_year or dt.datetime.now(tz=dt.UTC).year
         present = [c for c in DATE_COLUMNS if c in self.lf.collect_schema().names()]
-        # `pl.min_horizontal` already ignores nulls (measured): unlike spark's `array_min`, which
-        # returns null if ANY element is null and so needs its inputs pre-filtered, no equivalent
-        # filter step is needed here.
-        expression = pl.min_horizontal(present) if present else pl.lit(None, dtype=pl.String)
-        return Evidence(self.lf.with_columns(expression.alias('evidenceDate')))
+        usable = [
+            pl.when(~is_implausible_year(pl.col(c).str.extract(r'^(\d{4})').cast(pl.Int32), this_year)).then(pl.col(c))
+            for c in present
+        ]
+        # `pl.min_horizontal` ignores nulls
+        expression = pl.min_horizontal(usable) if usable else pl.lit(None, dtype=pl.String)
+        return Evidence(
+            self.lf.with_columns(expression.alias('evidenceDate')).pipe(
+                flag_rows, pl.col('evidenceDate').is_null(), EvidenceFlags.INVALID_DATE
+            )
+        )
 
     def calculate_evidence_score(self, score_expression: pl.Expr) -> Evidence:
         """Assign `score` from a datasource-specific expression, flagging out-of-range values.
@@ -441,22 +458,6 @@ class Evidence:
             resolved = resolved.otherwise(pl.col(rescued))
         return Evidence(lf.with_columns(resolved.alias('variantId')).drop(cs.starts_with(prefix)))
 
-    def valid(self) -> pl.LazyFrame:
-        """Evidence with an empty `qualityControls` list.
-
-        Every flag excludes evidence, so this does not use `valid_rows`, which excludes only the
-        flags it is given. A datasource's input can bring its own `qualityControls` values that
-        are not `EvidenceFlags` members, and those exclude the evidence too.
-
-        Returns:
-            LazyFrame filtered to evidence that passed every validation.
-        """
-        return self.lf.filter(pl.col(QC_COLUMN).list.len() == 0)
-
-    def invalid(self) -> pl.LazyFrame:
-        """Evidence with a non-empty `qualityControls` list.
-
-        Returns:
-            LazyFrame filtered to evidence that failed at least one validation.
-        """
-        return self.lf.filter(pl.col(QC_COLUMN).list.len() != 0)
+    def split(self, invalid_flags: Sequence[EvidenceFlags]) -> ValidationResult[pl.LazyFrame]:
+        """Split into the evidence with none of `invalid_flags` and the rest; other flags are informational."""
+        return valid_rows(self.lf, invalid_flags)

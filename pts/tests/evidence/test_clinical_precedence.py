@@ -19,7 +19,7 @@ from pts.transformers.evidence.clinical_precedence import (
     generate,
     result_literature,
 )
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 INVALID_QC = ['PHASE_IV_NOT_APPROVED', 'INDIRECT_PRIMARY_PURPOSE']
 
@@ -340,7 +340,7 @@ def test_clinical_precedence_step_scores_assigns_directions_and_writes_excluded_
             'failed_evidence': str(dst / 'failed'),
             'excluded_report': str(dst / 'excluded_report'),
         },
-        {'invalid_clinical_report_qc': INVALID_QC},
+        {**SETTINGS, 'invalid_clinical_report_qc': INVALID_QC},
         None,
     )
 
@@ -376,7 +376,7 @@ def test_an_existing_evidence_destination_leaves_no_excluded_report(tmp_path: Pa
                 'failed_evidence': str(dst / 'failed'),
                 'excluded_report': str(dst / 'excluded_report'),
             },
-            {'invalid_clinical_report_qc': INVALID_QC},
+            {**SETTINGS, 'invalid_clinical_report_qc': INVALID_QC},
             None,
         )
     assert not (dst / 'excluded_report').exists()

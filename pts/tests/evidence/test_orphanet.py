@@ -16,7 +16,7 @@ from pts.transformers.evidence.orphanet import (
     process_orphanet,
 )
 from pts.transformers.utils.disease_mapping.normalise import normalise_symbol, normalise_term
-from tests.evidence.fixtures import write_disease, write_literature, write_ontoma_lut, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_ontoma_lut, write_target
 
 GERMLINE_LOF = 'Disease-causing germline mutation(s) (loss of function) in'
 GERMLINE_GOF = 'Disease-causing germline mutation(s) (gain of function) in'
@@ -137,7 +137,7 @@ def _destination(root: Path) -> dict[str, str]:
 
 def _run(tmp_path: Path, *disorders: str) -> tuple[pl.DataFrame, pl.DataFrame]:
     destination = _destination(tmp_path / 'out')
-    orphanet(_sources(tmp_path / 'src', *disorders), destination, {}, None)
+    orphanet(_sources(tmp_path / 'src', *disorders), destination, SETTINGS, None)
     return pl.read_parquet(destination['evidence']), pl.read_parquet(destination['failed_evidence'])
 
 

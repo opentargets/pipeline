@@ -103,7 +103,7 @@ def expression_atlas(
     Args:
         source: `evidence`, `biosample`, `disease`, `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     run_evidence(
@@ -113,5 +113,6 @@ def expression_atlas(
         target=source['target'],
         literature=source['literature'],
         destination=destination,
+        settings=settings,
         model=EvidenceExpressionAtlas,
     )

@@ -42,6 +42,7 @@ from pydantic import Field, ValidationError
 
 from pts.schemas.dataset.conform import enums_as_strings
 from pts.schemas.dataset.converter import to_base_pandera
+from pts.transformers.evidence.utils.evidence import EvidenceFlags
 
 
 class _Leaf(StructModel):
@@ -88,6 +89,7 @@ class _KitchenSink(DatasetModel):
 
 
 _MODELS = [_KitchenSink, *sorted(discover_datasets().values(), key=lambda m: m.dataset_name)]
+_EVIDENCE_MODELS = [m for m in _MODELS if m.dataset_name.startswith('evidence_')]
 
 
 @dataclass(frozen=True)
@@ -268,6 +270,8 @@ def test_example_reaches_every_value(model: type[DatasetModel]) -> None:
     Exempt: the element of a list that must be empty (`max_length=0`), which can never be reached, and a
     primitive element with no constraint -- a list the release never fills (e.g. `qualityControls` of a dataset
     with no flag raised) has no real element to show, and leaves no rule but the element's not-null unexercised.
+    Also exempt: the flag of undated evidence, as the examples are dated; `test_evidence_may_carry_only_the_date_flag`
+    covers it.
     """
     spec = dataset_spec(model)
     reached = {path for f in spec.fields for _, path, _, _ in locations(f.node, model.example[f.name], (), f.name)}
@@ -278,5 +282,18 @@ def test_example_reaches_every_value(model: type[DatasetModel]) -> None:
         path for path, node in walk(spec) if node.kind == 'primitive' and node.constraints == Constraints()
     }
 
+    if model in _EVIDENCE_MODELS:
+        reached.add('qualityControls[]')
     unreached = [path for path, _ in walk(spec) if path not in reached and path not in unconstrained]
     assert [path for path in unreached if not any(path.startswith(prefix) for prefix in always_empty)] == []
+
+
+@pytest.mark.parametrize('model', _EVIDENCE_MODELS, ids=lambda m: m.dataset_name)
+def test_evidence_may_carry_only_the_date_flag(model: type[DatasetModel]) -> None:
+    undated = model.example | {'evidenceDate': None, 'qualityControls': [EvidenceFlags.INVALID_DATE.value]}
+    excluded = undated | {'qualityControls': [EvidenceFlags.DUPLICATED.value]}
+
+    assert pydantic_accepts(model, undated)
+    assert pandera_accepts(model, Mutation('undated', undated))
+    assert not pydantic_accepts(model, excluded)
+    assert not pandera_accepts(model, Mutation('excluded', excluded))

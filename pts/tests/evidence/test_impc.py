@@ -25,7 +25,7 @@ from pts.transformers.evidence.impc import (
 )
 from pts.transformers.impc_common import MODEL_ID, biological_model_id
 from pts.transformers.utils.disease_mapping.normalise import normalise_symbol, normalise_term
-from tests.evidence.fixtures import write_disease, write_literature, write_ontoma_lut, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_ontoma_lut, write_target
 
 SUMMARY_HEADER = [
     'model_id',
@@ -729,7 +729,7 @@ def _sources(root: Path, **tables: list[list[str | None]]) -> dict[str, str]:
 
 def _run(tmp_path: Path, **tables: list[list[str | None]]) -> tuple[pl.DataFrame, pl.DataFrame]:
     destination = {'evidence': str(tmp_path / 'out' / 'valid'), 'failed_evidence': str(tmp_path / 'out' / 'failed')}
-    impc(_sources(tmp_path / 'src', **tables), destination, {'score_cutoff': 41}, None)
+    impc(_sources(tmp_path / 'src', **tables), destination, {**SETTINGS, 'score_cutoff': 41}, None)
     return pl.read_parquet(destination['evidence']), pl.read_parquet(destination['failed_evidence'])
 
 
@@ -788,7 +788,9 @@ def test_empty_inputs_write_empty_outputs(tmp_path: Path) -> None:
 def test_evidence_without_a_valid_mouse_phenotype_is_excluded(tmp_path: Path) -> None:
     valid, failed = _run(tmp_path, solr_mouse_model=[['MGI:1#hom#early', 'MP:0000019 obsolete']])
     assert valid.height == 0
-    assert failed.select('biologicalModelId', 'qualityControls').rows() == [('MGI:1', ['No valid phenotype'])]
+    assert failed.select('biologicalModelId', 'qualityControls').rows() == [
+        ('MGI:1', ['Missing or invalid evidence date', 'No valid phenotype'])
+    ]
 
 
 def test_evidence_without_a_valid_mouse_phenotype_does_not_displace_another(tmp_path: Path) -> None:
@@ -799,4 +801,6 @@ def test_evidence_without_a_valid_mouse_phenotype_does_not_displace_another(tmp_
         solr_mouse_model=[['MGI:1#hom#early', 'MP:0000011 one'], ['MGI:2#hom', 'MP:0000019 obsolete']],
     )
     assert valid.select('biologicalModelId', 'qualityControls').rows() == [('MGI:1', [])]
-    assert failed.select('biologicalModelId', 'qualityControls').rows() == [('MGI:2', ['No valid phenotype'])]
+    assert failed.select('biologicalModelId', 'qualityControls').rows() == [
+        ('MGI:2', ['Missing or invalid evidence date', 'No valid phenotype'])
+    ]

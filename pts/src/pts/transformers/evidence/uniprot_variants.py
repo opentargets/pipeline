@@ -50,7 +50,7 @@ def uniprot_variants(
     Args:
         source: `evidence`, `disease`, `target`, `literature` and `variant` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     raw = scan_dataset(source['evidence'], format='ndjson', infer_schema_length=None)
@@ -61,5 +61,6 @@ def uniprot_variants(
         .hash_long_variant_identifiers()
         .resolve_variant_ids(_variants(source['variant']), deletions_by_rsid=True),
         destination,
+        settings=settings,
         model=EvidenceUniprotVariants,
     )

@@ -262,7 +262,7 @@ def panel_app(
         source: `evidence` TSV, `panels` JSON lines, `ontoma_disease_label_lut`, `ontoma_disease_id_lut`,
             `disease`, `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     logger.info(f'load panelapp evidence from {source["evidence"]} and {source["panels"]}')
@@ -277,7 +277,8 @@ def panel_app(
         PANEL_APP,
         disease=source['disease'],
         target=source['target'],
-        destination=destination,
         literature=source['literature'],
+        destination=destination,
+        settings=settings,
         model=EvidenceGenomicsEngland,
     )

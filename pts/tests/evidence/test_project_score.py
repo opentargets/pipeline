@@ -23,7 +23,7 @@ from pts.transformers.evidence.project_score import (
     passport_cell_lines,
     project_score,
 )
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 GENE_SCORES_HEADER = ['cancerType', 'targetSymbol', 'diseaseName', 'diseaseId', 'targetId', 'PRIORITY']
 CELL_TYPES_HEADER = ['SAMPLE_ID', 'CellLineName', 'TISSUE', 'CANCER_TYPE', 'CMP_ID']
@@ -275,7 +275,7 @@ def test_project_score_step_scores_and_splits(tmp_path: Path) -> None:
             'literature': write_literature(src / 'literature', {PMID: '2024-01-16'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

@@ -379,7 +379,7 @@ def ot_crispr(
     Args:
         source: `study_table`, `ot_crispr_data`, `disease` and `target` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     run_evidence(
@@ -388,5 +388,6 @@ def ot_crispr(
         disease=source['disease'],
         target=source['target'],
         destination=destination,
+        settings=settings,
         model=EvidenceOtCrispr,
     )

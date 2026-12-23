@@ -16,7 +16,7 @@ from pts.transformers.evidence.intogen import (
     intogen,
     parse_source,
 )
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 GENES_HEADER = ['SYMBOL', 'COHORT', 'CANCER_TYPE', 'METHODS', 'MUTATIONS', 'SAMPLES', 'QVALUE_COMBINATION', 'ROLE']
 COHORTS_HEADER = ['COHORT', 'CANCER', 'CANCER_NAME', 'REFERENCE', 'SAMPLES', 'MUTATIONS', 'COHORT_NICK', 'COHORT_NAME']
@@ -227,7 +227,7 @@ def test_intogen_step_scores_and_assigns_directions(tmp_path: Path) -> None:
             'literature': write_literature(src / 'literature', {'23334666': '2013-01-20'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

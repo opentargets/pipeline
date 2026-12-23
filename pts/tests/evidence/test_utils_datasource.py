@@ -22,6 +22,8 @@ from pts.transformers.evidence.utils.evidence import QC_COLUMN, Evidence, Eviden
 from pts.transformers.evidence.utils.luts import ValidationLuts
 from pts.transformers.utils.dataset import scan_dataset
 
+INVALID = [flag for flag in EvidenceFlags if flag != EvidenceFlags.INVALID_DATE]
+
 
 def _read_json_evidence(path: str) -> pl.LazyFrame:
     """Read json evidence the way the datasource modules do, `infer_schema_length` included."""
@@ -91,9 +93,9 @@ def test_run_leaves_directions_to_the_datasource() -> None:
 def test_a_fully_resolvable_row_comes_out_valid() -> None:
     result = _datasource().postprocess(_raw(), _luts())
 
-    valid = result.valid().collect()
+    valid = result.split(INVALID).valid.collect()
     assert valid.height == 1
-    assert result.invalid().collect().height == 0
+    assert result.split(INVALID).invalid.collect().height == 0
     assert valid['targetId'].to_list() == ['ENSG1']
     assert valid['diseaseId'].to_list() == ['EFO_1']
 
@@ -101,8 +103,8 @@ def test_a_fully_resolvable_row_comes_out_valid() -> None:
 def test_an_unresolvable_target_is_split_into_the_invalid_half() -> None:
     result = _datasource().postprocess(_raw(targetFromSourceId='NOT_A_TARGET'), _luts())
 
-    assert result.valid().collect().height == 0
-    invalid = result.invalid().collect()
+    assert result.split(INVALID).valid.collect().height == 0
+    invalid = result.split(INVALID).invalid.collect()
     assert invalid.height == 1
     assert EvidenceFlags.INVALID_TARGET in invalid[QC_COLUMN].item().to_list()
 
@@ -114,8 +116,8 @@ def test_the_score_expression_is_a_parameter_not_a_lookup() -> None:
     """
     luts, raw = _luts(), _raw()
 
-    from_column = _datasource().postprocess(raw, luts).valid().collect()
-    constant = _datasource(score=pl.lit(0.25)).postprocess(raw, luts).valid().collect()
+    from_column = _datasource().postprocess(raw, luts).split(INVALID).valid.collect()
+    constant = _datasource(score=pl.lit(0.25)).postprocess(raw, luts).split(INVALID).valid.collect()
 
     assert from_column['score'].to_list() == [0.5]
     assert constant['score'].to_list() == [0.25]
@@ -127,9 +129,9 @@ def test_excluded_biotypes_are_applied_when_given() -> None:
     without = _datasource().postprocess(_raw(), luts)
     with_exclusion = _datasource(excluded_biotypes=['protein_coding']).postprocess(_raw(), luts)
 
-    assert without.valid().collect().height == 1
-    assert with_exclusion.valid().collect().height == 0
-    flags = with_exclusion.invalid().collect()[QC_COLUMN].item().to_list()
+    assert without.split(INVALID).valid.collect().height == 1
+    assert with_exclusion.split(INVALID).valid.collect().height == 0
+    flags = with_exclusion.split(INVALID).invalid.collect()[QC_COLUMN].item().to_list()
     assert EvidenceFlags.INVALID_BIOTYPE in flags
 
 
@@ -143,8 +145,8 @@ def test_a_mismatched_datasource_is_dropped_entirely_not_flagged() -> None:
     """
     result = _datasource(datasource_id='not_eva').postprocess(_raw(), _luts())
 
-    assert result.valid().collect().height == 0
-    assert result.invalid().collect().height == 0
+    assert result.split(INVALID).valid.collect().height == 0
+    assert result.split(INVALID).invalid.collect().height == 0
 
 
 # --------------------------------------------------------------- reading json evidence

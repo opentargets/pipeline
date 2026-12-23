@@ -78,7 +78,9 @@ class EvidenceClingen(DatasetModel):
     studyId: str = Field(
         min_length=1, description=('Name of the ClinGen Gene Curation Expert Panel (GCEP) that made the classification')
     )
-    qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')
+    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+        description='Evidence quality flags; evidence with any other flag is excluded'
+    )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
         pattern=ONTOLOGY_ID, description='Open Targets disease identifier'
     )
@@ -86,7 +88,7 @@ class EvidenceClingen(DatasetModel):
         pattern=ENSEMBL_GENE_ID, description='Open Targets target identifier'
     )
     id: Annotated[str, PrimaryKey()] = Field(pattern=SHA1_HEX, description='Identifier of the disease/target evidence')
-    evidenceDate: str = Field(pattern=ISO_DATE, description='Earliest data for the evidence')
+    evidenceDate: str | None = Field(pattern=ISO_DATE, description='Earliest data for the evidence')
     score: float = Field(
         ge=0.0,
         le=1.0,

@@ -8,7 +8,7 @@ from pathlib import Path
 import polars as pl
 
 from pts.transformers.evidence.uniprot_literature import UNIPROT_LITERATURE, uniprot_literature
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 
 def test_score_is_the_confidence_score() -> None:
@@ -41,7 +41,7 @@ def test_evidence_is_scored_and_unknown_disease_is_flagged(tmp_path: Path) -> No
             'literature': write_literature(src / 'literature', {'1': '2020-01-01'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

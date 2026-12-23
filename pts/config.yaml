@@ -788,6 +788,15 @@ steps:
       destination:
         failed_evidence: excluded/evidence/crispr
         evidence: output/evidence_crispr
+      settings:
+        # INVALID_DATE is not listed: evidence without a usable date is flagged and kept.
+        invalid_qc_reasons: &evidence_invalid_qc_reasons
+          - INVALID_DISEASE
+          - INVALID_TARGET
+          - INVALID_BIOTYPE
+          - DUPLICATED
+          - NO_VALID_SCORE
+          - NO_VALID_PHENOTYPE
 
     - name: transform evidence_crispr_view
       transformer: copy_view
@@ -833,6 +842,7 @@ steps:
         failed_evidence: excluded/evidence/gene_burden
         evidence: output/evidence_gene_burden
       settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
         finngen_release: R12
         schema_release: '2026-07-15'
         bipex_release: '2026-08-07'
@@ -869,6 +879,7 @@ steps:
         evidence: output/evidence_clinical_precedence
         excluded_report: excluded/clinical_precedence_failed_report
       settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
         invalid_clinical_report_qc:
           - PHASE_IV_NOT_APPROVED
           - INDIRECT_PRIMARY_PURPOSE
@@ -906,6 +917,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/cancer_biomarkers
         evidence: output/evidence_cancer_biomarkers
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_cancer_biomarkers_view
       transformer: copy_view
@@ -938,6 +951,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/orphanet
         evidence: output/evidence_orphanet
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_orphanet_view
       transformer: copy_view
@@ -969,6 +984,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/clingen
         evidence: output/evidence_clingen
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_clingen_view
       transformer: copy_view
@@ -1011,6 +1028,7 @@ steps:
         failed_evidence: excluded/evidence/impc
         evidence: output/evidence_impc
       settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
         score_cutoff: 41
 
     - name: transform evidence_impc_view
@@ -1045,6 +1063,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/panel_app
         evidence: output/evidence_genomics_england
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_genomics_england_view
       transformer: copy_view
@@ -1077,6 +1097,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/crispr_screen
         evidence: output/evidence_crispr_screen
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_crispr_screen_view
       transformer: copy_view
@@ -1115,6 +1137,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/gene2phenotype
         evidence: output/evidence_gene2phenotype
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_gene2phenotype_view
       transformer: copy_view
@@ -1147,6 +1171,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/intogen
         evidence: output/evidence_intogen
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_intogen_view
       transformer: copy_view
@@ -1177,6 +1203,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/ot_crispr
         evidence: output/evidence_ot_crispr
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_ot_crispr_view
       transformer: copy_view
@@ -1720,6 +1748,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/expression_atlas
         evidence: output/evidence_expression_atlas
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_expression_atlas_view
       transformer: copy_view
@@ -1749,6 +1779,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/eva
         evidence: output/evidence_eva
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_eva_view
       transformer: copy_view
@@ -1787,6 +1819,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/eva_somatic
         evidence: output/evidence_eva_somatic
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_eva_somatic_view
       transformer: copy_view
@@ -1825,6 +1859,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/uniprot_variants
         evidence: output/evidence_uniprot_variants
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_uniprot_variants_view
       transformer: copy_view
@@ -1862,6 +1898,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/uniprot_literature
         evidence: output/evidence_uniprot_literature
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_uniprot_literature_view
       transformer: copy_view
@@ -1890,6 +1928,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/reactome
         evidence: output/evidence_reactome
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_reactome_view
       transformer: copy_view
@@ -1918,6 +1958,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/europepmc
         evidence: output/evidence_europepmc
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_europepmc_view
       transformer: copy_view
@@ -1946,6 +1988,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/cancer_gene_census
         evidence: output/evidence_cancer_gene_census
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_cancer_gene_census_view
       transformer: copy_view
@@ -1973,6 +2017,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/encore
         evidence: output/evidence_encore
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_encore_view
       transformer: copy_view
@@ -2000,6 +2046,8 @@ steps:
       destination:
         failed_evidence: excluded/evidence/ot_crispr_validation
         evidence: output/evidence_ot_crispr_validation
+      settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
 
     - name: transform evidence_ot_crispr_validation_view
       transformer: copy_view
@@ -2213,6 +2261,7 @@ steps:
         failed_evidence: excluded/evidence/gwas_credible_sets
         evidence: output/evidence_gwas_credible_sets
       settings:
+        invalid_qc_reasons: *evidence_invalid_qc_reasons
         locus_to_gene_threshold: *l2g_threshold
 
     - name: transform evidence_gwas_credible_sets_view

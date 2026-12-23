@@ -185,6 +185,7 @@ class ClinicalReport(DatasetModel):
                 'NO_DISEASE',
                 'NO_DRUGS',
                 'SAFETY_REPORT',
+                'IMPLAUSIBLE_START_DATE',
             ]
         ]
         | None
@@ -207,5 +208,8 @@ class ClinicalReport(DatasetModel):
     )
     url: str = Field(min_length=1, description='URL linking to the source record')
     trialStartDate: dt.date | None = Field(
-        description='Start date of the clinical trial; null when more than two years after the year of the release run'
+        description=(
+            'Start date of the clinical trial, as registered; flagged `IMPLAUSIBLE_START_DATE` when more than two '
+            'years after the year of the release run'
+        )
     )

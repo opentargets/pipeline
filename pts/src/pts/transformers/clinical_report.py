@@ -40,6 +40,7 @@ from pts.transformers.clinical_mira.ttd_curation import apply_ttd_curation, know
 from pts.transformers.ontoma_lut.build import DISEASE_COLUMNS, DRUG_COLUMNS
 from pts.transformers.utils import OBSOLETE_ID_COLUMNS, obsolete_id_map, resolve_obsolete_ids
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
+from pts.transformers.utils.dates import is_implausible_year
 from pts.transformers.utils.disease_mapping import read_entity_lut, resolve_disease_id
 from pts.transformers.utils.quality_flags import flag_rows
 
@@ -47,9 +48,6 @@ CHEMBL_SCHEMA_NAME = 'public'
 
 MIN_LINK_CONFIDENCE = 0.8
 """Default lowest confidence of an extracted drug-indication link a trial report takes."""
-
-MAX_YEARS_TO_START = 2
-"""A trial starting more calendar years than this after the current one has a placeholder start date."""
 
 CHEMBL_TABLES = {
     'drug_indication': ['drugind_id', 'molregno', 'max_phase_for_ind', 'efo_id', 'efo_term'],
@@ -115,6 +113,7 @@ class ClinicalReportFlags(StrEnum):
     NO_DISEASE = 'NO_DISEASE'
     NO_DRUGS = 'NO_DRUGS'
     SAFETY_REPORT = 'SAFETY_REPORT'
+    IMPLAUSIBLE_START_DATE = 'IMPLAUSIBLE_START_DATE'
 
 
 @writes(output=ClinicalReportOutput)
@@ -276,11 +275,11 @@ def clinical_report(
             id_lut=read_entity_lut(str(source['ontoma_disease_id_lut'])),
             label_lut=read_entity_lut(str(source['ontoma_disease_label_lut'])),
         )
-        .pipe(clear_placeholder_start_dates, this_year=dt.datetime.now(tz=dt.UTC).year)
         .pipe(create_title)
         .pipe(flag_null_diseases)
         .pipe(flag_null_drugs)
         .pipe(flag_safety_reports)
+        .pipe(flag_implausible_start_dates, this_year=dt.datetime.now(tz=dt.UTC).year)
         .pipe(flag_phase_iv_not_approved)
         .pipe(
             flag_indirect_primary_purpose,
@@ -581,16 +580,6 @@ def resolve_side_effects(reports: ClinicalReport, id_lut: pl.LazyFrame, label_lu
             .with_columns(pl.col('__se').alias('sideEffects'))
             .select(reports.df.columns)
         )
-    )
-
-
-def clear_placeholder_start_dates(reports: ClinicalReport, this_year: int) -> ClinicalReport:
-    """The reports with each `trialStartDate` over `MAX_YEARS_TO_START` years after `this_year` null, none dropped."""
-    last_year = this_year + MAX_YEARS_TO_START
-    late = pl.col('trialStartDate').dt.year() > last_year
-    logger.info(f'{reports.df.select(late.sum()).item()} trial start dates after {last_year} set to null')
-    return ClinicalReport(
-        df=reports.df.with_columns(pl.when(late.not_() | late.is_null()).then(pl.col('trialStartDate')))
     )
 
 
@@ -934,6 +923,13 @@ def flag_null_diseases(reports: ClinicalReport) -> ClinicalReport:
 def flag_null_drugs(reports: ClinicalReport) -> ClinicalReport:
     """Flag reports where the drugs column is null."""
     return ClinicalReport(df=flag_rows(reports.df, pl.col('drugs').is_null(), ClinicalReportFlags.NO_DRUGS))
+
+
+def flag_implausible_start_dates(reports: ClinicalReport, this_year: int) -> ClinicalReport:
+    """Flag reports whose `trialStartDate` is too far in the future (informational, the date is kept)."""
+    implausible = is_implausible_year(pl.col('trialStartDate').dt.year(), this_year)
+    logger.info(f'{reports.df.select(implausible.sum()).item()} implausible trial start dates flagged')
+    return ClinicalReport(df=flag_rows(reports.df, implausible, ClinicalReportFlags.IMPLAUSIBLE_START_DATE))
 
 
 def flag_safety_reports(reports: ClinicalReport) -> ClinicalReport:

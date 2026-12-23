@@ -9,7 +9,7 @@ import pytest
 
 from pts.transformers.evidence.clingen import CLINGEN, COLUMNS, clingen, parse_clingen
 from pts.transformers.utils.disease_mapping.normalise import normalise_symbol, normalise_term
-from tests.evidence.fixtures import write_disease, write_ontoma_lut, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_ontoma_lut, write_target
 
 
 def _csv_row(values: list[str]) -> str:
@@ -124,7 +124,7 @@ def test_maps_scores_and_splits_valid_from_failed(tmp_path: Path) -> None:
             'target': write_target(src / 'target', ['ENSG1', 'ENSG2'], {'ENSG1': 'CFTR', 'ENSG2': 'BRCA1'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

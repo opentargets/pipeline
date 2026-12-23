@@ -161,7 +161,7 @@ def gene_burden(
             `disease`, `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
         settings: `finngen_release`, `schema_release` and `bipex_release`, each sub-source's
-            `releaseVersion`.
+            `releaseVersion`, and `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     logger.info(f'load gene burden sub-sources from {source}')
@@ -175,4 +175,4 @@ def gene_burden(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination, model=EvidenceGeneBurden)
+    write_evidence(evidence, destination, settings=settings, model=EvidenceGeneBurden)

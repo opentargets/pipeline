@@ -9,7 +9,7 @@ import polars as pl
 import pytest
 
 from pts.transformers.evidence.expression_atlas import EXPRESSION_ATLAS, add_biosample, expression_atlas
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 
 def test_score_rescales_the_p_value_by_fold_change_and_rank() -> None:
@@ -62,7 +62,7 @@ def test_excluded_biotype_is_flagged_invalid(tmp_path: Path) -> None:
             'literature': write_literature(src / 'literature', {}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

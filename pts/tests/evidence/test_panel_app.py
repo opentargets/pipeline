@@ -20,7 +20,7 @@ from pts.transformers.evidence.panel_app import (
     parse_panel_app,
 )
 from pts.transformers.utils.disease_mapping.normalise import normalise_symbol, normalise_term
-from tests.evidence.fixtures import write_disease, write_literature, write_ontoma_lut, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_ontoma_lut, write_target
 
 COLUMNS = [
     'Symbol',
@@ -580,7 +580,7 @@ def _sources(root: Path, rows: list[list[str | None]], panels: list[dict] | None
 
 def _run(tmp_path: Path, rows: list[list[str | None]], panels: list[dict] | None = None) -> tuple[pl.DataFrame, ...]:
     destination = {'evidence': str(tmp_path / 'out' / 'valid'), 'failed_evidence': str(tmp_path / 'out' / 'failed')}
-    panel_app(_sources(tmp_path / 'src', rows, panels), destination, {}, None)
+    panel_app(_sources(tmp_path / 'src', rows, panels), destination, SETTINGS, None)
     return pl.read_parquet(destination['evidence']), pl.read_parquet(destination['failed_evidence'])
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import polars as pl
 
 from pts.transformers.evidence.reactome import REACTOME, reactome
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 
 def test_score_is_one() -> None:
@@ -42,7 +42,7 @@ def test_unknown_target_is_flagged_invalid(tmp_path: Path) -> None:
             'literature': write_literature(src / 'literature', {'1': '2020-01-01'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 
