@@ -8,6 +8,8 @@ scratchpad:
   # the bucket the clinical staging steps keep their record stores and snapshots in;
   # the `clinical_staging` DAG sets it from its own `bucket`
   clinical_staging: gs://clinical_staging
+  # the GWAS Catalog study index the fine-mapping planner reads, before the study step runs
+  gcss_susie_study: gs://gwas_catalog_sumstats_susie/prod/20261101T152321/output/study
 
 steps:
   #: VARIANT PPP STEP :############################################################################
@@ -140,6 +142,79 @@ steps:
           - NO_OT_CURATION
           - CASE_CASE_STUDY_DESIGN
           - DEPRECATED_PROJECT
+
+  #: FINE_MAPPING_PLANNER STEP :####################################################################
+  # The eligibility of every GWAS Catalog study for each fine-mapping route, one task per route.
+  fine_mapping_planner:
+    - name: transform fine mapping planner multi_susie_route
+      transformer: fine_mapping_planner
+      source:
+        study:
+          - ${gcss_susie_study}
+      destination: intermediate/fine_mapping_plan/multi_susie_route
+      settings:
+        route: multi_susie_route
+        project_ids: [GCST]
+        constraint_set_parameters: &multi_ancestry_parameters
+          allowed_study_types: [gwas]
+          allowed_ancestries: &susie_ld_populations [nfe, csa, afr]
+          relative_sample_size_threshold: &susie_relative_sample_size_threshold 0.95
+          disallowed_reasons: &fine_mapping_disallowed_reasons
+            - FAILED_GC_LAMBDA_CHECK
+            - FAILED_MEAN_BETA_CHECK
+            - FAILED_PZ_CHECK
+            - NO_OT_CURATION
+            - SMALL_NUMBER_OF_SNPS
+            - SUMSTATS_NOT_AVAILABLE
+          disallowed_flags: &fine_mapping_disallowed_flags
+            - MULTIVARIATE_ANALYSIS
+            - EXWAS
+            - NON_ADDITIVE
+            - WGS_WAS
+            - GXG
+            - GXE
+            - CASE_CASE_STUDY
+          min_ess: 1000
+
+    - name: transform fine mapping planner sushie_route
+      transformer: fine_mapping_planner
+      source:
+        study:
+          - ${gcss_susie_study}
+      destination: intermediate/fine_mapping_plan/sushie_route
+      settings:
+        route: sushie_route
+        project_ids: [GCST]
+        constraint_set_parameters: *multi_ancestry_parameters
+
+    - name: transform fine mapping planner susie_route
+      transformer: fine_mapping_planner
+      source:
+        study:
+          - ${gcss_susie_study}
+      destination: intermediate/fine_mapping_plan/susie_route
+      settings:
+        route: susie_route
+        project_ids: [GCST]
+        constraint_set_parameters:
+          allowed_study_types: [gwas, pqtl]
+          allowed_ancestries: *susie_ld_populations
+          relative_sample_size_threshold: *susie_relative_sample_size_threshold
+          disallowed_reasons: *fine_mapping_disallowed_reasons
+          disallowed_flags: *fine_mapping_disallowed_flags
+
+    - name: transform fine mapping planner pics_route
+      transformer: fine_mapping_planner
+      source:
+        study:
+          - ${gcss_susie_study}
+      destination: intermediate/fine_mapping_plan/pics_route
+      settings:
+        route: pics_route
+        project_ids: [GCST]
+        constraint_set_parameters:
+          allowed_study_types: [gwas, pqtl]
+  ##################################################################################################
 
   #: GO STEP :######################################################################################
   go:

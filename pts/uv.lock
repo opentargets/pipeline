@@ -13,6 +13,10 @@ resolution-markers = [
 ]
 
 [manifest]
+members = [
+    "gentropy",
+    "pts",
+]
 constraints = [{ name = "polars", specifier = "<3" }]
 
 [[package]]
@@ -732,6 +736,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ad/59/a1074622f998fd67c35a08509aedf75e18ec11889f5256aa89c631138587/gcsfs-2026.10.0.tar.gz", hash = "sha256:caa7e34d7618905a70bc7b3d7cf84d745cfa25d9817fd4d7f6211c3ce1350a19", size = 1117748, upload-time = "2026-10-01T14:08:07.148Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/85/5b/a74dc26273a07af686f815ae2069c03e83d4717aae1a4149d1f13f0907d7/gcsfs-2026.10.0-py3-none-any.whl", hash = "sha256:5211ef51fab3cb30bc9fa4628c0bc5a26f9908c1bdfb6864778454a682373a7b", size = 88109, upload-time = "2026-10-01T14:08:05.512Z" },
+]
+
+[[package]]
+name = "gentropy"
+version = "4.1.0.dev0"
+source = { editable = "src/gentropy" }
+dependencies = [
+    { name = "polars" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "polars", specifier = ">=2.2.0,<3" },
+    { name = "pydantic", specifier = ">=2.13.4" },
 ]
 
 [[package]]
@@ -2165,6 +2184,9 @@ baseline-expression = [
     { name = "pandas" },
     { name = "scanpy" },
 ]
+gentropy = [
+    { name = "gentropy" },
+]
 l2g = [
     { name = "scikit-learn" },
     { name = "shap" },
@@ -2203,6 +2225,7 @@ requires-dist = [
     { name = "anthropic", extras = ["google-cloud"], marker = "extra == 'llm'", specifier = ">=2.5.0" },
     { name = "cellex", marker = "extra == 'baseline-expression'", git = "https://github.com/perslab/CELLEX?rev=119c7ca" },
     { name = "gcsfs", marker = "extra == 'baseline-expression'", specifier = ">=2026.2.0" },
+    { name = "gentropy", marker = "extra == 'gentropy'", editable = "src/gentropy" },
     { name = "huggingface-hub", marker = "extra == 'nlp'", specifier = ">=2.0.0" },
     { name = "loguru", specifier = ">=0.7.3" },
     { name = "networkx", specifier = ">=3.6.1" },
@@ -2232,7 +2255,7 @@ requires-dist = [
     { name = "xgboost", marker = "sys_platform != 'linux' and extra == 'l2g'", specifier = ">=3.2.0" },
     { name = "xgboost-cpu", marker = "sys_platform == 'linux' and extra == 'l2g'", specifier = ">=3.2.0" },
 ]
-provides-extras = ["baseline-expression", "nlp", "llm", "l2g"]
+provides-extras = ["baseline-expression", "nlp", "llm", "l2g", "gentropy"]
 
 [package.metadata.requires-dev]
 dev = [
