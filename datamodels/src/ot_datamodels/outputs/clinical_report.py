@@ -206,4 +206,6 @@ class ClinicalReport(DatasetModel):
         description='Categories describing reasons why the trial was stopped'
     )
     url: str = Field(min_length=1, description='URL linking to the source record')
-    trialStartDate: dt.date | None = Field(description='Start date of the clinical trial')
+    trialStartDate: dt.date | None = Field(
+        description='Start date of the clinical trial; null when more than two years after the year of the release run'
+    )

@@ -1,5 +1,6 @@
 """Clinical report dataset generation."""
 
+import datetime as dt
 from enum import StrEnum
 from typing import Any
 
@@ -46,6 +47,9 @@ CHEMBL_SCHEMA_NAME = 'public'
 
 MIN_LINK_CONFIDENCE = 0.8
 """Default lowest confidence of an extracted drug-indication link a trial report takes."""
+
+MAX_YEARS_TO_START = 2
+"""A trial starting more calendar years than this after the current one has a placeholder start date."""
 
 CHEMBL_TABLES = {
     'drug_indication': ['drugind_id', 'molregno', 'max_phase_for_ind', 'efo_id', 'efo_term'],
@@ -272,6 +276,7 @@ def clinical_report(
             id_lut=read_entity_lut(str(source['ontoma_disease_id_lut'])),
             label_lut=read_entity_lut(str(source['ontoma_disease_label_lut'])),
         )
+        .pipe(clear_placeholder_start_dates, last_year=dt.datetime.now(tz=dt.UTC).year + MAX_YEARS_TO_START)
         .pipe(create_title)
         .pipe(flag_null_diseases)
         .pipe(flag_null_drugs)
@@ -576,6 +581,15 @@ def resolve_side_effects(reports: ClinicalReport, id_lut: pl.LazyFrame, label_lu
             .with_columns(pl.col('__se').alias('sideEffects'))
             .select(reports.df.columns)
         )
+    )
+
+
+def clear_placeholder_start_dates(reports: ClinicalReport, last_year: int) -> ClinicalReport:
+    """The reports with each `trialStartDate` after `last_year` null; the report itself is kept."""
+    late = pl.col('trialStartDate').dt.year() > last_year
+    logger.info(f'{reports.df.select(late.sum()).item()} trial start dates after {last_year} set to null')
+    return ClinicalReport(
+        df=reports.df.with_columns(pl.when(late.not_() | late.is_null()).then(pl.col('trialStartDate')))
     )
 
 
