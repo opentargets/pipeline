@@ -18,8 +18,9 @@ from otter.config.model import Config
 from pts.schemas.impc import DISEASE_MODEL_SUMMARY_SCHEMA
 from pts.task_outputs import writes
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
+from pts.transformers.evidence.utils.evidence import Evidence, EvidenceFlags
 from pts.transformers.evidence.utils.expressions import direction_when_disease_present
-from pts.transformers.evidence.utils.luts import build_luts
+from pts.transformers.evidence.utils.luts import ValidationLuts, build_luts
 from pts.transformers.evidence.utils.ontology import add_efo_mapping
 from pts.transformers.evidence.utils.run import write_evidence
 from pts.transformers.impc_common import (
@@ -34,6 +35,7 @@ from pts.transformers.impc_common import (
     read_mgi_pubmed,
     read_mp_terms,
 )
+from pts.transformers.utils.quality_flags import flag_rows
 from pts.transformers.utils.spark_math import divide
 
 #: The `source` keys of the IMPC inputs.
@@ -198,6 +200,17 @@ def deduplicate(evidence: pl.DataFrame) -> pl.DataFrame:
     return deduplicated
 
 
+def postprocess(supported: pl.DataFrame, unsupported: pl.DataFrame, luts: ValidationLuts) -> Evidence:
+    """Post-process both frames, flagging every `unsupported` row, which has no mouse phenotype.
+
+    They are processed apart, so an unsupported row never makes a supported one its duplicate.
+    """
+    flagged = IMPC.postprocess(unsupported.lazy(), luts).lf.pipe(
+        flag_rows, pl.lit(value=True), EvidenceFlags.NO_VALID_PHENOTYPE
+    )
+    return Evidence(pl.concat([IMPC.postprocess(supported.lazy(), luts).lf, flagged]))
+
+
 @writes(evidence=EvidenceImpc)
 def impc(
     source: dict[str, str],
@@ -206,6 +219,9 @@ def impc(
     config: Config,
 ) -> None:
     """Generate and post-process IMPC evidence.
+
+    Evidence whose model has no valid mouse phenotype goes to the failed evidence: `mouse_phenotype` has no
+    row for that model either.
 
     Args:
         source: the `SOURCES`, `ontoma_disease_label_lut`, `ontoma_disease_id_lut`, `disease`, `target`
@@ -223,11 +239,13 @@ def impc(
         # (SHFM1)", and without the acronym the only match is the unnumbered parent disease
         spelling_variants=False,
     ).collect()
-    raw = deduplicate(mapped)
+    has_phenotype = (pl.col('diseaseModelAssociatedModelPhenotypes').list.len() > 0).fill_null(value=False)
+    supported, unsupported = deduplicate(mapped.filter(has_phenotype)), deduplicate(mapped.filter(~has_phenotype))
+    logger.info(f'{unsupported.height} impc evidence have no valid mouse phenotype and are excluded')
+    raw = pl.concat([supported, unsupported])
     luts = build_luts(raw.lazy(), disease=source['disease'], target=source['target'], literature=source['literature'])
     evidence = (
-        IMPC
-        .postprocess(raw.lazy(), luts)
+        postprocess(supported, unsupported, luts)
         .assign_direction_on_trait(DIRECTION_ON_TRAIT)
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()

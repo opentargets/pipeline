@@ -741,6 +741,7 @@ def test_maps_dedups_scores_and_dates(tmp_path: Path) -> None:
             summary(model='MGI:2#hom', score='80'),
             summary(model='MGI:3', disease='OMIM:154700', term='Marfan', score='50', marker='MGI:102'),
         ],
+        solr_mouse_model=[[model, 'MP:0000012 two'] for model in ('MGI:1#hom#early', 'MGI:2#hom', 'MGI:3')],
         solr_gene_gene=[['MGI:101', 'HGNC:1'], ['MGI:102', 'HGNC:2']],
         hgnc_gene_mappings=[['HGNC:1', 'CFTR', 'ENSG1'], ['HGNC:2', 'FBN1', 'ENSG2']],
         mouse_gene_mappings=[gene_model(), gene_model('MGI:102', 'Fbn1')],
@@ -782,3 +783,20 @@ def test_empty_inputs_write_empty_outputs(tmp_path: Path) -> None:
     assert (full_valid.height, full_failed.height) == (1, 1)
     assert valid.schema == full_valid.schema
     assert failed.schema == full_failed.schema
+
+
+def test_evidence_without_a_valid_mouse_phenotype_is_excluded(tmp_path: Path) -> None:
+    valid, failed = _run(tmp_path, solr_mouse_model=[['MGI:1#hom#early', 'MP:0000019 obsolete']])
+    assert valid.height == 0
+    assert failed.select('biologicalModelId', 'qualityControls').rows() == [('MGI:1', ['No valid phenotype'])]
+
+
+def test_evidence_without_a_valid_mouse_phenotype_does_not_displace_another(tmp_path: Path) -> None:
+    # same gene, disease and genotype: the model without phenotypes has the higher score
+    valid, failed = _run(
+        tmp_path,
+        solr_disease_model_summary=[summary(score='50'), summary(model='MGI:2#hom', score='90')],
+        solr_mouse_model=[['MGI:1#hom#early', 'MP:0000011 one'], ['MGI:2#hom', 'MP:0000019 obsolete']],
+    )
+    assert valid.select('biologicalModelId', 'qualityControls').rows() == [('MGI:1', [])]
+    assert failed.select('biologicalModelId', 'qualityControls').rows() == [('MGI:2', ['No valid phenotype'])]

@@ -43,6 +43,7 @@ class EvidenceFlags(StrEnum):
     DUPLICATED = 'Duplicated'
     NO_VALID_SCORE = 'No valid score'
     INVALID_BIOTYPE = 'Invalid biotype'
+    NO_VALID_PHENOTYPE = 'No valid phenotype'
 
 
 def _harmonise_expr(expr: pl.Expr, source_dtype: Any, target_dtype: Any) -> pl.Expr:
