@@ -243,7 +243,7 @@ def map_entities(
     )
 
 
-#: How many of the ids resolved by label `resolve_disease_id` logs.
+#: How many of the pairs resolved by label `resolve_disease_id` logs.
 LOGGED_LABEL_MATCHES = 10
 
 
@@ -295,7 +295,7 @@ def resolve_disease_id(
         f'{source_id} {label!r} -> {disease_id}'
         for source_id, label, disease_id, _ in by_label_only.head(LOGGED_LABEL_MATCHES).iter_rows()
     )
-    summary = f'{result_col_name}: {by_label_only.height} of {resolved.height} distinct ids resolved by label'
+    summary = f'{result_col_name}: {by_label_only.height} of {resolved.height} id and label pairs resolved by label'
     logger.info(f'{summary}, e.g. {examples}' if examples else summary)
     return (
         keyed

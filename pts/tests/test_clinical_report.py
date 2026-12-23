@@ -1185,7 +1185,7 @@ def test_placeholder_start_dates_are_cleared_and_the_reports_kept() -> None:
         for i, date in enumerate(dates)
     ])
 
-    cleared = clear_placeholder_start_dates(reports, last_year=2028).df
+    cleared = clear_placeholder_start_dates(reports, this_year=2026).df
 
     assert cleared['trialStartDate'].to_list() == [dates[0], dates[1], None, None, None]
     assert cleared.drop('trialStartDate').equals(reports.df.drop('trialStartDate'))

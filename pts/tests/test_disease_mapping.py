@@ -449,6 +449,6 @@ def test_resolve_disease_id_logs_the_ids_resolved_by_label() -> None:
     finally:
         logger.remove(sink_id)
     assert messages == [
-        "id: 1 of 3 distinct ids resolved by label, e.g. EFO:9999999 'Cystic Fibrosis' -> MONDO_0009061\n",
-        'id: 0 of 1 distinct ids resolved by label\n',
+        "id: 1 of 3 id and label pairs resolved by label, e.g. EFO:9999999 'Cystic Fibrosis' -> MONDO_0009061\n",
+        'id: 0 of 1 id and label pairs resolved by label\n',
     ]

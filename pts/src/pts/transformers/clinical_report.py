@@ -276,7 +276,7 @@ def clinical_report(
             id_lut=read_entity_lut(str(source['ontoma_disease_id_lut'])),
             label_lut=read_entity_lut(str(source['ontoma_disease_label_lut'])),
         )
-        .pipe(clear_placeholder_start_dates, last_year=dt.datetime.now(tz=dt.UTC).year + MAX_YEARS_TO_START)
+        .pipe(clear_placeholder_start_dates, this_year=dt.datetime.now(tz=dt.UTC).year)
         .pipe(create_title)
         .pipe(flag_null_diseases)
         .pipe(flag_null_drugs)
@@ -584,8 +584,9 @@ def resolve_side_effects(reports: ClinicalReport, id_lut: pl.LazyFrame, label_lu
     )
 
 
-def clear_placeholder_start_dates(reports: ClinicalReport, last_year: int) -> ClinicalReport:
-    """The reports with each `trialStartDate` after `last_year` null; the report itself is kept."""
+def clear_placeholder_start_dates(reports: ClinicalReport, this_year: int) -> ClinicalReport:
+    """The reports with each `trialStartDate` over `MAX_YEARS_TO_START` years after `this_year` null, none dropped."""
+    last_year = this_year + MAX_YEARS_TO_START
     late = pl.col('trialStartDate').dt.year() > last_year
     logger.info(f'{reports.df.select(late.sum()).item()} trial start dates after {last_year} set to null')
     return ClinicalReport(
