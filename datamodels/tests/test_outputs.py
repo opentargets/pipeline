@@ -109,7 +109,6 @@ LIST_REFERENCES = {
     ('drug_warning', 'chemblIds'): ('drug_molecule', 'id'),
     ('drug_mechanism_of_action', 'targets'): ('target', 'id'),
     ('gene_sets', 'entityIds'): ('target', 'id'),
-    ('evidence_expression_atlas', 'biosamplesFromSource'): ('biosample', 'biosampleId'),
     ('study', 'diseaseIds'): ('disease', 'id'),
 }
 

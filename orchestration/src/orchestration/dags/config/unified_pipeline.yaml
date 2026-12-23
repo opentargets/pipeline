@@ -199,6 +199,7 @@ steps:
   pts_evidence_expression_atlas:
     depends_on:
       - pis_evidence_expression_atlas
+      - pts_biosample
       - pts_target
       - pts_disease
       - pis_literature

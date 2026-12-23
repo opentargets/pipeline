@@ -1711,6 +1711,7 @@ steps:
       transformer: evidence.expression_atlas
       source:
         evidence: input/evidence/atlas.parquet
+        biosample: output/biosample
         target: output/target
         disease: output/disease
         literature: input/literature/literature_export
