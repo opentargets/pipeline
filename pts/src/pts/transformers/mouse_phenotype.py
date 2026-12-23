@@ -21,17 +21,13 @@ from pts.transformers.impc_common import (
     biological_model_id,
     literature,
     model_mouse_phenotypes,
-    mp_replacements,
-    normalise_ontology_id,
     ontology_terms,
     read_gene_mapping,
     read_impc_csv,
     read_mgi_pubmed,
-    read_mp_ontology,
+    read_mp_terms,
 )
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
-
-MP_ROOT = 'MP:0000001'
 
 GROUP_KEYS = [
     'targetInModel',
@@ -41,47 +37,6 @@ GROUP_KEYS = [
     'modelPhenotypeId',
     'modelPhenotypeLabel',
 ]
-
-
-def mp_classes(ontology: dict) -> pl.DataFrame:
-    """Map every MP term to each of the direct children of the root that it descends from, itself included."""
-    graph = ontology['graphs'][0]
-
-    children: dict[str, set[str]] = {}
-    for edge in graph['edges']:
-        if edge.get('pred') == 'is_a':
-            children.setdefault(normalise_ontology_id(edge['obj']), set()).add(normalise_ontology_id(edge['sub']))
-
-    labels: dict[str, str | None] = {}
-    for node in graph['nodes']:
-        term = normalise_ontology_id(node['id'])
-        if term not in labels or (not labels[term] and node.get('lbl')):
-            labels[term] = node.get('lbl', '')
-
-    if MP_ROOT not in labels:
-        raise ValueError(f'Could not find root node {MP_ROOT} in ontology')
-
-    rows = []
-    for cls in children.get(MP_ROOT, set()) - {MP_ROOT}:
-        label = labels.get(cls, cls)
-        seen: set[str] = set()
-        stack = [cls]
-        while stack:
-            term = stack.pop()
-            if term not in seen:
-                seen.add(term)
-                stack.extend(children.get(term, ()))
-        rows.extend((term, cls, label) for term in seen)
-
-    return pl.DataFrame(
-        rows,
-        schema={
-            'modelPhenotypeId': pl.String,
-            'modelPhenotypeClassId': pl.String,
-            'modelPhenotypeClassLabel': pl.String,
-        },
-        orient='row',
-    ).sort('modelPhenotypeId', 'modelPhenotypeClassId')
 
 
 def generate_mouse_phenotypes(
@@ -169,19 +124,19 @@ def mouse_phenotype(
         biologicalModelGeneticBackground=pl.col('model_genetic_background'),
         targetInModelMgiId=pl.col('marker_id'),
     )
-    ontology = read_mp_ontology(source['mp_ontology'])
-    model_mouse = model_mouse_phenotypes(source['solr_mouse_model'], mp_replacements(ontology))
+    mp = read_mp_terms(source['mp_ontology'])
+    model_mouse = model_mouse_phenotypes(source['solr_mouse_model'], mp)
     summary, gene_mapping, model_mouse, mp_terms, model_literature, targets = pl.collect_all([
         summary,
         read_gene_mapping(source),
         model_mouse,
         ontology_terms(read_impc_csv(source['solr_ontology']), 'MP'),
-        literature(read_mgi_pubmed(source['mouse_pubmed_refs']), summary, model_mouse),
+        literature(mp.replace_obsolete(read_mgi_pubmed(source['mouse_pubmed_refs'])), summary, model_mouse),
         scan_dataset(source['target']).select('id'),
     ])
 
     mouse_phenotypes = generate_mouse_phenotypes(
-        summary, gene_mapping, model_mouse, mp_terms, model_literature, mp_classes(ontology)
+        summary, gene_mapping, model_mouse, mp_terms, model_literature, mp.classes
     )
     output, excluded = split_by_target(mouse_phenotypes, targets['id'])
     logger.info(f'{output.height} mouse phenotypes, {excluded.height} excluded')

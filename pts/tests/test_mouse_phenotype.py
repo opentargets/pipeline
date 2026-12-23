@@ -7,12 +7,10 @@ import polars as pl
 import pytest
 
 from pts.schemas.mouse_phenotype import MOUSE_PHENOTYPE
-from pts.transformers.impc_common import mp_replacements, normalise_ontology_id
+from pts.transformers.impc_common import MP_ROOT, mp_classes, mp_replacements, normalise_ontology_id
 from pts.transformers.mouse_phenotype import (
     GROUP_KEYS,
-    MP_ROOT,
     mouse_phenotype,
-    mp_classes,
     split_by_target,
 )
 from tests.mouse_phenotype_spark_rows import CLASSES, EXCLUDED, OUTPUT
@@ -126,6 +124,13 @@ def test_mp_replacements_of_obsolete_terms_with_one_replacement():
         _obsolete(9, _id(2), deprecated=False),
     ]
     assert mp_replacements(_ontology(nodes, [])) == {_id(5): _id(2), _id(6): _id(3)}
+
+
+def test_mp_replacements_follow_chains_and_end_on_cycles():
+    chain = [_obsolete(5, _id(6)), _obsolete(6, _id(7)), _obsolete(7, _id(2))]
+    assert mp_replacements(_ontology(chain, [])) == {_id(5): _id(2), _id(6): _id(2), _id(7): _id(2)}
+    # neither term of a cycle is current, so neither has a class and both are dropped
+    assert set(mp_replacements(_ontology([_obsolete(5, _id(6)), _obsolete(6, _id(5))], []))) == {_id(5), _id(6)}
 
 
 def test_obsolete_phenotype_is_published_under_its_replacement(tmp_path: Path):

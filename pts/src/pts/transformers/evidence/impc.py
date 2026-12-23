@@ -27,13 +27,12 @@ from pts.transformers.impc_common import (
     biological_model_id,
     literature,
     model_mouse_phenotypes,
-    mp_replacements,
     ontology_terms,
     phenotype_ids,
     read_gene_mapping,
     read_impc_csv,
     read_mgi_pubmed,
-    read_mp_ontology,
+    read_mp_terms,
 )
 from pts.transformers.utils.spark_math import divide
 
@@ -111,9 +110,8 @@ def parse_impc(source: dict[str, str], score_cutoff: float) -> pl.LazyFrame:
         source: the `SOURCES` locations.
         score_cutoff: the lowest `resourceScore` kept; a null score is dropped.
     """
-    model_mouse = model_mouse_phenotypes(
-        source['solr_mouse_model'], mp_replacements(read_mp_ontology(source['mp_ontology']))
-    )
+    mp = read_mp_terms(source['mp_ontology'])
+    model_mouse = model_mouse_phenotypes(source['solr_mouse_model'], mp)
     disease_human = (
         phenotype_ids(read_impc_csv(source['solr_disease']), 'disease_phenotypes', 'HP', 'hp_id')
         .select('disease_id', 'hp_id')
@@ -137,7 +135,8 @@ def parse_impc(source: dict[str, str], score_cutoff: float) -> pl.LazyFrame:
     ontology = read_impc_csv(source['solr_ontology'])
     mp_terms, hp_terms = ontology_terms(ontology, 'MP'), ontology_terms(ontology, 'HP')
     gene_mapping = read_gene_mapping(source)
-    model_literature = literature(read_mgi_pubmed(source['mouse_pubmed_refs']), summary, model_mouse)
+    references = mp.replace_obsolete(read_mgi_pubmed(source['mouse_pubmed_refs']))
+    model_literature = literature(references, summary, model_mouse)
 
     model_phenotypes = (
         model_mouse
@@ -145,9 +144,10 @@ def parse_impc(source: dict[str, str], score_cutoff: float) -> pl.LazyFrame:
         .group_by(MODEL_ID)
         .agg(diseaseModelAssociatedModelPhenotypes=_phenotype_set('mp_id', 'mp_term'))
     )
-    model_human = model_mouse.join(
-        read_impc_csv(source['solr_ontology_ontology']), on='mp_id', how='inner', maintain_order='left'
-    ).select(MODEL_ID, 'hp_id')
+    mouse_human = mp.replace_obsolete(read_impc_csv(source['solr_ontology_ontology']))
+    model_human = model_mouse.join(mouse_human, on='mp_id', how='inner', maintain_order='left').select(
+        MODEL_ID, 'hp_id'
+    )
     human_phenotypes = (
         summary
         .select(MODEL_ID, 'disease_id')
