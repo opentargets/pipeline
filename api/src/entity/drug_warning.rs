@@ -63,8 +63,10 @@ pub struct DrugWarning {
     /// Open Targets disease identifier of the warning, mapped from `efoIdFromSource`; null when it
     /// maps to no single disease [bioregistry:efo].
     efo_id: Option<String>,
-    /// Open Targets disease identifier categorising the type of warning; null when it maps to no
-    /// single disease [bioregistry:efo].
+    /// Disease identifier categorising the type of warning, as `ChEMBL` reports it.
+    efo_id_for_warning_class_from_source: Option<String>,
+    /// Open Targets disease identifier categorising the type of warning, mapped from
+    /// `efoIdForWarningClassFromSource`; null when it maps to no single disease [bioregistry:efo].
     efo_id_for_warning_class: Option<String>,
 }
 

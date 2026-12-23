@@ -118,6 +118,7 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
         efoTerm
         efoIdFromSource
         efoId
+        efoIdForWarningClassFromSource
         efoIdForWarningClass
       }
     }

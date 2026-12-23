@@ -2685,8 +2685,12 @@ type DrugWarning {
 	"""
 	efoId: String
 	"""
-	Open Targets disease identifier categorising the type of warning; null when it maps to no
-	single disease [bioregistry:efo].
+	Disease identifier categorising the type of warning, as `ChEMBL` reports it.
+	"""
+	efoIdForWarningClassFromSource: String
+	"""
+	Open Targets disease identifier categorising the type of warning, mapped from
+	`efoIdForWarningClassFromSource`; null when it maps to no single disease [bioregistry:efo].
 	"""
 	efoIdForWarningClass: String
 }

@@ -81,8 +81,8 @@ class TestProcessDrugWarnings:
         assert w['year'] == 2009
         assert w['efoTerm'] == 'term'
         assert w['efoIdFromSource'] == 'EFO_1'
-        assert 'efoId' not in w
-        assert w['efoIdForWarningClass'] == 'EFO_2'
+        assert w['efoIdForWarningClassFromSource'] == 'EFO_2'
+        assert not {'efoId', 'efoIdForWarningClass'} & set(w)
 
     def test_year_is_int32(self, tables: dict) -> None:
         """`year` is int32, the width `warning_year` has in ChEMBL. Pins the published type."""
@@ -240,13 +240,17 @@ def test_resolve_warning_diseases_resolves_each_id_with_its_label() -> None:
             'efoTerm': ['CF', 'Cystic fibrosis', 'dead'],
             'efoIdFromSource': ['OMIM:219700', 'EFO:9999999', 'PATO:0001422'],
             'toxicityClass': ['hepatotoxicity', 'Cystic Fibrosis', None],
-            'efoIdForWarningClass': ['EFO:9999998', 'MONDO:0009061', None],
+            'efoIdForWarningClassFromSource': ['EFO:9999998', 'MONDO:0009061', None],
         }
     )
     resolved = resolve_warning_diseases(
         warnings, build_lut([disease_id_lut(DISEASE)]).lazy(), build_lut([disease_label_lut(DISEASE)]).lazy()
     )
-    assert resolved.columns == ['id', 'efoTerm', 'efoIdFromSource', 'efoId', 'toxicityClass', 'efoIdForWarningClass']
-    assert resolved['efoIdFromSource'].equals(warnings['efoIdFromSource'])
+    assert resolved.columns == [
+        'id', 'efoTerm', 'efoIdFromSource', 'efoId',
+        'toxicityClass', 'efoIdForWarningClassFromSource', 'efoIdForWarningClass',
+    ]
+    for column in ('efoIdFromSource', 'efoIdForWarningClassFromSource'):
+        assert resolved[column].equals(warnings[column])
     assert resolved['efoId'].to_list() == ['MONDO_0009061', 'MONDO_0009061', None]
     assert resolved['efoIdForWarningClass'].to_list() == [None, 'MONDO_0009061', None]
