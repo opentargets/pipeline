@@ -134,19 +134,36 @@ def columns(model: type[DatasetModel]) -> list[tuple[str, CHType]]:
     """The model's top-level columns and their landing types, in model order; a served view's `low_cardinality` taken.
 
     Raises:
-        ValueError: if a `low_cardinality` path is not a string primitive of the view.
+        ValueError: if a `low_cardinality` path is not a string primitive of the view, or a `zstd` name not a column.
     """
     spec = dataset_spec(model)
     low_cardinality = model.clickhouse.low_cardinality if model.clickhouse is not None else frozenset()
     strings = {path for path, node in walk(spec) if node.kind == 'primitive' and node.dtype == pl.String}
     if unknown := sorted(low_cardinality - strings):
         raise ValueError(f'{model.dataset_name}: low_cardinality paths {unknown} are not string primitives')
+    zstd = model.clickhouse.zstd if model.clickhouse is not None else frozenset()
+    if unknown := sorted(zstd - {f.name for f in spec.fields}):
+        raise ValueError(f'{model.dataset_name}: zstd columns {unknown} are not columns')
     return [(f.name, _type(f.node, False, f.name, low_cardinality)) for f in spec.fields]
 
 
-def _create_table(table: str, cols: Sequence[tuple[str, CHType]], engine: str = 'Log', *, replace: bool = False) -> str:
-    """`CREATE TABLE IF NOT EXISTS` for the columns, identifiers backtick-quoted; plain `CREATE TABLE` for `replace`."""
-    body = ', '.join(f'{_name(name)} {render(t)}' for name, t in cols)
+#: the codec of a view's `Serving.zstd` columns
+ZSTD_CODEC = 'CODEC(ZSTD(3))'
+
+
+def _create_table(
+    table: str,
+    cols: Sequence[tuple[str, CHType]],
+    engine: str = 'Log',
+    *,
+    replace: bool = False,
+    zstd: Set[str] = frozenset(),
+) -> str:
+    """`CREATE TABLE IF NOT EXISTS` for the columns, identifiers backtick-quoted; plain `CREATE TABLE` for `replace`.
+
+    The `zstd` columns take `ZSTD_CODEC`.
+    """
+    body = ', '.join(f'{_name(name)} {render(t)}' + (f' {ZSTD_CODEC}' if name in zstd else '') for name, t in cols)
     exists = '' if replace else 'IF NOT EXISTS '
     return f'CREATE TABLE {exists}{_name(table)} ({body}) ENGINE = {engine}'
 
@@ -220,7 +237,10 @@ def _table_sql(model: type[DatasetModel]) -> list[str]:
             engine += ' SETTINGS allow_nullable_key = 1'
     select = _names([name for name, _ in cols])
     insert = f'INSERT INTO {_name(table)} SELECT {select} FROM {_name(_landing_table(model))}'  # noqa: S608 quoted identifiers
-    statements = [f'DROP TABLE IF EXISTS {_name(table)} SYNC', _create_table(table, cols, engine, replace=True)]
+    statements = [
+        f'DROP TABLE IF EXISTS {_name(table)} SYNC',
+        _create_table(table, cols, engine, replace=True, zstd=serving.zstd),
+    ]
     statements += [
         f'ALTER TABLE {_name(table)} ADD PROJECTION {_name(name)} (SELECT * ORDER BY ({_names(order_by)}))'
         for name, order_by in serving.projections

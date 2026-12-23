@@ -1,10 +1,11 @@
-"""Colocalisation by credible set: the served `colocalisation_by_credible_set_view` shape.
+"""Colocalisation by credible set: the served `colocalisation_by_credible_set_view` rows.
 
 Every output row twice: as is (`leftLocusId` as `credibleSetId`) and swapped (`rightLocusId` as `credibleSetId`,
-`rightStudyType` `gwas`). Repeated tuples are kept once, then each credible set gets its tuples sorted by every
-field in tuple order, `rightStudyType` and `chromosome` in vocabulary order whether the input stores them as Enums
-or (as Spark writes them) strings. The input is split into `bucket_count` hash buckets of `credibleSetId` on local
-disk first, and the buckets are built `concurrency` at a time, one output part each.
+`rightStudyType` `gwas`). Repeated tuples are kept once, then each credible set's tuples are sorted by every field in
+tuple order, `rightStudyType` and `chromosome` in vocabulary order whether the input stores them as Enums or (as Spark
+writes them) strings, and numbered from 1 in `idx`. Each row then takes the labels of its other credible set, looked up
+once for every credible set. The input is split into `bucket_count` hash buckets of `credibleSetId` on local disk
+first, and the buckets are built `concurrency` at a time, one output part each.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from otter.config.model import Config
 
 from pts.schemas.dataset.conform import conform
 from pts.task_outputs import writes
+from pts.transformers.copy_view import join_labels, label_frames
 from pts.transformers.utils.buckets import for_each_bucket, read_bucket, write_buckets
 from pts.transformers.utils.dataset import check_destinations_absent, list_parts
 
@@ -69,26 +71,40 @@ def both_sides(rows: pl.DataFrame) -> pl.DataFrame:
 
 
 def by_credible_set(tuples: pl.DataFrame) -> pl.DataFrame:
-    """One row per credible set with its distinct tuples, sorted."""
+    """The distinct tuples, sorted, each numbered from 1 in `idx` within its credible set."""
     return (
         tuples
         .unique()
         .sort(FIELDS, nulls_last=True)
-        .rechunk()
-        .select('credibleSetId', row=pl.struct(FIELDS))
-        .group_by('credibleSetId', maintain_order=True)
-        .agg(colocalisation=pl.col('row'))
+        .select(
+            'credibleSetId',
+            pl.int_range(1, pl.len() + 1, dtype=pl.UInt32).over('credibleSetId').alias('idx'),
+            *FIELDS[1:],
+        )
     )
 
 
-def colocalisation_view_frame(rows: pl.DataFrame) -> pl.DataFrame:
+def other_credible_sets(sources: dict[str, str]) -> pl.DataFrame:
+    """Every credible set as the other set of a colocalisation: its `otherCredibleSetId` and the view's labels."""
+    labels = label_frames(ColocalisationByCredibleSetView, sources)
+    key, first = next(iter(labels.values()))
+    return join_labels(first.select(key), labels).collect()
+
+
+def with_labels(view: pl.DataFrame, others: pl.DataFrame) -> pl.DataFrame:
+    """The view's rows with the labels of their other credible set, conformed."""
+    labelled = view.join(others, on='otherCredibleSetId', how='left', maintain_order='left')
+    return conform(labelled, ColocalisationByCredibleSetView)
+
+
+def colocalisation_view_frame(rows: pl.DataFrame, others: pl.DataFrame) -> pl.DataFrame:
     """The view of colocalisation output rows, unbucketed."""
-    return by_credible_set(both_sides(rows))
+    return with_labels(by_credible_set(both_sides(rows)), others)
 
 
 @writes(view=ColocalisationByCredibleSetView)
 def colocalisation_view(
-    source: str,
+    source: dict[str, str],
     destination: dict[str, str],
     settings: dict[str, Any] | None,
     config: Config | None,
@@ -96,7 +112,7 @@ def colocalisation_view(
     """Build the colocalisation by credible set view in buckets and write it.
 
     Args:
-        source: the `colocalisation` output.
+        source: `colocalisation`, the output, and each label's output by dataset name.
         destination: `view`, the view directory.
         settings: optional `bucket_count` and `concurrency`.
         config: for `work_path`, where the buckets go.
@@ -106,7 +122,9 @@ def colocalisation_view(
     concurrency = int(settings.get('concurrency', DEFAULT_CONCURRENCY))
     path = str(destination['view'])
     check_destinations_absent([path])
-    parts = list_parts(str(source), '*.parquet')
+    parts = list_parts(str(source['colocalisation']), '*.parquet')
+    others = other_credible_sets(source)
+    logger.info(f'labels of {others.height} credible sets')
     work = config.work_path if config is not None else None
     if work is not None:
         Path(work).mkdir(parents=True, exist_ok=True)
@@ -115,7 +133,7 @@ def colocalisation_view(
         tuples = write_buckets(parts, both_sides, 'credibleSetId', bucket_count, directory, concurrency)
         logger.info(f'{tuples} colocalisation tuples from {len(parts)} parts in {bucket_count} buckets')
         if not tuples:
-            raise ValueError(f'no colocalisation rows in {source}')
+            raise ValueError(f'no colocalisation rows in {source["colocalisation"]}')
         if '://' not in path:
             os.makedirs(path)
 
@@ -123,12 +141,12 @@ def colocalisation_view(
             rows = read_bucket(directory, bucket)
             if rows is None:
                 return 0, 0
-            view = conform(by_credible_set(rows), ColocalisationByCredibleSetView)
+            view = with_labels(by_credible_set(rows), others)
             view.write_parquet(f'{path}/part-{bucket:05d}.parquet', compression='zstd', statistics=True)
-            served = int(view['colocalisation'].list.len().sum())
-            logger.info(f'colocalisation bucket {bucket + 1}/{bucket_count}: {view.height} sets, {served} tuples')
-            return view.height, served
+            sets = view['credibleSetId'].n_unique()
+            logger.info(f'colocalisation bucket {bucket + 1}/{bucket_count}: {sets} sets, {view.height} rows')
+            return sets, view.height
 
         built = for_each_bucket(build, bucket_count, concurrency)
     sets, served = sum(b[0] for b in built), sum(b[1] for b in built)
-    logger.info(f'{sets} credible sets, {served} tuples served, {tuples - served} repeated tuples dropped')
+    logger.info(f'{sets} credible sets, {served} rows served, {tuples - served} repeated tuples dropped')

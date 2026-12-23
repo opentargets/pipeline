@@ -26,10 +26,7 @@ use crate::{
 
 /// A colocalisation of this credible set with another one, as shown in the credible set page's
 /// GWAS and molQTL colocalisation tables. Study, lead variant and P-value fields describe the
-/// **other** credible set.
-// Rows are decoded by position, so field order must match the column order of
-// `src/sql/credible_set_colocalisations.sql`, followed by the columns that
-// `src/sql/credible_set_colocalisations_page.sql` adds. Update them together.
+/// **other** credible set; they are null when it is not in the release.
 #[allow(clippy::struct_field_names)]
 #[derive(Debug, Clone, Row, Deserialize, SimpleObject)]
 #[serde(rename_all = "camelCase")]
@@ -39,13 +36,14 @@ pub struct CredibleSetColocalisation {
     /// The other credible set in the colocalisation pair.
     other_credible_set_id: String,
     /// Type of the other credible set's study (e.g. gwas, eqtl, pqtl).
+    #[serde(rename = "rightStudyType")]
     study_type: StudyType,
     /// Study of the other credible set.
-    study_id: String,
+    study_id: Option<String>,
     /// Source project of the other credible set's study.
-    project_id: String,
+    project_id: Option<String>,
     /// Trait, as reported by the source, of the other credible set's study.
-    trait_from_source: String,
+    trait_from_source: Option<String>,
     /// First author of the publication of the other credible set's study.
     publication_first_author: Option<String>,
     /// Condition of the other credible set's molQTL study (e.g. naive).
@@ -61,14 +59,14 @@ pub struct CredibleSetColocalisation {
     /// Description of `biosampleId`.
     biosample_description: Option<String>,
     /// Whether the other credible set is a trans-QTL.
-    #[serde(deserialize_with = "crate::datasource::clickhouse::flag")]
-    is_trans_qtl: bool,
+    #[serde(deserialize_with = "crate::datasource::clickhouse::optional_flag")]
+    is_trans_qtl: Option<bool>,
     /// Lead variant of the other credible set.
-    lead_variant_id: String,
+    lead_variant_id: Option<String>,
     /// Chromosome of the lead variant.
-    lead_chromosome: Chromosome,
+    lead_chromosome: Option<Chromosome>,
     /// Position of the lead variant (`GRCh38`).
-    lead_position: u32,
+    lead_position: Option<u32>,
     /// Mantissa of the other credible set's lead variant P-value.
     p_value_mantissa: Option<f32>,
     /// Exponent of the other credible set's lead variant P-value.
@@ -96,31 +94,16 @@ pub struct CredibleSetColocalisation {
 
 impl Table for CredibleSetColocalisation {
     type Col = CredibleSetColocalisationCol;
-    const NAME: &'static str = include_str!("../sql/credible_set_colocalisations.sql");
-    const PAGE_JOIN: Option<&'static str> =
-        Some(include_str!("../sql/credible_set_colocalisations_page.sql"));
-    // Unique within a credible set, which is all a page ever holds.
-    const TIE_BREAKER: &'static str = "otherCredibleSetId";
-}
-
-/// The pairs alone, with the other credible set joined onto the page's rows. Read when no
-/// filter or sort needs the other credible set, so a credible set with thousands of
-/// colocalisations looks up ten.
-struct Pairs;
-
-impl Table for Pairs {
-    type Col = CredibleSetColocalisationCol;
-    const NAME: &'static str = include_str!("../sql/credible_set_colocalisations_pairs.sql");
-    const PAGE_JOIN: Option<&'static str> = Some(include_str!(
-        "../sql/credible_set_colocalisations_pairs_page.sql"
-    ));
-    const TIE_BREAKER: &'static str = "otherCredibleSetId";
+    const NAME: &'static str = "colocalisation_by_credible_set_view";
+    const COLUMNS: &'static [&'static str] = <Self as Row>::COLUMN_NAMES;
+    // The colocalisation's position within its credible set's.
+    const TIE_BREAKER: &'static str = "idx";
 }
 
 columns!(CredibleSetColocalisationCol {
     CredibleSetId              => "credibleSetId"              : Str,
     // Enum8 in ClickHouse, compared against its names, e.g. 'eqtl'.
-    StudyType                  => "studyType"                  : Str,
+    StudyType                  => "rightStudyType"             : Str,
     StudyId                    => "studyId"                    : Str,
     TraitFromSource            => "traitFromSource"            : Str,
     PublicationFirstAuthor     => "publicationFirstAuthor"     : Str,
@@ -174,31 +157,15 @@ impl QueryParams {
         }
     }
 
-    /// Whether a search or sort reads the other credible set, which must then be joined onto
-    /// every pair rather than the page's.
-    fn reads_other_credible_set(&self) -> bool {
-        self.search.is_some()
-            || self
-                .sort
-                .iter()
-                .any(|s| matches!(s.key, SortField::LeadVariant | SortField::PValue))
-    }
+    fn render(&self) -> Result<Rendered> { Ok(self.to_spec()?.render()) }
 
-    fn render(&self) -> Result<Rendered> {
-        Ok(if self.reads_other_credible_set() {
-            self.to_spec::<CredibleSetColocalisation>()?.render()
-        } else {
-            self.to_spec::<Pairs>()?.render()
-        })
-    }
-
-    fn to_spec<T: Table<Col = CredibleSetColocalisationCol>>(&self) -> Result<PageSpec<T>> {
+    fn to_spec(&self) -> Result<PageSpec<CredibleSetColocalisation>> {
         let study_types = self
             .study_types
             .iter()
             .map(|&t| <&str>::from(t).to_owned())
             .collect();
-        // The first filter is pushed down to a key lookup on `colocalisation`.
+        // The first filter is the table's sort key prefix.
         let mut filters = vec![
             Filter::new(
                 CredibleSetColocalisationCol::CredibleSetId,
@@ -332,45 +299,4 @@ pub async fn load_credible_set_colocalisations(
         .load_one(key)
         .await?
         .unwrap_or_default())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn params(sort: &[SortField], search: Option<&str>) -> QueryParams {
-        let sort = sort
-            .iter()
-            .map(|&key| Sort {
-                key,
-                direction: SortDirection::Descending,
-            })
-            .collect();
-        let search = search.map(|text| Search {
-            text: text.to_owned(),
-            fields: vec![SearchField::TraitFromSource],
-        });
-        QueryParams::new("cs".to_owned(), vec![StudyType::Gwas], sort, search, 0, 10)
-    }
-
-    #[test]
-    fn pairs_sorts_join_the_page_only() {
-        let sort = [
-            SortField::H4,
-            SortField::H3,
-            SortField::Clpp,
-            SortField::NumberColocalisingVariants,
-        ];
-        assert!(!params(&sort, None).reads_other_credible_set());
-        assert!(!params(&[], None).reads_other_credible_set());
-        // blank text is no search
-        assert!(!params(&sort, Some("  ")).reads_other_credible_set());
-    }
-
-    #[test]
-    fn a_search_or_a_sort_on_the_other_credible_set_joins_every_pair() {
-        assert!(params(&[SortField::H4], Some("asthma")).reads_other_credible_set());
-        assert!(params(&[SortField::H4, SortField::PValue], None).reads_other_credible_set());
-        assert!(params(&[SortField::LeadVariant], None).reads_other_credible_set());
-    }
 }

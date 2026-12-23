@@ -17,7 +17,7 @@ clinical_report_view,,table clinical_report is now clinical_report_view
 clinical_target_by_target_view,,"table clinical_target is now clinical_target_by_target_view, with each row's drugName (LowCardinality, Nullable)"
 coding_variant_by_target_view,,table protein_coding_coords_by_target is now coding_variant_by_target_view
 coding_variant_by_variant_view,,table protein_coding_coords_by_variant is now coding_variant_by_variant_view
-colocalisation_by_credible_set_view,,table colocalisation is now colocalisation_by_credible_set_view
+colocalisation_by_credible_set_view,,"table colocalisation is now colocalisation_by_credible_set_view, one MergeTree row per colocalisation ordered by (credibleSetId, idx), with the other credible set's study, lead variant, target and biosample as labels; credible_set_colocalisations*.sql went"
 credible_set_locus_view,,table credible_sets_locus is now credible_set_locus_view
 credible_set_view,,table credible_sets is now credible_set_view
 disease_hpo_view,,table hpo is now disease_hpo_view

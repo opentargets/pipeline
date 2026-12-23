@@ -137,7 +137,7 @@ PRIMARY_KEYS = {
     'association_timeseries_view': (),
     'coding_variant_by_target_view': ('targetId',),
     'coding_variant_by_variant_view': ('variantId',),
-    'colocalisation_by_credible_set_view': ('credibleSetId',),
+    'colocalisation_by_credible_set_view': ('credibleSetId', 'idx'),
     'credible_set_locus_view': ('credibleSetId',),
     'credible_set_view': ('credibleSetId',),
     'disease_phenotype_by_disease_view': ('disease',),
@@ -374,14 +374,9 @@ DERIVED: dict[tuple[str, str], tuple[type[DatasetModel], str, bool | None]] = {
     ('drug_mechanism_of_action_by_drug_view', 'uniqueActionTypes[]'): (DrugMechanismOfAction, 'actionType', None),
     ('drug_mechanism_of_action_by_drug_view', 'uniqueTargetIds[]'): (DrugMechanismOfAction, 'targets[]', None),
     ('colocalisation_by_credible_set_view', 'credibleSetId'): (Colocalisation, 'leftLocusId', None),
-    ('colocalisation_by_credible_set_view', 'colocalisation[]/credibleSetId'): (Colocalisation, 'leftLocusId', None),
-    ('colocalisation_by_credible_set_view', 'colocalisation[]/otherCredibleSetId'): (
-        Colocalisation,
-        'rightLocusId',
-        None,
-    ),
+    ('colocalisation_by_credible_set_view', 'otherCredibleSetId'): (Colocalisation, 'rightLocusId', None),
     **{
-        ('colocalisation_by_credible_set_view', f'colocalisation[]/{c}'): (Colocalisation, c, None)
+        ('colocalisation_by_credible_set_view', c): (Colocalisation, c, None)
         for c in (
             'rightStudyType',
             'chromosome',
@@ -631,6 +626,7 @@ def test_coding_variant_datasource_holds_every_source_the_view_reads() -> None:
 
 #: the LowCardinality view values the view declares, from the hand-written landing SQL before piece 3
 MARKERS = {
+    ('colocalisation_by_credible_set_view', 'colocalisationMethod'),
     ('study_credible_set_view', 'topL2GApprovedSymbol'),
     ('target_credible_set_view', 'biosampleName'),
     *{
@@ -687,11 +683,7 @@ DECLARED: dict[str, set[str]] = {
         'studyIds',
         'indirectStudyIds',
     },
-    'colocalisation_by_credible_set_view': {
-        'colocalisation',
-        'colocalisation[]',
-        'colocalisation[]/colocalisationMethod',
-    },
+    'colocalisation_by_credible_set_view': {'idx', 'colocalisationMethod'},
     'l2g_prediction_by_credible_set_view': {
         'l2g_predictions',
         'l2g_predictions[]',
@@ -1211,27 +1203,50 @@ def test_transcript_consequence_by_variant_is_a_consequence_per_row() -> None:
     assert discover_models()[view.dataset_name] is view
 
 
-def test_colocalisation_by_credible_set_is_the_served_shape() -> None:
-    nodes = _nodes(ColocalisationByCredibleSetView)
-    assert [f.name for f in dataset_spec(ColocalisationByCredibleSetView).fields] == ['credibleSetId', 'colocalisation']
-    assert [f.name for f in nodes['colocalisation[]'].fields] == [
+def test_colocalisation_by_credible_set_is_a_colocalisation_per_row() -> None:
+    view = ColocalisationByCredibleSetView
+    nodes = _nodes(view)
+    assert [f.name for f in dataset_spec(view).fields] == [
         'credibleSetId',
+        'idx',
         'otherCredibleSetId',
         *[f.name for f in dataset_spec(Colocalisation).fields][2:],
+        *view.labels,
     ]
-    assert nodes['colocalisation'].constraints.min_length == 1
-    assert nodes['colocalisation[]/rightStudyType'].dtype == pl.Enum(list(get_args(v.StudyType)))
-    assert nodes['colocalisation[]/chromosome'].dtype == pl.Enum(list(get_args(v.Chromosome)))
-    assert discover_models()['colocalisation_by_credible_set_view'] is ColocalisationByCredibleSetView
+    assert nodes['rightStudyType'].dtype == pl.Enum(list(get_args(v.StudyType)))
+    assert nodes['chromosome'].dtype == pl.Enum(list(get_args(v.Chromosome)))
+    assert view.clickhouse is not None
+    assert view.clickhouse.order_by == ('credibleSetId', 'idx')
+    # chained: the other set gives the study and lead variant, the study the target and biosample
+    assert {c: label.key for c, label in view.labels.items() if label.key != 'otherCredibleSetId'} == {
+        **dict.fromkeys(
+            ('projectId', 'traitFromSource', 'publicationFirstAuthor', 'condition', 'targetId', 'biosampleId'),
+            'studyId',
+        ),
+        'targetApprovedSymbol': 'targetId',
+        'biosampleName': 'biosampleId',
+        'biosampleDescription': 'biosampleId',
+        'leadReferenceAllele': 'leadVariantId',
+        'leadAlternateAllele': 'leadVariantId',
+    }
+    assert discover_models()['colocalisation_by_credible_set_view'] is view
+
+
+def test_colocalisation_zstd_names_its_near_unique_columns() -> None:
+    serving = ColocalisationByCredibleSetView.clickhouse
+    assert serving is not None
+    assert serving.zstd <= {f.name for f in dataset_spec(ColocalisationByCredibleSetView).fields}
+    assert not serving.zstd & serving.low_cardinality
+    assert {'credibleSetId', 'otherCredibleSetId', 'studyId', 'leadVariantId'} <= serving.zstd
 
 
 def test_colocalisation_method_is_served_as_a_string() -> None:
-    """groupArray stripped LowCardinality and the API decodes a String: never an Enum8."""
+    """The API decodes a String: never an Enum8; LowCardinality now it is a column."""
     source = _nodes(Colocalisation)['colocalisationMethod']
-    node = _nodes(ColocalisationByCredibleSetView)['colocalisation[]/colocalisationMethod']
+    node = _nodes(ColocalisationByCredibleSetView)['colocalisationMethod']
     assert source.dtype == pl.Enum(list(get_args(v.ColocalisationMethod)))
     assert (node.dtype, node.nullable) == (pl.String(), False)
-    assert 'colocalisation[]/colocalisationMethod' not in _low_cardinality(ColocalisationByCredibleSetView)
+    assert 'colocalisationMethod' in _low_cardinality(ColocalisationByCredibleSetView)
     assert node.constraints.allowed == get_args(v.ColocalisationMethod)
 
 

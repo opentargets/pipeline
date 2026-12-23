@@ -245,3 +245,17 @@ ppp,Field EvidenceGwasCredibleSets.leadVariantId changed type from String! to St
 ppp,Field EvidenceGwasCredibleSets.projectId changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
 ppp,Field EvidenceGwasCredibleSets.studyId changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
 ppp,Field EvidenceGwasCredibleSets.traitFromSource changed type from String! to String.,Handle null (was '' or 0): null when the credible set or its study is not in the release,#559
+platform,Field CredibleSetColocalisation.isTransQtl changed type from Boolean! to Boolean.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+platform,Field CredibleSetColocalisation.leadChromosome changed type from Chromosome! to Chromosome.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+platform,Field CredibleSetColocalisation.leadPosition changed type from Int! to Int.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+platform,Field CredibleSetColocalisation.leadVariantId changed type from String! to String.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+platform,Field CredibleSetColocalisation.projectId changed type from String! to String.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+platform,Field CredibleSetColocalisation.studyId changed type from String! to String.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+platform,Field CredibleSetColocalisation.traitFromSource changed type from String! to String.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+ppp,Field CredibleSetColocalisation.isTransQtl changed type from Boolean! to Boolean.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+ppp,Field CredibleSetColocalisation.leadChromosome changed type from Chromosome! to Chromosome.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+ppp,Field CredibleSetColocalisation.leadPosition changed type from Int! to Int.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+ppp,Field CredibleSetColocalisation.leadVariantId changed type from String! to String.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+ppp,Field CredibleSetColocalisation.projectId changed type from String! to String.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+ppp,Field CredibleSetColocalisation.studyId changed type from String! to String.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM
+ppp,Field CredibleSetColocalisation.traitFromSource changed type from String! to String.,Handle null (was a default value): the other credible set's labels are null when it is not in the release,#PRNUM

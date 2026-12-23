@@ -646,16 +646,9 @@ def test_genetics_b_views_land_the_output_then_the_id_lists(view, output, lists)
         ]
 
 
-#: the served colocalisation and l2g_predictions as colocalisation.sql and l2g_predictions.sql built them (design
-#: "Served DDL", read off system.columns): groupArray stripped LowCardinality from colocalisationMethod and
-#: features.name, which stay String; rightStudyType and chromosome stay Enum8
+#: the served l2g_predictions as l2g_predictions.sql built it (design "Served DDL", read off system.columns): groupArray
+#: stripped LowCardinality from features.name, which stays String
 GENETICS_A_SERVED = {
-    ColocalisationByCredibleSetView: (
-        'credibleSetId String, colocalisation Array(Tuple(credibleSetId String, otherCredibleSetId String, '
-        f'rightStudyType {_enum8(StudyType)}, chromosome {_enum8(Chromosome)}, colocalisationMethod String, '
-        'numberColocalisingVariants UInt32, h3 Float64, h4 Float64, clpp Float64, '
-        'betaRatioSignAverage Nullable(Float64)))'
-    ),
     L2gPredictionByCredibleSetView: (
         'credibleSetId String, l2g_predictions Array(Tuple(credibleSetId String, geneId String, score Float64, '
         'features Array(Tuple(name String, value Float32, shapValue Float32)), shapBaseValue Float32))'
@@ -666,6 +659,57 @@ GENETICS_A_SERVED = {
 @pytest.mark.parametrize('model', list(GENETICS_A_SERVED), ids=lambda m: m.dataset_name)
 def test_genetics_a_views_land_the_served_columns(model):
     assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(model)) == GENETICS_A_SERVED[model]
+
+
+_LC = 'LowCardinality(Nullable(String))'
+#: one colocalisation per row; the other credible set's labels nullable, rightStudyType and chromosome Enum8
+COLOCALISATION_SERVED = (
+    'credibleSetId String, idx UInt32, otherCredibleSetId String, '
+    f'rightStudyType {_enum8(StudyType)}, chromosome {_enum8(Chromosome)}, '
+    'colocalisationMethod LowCardinality(String), numberColocalisingVariants UInt32, h3 Float64, h4 Float64, '
+    'clpp Float64, betaRatioSignAverage Nullable(Float64), studyId Nullable(String), isTransQtl Nullable(UInt8), '
+    f'leadVariantId Nullable(String), leadChromosome Nullable({_enum8(Chromosome)}), leadPosition Nullable(UInt32), '
+    'pValueMantissa Nullable(Float32), pValueExponent Nullable(Int32), '
+    + ', '.join(
+        f'{c} {_LC}'
+        for c in (
+            'projectId',
+            'traitFromSource',
+            'publicationFirstAuthor',
+            'condition',
+            'targetId',
+            'biosampleId',
+            'targetApprovedSymbol',
+            'biosampleName',
+            'biosampleDescription',
+            'leadReferenceAllele',
+            'leadAlternateAllele',
+        )
+    )
+)
+
+
+def test_colocalisation_lands_one_colocalisation_per_row():
+    assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(ColocalisationByCredibleSetView)) == COLOCALISATION_SERVED
+
+
+def test_the_zstd_columns_take_the_codec_in_the_table_only():
+    """The landing Log table keeps the default codec; the served MergeTree compresses the `zstd` columns."""
+    model = ColocalisationByCredibleSetView
+    assert model.clickhouse is not None
+    sql = load_sql(model)
+    create = next(s for s in sql.build if s.startswith('CREATE TABLE'))
+    coded = {name for name, t in columns(model) if f'`{name}` {render(t)} {clickhouse_ddl.ZSTD_CODEC}' in create}
+    assert coded == model.clickhouse.zstd
+    assert 'CODEC' not in sql.create[1]
+
+
+def test_zstd_needs_columns_of_the_view(monkeypatch):
+    model = ColocalisationByCredibleSetView
+    monkeypatch.setattr(model, 'clickhouse', Serving(engine='mergetree', order_by=('idx',), zstd=frozenset({'nope'})))
+
+    with pytest.raises(ValueError, match=r"zstd columns \['nope'\]"):
+        columns(model)
 
 
 _CHR, _ST, _FMM = _enum8(Chromosome), _enum8(StudyType), _enum8(FineMappingMethod)
