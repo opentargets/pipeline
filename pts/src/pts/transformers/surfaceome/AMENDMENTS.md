@@ -968,3 +968,6 @@ Release pin, 2026-12-23 (Polina's go-ahead): `surfaceome_tag` is now the full So
 `claude-sonnet-5-5-p636c517b-x8c320516`, and the step's model setting is claude-sonnet-5-5, so the release
 copies the snapshot every 26.12 number above was measured on. The test that expected the Haiku pin to fail is
 gone.
+The unified_pipeline DAG's `pts_version` is the dev image `26.12.0.dev1.surfaceome-staging.68495d2` (built from
+the pin commit), so a release run from this branch has the step. `pos_version` still predates the two datasets'
+datamodels: they reach GCS and FTP but probably not BigQuery until pos is rebuilt.
