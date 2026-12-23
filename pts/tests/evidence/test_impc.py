@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -96,6 +97,28 @@ DEFAULTS: dict[str, tuple[list[str] | None, list[list[str | None]]]] = {
 }
 
 
+#: MP:0000008 is obsolete, replaced by MP:0000002.
+MP_ONTOLOGY = {
+    'graphs': [
+        {
+            'nodes': [
+                {
+                    'id': 'http://purl.obolibrary.org/obo/MP_0000008',
+                    'lbl': 'obsolete mp two',
+                    'meta': {
+                        'deprecated': True,
+                        'basicPropertyValues': [
+                            {'pred': 'http://purl.obolibrary.org/obo/IAO_0100001', 'val': 'MP:0000002'}
+                        ],
+                    },
+                }
+            ],
+            'edges': [],
+        }
+    ]
+}
+
+
 def _render(value: str | None, sep: str) -> str:
     if value is None:
         return ''
@@ -119,14 +142,15 @@ def _inputs(root: Path, **tables: list[list[str | None]]) -> dict[str, str]:
     for key, (header, rows) in DEFAULTS.items():
         sep = '\t' if key in {'hgnc_gene_mappings', 'mouse_gene_mappings', 'mouse_pubmed_refs'} else ','
         source[key] = _write_table(root / key, header, tables.get(key, rows), sep)
-    return source
+    (root / 'mp.json').write_text(json.dumps(MP_ONTOLOGY))
+    return source | {'mp_ontology': str(root / 'mp.json')}
 
 
 def _parse(tmp: Path, score_cutoff: float = 41, **tables: list[list[str | None]]) -> pl.DataFrame:
     return parse_impc(_inputs(tmp / 'in', **tables), score_cutoff).collect()
 
 
-def test_sources_drop_mp_ontology() -> None:
+def test_sources() -> None:
     assert SOURCES == [
         'solr_gene_gene',
         'solr_ontology_ontology',
@@ -137,6 +161,7 @@ def test_sources_drop_mp_ontology() -> None:
         'hgnc_gene_mappings',
         'mouse_gene_mappings',
         'mouse_pubmed_refs',
+        'mp_ontology',
     ]
 
 
@@ -174,6 +199,21 @@ def test_model_without_mp_terms_has_no_model_phenotypes(tmp_path: Path) -> None:
     assert raw['diseaseModelAssociatedModelPhenotypes'].to_list() == [None]
     assert raw['diseaseModelAssociatedHumanPhenotypes'].to_list() == [None]
     assert raw['literature'].to_list() == [None]
+
+
+def test_obsolete_mp_term_takes_its_replacement(tmp_path: Path) -> None:
+    raw = _parse(
+        tmp_path,
+        solr_mouse_model=[['MGI:1#hom#early', 'MP:0000001 one,MP:0000008 obsolete two,MP:0000002 two']],
+        solr_ontology=[
+            ['MP', 'MP:0000001', 'mp one'],
+            ['MP', 'MP:0000002', 'mp two'],
+            ['MP', 'MP:0000008', 'obsolete mp two'],
+        ],
+    )
+    assert raw['diseaseModelAssociatedModelPhenotypes'].to_list() == [
+        [{'id': 'MP:0000001', 'label': 'mp one'}, {'id': 'MP:0000002', 'label': 'mp two'}]
+    ]
 
 
 def test_hp_terms_distinct(tmp_path: Path) -> None:

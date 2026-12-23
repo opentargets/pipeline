@@ -27,11 +27,13 @@ from pts.transformers.impc_common import (
     biological_model_id,
     literature,
     model_mouse_phenotypes,
+    mp_replacements,
     ontology_terms,
     phenotype_ids,
     read_gene_mapping,
     read_impc_csv,
     read_mgi_pubmed,
+    read_mp_ontology,
 )
 from pts.transformers.utils.spark_math import divide
 
@@ -46,6 +48,7 @@ SOURCES = [
     'hgnc_gene_mappings',
     'mouse_gene_mappings',
     'mouse_pubmed_refs',
+    'mp_ontology',
 ]
 
 #: Evidence fields of which only the top-scoring row is kept.
@@ -108,7 +111,9 @@ def parse_impc(source: dict[str, str], score_cutoff: float) -> pl.LazyFrame:
         source: the `SOURCES` locations.
         score_cutoff: the lowest `resourceScore` kept; a null score is dropped.
     """
-    model_mouse = model_mouse_phenotypes(source['solr_mouse_model'])
+    model_mouse = model_mouse_phenotypes(
+        source['solr_mouse_model'], mp_replacements(read_mp_ontology(source['mp_ontology']))
+    )
     disease_human = (
         phenotype_ids(read_impc_csv(source['solr_disease']), 'disease_phenotypes', 'HP', 'hp_id')
         .select('disease_id', 'hp_id')

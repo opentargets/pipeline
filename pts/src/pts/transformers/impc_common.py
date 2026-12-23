@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import polars as pl
+from otter.storage.synchronous.handle import StorageHandle
 
 from pts.schemas.impc import MGI_PUBMED_COLUMNS
 from pts.transformers.utils.spark_csv import read_spark_csv
@@ -14,6 +16,10 @@ MODEL_ID = 'model_id'
 
 #: Java's `$` also matches before a final line terminator.
 _MGI_MODEL_RE = r'^MGI:[0-9]+(?:\r\n|[\n\r\x{0085}\x{2028}\x{2029}])?$'
+
+
+#: IAO `term replaced by`, on an obsolete ontology term.
+_REPLACED_BY = 'http://purl.obolibrary.org/obo/IAO_0100001'
 
 
 def biological_model_id(model_id: pl.Expr) -> pl.Expr:
@@ -114,6 +120,47 @@ def read_mgi_pubmed(path: str) -> pl.LazyFrame:
     )
 
 
-def model_mouse_phenotypes(path: str) -> pl.LazyFrame:
-    """One row per model and `MP` phenotype id of the mouse model file, as `MODEL_ID` and `mp_id`."""
-    return phenotype_ids(read_impc_csv(path), 'model_phenotypes', 'MP', 'mp_id').select(MODEL_ID, 'mp_id')
+def normalise_ontology_id(iri: str) -> str:
+    """Turn an ontology IRI into its short id: `.../obo/MP_0000001` becomes `MP:0000001`."""
+    if iri.startswith('MP:'):
+        return iri
+    if '/' not in iri:
+        return iri
+    last = iri.rsplit('/', maxsplit=1)[-1].split('#', maxsplit=1)[0]
+    if last.startswith('MP_'):
+        return last.replace('MP_', 'MP:', 1)
+    return last
+
+
+def read_mp_ontology(path: str) -> dict[str, Any]:
+    """The MP ontology, OBO graphs JSON."""
+    blob, _ = StorageHandle(path).read()
+    return json.loads(blob)
+
+
+def mp_replacements(ontology: dict[str, Any]) -> dict[str, str]:
+    """Each obsolete MP term with one replacement, and that replacement."""
+    replacements = {}
+    for node in ontology['graphs'][0]['nodes']:
+        meta = node.get('meta', {})
+        if not meta.get('deprecated'):
+            continue
+        replaced_by = {
+            normalise_ontology_id(p['val']) for p in meta.get('basicPropertyValues', []) if p['pred'] == _REPLACED_BY
+        }
+        if len(replaced_by) == 1:
+            replacements[normalise_ontology_id(node['id'])] = replaced_by.pop()
+    return replacements
+
+
+def model_mouse_phenotypes(path: str, replacements: dict[str, str]) -> pl.LazyFrame:
+    """One row per model and `MP` phenotype id of the mouse model file, as `MODEL_ID` and `mp_id`.
+
+    An obsolete id takes its replacement in `replacements`, from `mp_replacements`.
+    """
+    return (
+        phenotype_ids(read_impc_csv(path), 'model_phenotypes', 'MP', 'mp_id')
+        .select(MODEL_ID, pl.col('mp_id').replace(replacements))
+        # a model can name both an obsolete term and its replacement
+        .unique(maintain_order=True)
+    )

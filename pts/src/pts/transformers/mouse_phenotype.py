@@ -7,14 +7,12 @@ excluded.
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.mouse_phenotype import MousePhenotype
 from otter.config.model import Config
-from otter.storage.synchronous.handle import StorageHandle
 
 from pts.schemas.mouse_phenotype import MOUSE_PHENOTYPE
 from pts.task_outputs import writes
@@ -23,10 +21,13 @@ from pts.transformers.impc_common import (
     biological_model_id,
     literature,
     model_mouse_phenotypes,
+    mp_replacements,
+    normalise_ontology_id,
     ontology_terms,
     read_gene_mapping,
     read_impc_csv,
     read_mgi_pubmed,
+    read_mp_ontology,
 )
 from pts.transformers.utils.dataset import scan_dataset, write_dataset
 
@@ -40,18 +41,6 @@ GROUP_KEYS = [
     'modelPhenotypeId',
     'modelPhenotypeLabel',
 ]
-
-
-def normalise_ontology_id(iri: str) -> str:
-    """Turn an ontology IRI into its short id: `.../obo/MP_0000001` becomes `MP:0000001`."""
-    if iri.startswith('MP:'):
-        return iri
-    if '/' not in iri:
-        return iri
-    last = iri.rsplit('/', maxsplit=1)[-1].split('#', maxsplit=1)[0]
-    if last.startswith('MP_'):
-        return last.replace('MP_', 'MP:', 1)
-    return last
 
 
 def mp_classes(ontology: dict) -> pl.DataFrame:
@@ -93,13 +82,6 @@ def mp_classes(ontology: dict) -> pl.DataFrame:
         },
         orient='row',
     ).sort('modelPhenotypeId', 'modelPhenotypeClassId')
-
-
-def read_mp_classes(path: str) -> pl.DataFrame:
-    """Read the MP ontology JSON and return its phenotype classes."""
-    logger.debug('loading mp ontology')
-    blob, _ = StorageHandle(path).read()
-    return mp_classes(json.loads(blob))
 
 
 def generate_mouse_phenotypes(
@@ -187,7 +169,8 @@ def mouse_phenotype(
         biologicalModelGeneticBackground=pl.col('model_genetic_background'),
         targetInModelMgiId=pl.col('marker_id'),
     )
-    model_mouse = model_mouse_phenotypes(source['solr_mouse_model'])
+    ontology = read_mp_ontology(source['mp_ontology'])
+    model_mouse = model_mouse_phenotypes(source['solr_mouse_model'], mp_replacements(ontology))
     summary, gene_mapping, model_mouse, mp_terms, model_literature, targets = pl.collect_all([
         summary,
         read_gene_mapping(source),
@@ -198,7 +181,7 @@ def mouse_phenotype(
     ])
 
     mouse_phenotypes = generate_mouse_phenotypes(
-        summary, gene_mapping, model_mouse, mp_terms, model_literature, read_mp_classes(source['mp_ontology'])
+        summary, gene_mapping, model_mouse, mp_terms, model_literature, mp_classes(ontology)
     )
     output, excluded = split_by_target(mouse_phenotypes, targets['id'])
     logger.info(f'{output.height} mouse phenotypes, {excluded.height} excluded')
