@@ -25,7 +25,8 @@ class EvidenceExpressionAtlas(DatasetModel):
         'id': '3f1cac313db12ecff8e3da5d643c9c022c5d7ec9',
         'targetFromSourceId': 'ENSG00000118113',
         'diseaseFromSourceMappedId': 'MONDO_0005113',
-        'biosamplesFromSource': ['UBERON_0000178'],
+        'biosampleFromSource': 'UBERON_0000178',
+        'biosampleId': 'UBERON_0000178',
         'confidence': 'high',
         'contrast': "'bacterial disease' vs 'normal'",
         'datasourceId': 'expression_atlas',
@@ -52,9 +53,17 @@ class EvidenceExpressionAtlas(DatasetModel):
         pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the target as reported by Expression Atlas'
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
-    biosamplesFromSource: (
-        list[Annotated[Annotated[str, Reference('biosample', 'biosampleId')], Field(pattern=ONTOLOGY_ID)]] | None
-    ) = Field(description=('Identifiers of the tissues or cell types profiled in the Expression Atlas experiment'))
+    biosampleFromSource: str | None = Field(
+        pattern=ONTOLOGY_ID,
+        description='Identifier of the tissue or cell type profiled in the experiment, as Expression Atlas reports it',
+    )
+    biosampleId: Annotated[str, Reference('biosample', 'biosampleId')] | None = Field(
+        pattern=ONTOLOGY_ID,
+        description=(
+            'Open Targets biosample identifier of the tissue or cell type: biosampleFromSource when the biosample '
+            'index has it, null otherwise'
+        ),
+    )
     confidence: str = Field(
         min_length=1,
         description=(
@@ -90,7 +99,9 @@ class EvidenceExpressionAtlas(DatasetModel):
     )
     studyId: str = Field(min_length=1, description='Expression Atlas experiment accession (e.g. E-MTAB-1238)')
     studyOverview: str = Field(min_length=1, description='Title of the Expression Atlas experiment')
-    qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')
+    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+        description='Evidence quality flags; evidence with any other flag is excluded'
+    )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
         pattern=ONTOLOGY_ID, description='Open Targets disease identifier'
     )

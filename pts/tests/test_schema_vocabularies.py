@@ -29,6 +29,7 @@ from pts.transformers.credible_set.flags import CredibleSetFlag, CredibleSetVari
 from pts.transformers.enhancer_to_gene import QualityFlag as EnhancerToGeneFlag
 from pts.transformers.evidence import europepmc, gene2phenotype
 from pts.transformers.evidence.gene_burden import bipex, brava, schema
+from pts.transformers.evidence.utils.evidence import EvidenceFlags
 from pts.transformers.lof_curation import METHOD as LOF_CURATION_METHOD
 from pts.transformers.study import QualityFlag as StudyFlag
 from pts.transformers.variant.annotators.gpn_star import METHOD as GPN_STAR_METHOD
@@ -63,6 +64,7 @@ WRITTEN: list[tuple[str, str, Iterable[str]]] = [
     ('clinical_report', 'source', [source.value for source in ClinicalSource]),
     ('evidence_europepmc', 'textMiningSentences[]/section', europepmc.SECTIONS_OF_INTEREST),
     ('evidence_gene2phenotype', 'confidence', gene2phenotype.CONFIDENCE_SCORES),
+    *((d, 'qualityControls[]', [EvidenceFlags.INVALID_DATE]) for d in discover_datasets() if d.startswith('evidence_')),
     ('evidence_gene_burden', 'ancestry', brava.ANCESTRY_LABELS.values()),
     ('evidence_gene_burden', 'urls[]/niceName', [f'{s.STUDY.project_id} browser' for s in (bipex, schema)]),
     ('variant', 'variantEffect[]/method', [GPN_STAR_METHOD, LOF_CURATION_METHOD]),

@@ -183,7 +183,7 @@ def orphanet(
         source: `evidence` XML file, `ontoma_disease_label_lut`, `ontoma_disease_id_lut`, `disease`,
             `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     logger.info(f'parse orphanet XML from {source["evidence"]}')
@@ -200,4 +200,4 @@ def orphanet(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination, model=EvidenceOrphanet)
+    write_evidence(evidence, destination, settings=settings, model=EvidenceOrphanet)

@@ -142,7 +142,7 @@ def process_drug_warnings(
             pl.col('warning_year').alias('year'),
             pl.col('efo_term').alias('efoTerm'),
             pl.col('efo_id').alias('efoIdFromSource'),
-            pl.col('efo_id_for_warning_class').alias('efoIdForWarningClass'),
+            pl.col('efo_id_for_warning_class').alias('efoIdForWarningClassFromSource'),
         )
     )
 
@@ -151,21 +151,21 @@ def resolve_warning_diseases(warnings: pl.DataFrame, id_lut: pl.LazyFrame, label
     """The warnings with their disease ids resolved to diseases of the disease index.
 
     ChEMBL writes them with `:` and has obsolete and non-EFO terms among them. `efoId`, added after
-    `efoIdFromSource`, is that id resolved with `efoTerm`; `efoIdForWarningClass` is resolved in place with
-    `toxicityClass`. Both by :func:`resolve_disease_id`: an id that does not resolve to exactly one disease is
-    null, and the warning is kept.
+    `efoIdFromSource`, is that id resolved with `efoTerm`; `efoIdForWarningClass`, added after
+    `efoIdForWarningClassFromSource`, is that id resolved with `toxicityClass`. Both by
+    :func:`resolve_disease_id`: an id that does not resolve to exactly one disease is null, and the
+    warning is kept.
     """
-    columns = warnings.columns
-    after = columns.index('efoIdFromSource') + 1
     resolved = resolve_disease_id(warnings.lazy(), id_lut, label_lut, 'efoId', 'efoIdFromSource', 'efoTerm')
     resolved = resolve_disease_id(
-        resolved, id_lut, label_lut, 'efoIdForWarningClass', 'efoIdForWarningClass', 'toxicityClass'
+        resolved, id_lut, label_lut, 'efoIdForWarningClass', 'efoIdForWarningClassFromSource', 'toxicityClass'
     )
-    result = resolved.select(*columns[:after], 'efoId', *columns[after:]).collect()
+    added = {'efoIdFromSource': 'efoId', 'efoIdForWarningClassFromSource': 'efoIdForWarningClass'}
+    columns = [name for column in warnings.columns for name in (column, added.get(column)) if name]
+    result = resolved.select(columns).collect()
     # source ids with no resolved id; rows keep their order, and a null source id can resolve by its label
     unresolved = {
-        column: (warnings[source].is_not_null() & result[column].is_null()).sum()
-        for column, source in (('efoId', 'efoIdFromSource'), ('efoIdForWarningClass', 'efoIdForWarningClass'))
+        column: (warnings[source].is_not_null() & result[column].is_null()).sum() for source, column in added.items()
     }
     for column, count in unresolved.items():
         logger.info(f'{column}: {count} source ids did not resolve to one disease')

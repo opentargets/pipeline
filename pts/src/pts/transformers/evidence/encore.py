@@ -43,7 +43,7 @@ def encore(
     Args:
         source: `evidence`, `disease` and `target` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     run_evidence(
@@ -52,5 +52,6 @@ def encore(
         disease=source['disease'],
         target=source['target'],
         destination=destination,
+        settings=settings,
         model=EvidenceEncore,
     )

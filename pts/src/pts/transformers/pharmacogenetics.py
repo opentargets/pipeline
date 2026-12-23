@@ -193,6 +193,16 @@ def enrich_with_drugs(
     )
 
 
+def add_target_id(annotations: pl.DataFrame, target_ids: pl.DataFrame) -> pl.DataFrame:
+    """Add `targetId`: `targetFromSourceId` when `target_ids`, with one `id` column, has it, else null."""
+    index = target_ids.select(targetFromSourceId=pl.col('id'), targetId=pl.col('id')).unique()
+    result = annotations.join(index, on='targetFromSourceId', how='left', maintain_order='left')
+    unknown = result.filter(pl.col('targetFromSourceId').is_not_null() & pl.col('targetId').is_null())
+    genes = unknown['targetFromSourceId'].n_unique()
+    logger.info(f'{unknown.height} rows name one of {genes} genes missing from the target index')
+    return result
+
+
 def add_pharmacogenomics_id(df: pl.DataFrame) -> pl.DataFrame:
     """Prepend `pharmacogenomicsId`: xxhash64, top bit cleared, of the row's content and its occurrence number.
 
@@ -217,7 +227,7 @@ def pharmacogenetics(
     """Process the ClinPGx pharmacogenetics annotations.
 
     Args:
-        source: `clinpgx` annotations, curated `phenotypes`, `ontoma_disease_label_lut`,
+        source: `clinpgx` annotations, curated `phenotypes`, `ontoma_disease_label_lut`, `target`,
             `drug_molecule` and `drug_mechanism_of_action` locations. Drug names are mapped to the drug index, so
             a compound that is not a drug, such as a metabolite, keeps its name and gets no `drugId`.
         destination: `associations` output directory, and `unparsed_texts`, a JSON list of the
@@ -228,6 +238,7 @@ def pharmacogenetics(
     logger.info(f'load data from {source}')
     clinpgx = _read_clinpgx(source['clinpgx'])
     phenotypes = _read_phenotypes(source['phenotypes'])
+    target_ids = scan_dataset(source['target']).select('id').collect()
     drug_molecule = scan_dataset(source['drug_molecule']).select('id', 'name').collect()
     drug_mechanism_of_action = scan_dataset(source['drug_mechanism_of_action']).select('chemblIds', 'targets').collect()
 
@@ -251,7 +262,7 @@ def pharmacogenetics(
         .collect()
     )
     # non-strict for nested types: polars matches struct fields by name only then
-    enriched = enrich_with_drugs(mapped, drug_molecule, drug_mechanism_of_action).select(
+    enriched = add_target_id(enrich_with_drugs(mapped, drug_molecule, drug_mechanism_of_action), target_ids).select(
         pl.col(name).cast(dtype, strict=not dtype.is_nested())
         for name, dtype in PHARMACOGENOMICS.items()
         if name != _ID

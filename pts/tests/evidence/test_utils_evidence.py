@@ -959,6 +959,39 @@ class TestResolveEvidenceDate:
         out = Evidence(lf).resolve_evidence_date().lf.collect()
         assert out['evidenceDate'].to_list() == ['2019-01-01', '2019-06-01', '2018-01-01']
 
+    def test_an_implausible_date_is_not_used_but_kept_in_its_column(self) -> None:
+        start = ['2028-12-31', '2029-01-01', '2099-01-01', None, 'unknown']
+        lf = pl.LazyFrame({'publicationDate': [None, None, '2030-01-01', None, None], 'studyStartDate': start})
+        out = Evidence(lf).resolve_evidence_date(this_year=2026).lf.collect()
+        assert out['evidenceDate'].to_list() == ['2028-12-31', None, None, None, None]
+        assert out['studyStartDate'].to_list() == start
+        assert out[QC_COLUMN].to_list() == [[], *[[EvidenceFlags.INVALID_DATE]] * 4]
+
+    @pytest.mark.parametrize(
+        'date',
+        ['2020-99-99', '2023-02-29', '0000-00-00', '20201301', '2020-1-1', '2020-01', '2020-01-01T00:00', ' 2020', ''],
+    )
+    def test_an_invalid_date_is_flagged_and_does_not_hide_a_valid_one(self, date: str) -> None:
+        lf = pl.LazyFrame({'publicationDate': [date, date], 'curationDate': [None, '2021-05-01']})
+        out = Evidence(lf).resolve_evidence_date(this_year=2026).lf.collect()
+        assert out['evidenceDate'].to_list() == [None, '2021-05-01']
+        assert out[QC_COLUMN].to_list() == [[EvidenceFlags.INVALID_DATE], []]
+        assert out['publicationDate'].to_list() == [date, date]
+
+    def test_calendar_dates_and_plain_years_are_usable(self) -> None:
+        dates = ['2024-02-29', '1900-01-31', '2013', '2028']
+        out = Evidence(pl.LazyFrame({'publicationDate': dates})).resolve_evidence_date(this_year=2026).lf.collect()
+        assert out['evidenceDate'].to_list() == dates
+
+    def test_a_plausible_date_next_to_an_implausible_one_is_used_without_a_flag(self) -> None:
+        lf = pl.LazyFrame({
+            'publicationDate': ['2030-06-01', '2020-01-01'],
+            'studyStartDate': ['2025-01-01', '2099-01-01'],
+        })
+        out = Evidence(lf).resolve_evidence_date(this_year=2026).lf.collect()
+        assert out['evidenceDate'].to_list() == ['2025-01-01', '2020-01-01']
+        assert out[QC_COLUMN].to_list() == [[], []]
+
 
 class TestCalculateEvidenceScore:
     def test_score_out_of_range_is_flagged(self) -> None:
@@ -1098,28 +1131,20 @@ class TestHashLongVariantIdentifiers:
         assert got == row['h']
 
 
-class TestValidAndInvalid:
-    def test_valid_and_invalid_split(self) -> None:
-        lf = pl.LazyFrame({QC_COLUMN: [[], ['x']]}, schema={QC_COLUMN: pl.List(pl.String)})
-        ev = Evidence(lf)
-        assert ev.valid().collect().height == 1
-        assert ev.invalid().collect().height == 1
-
-    def test_valid_and_invalid_partition_every_row_exactly_once(self) -> None:
-        # An 'id' per row, checked by value rather than by count: a `valid()` that returned every
-        # row and an `invalid()` that returned none would also sum to 4 without actually
-        # partitioning anything (test_valid_and_invalid_split already catches that specific
-        # implementation via separate per-side counts, but this test's own name promised more).
+class TestSplit:
+    def test_only_the_given_flags_exclude_and_every_row_is_kept_once(self) -> None:
+        target, date, duplicated = (
+            EvidenceFlags.INVALID_TARGET,
+            EvidenceFlags.INVALID_DATE,
+            EvidenceFlags.DUPLICATED,
+        )
         lf = pl.LazyFrame(
-            {'id': ['r0', 'r1', 'r2', 'r3'], QC_COLUMN: [[], ['x'], [], ['y', 'z']]},
+            {'id': ['r0', 'r1', 'r2', 'r3', 'r4'], QC_COLUMN: [[], [target], [date], [date, target], [duplicated]]},
             schema={'id': pl.String, QC_COLUMN: pl.List(pl.String)},
         )
-        ev = Evidence(lf)
-        valid_ids = set(ev.valid().collect()['id'].to_list())
-        invalid_ids = set(ev.invalid().collect()['id'].to_list())
-        assert valid_ids == {'r0', 'r2'}
-        assert invalid_ids == {'r1', 'r3'}
-        assert valid_ids.isdisjoint(invalid_ids)
+        valid, invalid = Evidence(lf).split([target])
+        assert valid.collect()['id'].to_list() == ['r0', 'r2', 'r4']
+        assert invalid.collect()['id'].to_list() == ['r1', 'r3']
 
 
 def test_uniqueness_survivor_does_not_depend_on_row_order() -> None:
@@ -1132,6 +1157,6 @@ def test_uniqueness_survivor_does_not_depend_on_row_order() -> None:
 
     def survivors(frame: pl.DataFrame) -> list[float]:
         ev = Evidence(frame.lazy()).assign_evidence_identifier(['targetFromSourceId']).validate_uniqueness()
-        return sorted(ev.valid().collect()['resourceScore'].to_list())
+        return sorted(ev.split([EvidenceFlags.DUPLICATED]).valid.collect()['resourceScore'].to_list())
 
     assert survivors(rows) == survivors(rows.reverse()) == survivors(rows.sample(fraction=1.0, shuffle=True, seed=1))

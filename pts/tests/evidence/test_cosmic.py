@@ -9,7 +9,7 @@ from pathlib import Path
 import polars as pl
 
 from pts.transformers.evidence.cosmic import CANCER_GENE_CENSUS, DIRECTION_ON_TARGET, DIRECTION_ON_TRAIT, cosmic
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 
 def test_score_is_the_resource_score() -> None:
@@ -55,7 +55,7 @@ def test_cosmic_end_to_end(tmp_path: Path) -> None:
     }
     destination = {'evidence': str(tmp_path / 'out' / 'valid'), 'failed_evidence': str(tmp_path / 'out' / 'failed')}
 
-    cosmic(source, destination, {}, None)
+    cosmic(source, destination, SETTINGS, None)
 
     valid = pl.read_parquet(destination['evidence'])
     assert valid.select('targetId', 'score', 'directionOnTrait', 'directionOnTarget').rows() == [

@@ -18,6 +18,7 @@
     p.variantAnnotation AS variantAnnotation,
     p.studyId AS studyId,
     p.targetFromSourceId AS targetFromSourceId,
+    p.targetId AS targetId,
     p.variantFunctionalConsequenceId AS variantFunctionalConsequenceId,
     p.variantRsId AS variantRsId,
     p.variantId AS variantId,
@@ -26,7 +27,7 @@
       dictGet(
         'target_symbols',
         'approvedSymbol',
-        ifNull(p.targetFromSourceId, '')
+        ifNull(p.targetId, '')
       ),
       ''
     ) AS targetApprovedSymbol,

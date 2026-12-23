@@ -2685,8 +2685,12 @@ type DrugWarning {
 	"""
 	efoId: String
 	"""
-	Open Targets disease identifier categorising the type of warning; null when it maps to no
-	single disease [bioregistry:efo].
+	Disease identifier categorising the type of warning, as `ChEMBL` reports it.
+	"""
+	efoIdForWarningClassFromSource: String
+	"""
+	Open Targets disease identifier categorising the type of warning, mapped from
+	`efoIdForWarningClassFromSource`; null when it maps to no single disease [bioregistry:efo].
 	"""
 	efoIdForWarningClass: String
 }
@@ -7274,6 +7278,10 @@ type Pharmacogenomics {
 	Target (gene/protein) identifier as reported by the data source.
 	"""
 	targetFromSourceId: String
+	"""
+	Open Targets target identifier; null when the target index lacks `targetFromSourceId`.
+	"""
+	targetId: String
 	"""
 	The sequence ontology identifier of the consequence of the variant based on Ensembl VEP in
 	the context of the transcript [bioregistry:so].

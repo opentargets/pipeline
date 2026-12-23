@@ -133,7 +133,7 @@ def intogen(
     Args:
         source: `genes`, `cohorts`, `disease_mapping`, `disease`, `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     raw = generate(source['genes'], source['cohorts'], source['disease_mapping'])
@@ -145,4 +145,4 @@ def intogen(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination, model=EvidenceIntogen)
+    write_evidence(evidence, destination, settings=settings, model=EvidenceIntogen)

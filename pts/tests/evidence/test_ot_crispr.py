@@ -16,7 +16,7 @@ from pts.transformers.evidence.ot_crispr import (
     ot_crispr,
     process_studies,
 )
-from tests.evidence.fixtures import write_disease, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_target
 
 STUDY_HEADER = [
     'studyId',
@@ -368,7 +368,7 @@ def test_ot_crispr_step_writes_scored_evidence(tmp_path: Path) -> None:
             'target': write_target(src / 'target', ['ENSG1', 'ENSG2'], {'ENSG1': 'GA', 'ENSG2': 'GE'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 
@@ -396,7 +396,7 @@ def test_ot_crispr_step_writes_phirework_evidence_without_a_tail(tmp_path: Path)
             'target': write_target(src / 'target', ['ENSG1'], {'ENSG1': 'G1'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

@@ -101,7 +101,9 @@ class EvidenceIntogen(DatasetModel):
     literature: list[Annotated[str, Field(pattern=DIGITS)]] | None = Field(
         description='PubMed identifiers of the publications describing the cohort'
     )
-    qualityControls: list[str] = Field(max_length=0, description='Evidence quality flags')
+    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+        description='Evidence quality flags; evidence with any other flag is excluded'
+    )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
         pattern=ONTOLOGY_ID, description='Open Targets disease identifier'
     )

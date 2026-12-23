@@ -70,6 +70,27 @@ EXPRESSION_ATLAS = EvidenceDatasource(
 )
 
 
+def add_biosample(evidence: pl.LazyFrame, biosample: pl.LazyFrame) -> pl.LazyFrame:
+    """Replace the `biosamplesFromSource` list with its one value and the biosample it is.
+
+    `biosampleFromSource` is the source's id, `biosampleId` the same id when the biosample index has it, else null.
+
+    Raises:
+        ValueError: if any evidence has more than one biosample.
+    """
+    count = pl.col('biosamplesFromSource').list.len()
+    several = evidence.filter(count > 1).select(pl.len()).collect().item()
+    if several:
+        raise ValueError(f'{several} evidence have more than one value in biosamplesFromSource, expected at most one')
+    index = biosample.select(biosampleFromSource=pl.col('biosampleId'), biosampleId=pl.col('biosampleId')).unique()
+    return (
+        evidence
+        .with_columns(biosampleFromSource=pl.col('biosamplesFromSource').list.first())
+        .drop('biosamplesFromSource')
+        .join(index, on='biosampleFromSource', how='left', maintain_order='left')
+    )
+
+
 @writes(evidence=EvidenceExpressionAtlas)
 def expression_atlas(
     source: dict[str, str],
@@ -80,17 +101,18 @@ def expression_atlas(
     """Generate and post-process Expression Atlas evidence.
 
     Args:
-        source: `evidence`, `disease`, `target` and `literature` locations.
+        source: `evidence`, `biosample`, `disease`, `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     run_evidence(
-        scan_dataset(source['evidence']),
+        add_biosample(scan_dataset(source['evidence']), scan_dataset(source['biosample'])),
         EXPRESSION_ATLAS,
         disease=source['disease'],
         target=source['target'],
         literature=source['literature'],
         destination=destination,
+        settings=settings,
         model=EvidenceExpressionAtlas,
     )

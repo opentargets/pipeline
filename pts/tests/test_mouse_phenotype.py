@@ -7,13 +7,10 @@ import polars as pl
 import pytest
 
 from pts.schemas.mouse_phenotype import MOUSE_PHENOTYPE
+from pts.transformers.impc_common import MP_ROOT, mp_classes, mp_replacements, normalise_ontology_id
 from pts.transformers.mouse_phenotype import (
     GROUP_KEYS,
-    MP_ROOT,
     mouse_phenotype,
-    mp_classes,
-    normalise_ontology_id,
-    read_mp_classes,
     split_by_target,
 )
 from tests.mouse_phenotype_spark_rows import CLASSES, EXCLUDED, OUTPUT
@@ -111,10 +108,35 @@ def test_output_is_sorted_strings(diamond):
     assert df.equals(df.sort(COLUMNS))
 
 
-def test_read_mp_classes(diamond, tmp_path: Path):
-    path = tmp_path / 'mp.json'
-    path.write_text(json.dumps(diamond))
-    assert read_mp_classes(str(path)).equals(mp_classes(diamond))
+def _obsolete(i: int, *replaced_by: str, deprecated: bool = True) -> dict:
+    values = [{'pred': f'{OBO}IAO_0100001', 'val': v} for v in replaced_by]
+    values.append({'pred': 'http://www.geneontology.org/formats/oboInOwl#consider', 'val': _id(9)})
+    return _node(i, 'obsolete') | {'meta': {'deprecated': deprecated, 'basicPropertyValues': values}}
+
+
+def test_mp_replacements_of_obsolete_terms_with_one_replacement():
+    nodes = [
+        _node(1, 'root'),
+        _obsolete(5, _id(2)),
+        _obsolete(6, f'{OBO}MP_0000003'),
+        _obsolete(7),
+        _obsolete(8, _id(2), _id(3)),
+        _obsolete(9, _id(2), deprecated=False),
+    ]
+    assert mp_replacements(_ontology(nodes, [])) == {_id(5): _id(2), _id(6): _id(3)}
+
+
+def test_mp_replacements_follow_chains_and_end_on_cycles():
+    chain = [_obsolete(5, _id(6)), _obsolete(6, _id(7)), _obsolete(7, _id(2))]
+    assert mp_replacements(_ontology(chain, [])) == {_id(5): _id(2), _id(6): _id(2), _id(7): _id(2)}
+    # neither term of a cycle is current, so neither has a class and both are dropped
+    assert set(mp_replacements(_ontology([_obsolete(5, _id(6)), _obsolete(6, _id(5))], []))) == {_id(5), _id(6)}
+
+
+def test_obsolete_phenotype_is_published_under_its_replacement(tmp_path: Path):
+    ontology = {'graphs': [{**MP_JSON['graphs'][0], 'nodes': [*MP_JSON['graphs'][0]['nodes'], _obsolete(5, _id(4))]}]}
+    output, _ = _run(tmp_path, mp=ontology, solr_mouse_model=[['MGI:7', 'MP:0000005 obsolete four']])
+    assert set(output['modelPhenotypeId']) == {_id(4)}
 
 
 def test_unlabelled_class_label_is_null():

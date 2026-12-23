@@ -9,7 +9,7 @@ import polars as pl
 
 from pts.transformers.evidence.uniprot_variants import UNIPROT_VARIANTS, uniprot_variants
 from pts.transformers.utils.variant import VARIANT_HASH_LENGTH, hash_long_variant_ids
-from tests.evidence.fixtures import write_disease, write_literature, write_target, write_variant
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target, write_variant
 
 
 def test_score_is_the_confidence_score() -> None:
@@ -46,7 +46,7 @@ def test_long_variant_ids_are_hashed(tmp_path: Path) -> None:
             'variant': write_variant(src / 'variant', ['1_100_A_C', _hashed(long_id)]),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 
@@ -99,7 +99,7 @@ def test_variant_ids_are_resolved_against_the_variant_index(tmp_path: Path) -> N
             ),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

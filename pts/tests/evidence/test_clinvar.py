@@ -11,7 +11,7 @@ import pytest
 
 from pts.transformers.evidence.clinvar import DIRECTION_ON_TARGET, DIRECTION_ON_TRAIT, SCORE, clinvar
 from pts.transformers.evidence.clinvar_somatic import clinvar_somatic
-from tests.evidence.fixtures import write_disease, write_literature, write_target, write_variant
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target, write_variant
 
 
 def test_score_sums_significance_and_confidence() -> None:
@@ -87,8 +87,8 @@ def test_each_step_keeps_only_its_own_datasource(tmp_path: Path) -> None:
     )
     germline, somatic = _destination(tmp_path, 'eva'), _destination(tmp_path, 'eva_somatic')
 
-    clinvar(source, germline, {}, None)
-    clinvar_somatic(source, somatic, {}, None)
+    clinvar(source, germline, SETTINGS, None)
+    clinvar_somatic(source, somatic, SETTINGS, None)
 
     valid = pl.read_parquet(germline['evidence'])
     assert sorted(valid['studyId'].to_list()) == ['RCV1', 'RCV2']
@@ -102,7 +102,7 @@ def test_a_column_first_appearing_late_is_still_read(tmp_path: Path) -> None:
     rows = [_row('eva', 'A1', f'RCV{i}') for i in range(150)]
     rows.append(_row('eva', 'A2', 'RCVLAST', variantFunctionalConsequenceId='SO_0001589'))
     dst = _destination(tmp_path, 'out')
-    clinvar(_source(tmp_path, rows), dst, {}, None)
+    clinvar(_source(tmp_path, rows), dst, SETTINGS, None)
 
     last = pl.read_parquet(dst['evidence']).filter(pl.col('studyId') == 'RCVLAST')
     assert last['directionOnTarget'].to_list() == ['LoF']
@@ -130,7 +130,7 @@ def test_a_variant_the_index_lacks_is_nulled_and_its_accession_kept(tmp_path: Pa
         ),
     ]
     dst = _destination(tmp_path, 'out')
-    clinvar(_source(tmp_path, rows), dst, {}, None)
+    clinvar(_source(tmp_path, rows), dst, SETTINGS, None)
     valid = pl.read_parquet(dst['evidence']).sort('studyId')
     assert valid.select('studyId', 'variantId', 'variantFromSourceId').rows() == [
         ('RCV1', '1_100_A_T', 'VCV1'),

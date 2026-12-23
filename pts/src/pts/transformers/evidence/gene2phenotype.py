@@ -144,7 +144,7 @@ def gene2phenotype(
         source: the `PANELS` files, `ontoma_disease_label_lut`, `ontoma_disease_id_lut`, `disease`,
             `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     logger.info(f'load gene2phenotype panels from {[source[p] for p in PANELS]}')
@@ -161,4 +161,4 @@ def gene2phenotype(
         .assign_direction_on_target(DIRECTION_ON_TARGET, luts.target)
         .hash_long_variant_identifiers()
     )
-    write_evidence(evidence, destination, model=EvidenceGene2phenotype)
+    write_evidence(evidence, destination, settings=settings, model=EvidenceGene2phenotype)

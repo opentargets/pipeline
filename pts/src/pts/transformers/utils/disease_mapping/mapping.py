@@ -26,6 +26,7 @@ from typing import Literal
 
 import polars as pl
 import polars.selectors as cs
+from loguru import logger
 
 from pts.schemas.ontoma_lut import ENTITY_LUT
 from pts.transformers.utils.dataset import scan_dataset
@@ -255,7 +256,8 @@ def resolve_disease_id(
     The id is mapped with the id lookup table, which also knows obsolete ids and cross-references and
     takes either `:` or `_` as separator. Only an id that finds nothing falls back to the label, mapped
     with the label lookup table, acronym-only matches dropped. The result is kept when it names exactly
-    one disease, and is null otherwise. Unlike `map_entities`, rows are never collapsed.
+    one disease, and is null otherwise. Unlike `map_entities`, rows are never collapsed. The distinct ids
+    and labels are mapped at once, not lazily, and those resolved by label are logged.
 
     Args:
         lf: Frame holding the disease ids and labels.
@@ -269,8 +271,8 @@ def resolve_disease_id(
         `lf` with the resolved id.
     """
     w = temporary_prefix(lf.collect_schema().names())
-    names = ('id', 'label', 'by_id', 'by_label', 'result')
-    entity_id, entity_label, by_id, by_label, result = (f'{w}{name}' for name in names)
+    names = ('id', 'label', 'by_id', 'by_label', 'result', 'from_label')
+    entity_id, entity_label, by_id, by_label, result, from_label = (f'{w}{name}' for name in names)
     keyed = lf.with_columns(pl.col(id_col_name).alias(entity_id), pl.col(label_col_name).alias(entity_label))
     pairs = keyed.select(entity_id, entity_label).unique()
     pairs = map_entities(pairs, id_lut, by_id, entity_id, 'id', type_col=pl.lit('DS'))
@@ -278,10 +280,28 @@ def resolve_disease_id(
         pairs, label_lut, by_label, entity_label, 'label', type_col=pl.lit('DS'), include_entity_source=True
     )
     ids = pl.coalesce(pl.col(by_id), non_acronym_ids(pl.col(by_label)))
-    resolved = pairs.select(entity_id, entity_label, pl.when(ids.list.len() == 1).then(ids.list.first()).alias(result))
+    resolved = pairs.select(
+        entity_id,
+        entity_label,
+        pl.when(ids.list.len() == 1).then(ids.list.first()).alias(result),
+        pl.col(by_id).is_null().alias(from_label),
+    ).collect()
+    by_label_only = resolved.filter(pl.col(from_label) & pl.col(result).is_not_null()).sort(entity_id, entity_label)
+    examples = '; '.join(
+        f'{source_id} {label!r} -> {disease_id}'
+        for source_id, label, disease_id, _ in by_label_only.head(10).iter_rows()
+    )
+    summary = f'{result_col_name}: {by_label_only.height} of {resolved.height} id and label pairs resolved by label'
+    logger.info(f'{summary}, e.g. {examples}' if examples else summary)
     return (
         keyed
-        .join(resolved, on=[entity_id, entity_label], how='left', nulls_equal=True, maintain_order='left')
+        .join(
+            resolved.lazy().drop(from_label),
+            on=[entity_id, entity_label],
+            how='left',
+            nulls_equal=True,
+            maintain_order='left',
+        )
         .with_columns(pl.col(result).alias(result_col_name))
         .drop(cs.starts_with(w))
     )

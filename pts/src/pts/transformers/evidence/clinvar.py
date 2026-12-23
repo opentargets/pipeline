@@ -136,6 +136,7 @@ EVA = EvidenceDatasource(
 def run_eva(
     source: dict[str, str],
     destination: dict[str, str],
+    settings: dict[str, Any],
     datasource: EvidenceDatasource,
     model: type[DatasetModel],
 ) -> None:
@@ -144,6 +145,7 @@ def run_eva(
     Args:
         source: `evidence`, `disease`, `target`, `literature` and `variant` locations.
         destination: `evidence` and `failed_evidence` output directories.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         datasource: the EVA datasource to keep.
         model: the model of its evidence.
     """
@@ -158,7 +160,7 @@ def run_eva(
         # `variantFromSourceId` keeps ClinVar's accession of a variant the index does not have
         .resolve_variant_ids(scan_dataset(source['variant']).select('variantId'))
     )
-    write_evidence(evidence, destination, model=model)
+    write_evidence(evidence, destination, settings=settings, model=model)
 
 
 @writes(evidence=EvidenceEva)
@@ -173,7 +175,7 @@ def clinvar(
     Args:
         source: `evidence`, `disease`, `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
-    run_eva(source, destination, EVA, EvidenceEva)
+    run_eva(source, destination, settings, EVA, EvidenceEva)

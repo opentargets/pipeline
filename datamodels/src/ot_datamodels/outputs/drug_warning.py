@@ -54,6 +54,7 @@ class DrugWarning(DatasetModel):
         'efoTerm': 'lack of efficacy',
         'efoIdFromSource': 'EFO:0020002',
         'efoId': 'EFO_0020002',
+        'efoIdForWarningClassFromSource': 'EFO:0011052',
         'efoIdForWarningClass': 'EFO_0011052',
     }
 
@@ -86,10 +87,13 @@ class DrugWarning(DatasetModel):
             'index; null when it does not map to exactly one disease'
         ),
     )
+    efoIdForWarningClassFromSource: str | None = Field(
+        min_length=1, description='Disease identifier categorising the type of warning, as ChEMBL reports it'
+    )
     efoIdForWarningClass: Annotated[str, Reference('disease', 'id')] | None = Field(
         min_length=1,
         description=(
-            'Open Targets disease identifier categorising the type of warning, mapped from the one ChEMBL reports; '
-            'null when it does not map to exactly one disease'
+            'Open Targets disease identifier categorising the type of warning: efoIdForWarningClassFromSource, with '
+            'toxicityClass, mapped to the disease index; null when it does not map to exactly one disease'
         ),
     )

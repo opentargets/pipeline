@@ -6,13 +6,15 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+import yaml
 from ot_datamodels.outputs.evidence_eva import EvidenceEva
+from pydantic import ValidationError
 
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
 from pts.transformers.evidence.utils.evidence import QC_COLUMN, EvidenceFlags
 from pts.transformers.evidence.utils.luts import ValidationLuts
-from pts.transformers.evidence.utils.run import run_evidence
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from pts.transformers.evidence.utils.run import EvidenceSettings, run_evidence
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 SPEC = EvidenceDatasource(
     datasource_id='eva',
@@ -66,7 +68,7 @@ class TestRecipeLiterature:
             disease=pl.DataFrame({'diseaseFromSourceMappedId': ['EFO_1'], 'diseaseId': ['EFO_1']}),
             target=pl.DataFrame({'targetFromSourceId': ['ENSG1'], 'targetId': ['ENSG1'], 'biotype': ['pc']}),
         )
-        assert SPEC.postprocess(raw(), luts).valid().collect().height == 1
+        assert SPEC.postprocess(raw(), luts).split([EvidenceFlags.INVALID_TARGET]).valid.collect().height == 1
 
     def test_refuses_literature_without_a_publication_table(self) -> None:
         luts = ValidationLuts(disease=pl.DataFrame(), target=pl.DataFrame())
@@ -84,6 +86,7 @@ class TestRunEvidence:
             disease=write_disease(tmp_path / 'disease', ['EFO_1']),
             target=write_target(tmp_path / 'target', ['ENSG1']),
             destination={'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
+            settings=SETTINGS,
         )
 
         valid = pl.read_parquet(dst / 'valid')
@@ -102,6 +105,7 @@ class TestRunEvidence:
             target=write_target(tmp_path / 'target', ['ENSG1']),
             literature=write_literature(tmp_path / 'literature', {'1': '2001-01-01'}),
             destination={'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
+            settings=SETTINGS,
         )
 
         valid = pl.read_parquet(dst / 'valid')
@@ -116,6 +120,7 @@ class TestRunEvidence:
                 disease=str(tmp_path),
                 target=str(tmp_path),
                 destination={},
+                settings=SETTINGS,
             )
 
 
@@ -125,6 +130,7 @@ def test_rerun_into_an_existing_destination_fails_and_names_it(tmp_path: Path) -
         'disease': write_disease(tmp_path / 'disease', ['EFO_1']),
         'target': write_target(tmp_path / 'target', ['ENSG1']),
         'destination': dst,
+        'settings': SETTINGS,
     }
     run_evidence(raw(), SPEC, model=EvidenceEva, **kwargs)
     with pytest.raises(ValueError, match=str(tmp_path / 'out' / 'valid')):
@@ -147,6 +153,7 @@ def test_valid_and_failed_evidence_are_computed_in_one_pass(tmp_path: Path) -> N
         disease=write_disease(tmp_path / 'disease', ['EFO_1']),
         target=write_target(tmp_path / 'target', ['ENSG1']),
         destination={'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
+        settings=SETTINGS,
     )
 
     assert sum(batches) == 2
@@ -165,5 +172,37 @@ def test_an_existing_failed_destination_stops_both_writes(tmp_path: Path) -> Non
             disease=write_disease(tmp_path / 'disease', ['EFO_1']),
             target=write_target(tmp_path / 'target', ['ENSG1']),
             destination=dst,
+            settings=SETTINGS,
         )
     assert not (tmp_path / 'out' / 'valid').exists()
+
+
+def test_evidence_without_a_date_is_published_with_the_flag(tmp_path: Path) -> None:
+    dst = tmp_path / 'out'
+    run_evidence(
+        raw(studyStartDate=['2999-01-01', '2020-01-01']),
+        SPEC,
+        model=EvidenceEva,
+        disease=write_disease(tmp_path / 'disease', ['EFO_1']),
+        target=write_target(tmp_path / 'target', ['ENSG1']),
+        destination={'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
+        settings=SETTINGS,
+    )
+    valid = pl.read_parquet(dst / 'valid')
+    assert valid.select('targetId', 'evidenceDate', QC_COLUMN).rows() == [('ENSG1', None, [EvidenceFlags.INVALID_DATE])]
+    assert pl.read_parquet(dst / 'failed')['targetFromSourceId'].to_list() == ['NOT_A_TARGET']
+
+
+@pytest.mark.parametrize('settings', [{}, {'invalid_qc_reasons': ['INVALID_TARGTE']}], ids=['missing', 'misspelt'])
+def test_the_excluding_flags_must_be_given_by_name(settings: dict) -> None:
+    with pytest.raises(ValidationError, match='invalid_qc_reasons'):
+        EvidenceSettings.model_validate(settings)
+
+
+def test_every_evidence_step_excludes_all_flags_but_the_date() -> None:
+    steps = yaml.safe_load((Path(__file__).parents[2] / 'config.yaml').read_text())['steps']
+    tasks = [t for ts in steps.values() for t in ts or [] if str(t.get('transformer')).startswith('evidence.')]
+    assert len(tasks) >= 23
+    for task in tasks:
+        settings = EvidenceSettings.model_validate(task.get('settings', {}))
+        assert set(settings.invalid_qc_reasons) == set(EvidenceFlags) - {EvidenceFlags.INVALID_DATE}, task['name']

@@ -34,6 +34,7 @@ PHARMACOGENOMICS = pl.Schema({
     ),
     'studyId': pl.String,
     'targetFromSourceId': pl.String,
+    'targetId': pl.String,
     'variantFunctionalConsequenceId': pl.String,
     'variantRsId': pl.String,
     'variantId': pl.String,
@@ -41,7 +42,7 @@ PHARMACOGENOMICS = pl.Schema({
     'drugs': pl.List(pl.Struct({'drugFromSource': pl.String, 'drugId': pl.String})),
 })
 
-_DERIVED = {'pharmacogenomicsId', 'variantId', 'isDirectTarget', 'drugs'}
+_DERIVED = {'pharmacogenomicsId', 'targetId', 'variantId', 'isDirectTarget', 'drugs'}
 
 #: The ClinPGx annotation columns the step reads; any absent from the file is read as null.
 CLINPGX_SCHEMA = pl.Schema({

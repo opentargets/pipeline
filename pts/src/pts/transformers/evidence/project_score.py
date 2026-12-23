@@ -153,7 +153,7 @@ def project_score(
         source: `gene_scores`, `cell_types`, `cell_passport`, `cell_line_mapping`, `disease`, `target`
             and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     run_evidence(
@@ -163,5 +163,6 @@ def project_score(
         target=source['target'],
         literature=source['literature'],
         destination=destination,
+        settings=settings,
         model=EvidenceCrispr,
     )

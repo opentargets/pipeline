@@ -206,13 +206,13 @@ def _is_drug() -> pl.Expr:
     """Whether a molecule qualifies as a drug.
 
     True when it has a drugbank cross-reference, a clinical stage (its own or a child's), appears
-    in a clinical report excluded from the stage, has a mechanism of action, or is a chemical probe.
+    in any clinical report, has a mechanism of action, or is a chemical probe.
     A molecule that fails all of these and has no cross-references at all yields null rather than
     false, which `filter` also drops.
     """
     return (
         pl.col('crossReferences').list.eval(pl.element().struct.field('source')).list.contains(DRUGBANK_SOURCE)
-        # a stage, rolled up from children too, or a report excluded from the stage
+        # a stage, rolled up from children too, or any report, also one excluded from the stage
         | pl.col('maximumClinicalStage').is_not_null()
         | pl.col('_inClinicalReport').is_not_null()
         | pl.col('_hasMechanismOfAction').is_not_null()

@@ -230,7 +230,8 @@ def clinical_precedence(
         source: `clinical_report`, `drug_mechanism_of_action`, `disease`, `target` and `literature`
             locations.
         destination: `evidence`, `failed_evidence` and `excluded_report` output directories.
-        settings: `invalid_clinical_report_qc`, the `qualityControls` values that exclude a report.
+        settings: `invalid_clinical_report_qc`, the `qualityControls` values that exclude a report, and
+            `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     raw, excluded = generate(
@@ -249,6 +250,7 @@ def clinical_precedence(
     write_evidence(
         evidence,
         destination,
+        settings=settings,
         alongside=[sink_dataset(excluded, destination['excluded_report'])],
         model=EvidenceClinicalPrecedence,
     )

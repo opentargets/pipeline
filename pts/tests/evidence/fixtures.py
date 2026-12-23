@@ -9,6 +9,18 @@ import polars as pl
 
 from pts.schemas.ontoma_lut import ENTITY_LUT
 
+#: The setting every evidence step has, as in config.yaml.
+SETTINGS = {
+    'invalid_qc_reasons': [
+        'INVALID_DISEASE',
+        'INVALID_TARGET',
+        'INVALID_BIOTYPE',
+        'DUPLICATED',
+        'NO_VALID_SCORE',
+        'NO_VALID_PHENOTYPE',
+    ]
+}
+
 TARGET_SCHEMA = {
     'id': pl.String,
     'biotype': pl.String,

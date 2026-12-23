@@ -26,7 +26,7 @@ def clinvar_somatic(
     Args:
         source: `evidence`, `disease`, `target`, `literature` and `variant` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
-    run_eva(source, destination, EVA_SOMATIC, EvidenceEvaSomatic)
+    run_eva(source, destination, settings, EVA_SOMATIC, EvidenceEvaSomatic)

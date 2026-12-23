@@ -39,6 +39,7 @@ from pts.transformers.clinical_mira.trial_links import report_entities_frame
 from pts.transformers.clinical_report import (
     ClinicalReportFlags,
     attach_stop_reasons,
+    flag_implausible_start_dates,
     flag_indirect_primary_purpose,
     flag_null_diseases,
     flag_observational_studies,
@@ -1175,3 +1176,18 @@ def test_resolve_side_effects_keeps_unresolved_entries_with_a_null_id() -> None:
         },
         {'id': 'b', 'sideEffects': None},
     ]
+
+
+def test_implausible_start_dates_are_flagged_and_kept() -> None:
+    dates = [dt.date(1900, 1, 31), dt.date(2028, 12, 31), dt.date(2029, 1, 1), dt.date(2099, 1, 1), None]
+    reports = _build_reports([
+        _report(f'nct{i}', ClinicalSource.CLINICAL_TRIALS_GOV.value)
+        | {'trialStartDate': date, 'qualityControls': ['UNVALIDATED_INDICATION'] if i == 3 else []}
+        for i, date in enumerate(dates)
+    ])
+
+    flagged = flag_implausible_start_dates(reports, this_year=2026).df
+
+    flag = ClinicalReportFlags.IMPLAUSIBLE_START_DATE.value
+    assert flagged['qualityControls'].to_list() == [[], [], [flag], [flag, 'UNVALIDATED_INDICATION'], []]
+    assert flagged.drop('qualityControls').equals(reports.df.drop('qualityControls'))

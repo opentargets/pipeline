@@ -223,6 +223,8 @@ pub struct Pharmacogenomics {
     study_id: String,
     /// Target (gene/protein) identifier as reported by the data source.
     target_from_source_id: Option<String>,
+    /// Open Targets target identifier; null when the target index lacks `targetFromSourceId`.
+    target_id: Option<String>,
     /// The sequence ontology identifier of the consequence of the variant based on Ensembl VEP in
     /// the context of the transcript [bioregistry:so].
     variant_functional_consequence_id: Option<String>,
@@ -252,7 +254,7 @@ pub struct Pharmacogenomics {
 impl Pharmacogenomics {
     /// Target entity.
     async fn target(&self, ctx: &Context<'_>) -> Result<Option<Target>> {
-        match &self.target_from_source_id {
+        match &self.target_id {
             Some(target_id) => load_target(ctx, target_id.clone()).await,
             None => Ok(None),
         }

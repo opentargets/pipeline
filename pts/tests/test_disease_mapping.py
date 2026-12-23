@@ -4,6 +4,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from loguru import logger
 
 from pts.schemas.ontoma_lut import ENTITY_LUT, RAW_ENTITY_LUT
 from pts.transformers.evidence.utils.ontology import add_efo_mapping
@@ -432,3 +433,22 @@ def test_resolve_disease_id_keeps_every_row_and_column() -> None:
     resolved = _resolve([('MONDO:0009061', 'x', 1), ('MONDO:0009061', 'x', 1), ('EFO:9999999', None, 2)])
     assert resolved.columns == ['id', 'label', 'n']
     assert resolved.rows() == [('MONDO_0009061', 'x', 1), ('MONDO_0009061', 'x', 1), (None, None, 2)]
+
+
+def test_resolve_disease_id_logs_the_ids_resolved_by_label() -> None:
+    messages: list[str] = []
+    sink_id = logger.add(messages.append, level='INFO', format='{message}')
+    try:
+        _resolve([
+            ('MONDO_0009061', 'anything', 1),
+            ('EFO:9999999', 'Cystic Fibrosis', 2),
+            ('EFO:9999999', 'Cystic Fibrosis', 3),
+            ('EFO:9999999', 'unknown disease', 4),
+        ])
+        _resolve([('MONDO_0009061', 'anything', 1)])
+    finally:
+        logger.remove(sink_id)
+    assert messages == [
+        "id: 1 of 3 id and label pairs resolved by label, e.g. EFO:9999999 'Cystic Fibrosis' -> MONDO_0009061\n",
+        'id: 0 of 1 id and label pairs resolved by label\n',
+    ]

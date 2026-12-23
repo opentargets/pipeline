@@ -26,6 +26,7 @@ from pts.transformers.evidence.gene_burden import (
 )
 from pts.transformers.evidence.gene_burden.common import to_parsed
 from pts.transformers.utils.disease_mapping.normalise import normalise_symbol, normalise_term
+from tests.evidence.fixtures import SETTINGS as EVIDENCE_SETTINGS
 from tests.evidence.fixtures import write_disease, write_literature, write_ontoma_lut, write_target
 from tests.evidence.gene_burden.fixtures import (
     bipex_row,
@@ -45,7 +46,12 @@ from tests.evidence.gene_burden.fixtures import (
 )
 from tests.evidence.gene_burden.logs import logged
 
-SETTINGS = {'finngen_release': 'R12', 'schema_release': '2026-07-15', 'bipex_release': '2026-08-07'}
+SETTINGS = {
+    **EVIDENCE_SETTINGS,
+    'finngen_release': 'R12',
+    'schema_release': '2026-07-15',
+    'bipex_release': '2026-08-07',
+}
 
 # the removed evidence_postprocess_gene_burden settings
 SPARK_SCORE = """

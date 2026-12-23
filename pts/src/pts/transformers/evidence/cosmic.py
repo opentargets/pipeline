@@ -36,7 +36,7 @@ def cosmic(
     Args:
         source: `evidence`, `disease`, `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     raw = scan_dataset(source['evidence'], format='ndjson', infer_schema_length=None)
@@ -50,4 +50,6 @@ def cosmic(
     )
     # COSMIC gives a disease id only to evidence it could not map to a disease, which all fails validation,
     # so the column is null throughout the valid evidence; the failed evidence keeps it.
-    write_evidence(evidence, destination, model=EvidenceCancerGeneCensus, drop=['diseaseFromSourceId'])
+    write_evidence(
+        evidence, destination, settings=settings, model=EvidenceCancerGeneCensus, drop=['diseaseFromSourceId']
+    )

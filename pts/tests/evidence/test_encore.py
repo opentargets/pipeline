@@ -9,7 +9,7 @@ from ot_datamodels.outputs.evidence_encore import EvidenceEncore
 
 from pts.schemas.dataset.validate import format_report, validation_report
 from pts.transformers.evidence.encore import ENCORE, encore
-from tests.evidence.fixtures import write_disease, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_target
 
 #: Columns post-processing adds, absent from raw ENCORE evidence.
 _DERIVED = {'diseaseId', 'targetId', 'id', 'qualityControls', 'score', 'evidenceDate'}
@@ -46,7 +46,7 @@ def test_cell_lines_tell_evidence_apart(tmp_path: Path) -> None:
             'target': write_target(src / 'target', ['ENSG00000000001'], {'ENSG00000000001': 'A1'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 
@@ -77,7 +77,7 @@ def test_validation_readouts_are_harmonised_before_validation(tmp_path: Path) ->
             'target': write_target(src / 'target', ['ENSG00000000001'], {'ENSG00000000001': 'A1'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

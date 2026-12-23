@@ -132,7 +132,7 @@ def europepmc(
     Args:
         source: `cooccurrence`, `disease`, `target` and `literature` locations.
         destination: `evidence` and `failed_evidence` output directories.
-        settings: unused.
+        settings: `invalid_qc_reasons`, the flags that exclude evidence.
         config: unused.
     """
     run_evidence(
@@ -142,5 +142,6 @@ def europepmc(
         target=source['target'],
         literature=source['literature'],
         destination=destination,
+        settings=settings,
         model=EvidenceEuropepmc,
     )

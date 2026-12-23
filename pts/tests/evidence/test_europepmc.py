@@ -10,7 +10,7 @@ import polars as pl
 import pytest
 
 from pts.transformers.evidence.europepmc import EUROPEPMC, compute_evidence, europepmc
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 nan = float('nan')
 
@@ -270,7 +270,7 @@ def test_step_generates_scores_and_splits(tmp_path: Path) -> None:
             'literature': write_literature(src / 'literature', {'1': '2020-01-01'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {},
+        SETTINGS,
         None,
     )
 

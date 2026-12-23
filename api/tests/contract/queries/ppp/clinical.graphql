@@ -118,6 +118,7 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
         efoTerm
         efoIdFromSource
         efoId
+        efoIdForWarningClassFromSource
         efoIdForWarningClass
       }
     }
@@ -267,6 +268,7 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
         }
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId
@@ -297,6 +299,7 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
         phenotypeText
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId
@@ -320,6 +323,7 @@ query ContractClinical($target: String!, $disease: String!, $drug: String!, $cli
         phenotypeText
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId

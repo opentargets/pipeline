@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +25,7 @@ from pts.transformers.evidence.impc import (
 )
 from pts.transformers.impc_common import MODEL_ID, biological_model_id
 from pts.transformers.utils.disease_mapping.normalise import normalise_symbol, normalise_term
-from tests.evidence.fixtures import write_disease, write_literature, write_ontoma_lut, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_ontoma_lut, write_target
 
 SUMMARY_HEADER = [
     'model_id',
@@ -71,20 +72,20 @@ def gene_model(mgi: str = 'MGI:101', symbol: str = 'Cftr', ensembl: str | None =
     return [mgi, 'Gene', symbol, 'name', 'GRCm39', '1', '6', '1', '2', '+', ensembl, '6', '1', '2', '+', None]
 
 
-def pubmed(mp: str = 'MP:0000001', pmids: str | None = '111', markers: str | None = 'MGI:101') -> list[str | None]:
+def pubmed(mp: str = 'MP:0000011', pmids: str | None = '111', markers: str | None = 'MGI:101') -> list[str | None]:
     return ['Cftr<tm1>/Cftr<tm1>', 'Cftr<tm1>', 'involves: 129', mp, pmids, markers, 'MGI:9']
 
 
 DEFAULTS: dict[str, tuple[list[str] | None, list[list[str | None]]]] = {
     'solr_disease_model_summary': (SUMMARY_HEADER, [summary()]),
-    'solr_mouse_model': (['model_id', 'model_phenotypes'], [['MGI:1#hom#early', 'MP:0000001 one,MP:0000002 two']]),
+    'solr_mouse_model': (['model_id', 'model_phenotypes'], [['MGI:1#hom#early', 'MP:0000011 one,MP:0000012 two']]),
     'solr_disease': (['disease_id', 'disease_phenotypes'], [['OMIM:219700', 'HP:0000001 x,HP:0000002 y']]),
-    'solr_ontology_ontology': (['mp_id', 'hp_id'], [['MP:0000001', 'HP:0000001'], ['MP:0000002', 'HP:0000003']]),
+    'solr_ontology_ontology': (['mp_id', 'hp_id'], [['MP:0000011', 'HP:0000001'], ['MP:0000012', 'HP:0000003']]),
     'solr_ontology': (
         ['ontology', 'phenotype_id', 'phenotype_term'],
         [
-            ['MP', 'MP:0000001', 'mp one'],
-            ['MP', 'MP:0000002', 'mp two'],
+            ['MP', 'MP:0000011', 'mp one'],
+            ['MP', 'MP:0000012', 'mp two'],
             ['HP', 'HP:0000001', 'hp one'],
             ['HP', 'HP:0000003', 'hp three'],
         ],
@@ -93,6 +94,31 @@ DEFAULTS: dict[str, tuple[list[str] | None, list[list[str | None]]]] = {
     'hgnc_gene_mappings': (['hgnc_id', 'symbol', 'ensembl_gene_id'], [['HGNC:1', 'CFTR', 'ENSG1']]),
     'mouse_gene_mappings': (GENE_MODEL_HEADER, [gene_model()]),
     'mouse_pubmed_refs': (None, [pubmed()]),
+}
+
+
+OBO = 'http://purl.obolibrary.org/obo/'
+
+
+def _obsolete(term: str, replaced_by: str | None = None) -> dict:
+    values = [{'pred': f'{OBO}IAO_0100001', 'val': replaced_by}] if replaced_by else []
+    return {'id': f'{OBO}{term}', 'lbl': 'obsolete', 'meta': {'deprecated': True, 'basicPropertyValues': values}}
+
+
+#: Classes 11, 12 and 13 under the root; 18 is replaced by 17, itself replaced by 12, and 19 by nothing.
+MP_ONTOLOGY = {
+    'graphs': [
+        {
+            'nodes': [
+                {'id': f'{OBO}MP_0000001', 'lbl': 'root'},
+                *({'id': f'{OBO}MP_00000{i}', 'lbl': f'mp {i}'} for i in (11, 12, 13)),
+                _obsolete('MP_0000017', 'MP:0000012'),
+                _obsolete('MP_0000018', 'MP:0000017'),
+                _obsolete('MP_0000019'),
+            ],
+            'edges': [{'sub': f'{OBO}MP_00000{i}', 'pred': 'is_a', 'obj': f'{OBO}MP_0000001'} for i in (11, 12, 13)],
+        }
+    ]
 }
 
 
@@ -119,14 +145,15 @@ def _inputs(root: Path, **tables: list[list[str | None]]) -> dict[str, str]:
     for key, (header, rows) in DEFAULTS.items():
         sep = '\t' if key in {'hgnc_gene_mappings', 'mouse_gene_mappings', 'mouse_pubmed_refs'} else ','
         source[key] = _write_table(root / key, header, tables.get(key, rows), sep)
-    return source
+    (root / 'mp.json').write_text(json.dumps(MP_ONTOLOGY))
+    return source | {'mp_ontology': str(root / 'mp.json')}
 
 
 def _parse(tmp: Path, score_cutoff: float = 41, **tables: list[list[str | None]]) -> pl.DataFrame:
     return parse_impc(_inputs(tmp / 'in', **tables), score_cutoff).collect()
 
 
-def test_sources_drop_mp_ontology() -> None:
+def test_sources() -> None:
     assert SOURCES == [
         'solr_gene_gene',
         'solr_ontology_ontology',
@@ -137,6 +164,7 @@ def test_sources_drop_mp_ontology() -> None:
         'hgnc_gene_mappings',
         'mouse_gene_mappings',
         'mouse_pubmed_refs',
+        'mp_ontology',
     ]
 
 
@@ -154,8 +182,8 @@ def test_evidence_columns_and_values(tmp_path: Path) -> None:
             'targetInModelEnsemblId': 'ENSMUSG1',
             'targetFromSourceId': 'ENSG1',
             'diseaseModelAssociatedModelPhenotypes': [
-                {'id': 'MP:0000001', 'label': 'mp one'},
-                {'id': 'MP:0000002', 'label': 'mp two'},
+                {'id': 'MP:0000011', 'label': 'mp one'},
+                {'id': 'MP:0000012', 'label': 'mp two'},
             ],
             'diseaseModelAssociatedHumanPhenotypes': [{'id': 'HP_0000001', 'label': 'hp one'}],
             'literature': ['111'],
@@ -168,7 +196,7 @@ def test_evidence_columns_and_values(tmp_path: Path) -> None:
 def test_model_without_mp_terms_has_no_model_phenotypes(tmp_path: Path) -> None:
     raw = _parse(
         tmp_path,
-        solr_mouse_model=[['MGI:1#hom#early', 'MP:0009999 unknown'], ['MGI:2', 'MP:0000001 one']],
+        solr_mouse_model=[['MGI:1#hom#early', 'MP:0009999 unknown'], ['MGI:2', 'MP:0000011 one']],
     )
     assert raw.height == 1
     assert raw['diseaseModelAssociatedModelPhenotypes'].to_list() == [None]
@@ -176,20 +204,48 @@ def test_model_without_mp_terms_has_no_model_phenotypes(tmp_path: Path) -> None:
     assert raw['literature'].to_list() == [None]
 
 
+def test_obsolete_mp_term_takes_its_replacement_in_every_input(tmp_path: Path) -> None:
+    raw = _parse(
+        tmp_path,
+        solr_mouse_model=[['MGI:1#hom#early', 'MP:0000018 obsolete,MP:0000012 two']],
+        # both still name the obsolete term
+        solr_ontology_ontology=[['MP:0000018', 'HP:0000001']],
+        mouse_pubmed_refs=[pubmed(mp='MP:0000018', pmids='222')],
+    )
+    assert raw['diseaseModelAssociatedModelPhenotypes'].to_list() == [[{'id': 'MP:0000012', 'label': 'mp two'}]]
+    assert raw['diseaseModelAssociatedHumanPhenotypes'].to_list() == [[{'id': 'HP_0000001', 'label': 'hp one'}]]
+    assert raw['literature'].to_list() == [['222']]
+
+
+def test_obsolete_mp_term_without_a_replacement_is_dropped_and_logged(tmp_path: Path) -> None:
+    messages: list[str] = []
+    sink_id = logger.add(messages.append, level='INFO', format='{message}')
+    try:
+        raw = _parse(
+            tmp_path,
+            solr_mouse_model=[['MGI:1#hom#early', 'MP:0000019 obsolete,MP:0000011 one']],
+            solr_ontology=[['MP', 'MP:0000011', 'mp one'], ['MP', 'MP:0000019', 'obsolete']],
+        )
+    finally:
+        logger.remove(sink_id)
+    assert raw['diseaseModelAssociatedModelPhenotypes'].to_list() == [[{'id': 'MP:0000011', 'label': 'mp one'}]]
+    assert '1 phenotypes of the mouse models dropped, 1 terms not in the MP classes, e.g. MP:0000019\n' in messages
+
+
 def test_hp_terms_distinct(tmp_path: Path) -> None:
     raw = _parse(
         tmp_path,
-        solr_mouse_model=[['MGI:1#hom#early', 'MP:0000001 one,MP:0000002 two,MP:0000001 again']],
+        solr_mouse_model=[['MGI:1#hom#early', 'MP:0000011 one,MP:0000012 two,MP:0000011 again']],
         solr_disease=[['OMIM:219700', 'HP:0000003 c,HP:0000001 a,HP:0000003 c'], ['OMIM:219700', 'HP:0000001 a']],
         solr_ontology_ontology=[
-            ['MP:0000001', 'HP:0000001'],
-            ['MP:0000002', 'HP:0000001'],
-            ['MP:0000002', 'HP:0000003'],
+            ['MP:0000011', 'HP:0000001'],
+            ['MP:0000012', 'HP:0000001'],
+            ['MP:0000012', 'HP:0000003'],
         ],
         solr_ontology=[
-            ['MP', 'MP:0000001', 'mp one'],
-            ['MP', 'MP:0000001', 'mp one'],
-            ['MP', 'MP:0000002', 'mp two'],
+            ['MP', 'MP:0000011', 'mp one'],
+            ['MP', 'MP:0000011', 'mp one'],
+            ['MP', 'MP:0000012', 'mp two'],
             ['HP', 'HP:0000003', 'hp three'],
             ['HP', 'HP:0000001', 'hp one'],
             ['HP', 'HP:0000001', 'hp one'],
@@ -204,14 +260,14 @@ def test_hp_terms_distinct(tmp_path: Path) -> None:
         ]
     ]
     assert raw['diseaseModelAssociatedModelPhenotypes'].to_list() == [
-        [{'id': 'MP:0000001', 'label': 'mp one'}, {'id': 'MP:0000002', 'label': 'mp two'}]
+        [{'id': 'MP:0000011', 'label': 'mp one'}, {'id': 'MP:0000012', 'label': 'mp two'}]
     ]
 
 
 def test_phenotype_ids_need_ascii_digits(tmp_path: Path) -> None:
     arabic_indic = '\u0660' * 6 + '\u0661'
-    raw = _parse(tmp_path, solr_mouse_model=[['MGI:1#hom#early', f'MP:{arabic_indic} one,MP:0000002 two']])
-    assert raw['diseaseModelAssociatedModelPhenotypes'].to_list() == [[{'id': 'MP:0000002', 'label': 'mp two'}]]
+    raw = _parse(tmp_path, solr_mouse_model=[['MGI:1#hom#early', f'MP:{arabic_indic} one,MP:0000012 two']])
+    assert raw['diseaseModelAssociatedModelPhenotypes'].to_list() == [[{'id': 'MP:0000012', 'label': 'mp two'}]]
 
 
 def test_score_cutoff_drops_below_and_null(tmp_path: Path) -> None:
@@ -253,9 +309,9 @@ def test_literature_cross_product_distinct(tmp_path: Path) -> None:
         mouse_gene_mappings=[gene_model(), gene_model('MGI:102', 'Cftr2')],
         mouse_pubmed_refs=[
             pubmed(pmids='333|111', markers='MGI:101|MGI:102'),
-            pubmed(mp='MP:0000002', pmids='111|', markers='MGI:101'),
-            pubmed(mp='MP:0000002', pmids=None, markers='MGI:102'),
-            pubmed(mp='MP:0000003', pmids='999', markers='MGI:101'),
+            pubmed(mp='MP:0000012', pmids='111|', markers='MGI:101'),
+            pubmed(mp='MP:0000012', pmids=None, markers='MGI:102'),
+            pubmed(mp='MP:0000013', pmids='999', markers='MGI:101'),
         ],
     )
     assert raw.select('targetInModelMgiId', 'literature').sort('targetInModelMgiId').rows() == [
@@ -489,8 +545,8 @@ def _normalise(value: object) -> object:
     return value
 
 
-MP1 = {'id': 'MP:0000001', 'label': 'mp one'}
-MP2 = {'id': 'MP:0000002', 'label': 'mp two'}
+MP1 = {'id': 'MP:0000011', 'label': 'mp one'}
+MP2 = {'id': 'MP:0000012', 'label': 'mp two'}
 #: The one deliberate divergence from the spark rows: human phenotype ids are written `HP_`, as in
 #: `disease_hpo`, where spark wrote IMPC's `HP:`.
 HP1 = {'id': 'HP_0000001', 'label': 'hp one'}
@@ -614,12 +670,12 @@ def test_parse_matches_spark_baseline_on_mixed_inputs(tmp_path: Path) -> None:
             summary(model='IMPC:8#hom'),
         ],
         solr_mouse_model=[
-            ['MGI:1#hom#early', 'MP:0000001 one,MP:0000002 two'],
-            ['MGI:1#hom#early', 'MP:0000001 one'],
-            ['MGI:2#het#late', 'MP:0000002 two,MP:0009999 missing'],
+            ['MGI:1#hom#early', 'MP:0000011 one,MP:0000012 two'],
+            ['MGI:1#hom#early', 'MP:0000011 one'],
+            ['MGI:2#het#late', 'MP:0000012 two,MP:0009999 missing'],
             ['MGI:3', 'no phenotypes'],
-            ['MGI:6', 'MP:0000001 one'],
-            ['IMPC:8#hom', 'MP:0000001 one,MP:\u0660\u0660\u0660\u0660\u0660\u0660\u0662 two'],
+            ['MGI:6', 'MP:0000011 one'],
+            ['IMPC:8#hom', 'MP:0000011 one,MP:\u0660\u0660\u0660\u0660\u0660\u0660\u0662 two'],
             ['MGI:9', None],
         ],
         solr_disease=[
@@ -632,9 +688,9 @@ def test_parse_matches_spark_baseline_on_mixed_inputs(tmp_path: Path) -> None:
         mouse_gene_mappings=[gene_model(), gene_model('MGI:102', 'Other'), gene_model('MGI:103', 'Third', 'null')],
         mouse_pubmed_refs=[
             pubmed(pmids='333|111', markers='MGI:101|MGI:102'),
-            pubmed(mp='MP:0000002', pmids='111|', markers='MGI:101'),
-            pubmed(mp='MP:0000002', pmids='null', markers='MGI:101'),
-            pubmed(mp='MP:0000001', pmids='', markers='MGI:101'),
+            pubmed(mp='MP:0000012', pmids='111|', markers='MGI:101'),
+            pubmed(mp='MP:0000012', pmids='null', markers='MGI:101'),
+            pubmed(mp='MP:0000011', pmids='', markers='MGI:101'),
         ],
     )
     raw = parse_impc(source, 41).collect()
@@ -673,7 +729,7 @@ def _sources(root: Path, **tables: list[list[str | None]]) -> dict[str, str]:
 
 def _run(tmp_path: Path, **tables: list[list[str | None]]) -> tuple[pl.DataFrame, pl.DataFrame]:
     destination = {'evidence': str(tmp_path / 'out' / 'valid'), 'failed_evidence': str(tmp_path / 'out' / 'failed')}
-    impc(_sources(tmp_path / 'src', **tables), destination, {'score_cutoff': 41}, None)
+    impc(_sources(tmp_path / 'src', **tables), destination, {**SETTINGS, 'score_cutoff': 41}, None)
     return pl.read_parquet(destination['evidence']), pl.read_parquet(destination['failed_evidence'])
 
 
@@ -685,6 +741,7 @@ def test_maps_dedups_scores_and_dates(tmp_path: Path) -> None:
             summary(model='MGI:2#hom', score='80'),
             summary(model='MGI:3', disease='OMIM:154700', term='Marfan', score='50', marker='MGI:102'),
         ],
+        solr_mouse_model=[[model, 'MP:0000012 two'] for model in ('MGI:1#hom#early', 'MGI:2#hom', 'MGI:3')],
         solr_gene_gene=[['MGI:101', 'HGNC:1'], ['MGI:102', 'HGNC:2']],
         hgnc_gene_mappings=[['HGNC:1', 'CFTR', 'ENSG1'], ['HGNC:2', 'FBN1', 'ENSG2']],
         mouse_gene_mappings=[gene_model(), gene_model('MGI:102', 'Fbn1')],
@@ -726,3 +783,24 @@ def test_empty_inputs_write_empty_outputs(tmp_path: Path) -> None:
     assert (full_valid.height, full_failed.height) == (1, 1)
     assert valid.schema == full_valid.schema
     assert failed.schema == full_failed.schema
+
+
+def test_evidence_without_a_valid_mouse_phenotype_is_excluded(tmp_path: Path) -> None:
+    valid, failed = _run(tmp_path, solr_mouse_model=[['MGI:1#hom#early', 'MP:0000019 obsolete']])
+    assert valid.height == 0
+    assert failed.select('biologicalModelId', 'qualityControls').rows() == [
+        ('MGI:1', ['Missing or invalid evidence date', 'No valid phenotype'])
+    ]
+
+
+def test_evidence_without_a_valid_mouse_phenotype_does_not_displace_another(tmp_path: Path) -> None:
+    # same gene, disease and genotype: the model without phenotypes has the higher score
+    valid, failed = _run(
+        tmp_path,
+        solr_disease_model_summary=[summary(score='50'), summary(model='MGI:2#hom', score='90')],
+        solr_mouse_model=[['MGI:1#hom#early', 'MP:0000011 one'], ['MGI:2#hom', 'MP:0000019 obsolete']],
+    )
+    assert valid.select('biologicalModelId', 'qualityControls').rows() == [('MGI:1', [])]
+    assert failed.select('biologicalModelId', 'qualityControls').rows() == [
+        ('MGI:2', ['Missing or invalid evidence date', 'No valid phenotype'])
+    ]

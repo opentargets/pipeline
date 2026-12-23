@@ -10,7 +10,7 @@ from ot_datamodels.outputs.evidence_gwas_credible_sets import EvidenceGwasCredib
 from pts.schemas.dataset.validate import format_report, validation_report
 from pts.transformers.evidence.gwas_credible_sets import build_raw_evidence, gwas_credible_sets
 from tests.credible_set_fixtures import published_credible_set
-from tests.evidence.fixtures import write_disease, write_literature, write_target
+from tests.evidence.fixtures import SETTINGS, write_disease, write_literature, write_target
 
 STUDY_SCHEMA = {
     'studyId': pl.String,
@@ -146,7 +146,7 @@ def test_gwas_credible_sets_end_to_end(tmp_path: Path) -> None:
             'literature': write_literature(src / 'literature', {'111': '2018-01-01'}),
         },
         {'evidence': str(dst / 'valid'), 'failed_evidence': str(dst / 'failed')},
-        {'locus_to_gene_threshold': 0.05},
+        {**SETTINGS, 'locus_to_gene_threshold': 0.05},
         None,
     )
 
