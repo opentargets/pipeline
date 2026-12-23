@@ -757,6 +757,7 @@ steps:
       source:
         clinpgx: input/pharmacogenetics/clinpgx_annotation.json.gz
         phenotypes: input/pharmacogenetics/phenotypes.json
+        target: output/target
         ontoma_disease_label_lut: intermediate/ontoma/disease_label_lookup_table.parquet
         drug_molecule: output/drug_molecule
         drug_mechanism_of_action: output/drug_mechanism_of_action

@@ -1028,6 +1028,7 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
         }
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId
@@ -1058,6 +1059,7 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
         phenotypeText
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId
@@ -1081,6 +1083,7 @@ query ContractOthers($disease: String!, $variant: String!, $study: String!, $cre
         phenotypeText
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId

@@ -332,6 +332,7 @@ PUBLISHED_COLUMNS = [
     'variantAnnotation',
     'studyId',
     'targetFromSourceId',
+    'targetId',
     'variantFunctionalConsequenceId',
     'variantRsId',
     'variantId',
@@ -379,6 +380,8 @@ def _write_inputs(root: Path, records: list[dict], phenotypes: list[dict]) -> di
     (root / 'phenotypes.json').write_text(json.dumps(phenotypes))
     (root / 'drug_molecule').mkdir()
     _molecules([('CHEMBL85', 'RISPERIDONE')]).write_parquet(root / 'drug_molecule' / 'part-0.parquet')
+    (root / 'target').mkdir()
+    pl.DataFrame({'id': ['ENSG00000117152']}).write_parquet(root / 'target' / 'part-0.parquet')
     (root / 'moa').mkdir()
     _moa([(['CHEMBL85'], ['ENSG00000117152'])]).write_parquet(root / 'moa' / 'part-0.parquet')
     return {
@@ -387,6 +390,7 @@ def _write_inputs(root: Path, records: list[dict], phenotypes: list[dict]) -> di
         'ontoma_disease_label_lut': write_ontoma_lut(
             root / 'label_lut', 'label', normalise_term('increased response'), 'EFO_0000001'
         ),
+        'target': str(root / 'target'),
         'drug_molecule': str(root / 'drug_molecule'),
         'drug_mechanism_of_action': str(root / 'moa'),
     }
@@ -604,3 +608,18 @@ class TestPharmacogenomicsId:
         out = add_pharmacogenomics_id(_id_frame([]))
         assert out.height == 0
         assert out.schema['pharmacogenomicsId'] == pl.Int64
+
+
+def test_target_id_is_null_for_a_gene_the_target_index_lacks(tmp_path: Path) -> None:
+    unknown = {**CLINPGX_RECORD, 'targetFromSourceId': 'ENSG00000206237'}
+    no_target = {**CLINPGX_RECORD, 'targetFromSourceId': None}
+    source = _write_inputs(tmp_path / 'in', [CLINPGX_RECORD, unknown, no_target], [])
+    destination = _destination(tmp_path)
+    pharmacogenetics(source, destination, {}, None)
+    out = _read_output(destination['associations'])
+    assert set(out.select('targetFromSourceId', 'targetId').rows()) == {
+        ('ENSG00000117152', 'ENSG00000117152'),
+        ('ENSG00000206237', None),
+        (None, None),
+    }
+    assert out.height == 3

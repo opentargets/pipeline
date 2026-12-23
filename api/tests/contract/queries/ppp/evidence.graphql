@@ -3045,6 +3045,7 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
         }
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId
@@ -3075,6 +3076,7 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
         phenotypeText
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId
@@ -3098,6 +3100,7 @@ query ContractEvidence($target: String!, $disease: String!, $variant: String!) {
         phenotypeText
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId

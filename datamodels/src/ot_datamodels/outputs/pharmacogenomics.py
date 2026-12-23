@@ -105,6 +105,7 @@ class Pharmacogenomics(DatasetModel):
         ],
         'studyId': '655384602',
         'targetFromSourceId': 'ENSG00000117152',
+        'targetId': 'ENSG00000117152',
         'variantFunctionalConsequenceId': 'SO_0002073',
         'variantRsId': 'rs951439',
         'variantId': '1_163063901_C_T',
@@ -150,8 +151,12 @@ class Pharmacogenomics(DatasetModel):
     phenotypeText: str | None = Field(min_length=1, description='Drug response influenced by the variation')
     variantAnnotation: list[VariantAnnotation] | None = Field(description='Metadata on the underlying variation')
     studyId: str = Field(pattern=DIGITS, description='Clinical Annotation ID in the ClinPGx dataset')
-    targetFromSourceId: Annotated[str, Reference('target', 'id')] | None = Field(
-        pattern=ENSEMBL_GENE_ID, description='Open Targets target identifier as provided by the data source'
+    targetFromSourceId: str | None = Field(
+        pattern=ENSEMBL_GENE_ID, description='Ensembl gene identifier of the target as provided by the data source'
+    )
+    targetId: Annotated[str, Reference('target', 'id')] | None = Field(
+        pattern=ENSEMBL_GENE_ID,
+        description='Open Targets target identifier: targetFromSourceId when the target index has it, null otherwise',
     )
     variantFunctionalConsequenceId: Annotated[str, Bioregistry('so'), Reference('so', 'id')] | None = Field(
         pattern=ONTOLOGY_ID,

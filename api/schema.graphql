@@ -7279,6 +7279,10 @@ type Pharmacogenomics {
 	"""
 	targetFromSourceId: String
 	"""
+	Open Targets target identifier; null when the target index lacks `targetFromSourceId`.
+	"""
+	targetId: String
+	"""
 	The sequence ontology identifier of the consequence of the variant based on Ensembl VEP in
 	the context of the transcript [bioregistry:so].
 	"""

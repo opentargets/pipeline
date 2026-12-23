@@ -473,6 +473,7 @@ query ContractTarget($target: String!, $disease: String!) {
         }
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId
@@ -503,6 +504,7 @@ query ContractTarget($target: String!, $disease: String!) {
         phenotypeText
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId
@@ -526,6 +528,7 @@ query ContractTarget($target: String!, $disease: String!) {
         phenotypeText
         studyId
         targetFromSourceId
+        targetId
         variantFunctionalConsequenceId
         variantRsId
         variantId
@@ -2368,6 +2371,7 @@ query ContractTarget($target: String!, $disease: String!) {
             }
             studyId
             targetFromSourceId
+            targetId
             variantFunctionalConsequenceId
             variantRsId
             variantId
@@ -2398,6 +2402,7 @@ query ContractTarget($target: String!, $disease: String!) {
             phenotypeText
             studyId
             targetFromSourceId
+            targetId
             variantFunctionalConsequenceId
             variantRsId
             variantId
@@ -2421,6 +2426,7 @@ query ContractTarget($target: String!, $disease: String!) {
             phenotypeText
             studyId
             targetFromSourceId
+            targetId
             variantFunctionalConsequenceId
             variantRsId
             variantId
