@@ -37,8 +37,8 @@ def rescaled_effect_size(
     `|z|` is the square root of `_chi2_from_pvalue`, `varG = 2 * AF * (1 - AF)` and N is the study
     `nSamples`. The trait class comes from the study design flag:
 
-    - MEASUREMENT_STUDY_DESIGN, quantitative: `SE = sqrt(1 / (varG * N))`;
-    - CASE_CONTROL_STUDY_DESIGN, binary, with the prevalence `nCases / nSamples`:
+    - QUANTITATIVE_TRAIT_STUDY_DESIGN, a quantitative measurement GWAS or QTL: `SE = sqrt(1 / (varG * N))`;
+    - CASE_CONTROL_STUDY_DESIGN, a binary disease GWAS, with the prevalence `nCases / nSamples`:
       `SE = sqrt(1 / (varG * N * prev * (1 - prev)))`.
 
     `rescaledAbsBeta = |z| * SE`, `rescaledStandardError = SE`, and `rescaledDirection` is the sign
@@ -60,7 +60,7 @@ def rescaled_effect_size(
         >>> credible_set = pl.LazyFrame({'id': ['cs'], 'studyId': ['s']})
         >>> study = pl.LazyFrame({
         ...     'studyId': ['s'], 'nSamples': [100_000], 'nCases': [None],
-        ...     'qualityControls': [[StudyQualityFlag.MEASUREMENT_STUDY_DESIGN.value]],
+        ...     'qualityControls': [[StudyQualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN.value]],
         ... })
         >>> rescaled = rescaled_effect_size(credible_set_variant, credible_set, study).collect()
         >>> rounded = pl.col('rescaledAbsBeta', 'rescaledStandardError').cast(pl.Float64).round(5)
@@ -72,7 +72,7 @@ def rescaled_effect_size(
         'studyId',
         pl.col('nSamples').cast(pl.Float64).alias('_n'),
         (pl.col('nCases').cast(pl.Float64) / pl.col('nSamples').cast(pl.Float64)).alias('_prevalence'),
-        study_flag.list.contains(StudyQualityFlag.MEASUREMENT_STUDY_DESIGN.value).alias('_quantitative'),
+        study_flag.list.contains(StudyQualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN.value).alias('_quantitative'),
         study_flag.list.contains(StudyQualityFlag.CASE_CONTROL_STUDY_DESIGN.value).alias('_binary'),
     )
     af = pl.col('effectAlleleFrequency').cast(pl.Float64)

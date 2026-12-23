@@ -12,7 +12,7 @@ from pts.transformers.credible_set.flags import CredibleSetVariantFlag
 from pts.transformers.credible_set.rescaling import rescaled_effect_size
 from pts.transformers.study import QualityFlag as StudyQualityFlag
 
-MEASUREMENT = StudyQualityFlag.MEASUREMENT_STUDY_DESIGN.value
+MEASUREMENT = StudyQualityFlag.QUANTITATIVE_TRAIT_STUDY_DESIGN.value
 CASE_CONTROL = StudyQualityFlag.CASE_CONTROL_STUDY_DESIGN.value
 RESCALED = {CredibleSetVariantFlag.RESCALED_FROM_CONDITIONAL, CredibleSetVariantFlag.RESCALED_FROM_MARGINAL}
 
