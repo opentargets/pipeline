@@ -24,8 +24,8 @@ protein-function annotations and provenance columns; the published dataset uses 
 - **0, common variants**: a GWAS credible set colocalising (COLOC H4 > 0.7) with a cis eQTL, single-cell
   eQTL or pQTL credible set of a protein-coding gene in blood, blood plasma or a haematopoietic cell type
   (`biosample` ancestors). Cis means the QTL lead is within 1 Mb of the gene's TSS (`qtl_cis_window`), as in
-  the original pipeline's colocalisations: trans QTLs act through another gene, and in ppp-2612-2 they are
-  97% of the pQTL rows. The GWAS lead is the variant; `yc` is its rescaled effect in the GWAS and `xc`
+  the original pipeline's colocalisations: trans QTLs act through another gene, and in the 26.12 PPP release
+  they are 97% of the pQTL rows. The GWAS lead is the variant; `yc` is its rescaled effect in the GWAS and `xc`
   the rescaled effect of the same allele on the QTL trait. Rescaled magnitudes
   (`credible_set_variant.rescaledAbsBeta`) take the sign of the reported, marginal beta, with
   `rescaledDirection` as the fallback for sources without one. When the GWAS lead is a member of the QTL
@@ -76,10 +76,11 @@ the cluster's `PTS_EXTRAS: vidra` metadata. A change to a `.stan` file needs a n
 
 ## Validation and cost
 
-A full run on the `ppp-2612-2` release (all genes, run outside Airflow with this DAG's configs and cluster spec)
-took 9 minutes for `vidra_input` and 69 minutes for `vidra_bayes` on up to 27 workers, and produced 443,466
-gene-phenotype pairs with no errors. Against the standalone pipeline's published results, with drug mechanisms
-from the same release as labels, the mechanism-of-action AUROC was 0.64 (664 labelled pairs) against 0.54 (396).
+A full run on the 26.12 PPP release (`gs://open-targets-ppp-data-releases/26.12`; all genes, run outside Airflow
+with this DAG's configs and cluster spec) took 9 minutes for `vidra_input` and 69 minutes for `vidra_bayes` on up
+to 27 workers, and produced 443,466 gene-phenotype pairs with no errors. Against the standalone pipeline's
+published results, with drug mechanisms from the same release as labels, the mechanism-of-action AUROC was 0.64
+(664 labelled pairs) against 0.54 (396).
 `vidra_bayes` takes a `genes` setting (a text file of gene ids) to restrict a test run. `fit_partitions` sets how
 many tasks the fits are spread over; the step writes through a shuffle so that fitting is not limited to the
 number of output files.

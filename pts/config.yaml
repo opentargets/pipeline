@@ -2305,7 +2305,8 @@ steps:
           sceqtl: 0
           pqtl: 1
         # cis QTLs only: the QTL lead on the gene's chromosome within this many bases of its TSS. Trans QTLs
-        # act through another gene; in ppp-2612-2 they are 97% of the pQTL rows and would multiply the pairs.
+        # act through another gene; in the 26.12 PPP release they are 97% of the pQTL rows and would multiply
+        # the pairs.
         qtl_cis_window: 1000000
         # QTL studies are kept when their biosample is, or descends from, blood, blood plasma or a
         # haematopoietic cell (the original pipeline's blood-tissue restriction). Empty keeps every tissue.
