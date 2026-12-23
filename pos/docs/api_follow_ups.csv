@@ -83,3 +83,5 @@ target_view,constraint[].oeLower,"Float64 → Float32: a float is served with it
 target_view,constraint[].oeUpper,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
 variant_view,variantEffect[].score,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
 variant_view,transcriptConsequences[].consequenceScore,"Float64 → Float32: a float is served with its dtype; the data was Float32 already, so no value changes"
+evidence_expression_atlas_view,biosampleFromSource,"biosamplesFromSource, Array(String), is replaced by biosampleFromSource, Nullable(String), the source's id, and biosampleId, Nullable(String), the same id where biosample_view has it: join on biosampleId; the API reads neither yet"
+evidence_<source>_view,evidenceDate,"String → Nullable(String) in clingen, crispr, encore, eva, eva_somatic, ot_crispr and ot_crispr_validation, as in the other sources: null when the evidence has no valid date, and qualityControls then holds `Missing or invalid evidence date`; the API does not read either"
