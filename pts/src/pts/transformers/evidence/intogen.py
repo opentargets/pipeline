@@ -6,6 +6,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_intogen import EvidenceIntogen
+from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -30,11 +31,12 @@ DOI_TO_PMID_MAPPING = {
 ROLE_CONSEQUENCES = {'Act': 'SO_0002053', 'LoF': 'SO_0002054'}
 
 INTOGEN = EvidenceDatasource(
-    datasource_id='intogen',
+    datasource_id=Datasource.INTOGEN,
+    datatype_id=Datatype.SOMATIC_MUTATION,
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId', 'cohortShortName'],
     score=log10_rescaled_score(pl.col('resourceScore'), 0.25, 0.1, 1e-10),
 )
-DIRECTION_ON_TRAIT = direction_when_disease_present('risk')
+DIRECTION_ON_TRAIT = direction_when_disease_present(DirectionOnTrait.RISK)
 
 
 def _direction_on_target() -> pl.Expr:
@@ -43,9 +45,9 @@ def _direction_on_target() -> pl.Expr:
     return (
         pl
         .when(consequences.list.contains('SO_0002054'))
-        .then(pl.lit('LoF'))
+        .then(pl.lit(DirectionOnTarget.LOF))
         .when(consequences.list.contains('SO_0002053'))
-        .then(pl.lit('GoF'))
+        .then(pl.lit(DirectionOnTarget.GOF))
         .otherwise(None)
     )
 
@@ -89,8 +91,8 @@ def generate(genes: str, cohorts: str, disease_mapping: str) -> pl.LazyFrame:
         _read_tsv(genes)
         .join(_read_tsv(cohorts).drop('SAMPLES', strict=False), on='COHORT', how='inner')
         .select(
-            pl.lit('somatic_mutation').alias('datatypeId'),
-            pl.lit('intogen').alias('datasourceId'),
+            pl.lit(Datatype.SOMATIC_MUTATION).alias('datatypeId'),
+            pl.lit(Datasource.INTOGEN).alias('datasourceId'),
             pl.col('SYMBOL').alias('targetFromSourceId'),
             pl.col('COHORT').alias('cohortId'),
             pl.col('COHORT_NICK').alias('cohortShortName'),

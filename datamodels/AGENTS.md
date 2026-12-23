@@ -21,7 +21,7 @@ It depends on `pydantic` and `polars` only. It imports neither pts nor pandera, 
 | `derive` | `from_output` and `row_of`: view columns copied from output columns |
 | `serving` | `Serving` and `ClickHouseDictionary`: how a view is served in ClickHouse |
 | `indexing` | `Indexed`: how a search dataset is indexed in OpenSearch |
-| `vocabularies` | the closed vocabularies stored as Enums, one `Literal` per vocabulary, with its source |
+| `vocabularies` | the closed vocabularies stored as Enums, each a `DescribedEnum` or a `Literal`, with its source |
 | `outputs/` | one module per dataset (or family); `patterns.py` holds shared regexes |
 | `views/` | one module per pts view (`view/<dataset_name>`), named after it; not release outputs, so not in `discover_datasets()` |
 | `search/` | the JSON-lines datasets pts writes to `search/<dataset_name>`, one OpenSearch index each; not release outputs either |
@@ -31,8 +31,8 @@ It depends on `pydantic` and `polars` only. It imports neither pts nor pandera, 
 Only a strict subset of Pydantic is supported (`spec`); anything outside it raises
 `SchemaDefinitionError` rather than going unenforced.
 
-- **Types:** `str`, `bool`, `int`, `float`, `datetime.date`, `Literal`, lists, structs
-  (`StructModel`) and `| None`.
+- **Types:** `str`, `bool`, `int`, `float`, `datetime.date`, `Literal`, `StrEnum`, lists,
+  structs (`StructModel`) and `| None`.
 - **Constraints:** `ge`/`gt`/`le`/`lt`, `pattern`, `min_length`/`max_length`, on a
   column, a struct field or a list element alike.
 - **Markers:** `PrimaryKey` (validated as unique), `Reference` (a foreign key,
@@ -49,10 +49,14 @@ Only a strict subset of Pydantic is supported (`spec`); anything outside it rais
   enum in the code, constants the code writes, a fixed standard vocabulary).
   Input data passed through stays open: a non-empty string, or a pattern, unless David decides to
   close it (`TranscriptBiotype`, `ClinicalSource`): a new value then fails validation on purpose. A vocabulary
-  consumers filter, join or order on is an Enum: its `Literal` lives in `vocabularies`
-  (complete, ordered, its source cited) and a field uses it as
-  `Annotated[Vocabulary, PolarsDtype(pl.Enum)]`, or `Annotated[Literal['eva'], enum_of(Datasource)]`
-  for part of one. A new value is a model change; ClickHouse numbers the Enum in that order, so append
+  consumers filter, join or order on is an Enum: it lives in `vocabularies`
+  (complete, ordered, its source cited). Write a new one as a `DescribedEnum`, which pts imports
+  to write the values: a field uses it as `Datasource`, or `Literal[Datasource.EVA]` for part of
+  one. The older ones are `Literal`s, used as `Annotated[Vocabulary, PolarsDtype(pl.Enum)]`, or
+  `Annotated[Literal['gwas'], enum_of(StudyType)]` for part of one. An enum lists every value the
+  code can assign; a field allows only those its dataset may hold, so a flag that excludes a row is
+  in the enum and not in the field. A new value is a model change; ClickHouse numbers the Enum in
+  that order, so append
   where the order does not matter. `Datasource` and `Datatype` hold the evidence (and association)
   values only; another dataset's sources get a vocabulary of their own (`ExpressionDatasource`, ...).
 

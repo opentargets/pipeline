@@ -6,6 +6,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_reactome import EvidenceReactome
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -14,7 +15,8 @@ from pts.transformers.evidence.utils.run import run_evidence
 from pts.transformers.utils.dataset import scan_dataset
 
 REACTOME = EvidenceDatasource(
-    datasource_id='reactome',
+    datasource_id=Datasource.REACTOME,
+    datatype_id=Datatype.AFFECTED_PATHWAY,
     # order feeds the id, as in the spark config
     unique_fields=[
         'targetId',

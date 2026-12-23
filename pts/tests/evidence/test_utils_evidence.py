@@ -16,6 +16,7 @@ from pathlib import Path
 import polars as pl
 import polars_hash as plh
 import pytest
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 from pts.schemas.evidence import evidence_schema
 from pts.transformers.evidence.utils.evidence import (
@@ -23,7 +24,6 @@ from pts.transformers.evidence.utils.evidence import (
     QC_COLUMN,
     VARIANT_HASH_LENGTH,
     Evidence,
-    EvidenceFlags,
 )
 from pts.transformers.evidence.utils.hashing import UnsupportedIdentifierField, render_for_hash
 from pts.transformers.evidence.utils.luts import (
@@ -492,7 +492,7 @@ class TestFlagNullQualityControls:
             schema={'diseaseFromSourceMappedId': pl.String, 'diseaseId': pl.String},
         )
         out = Evidence(lf).validate_diseases(lut).lf.collect()
-        assert out[QC_COLUMN].to_list() == [[EvidenceFlags.INVALID_DISEASE]]
+        assert out[QC_COLUMN].to_list() == [[EvidenceQualityControl.INVALID_DISEASE]]
 
     def test_null_qc_condition_false_becomes_empty_list_not_null(self) -> None:
         lf = pl.LazyFrame({'diseaseFromSourceMappedId': ['EFO_1'], 'datasourceId': ['x']}).with_columns(
@@ -507,7 +507,7 @@ class TestFlagNullQualityControls:
 
     def test_null_element_in_incoming_qc_sorts_last_like_spark(self) -> None:
         # polars `list.sort()` puts a null element first by default; spark's `array_sort` puts
-        # it last. The flag text itself is never null (it comes from the EvidenceFlags enum), so
+        # it last. The flag text itself is never null (it comes from the EvidenceQualityControl enum), so
         # this exercises a null already present in an incoming qualityControls list.
         lf = pl.LazyFrame({'diseaseFromSourceMappedId': ['NOPE']}).with_columns(
             pl.Series(QC_COLUMN, [['z', None]], dtype=pl.List(pl.String))
@@ -517,7 +517,7 @@ class TestFlagNullQualityControls:
             schema={'diseaseFromSourceMappedId': pl.String, 'diseaseId': pl.String},
         )
         out = Evidence(lf).validate_diseases(lut).lf.collect()
-        assert out[QC_COLUMN].to_list() == [[EvidenceFlags.INVALID_DISEASE, 'z', None]]
+        assert out[QC_COLUMN].to_list() == [[EvidenceQualityControl.INVALID_DISEASE, 'z', None]]
 
 
 class TestValidateDiseases:
@@ -525,7 +525,7 @@ class TestValidateDiseases:
         lf = pl.LazyFrame({'diseaseFromSourceMappedId': ['EFO_1', 'NOPE'], 'datasourceId': ['x', 'x']})
         lut = pl.DataFrame({'diseaseFromSourceMappedId': ['EFO_1'], 'diseaseId': ['EFO_1']})
         out = Evidence(lf).validate_diseases(lut).lf.collect()
-        assert out[QC_COLUMN].to_list() == [[], [EvidenceFlags.INVALID_DISEASE]]
+        assert out[QC_COLUMN].to_list() == [[], [EvidenceQualityControl.INVALID_DISEASE]]
 
 
     def test_fan_out_follows_lookup_order(self) -> None:
@@ -544,7 +544,7 @@ class TestValidateTarget:
             {'targetId': ['T1'], 'biotype': ['protein_coding'], 'targetFromSourceId': ['ENSG1']}
         )
         out = Evidence(lf).validate_target(lut).lf.collect()
-        assert out[QC_COLUMN].to_list() == [[], [EvidenceFlags.INVALID_TARGET]]
+        assert out[QC_COLUMN].to_list() == [[], [EvidenceQualityControl.INVALID_TARGET]]
         assert 'biotype' not in out.columns
 
     def test_fan_out_follows_lookup_order(self) -> None:
@@ -565,7 +565,7 @@ class TestValidateTarget:
             }
         )
         out = Evidence(lf).validate_target(lut, invalid_biotypes=['pseudogene']).lf.collect()
-        assert out[QC_COLUMN].to_list() == [[EvidenceFlags.INVALID_BIOTYPE], []]
+        assert out[QC_COLUMN].to_list() == [[EvidenceQualityControl.INVALID_BIOTYPE], []]
 
     # A prior version of this class had a
     # `test_no_invalid_biotypes_provided_skips_biotype_flag` test asserting `QC_COLUMN == [[]]`
@@ -578,11 +578,15 @@ class TestValidateTarget:
     # `invalid_biotypes` and dropping `biotype`.
 
 
-class TestValidateDatasource:
-    def test_filters_to_the_requested_datasource(self) -> None:
-        lf = pl.LazyFrame({'datasourceId': ['a', 'b', 'a']})
-        out = Evidence(lf).validate_datasource('a').lf.collect()
-        assert out['datasourceId'].to_list() == ['a', 'a']
+class TestAssignDatasource:
+    def test_writes_the_expected_values_and_nulls_any_other(self) -> None:
+        lf = pl.LazyFrame({
+            'datasourceId': ['reactome', 'eva', None],
+            'datatypeId': ['affected_pathway', 'affected_pathway', 'literature'],
+        })
+        out = Evidence(lf).assign_datasource(Datasource.REACTOME, Datatype.AFFECTED_PATHWAY).lf.collect()
+        assert out['datasourceId'].to_list() == ['reactome', None, None]
+        assert out['datatypeId'].to_list() == ['affected_pathway', 'affected_pathway', None]
 
 
 class TestAssignEvidenceIdentifier:
@@ -793,7 +797,7 @@ class TestValidateUniqueness:
     def test_duplicates_all_but_one_are_flagged(self) -> None:
         lf = pl.LazyFrame({'id': ['a', 'a', 'b'], 'v': ['1', '2', '3']})
         out = Evidence(lf).validate_uniqueness().lf.collect().sort('v')
-        flagged = [EvidenceFlags.DUPLICATED in qc for qc in out[QC_COLUMN]]
+        flagged = [EvidenceQualityControl.DUPLICATED in qc for qc in out[QC_COLUMN]]
         assert sum(flagged) == 1
 
     def test_survivor_matches_an_independently_computed_content_hash(self) -> None:
@@ -807,7 +811,7 @@ class TestValidateUniqueness:
         expected_survivor = min(digests, key=lambda v: digests[v])
 
         out = ev.validate_uniqueness().lf.collect()
-        flagged = {row['v']: EvidenceFlags.DUPLICATED in row[QC_COLUMN] for row in out.to_dicts()}
+        flagged = {row['v']: EvidenceQualityControl.DUPLICATED in row[QC_COLUMN] for row in out.to_dicts()}
         assert flagged[expected_survivor] is False
         assert all(flagged[v] for v in flagged if v != expected_survivor)
 
@@ -824,7 +828,7 @@ class TestValidateUniqueness:
     def test_unique_rows_are_not_flagged(self) -> None:
         lf = pl.LazyFrame({'id': ['a', 'b', 'c'], 'v': ['1', '2', '3']})
         out = Evidence(lf).validate_uniqueness().lf.collect()
-        assert all(EvidenceFlags.DUPLICATED not in qc for qc in out[QC_COLUMN])
+        assert all(EvidenceQualityControl.DUPLICATED not in qc for qc in out[QC_COLUMN])
 
     def test_int64_and_boolean_columns_no_longer_abort_the_plan(self) -> None:
         # Correction E: before extending render_for_hash, a bare Int64/Boolean column
@@ -835,13 +839,13 @@ class TestValidateUniqueness:
             schema={'id': pl.String, 'n': pl.Int64, 'flag': pl.Boolean},
         )
         out = Evidence(lf).validate_uniqueness().lf.collect()
-        assert sum(EvidenceFlags.DUPLICATED in qc for qc in out[QC_COLUMN]) == 1
+        assert sum(EvidenceQualityControl.DUPLICATED in qc for qc in out[QC_COLUMN]) == 1
 
     def test_id_column_itself_is_included_in_the_content_hash(self) -> None:
         # with id in the hash '3' survives; without it '1' would
         lf = pl.LazyFrame({'id': ['a', 'a'], 'v': ['1', '3']})
         out = Evidence(lf).validate_uniqueness().lf.collect()
-        flagged = {row['v']: EvidenceFlags.DUPLICATED in row[QC_COLUMN] for row in out.to_dicts()}
+        flagged = {row['v']: EvidenceQualityControl.DUPLICATED in row[QC_COLUMN] for row in out.to_dicts()}
         assert flagged == {'1': True, '3': False}
 
     def test_fields_are_joined_with_spark_separator(self) -> None:
@@ -857,7 +861,7 @@ class TestValidateUniqueness:
         assert digests[1] < digests[0]
 
         out = ev.validate_uniqueness().lf.collect()
-        flagged = {row['p']: EvidenceFlags.DUPLICATED in row[QC_COLUMN] for row in out.to_dicts()}
+        flagged = {row['p']: EvidenceQualityControl.DUPLICATED in row[QC_COLUMN] for row in out.to_dicts()}
         assert flagged == {'a': True, 'ab': False}
 
     def test_missing_id_raises_clearly(self) -> None:
@@ -965,7 +969,7 @@ class TestResolveEvidenceDate:
         out = Evidence(lf).resolve_evidence_date(this_year=2026).lf.collect()
         assert out['evidenceDate'].to_list() == ['2028-12-31', None, None, None, None]
         assert out['studyStartDate'].to_list() == start
-        assert out[QC_COLUMN].to_list() == [[], *[[EvidenceFlags.INVALID_DATE]] * 4]
+        assert out[QC_COLUMN].to_list() == [[], *[[EvidenceQualityControl.INVALID_DATE]] * 4]
 
     @pytest.mark.parametrize(
         'date',
@@ -975,7 +979,7 @@ class TestResolveEvidenceDate:
         lf = pl.LazyFrame({'publicationDate': [date, date], 'curationDate': [None, '2021-05-01']})
         out = Evidence(lf).resolve_evidence_date(this_year=2026).lf.collect()
         assert out['evidenceDate'].to_list() == [None, '2021-05-01']
-        assert out[QC_COLUMN].to_list() == [[EvidenceFlags.INVALID_DATE], []]
+        assert out[QC_COLUMN].to_list() == [[EvidenceQualityControl.INVALID_DATE], []]
         assert out['publicationDate'].to_list() == [date, date]
 
     def test_calendar_dates_and_plain_years_are_usable(self) -> None:
@@ -998,7 +1002,7 @@ class TestCalculateEvidenceScore:
         lf = pl.LazyFrame({'resourceScore': [50.0, 500.0]})
         out = Evidence(lf).calculate_evidence_score(pl.col('resourceScore') / 100.0).lf.collect()
         assert out['score'].to_list() == [0.5, 5.0]
-        assert [EvidenceFlags.NO_VALID_SCORE in qc for qc in out[QC_COLUMN]] == [False, True]
+        assert [EvidenceQualityControl.NO_VALID_SCORE in qc for qc in out[QC_COLUMN]] == [False, True]
 
     def test_none_expression_raises_rather_than_silently_skipping(self) -> None:
         # unlike the direction methods, None is not optional for a score
@@ -1009,12 +1013,12 @@ class TestCalculateEvidenceScore:
     def test_negative_score_is_flagged(self) -> None:
         lf = pl.LazyFrame({'resourceScore': [-0.1]})
         out = Evidence(lf).calculate_evidence_score(pl.col('resourceScore')).lf.collect()
-        assert out[QC_COLUMN].to_list() == [[EvidenceFlags.NO_VALID_SCORE]]
+        assert out[QC_COLUMN].to_list() == [[EvidenceQualityControl.NO_VALID_SCORE]]
 
     def test_missing_score_is_flagged(self) -> None:
         lf = pl.LazyFrame({'resourceScore': [None]}, schema={'resourceScore': pl.Float64})
         out = Evidence(lf).calculate_evidence_score(pl.col('resourceScore')).lf.collect()
-        assert out[QC_COLUMN].to_list() == [[EvidenceFlags.NO_VALID_SCORE]]
+        assert out[QC_COLUMN].to_list() == [[EvidenceQualityControl.NO_VALID_SCORE]]
 
     def test_unconvertible_value_casts_to_null_rather_than_raising(self) -> None:
         # Correction D: spark's cast yields null on an unconvertible value; a strict polars cast
@@ -1022,7 +1026,7 @@ class TestCalculateEvidenceScore:
         lf = pl.LazyFrame({'resourceScore': ['not-a-number']})
         out = Evidence(lf).calculate_evidence_score(pl.col('resourceScore').cast(pl.String)).lf.collect()
         assert out['score'].to_list() == [None]
-        assert out[QC_COLUMN].to_list() == [[EvidenceFlags.NO_VALID_SCORE]]
+        assert out[QC_COLUMN].to_list() == [[EvidenceQualityControl.NO_VALID_SCORE]]
 
 
 class TestAssignDirectionOnTrait:
@@ -1134,9 +1138,9 @@ class TestHashLongVariantIdentifiers:
 class TestSplit:
     def test_only_the_given_flags_exclude_and_every_row_is_kept_once(self) -> None:
         target, date, duplicated = (
-            EvidenceFlags.INVALID_TARGET,
-            EvidenceFlags.INVALID_DATE,
-            EvidenceFlags.DUPLICATED,
+            EvidenceQualityControl.INVALID_TARGET,
+            EvidenceQualityControl.INVALID_DATE,
+            EvidenceQualityControl.DUPLICATED,
         )
         lf = pl.LazyFrame(
             {'id': ['r0', 'r1', 'r2', 'r3', 'r4'], QC_COLUMN: [[], [target], [date], [date, target], [duplicated]]},
@@ -1157,6 +1161,6 @@ def test_uniqueness_survivor_does_not_depend_on_row_order() -> None:
 
     def survivors(frame: pl.DataFrame) -> list[float]:
         ev = Evidence(frame.lazy()).assign_evidence_identifier(['targetFromSourceId']).validate_uniqueness()
-        return sorted(ev.split([EvidenceFlags.DUPLICATED]).valid.collect()['resourceScore'].to_list())
+        return sorted(ev.split([EvidenceQualityControl.DUPLICATED]).valid.collect()['resourceScore'].to_list())
 
     assert survivors(rows) == survivors(rows.reverse()) == survivors(rows.sample(fraction=1.0, shuffle=True, seed=1))

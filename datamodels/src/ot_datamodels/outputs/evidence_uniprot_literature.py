@@ -9,7 +9,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PrimaryKey, Reference
 from ot_datamodels.outputs.patterns import DIGITS, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, enum_of
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 
 class EvidenceUniprotLiterature(DatasetModel):
@@ -44,10 +44,8 @@ class EvidenceUniprotLiterature(DatasetModel):
     confidence: Literal['high', 'medium'] = Field(
         description=("Confidence of the UniProt curated gene-disease association ('high', 'medium')")
     )
-    datasourceId: Annotated[Literal['uniprot_literature'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['genetic_literature'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.UNIPROT_LITERATURE] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.GENETIC_LITERATURE] = Field(description='Type of the evidence')
     diseaseFromSource: str = Field(min_length=1, description='Disease name as curated by UniProt')
     diseaseFromSourceId: str = Field(min_length=1, description='OMIM identifier of the disease as curated by UniProt')
     literature: list[Annotated[str, Field(pattern=DIGITS)]] = Field(
@@ -56,7 +54,7 @@ class EvidenceUniprotLiterature(DatasetModel):
     targetModulation: str = Field(
         min_length=1, description=("Effect of the disease on the target; 'up_or_down' as UniProt does not specify it")
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(

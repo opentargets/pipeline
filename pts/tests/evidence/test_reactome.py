@@ -22,6 +22,7 @@ def test_unknown_target_is_flagged_invalid(tmp_path: Path) -> None:
     rows = [
         {
             'datasourceId': 'reactome',
+            'datatypeId': 'affected_pathway',
             'targetFromSourceId': target,
             'diseaseFromSourceMappedId': 'EFO_1',
             'reactionId': 'R-1',

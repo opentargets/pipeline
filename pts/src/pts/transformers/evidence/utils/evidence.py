@@ -2,7 +2,7 @@
 
 Polars port of the removed pyspark `Evidence`. `Evidence`'s methods each return a
 new `Evidence`, so a caller can chain the full sequence -- `validate_diseases` ->
-`validate_target` -> `validate_datasource` -> `assign_evidence_identifier` ->
+`validate_target` -> `assign_datasource` -> `assign_evidence_identifier` ->
 `validate_uniqueness` -> `resolve_publication_date` ->
 `resolve_evidence_date` -> `calculate_evidence_score` -> `assign_direction_on_trait` ->
 `assign_direction_on_target` -> `hash_long_variant_identifiers` -> `split()` -- exactly
@@ -19,12 +19,12 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import Any, Literal
 
 import polars as pl
 import polars.selectors as cs
 import polars_hash as plh
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 from pts.schemas.evidence import evidence_schema
 from pts.transformers.evidence.utils.hashing import render_for_hash
@@ -38,18 +38,6 @@ QC_COLUMN = 'qualityControls'
 #: Columns considered when dating evidence, in `resolve_evidence_date` -- mirrors pyspark's
 #: `Evidence.EVIDENCE_DATE_COLUMNS`.
 DATE_COLUMNS = ['publicationDate', 'curationDate', 'studyStartDate', 'releaseDate', 'evidenceDate']
-
-
-class EvidenceFlags(StrEnum):
-    """Evidence quality flags; `invalid_qc_reasons` in the config names those that exclude evidence."""
-
-    INVALID_DISEASE = 'No valid disease'
-    INVALID_TARGET = 'No valid target'
-    DUPLICATED = 'Duplicated'
-    NO_VALID_SCORE = 'No valid score'
-    INVALID_BIOTYPE = 'Invalid biotype'
-    NO_VALID_PHENOTYPE = 'No valid phenotype'
-    INVALID_DATE = 'Missing or invalid evidence date'
 
 
 def _harmonise_expr(expr: pl.Expr, source_dtype: Any, target_dtype: Any) -> pl.Expr:
@@ -153,18 +141,18 @@ class Evidence:
             disease_lut: processed disease look-up table (`diseaseFromSourceMappedId`, `diseaseId`).
 
         Returns:
-            Evidence with `diseaseId` joined in, and `EvidenceFlags.INVALID_DISEASE` set for
+            Evidence with `diseaseId` joined in, and `EvidenceQualityControl.INVALID_DISEASE` set for
             evidence without a match.
         """
         joined = _join_matching_spark_order(self.lf, disease_lut.lazy(), on='diseaseFromSourceMappedId', how='left')
-        return Evidence(joined.pipe(flag_rows, pl.col('diseaseId').is_null(), EvidenceFlags.INVALID_DISEASE))
+        return Evidence(joined.pipe(flag_rows, pl.col('diseaseId').is_null(), EvidenceQualityControl.INVALID_DISEASE))
 
     def validate_target(self, target_lut: pl.DataFrame, invalid_biotypes: list[str] | None = None) -> Evidence:
         """Resolve `targetFromSourceId` to `targetId`, flagging unmapped or invalid-biotype rows.
 
         Args:
             target_lut: processed target look-up table (`targetId`, `biotype`, `targetFromSourceId`).
-            invalid_biotypes: biotypes whose evidence should be flagged `EvidenceFlags.INVALID_BIOTYPE`.
+            invalid_biotypes: biotypes whose evidence should be flagged `EvidenceQualityControl.INVALID_BIOTYPE`.
                 No flag is added when omitted or empty.
 
         Returns:
@@ -175,21 +163,31 @@ class Evidence:
             target_lut.lazy().select('targetId', 'biotype', 'targetFromSourceId'),
             on='targetFromSourceId',
             how='left',
-        ).pipe(flag_rows, pl.col('targetId').is_null(), EvidenceFlags.INVALID_TARGET)
+        ).pipe(flag_rows, pl.col('targetId').is_null(), EvidenceQualityControl.INVALID_TARGET)
         if invalid_biotypes:
-            joined = flag_rows(joined, pl.col('biotype').is_in(invalid_biotypes), EvidenceFlags.INVALID_BIOTYPE)
+            excluded = pl.col('biotype').is_in(invalid_biotypes)
+            joined = flag_rows(joined, excluded, EvidenceQualityControl.INVALID_BIOTYPE)
         return Evidence(joined.drop('biotype'))
 
-    def validate_datasource(self, datasource_id: str) -> Evidence:
-        """Keep only evidence for the given `datasourceId`.
+    def assign_datasource(self, datasource_id: Datasource, datatype_id: Datatype) -> Evidence:
+        """Write `datasourceId` and `datatypeId` from their vocabularies.
+
+        A value other than the one expected becomes null, which fails the output's validation, so evidence
+        of another source is neither relabelled nor dropped.
 
         Args:
-            datasource_id: the datasource identifier to keep.
+            datasource_id: the datasource of the evidence.
+            datatype_id: the datatype of the evidence.
 
         Returns:
-            Evidence filtered to that datasource.
+            Evidence with both columns holding the given values, or null.
         """
-        return Evidence(self.lf.filter(pl.col('datasourceId') == datasource_id))
+        return Evidence(
+            self.lf.with_columns(
+                pl.when(pl.col(name) == pl.lit(value)).then(pl.lit(value)).alias(name)
+                for name, value in (('datasourceId', datasource_id), ('datatypeId', datatype_id))
+            )
+        )
 
     def assign_evidence_identifier(self, unique_fields: list[str]) -> Evidence:
         """Assign an `id` column, sha1 of the source-specific fields joined by U+0001.
@@ -237,7 +235,7 @@ class Evidence:
         render shortest (see `java_double_to_string`).
 
         Returns:
-            Evidence with `EvidenceFlags.DUPLICATED` set on every row but the survivor within
+            Evidence with `EvidenceQualityControl.DUPLICATED` set on every row but the survivor within
             each `id`.
 
         Raises:
@@ -252,7 +250,7 @@ class Evidence:
             self.lf.with_columns(content.alias('_content'))
             .with_columns(plh.col('_content').chash.sha2_256().alias('_content_hash'))
             .with_columns(pl.int_range(pl.len()).over('id', order_by='_content_hash').alias('_rank'))
-            .pipe(flag_rows, pl.col('_rank') != 0, EvidenceFlags.DUPLICATED)
+            .pipe(flag_rows, pl.col('_rank') != 0, EvidenceQualityControl.DUPLICATED)
             .drop('_rank', '_content', '_content_hash')
         )
 
@@ -300,7 +298,7 @@ class Evidence:
             this_year: the current year, by default today's.
 
         Returns:
-            Evidence with a new `evidenceDate` column, and `EvidenceFlags.INVALID_DATE` set where it is null.
+            Evidence with a new `evidenceDate` column, and `EvidenceQualityControl.INVALID_DATE` set where it is null.
         """
         this_year = this_year or dt.datetime.now(tz=dt.UTC).year
         present = [c for c in DATE_COLUMNS if c in self.lf.collect_schema().names()]
@@ -309,7 +307,7 @@ class Evidence:
         expression = pl.min_horizontal(usable) if usable else pl.lit(None, dtype=pl.String)
         return Evidence(
             self.lf.with_columns(expression.alias('evidenceDate')).pipe(
-                flag_rows, pl.col('evidenceDate').is_null(), EvidenceFlags.INVALID_DATE
+                flag_rows, pl.col('evidenceDate').is_null(), EvidenceQualityControl.INVALID_DATE
             )
         )
 
@@ -323,7 +321,7 @@ class Evidence:
             score_expression: the datasource's score expression.
 
         Returns:
-            Evidence with a new `score` column, and `EvidenceFlags.NO_VALID_SCORE` set where it
+            Evidence with a new `score` column, and `EvidenceQualityControl.NO_VALID_SCORE` set where it
             is missing or outside `[0, 1]`.
 
         Raises:
@@ -338,7 +336,7 @@ class Evidence:
             self.lf.with_columns(score.alias('score')).pipe(
                 flag_rows,
                 pl.col('score').is_null() | (pl.col('score') < 0) | (pl.col('score') > 1),
-                EvidenceFlags.NO_VALID_SCORE,
+                EvidenceQualityControl.NO_VALID_SCORE,
             )
         )
 
@@ -455,6 +453,6 @@ class Evidence:
             resolved = resolved.otherwise(pl.col(rescued))
         return Evidence(lf.with_columns(resolved.alias('variantId')).drop(cs.starts_with(prefix)))
 
-    def split(self, invalid_flags: Sequence[EvidenceFlags]) -> ValidationResult[pl.LazyFrame]:
+    def split(self, invalid_flags: Sequence[EvidenceQualityControl]) -> ValidationResult[pl.LazyFrame]:
         """Split into the evidence with none of `invalid_flags` and the rest; other flags are informational."""
         return valid_rows(self.lf, invalid_flags)

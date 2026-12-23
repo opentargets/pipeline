@@ -6,6 +6,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_expression_atlas import EvidenceExpressionAtlas
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -62,7 +63,8 @@ def _score() -> pl.Expr:
 SCORE = _score()
 
 EXPRESSION_ATLAS = EvidenceDatasource(
-    datasource_id='expression_atlas',
+    datasource_id=Datasource.EXPRESSION_ATLAS,
+    datatype_id=Datatype.RNA_EXPRESSION,
     # order feeds the id, as in the spark config
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId', 'contrast', 'studyId'],
     score=SCORE,

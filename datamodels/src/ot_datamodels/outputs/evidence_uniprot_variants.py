@@ -9,7 +9,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PrimaryKey, Reference
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, RS_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, enum_of
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 
 class EvidenceUniprotVariants(DatasetModel):
@@ -48,10 +48,8 @@ class EvidenceUniprotVariants(DatasetModel):
     confidence: Literal['high', 'medium'] = Field(
         description=("Confidence of the UniProt curated gene-disease association ('high', 'medium')")
     )
-    datasourceId: Annotated[Literal['uniprot_variants'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['genetic_association'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.UNIPROT_VARIANTS] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.GENETIC_ASSOCIATION] = Field(description='Type of the evidence')
     diseaseFromSource: str = Field(min_length=1, description='Disease name as curated by UniProt')
     diseaseFromSourceId: str = Field(min_length=1, description='OMIM identifier of the disease as curated by UniProt')
     literature: list[str] = Field(description='PubMed identifiers cited by UniProt for the disease-causing variant')
@@ -65,7 +63,7 @@ class EvidenceUniprotVariants(DatasetModel):
     variantRsId: str | None = Field(
         pattern=RS_ID, description=('Reference SNP cluster ID (rsID) of the disease-causing variant curated by UniProt')
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(

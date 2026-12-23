@@ -6,6 +6,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_uniprot_variants import EvidenceUniprotVariants
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -18,7 +19,8 @@ from pts.transformers.utils.dataset import scan_dataset
 CONFIDENCE_SCORES = {'high': 1.0, 'medium': 0.5}
 
 UNIPROT_VARIANTS = EvidenceDatasource(
-    datasource_id='uniprot_variants',
+    datasource_id=Datasource.UNIPROT_VARIANTS,
+    datatype_id=Datatype.GENETIC_ASSOCIATION,
     # order feeds the id, as in the spark config
     unique_fields=[
         'targetId',

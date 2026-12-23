@@ -4,12 +4,11 @@ One row per evidence: the target is `A`, the disease `B`, and the
 disease's ancestors are the indirect keys.
 """
 
-from typing import Annotated, ClassVar
+from typing import ClassVar
 
-import polars as pl
 from pydantic import Field
 
-from ot_datamodels import DatasetModel, PolarsDtype, from_output
+from ot_datamodels import DatasetModel, from_output
 from ot_datamodels.outputs.disease import Disease
 from ot_datamodels.serving import Serving
 from ot_datamodels.views.association_otf_disease_view import (
@@ -63,8 +62,8 @@ class AssociationOtfTargetView(DatasetModel):
     rowId: RowId
     A: TargetId
     B: DiseaseId
-    datatypeId: Annotated[Datatype, PolarsDtype(pl.Enum)] = Field(description='Type of the evidence')
-    datasourceId: Annotated[Datasource, PolarsDtype(pl.Enum)] = Field(description='Identifier of the evidence source')
+    datatypeId: Datatype = Field(description='Type of the evidence')
+    datasourceId: Datasource = Field(description='Identifier of the evidence source')
     rowScore: RowScore
     searchA: str | None = Field(
         description='Lower-cased target identifier, approved name and approved symbol, separated by spaces'

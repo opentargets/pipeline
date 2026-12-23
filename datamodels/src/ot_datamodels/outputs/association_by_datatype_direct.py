@@ -10,7 +10,7 @@ from pydantic import Field
 
 from ot_datamodels import Bioregistry, DatasetModel, PolarsDtype, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ONTOLOGY_ID
-from ot_datamodels.vocabularies import AggregationType, AssociationDatatype, Datatype, enum_of
+from ot_datamodels.vocabularies import AggregationType, AssociationDatatype, enum_of
 
 
 class Timeseries(StructModel):
@@ -59,7 +59,7 @@ class AssociationByDatatypeDirect(DatasetModel):
     aggregationType: Annotated[Literal['datatypeId'], enum_of(AggregationType)] = Field(
         description='Evidence column used to aggregate data: datatypeId'
     )
-    aggregationValue: Annotated[AssociationDatatype, enum_of(Datatype), PrimaryKey()] = Field(
+    aggregationValue: Annotated[AssociationDatatype, PrimaryKey()] = Field(
         description='Datasource identifier of the group: eg. genetics_literature'
     )
     associationScore: float = Field(

@@ -10,7 +10,14 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.patterns import DIGITS, ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait, GeneBurdenSex, enum_of
+from ot_datamodels.vocabularies import (
+    Datasource,
+    Datatype,
+    DirectionOnTarget,
+    DirectionOnTrait,
+    EvidenceQualityControl,
+    GeneBurdenSex,
+)
 
 
 class Urls(StructModel):
@@ -89,10 +96,8 @@ class EvidenceGeneBurden(DatasetModel):
         description=('Ensembl gene identifier or gene symbol of the target as reported by the burden study'),
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
-    datasourceId: Annotated[Literal['gene_burden'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['genetic_association'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.GENE_BURDEN] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.GENETIC_ASSOCIATION] = Field(description='Type of the evidence')
     allelicRequirements: list[Annotated[str, Field(min_length=1)]] | None = Field(
         description="Genetic model of the burden test (e.g. 'dominant', 'recessive')"
     )
@@ -188,7 +193,7 @@ class EvidenceGeneBurden(DatasetModel):
             'Trait or phenotype code as reported by the burden study (e.g. FinnGen endpoint, UK Biobank field)'
         ),
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
@@ -206,10 +211,10 @@ class EvidenceGeneBurden(DatasetModel):
             'relationship, derived from the log10 of the burden test p-value'
         ),
     )
-    directionOnTrait: Annotated[DirectionOnTrait, PolarsDtype(pl.Enum)] | None = Field(
+    directionOnTrait: DirectionOnTrait | None = Field(
         description='Predicted direction of effect on the trait'
     )
-    directionOnTarget: Annotated[DirectionOnTarget, PolarsDtype(pl.Enum)] = Field(
+    directionOnTarget: DirectionOnTarget = Field(
         description=(
             'Gain or loss of function effect of the evidence on the target '
             'resulting from genetic variants, pharmacological modulation, or other '

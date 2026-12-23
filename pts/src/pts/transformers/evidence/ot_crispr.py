@@ -14,6 +14,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.evidence_ot_crispr import EvidenceOtCrispr
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -22,7 +23,8 @@ from pts.transformers.evidence.utils.run import run_evidence
 from pts.transformers.utils.dataset import scan_dataset
 
 OT_CRISPR = EvidenceDatasource(
-    datasource_id='ot_crispr',
+    datasource_id=Datasource.OT_CRISPR,
+    datatype_id=Datatype.OT_PARTNER,
     # order and repetition feed the id, as in the spark config
     unique_fields=[
         'targetId',
@@ -359,8 +361,8 @@ def generate(study_table: str, ot_crispr_data: str) -> pl.LazyFrame:
             'log2FoldChangeValue',
             'resourceScore',
             'statisticalTestTail',
-            pl.lit('ot_crispr').alias('datasourceId'),
-            pl.lit('ot_partner').alias('datatypeId'),
+            pl.lit(Datasource.OT_CRISPR).alias('datasourceId'),
+            pl.lit(Datatype.OT_PARTNER).alias('datatypeId'),
         )
         .explode('diseaseFromSourceMappedId', empty_as_null=False, keep_nulls=False)
         .lazy()

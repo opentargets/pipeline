@@ -14,6 +14,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.evidence_genomics_england import EvidenceGenomicsEngland
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.schemas.panel_app import PANEL_APP_INPUT_SCHEMA, PANELS_SCHEMA
@@ -69,7 +70,8 @@ PMID_FILTER_OUT_RE = r'224,614,752,030,146,000,000,000'
 PMID_RE = r'(^[0-9, ]+(?: |$))|((?:PubMed|PMID)[: ]*[0-9, ]+)'
 
 PANEL_APP = EvidenceDatasource(
-    datasource_id='genomics_england',
+    datasource_id=Datasource.GENOMICS_ENGLAND,
+    datatype_id=Datatype.GENETIC_LITERATURE,
     # order feeds the id, as in the spark config
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId', 'diseaseFromSource', 'studyId'],
     score=confidence_score({'amber': 0.5, 'green': 1.0}),
@@ -238,8 +240,8 @@ def parse_panel_app(evidence: str, panels: str) -> pl.LazyFrame:
             allelicRequirements=pl
             .when(pl.col('Mode of inheritance').is_not_null())
             .then(pl.concat_list('Mode of inheritance')),
-            datasourceId=pl.lit('genomics_england'),
-            datatypeId=pl.lit('genetic_literature'),
+            datasourceId=pl.lit(Datasource.GENOMICS_ENGLAND),
+            datatypeId=pl.lit(Datatype.GENETIC_LITERATURE),
             **{_LONGER_NUMBER: pl.col(_LONGER_NUMBER)},
         )
         .collect()

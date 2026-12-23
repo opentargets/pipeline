@@ -416,7 +416,7 @@ def test_disease_view_landing_is_the_served_disease():
 
 def _enum8(vocabulary) -> str:
     """The Enum8 pos generates for a vocabulary: its values numbered from 1 in order."""
-    return f'Enum8({", ".join(f"'{v}' = {i}" for i, v in enumerate(get_args(vocabulary), 1))})'
+    return f'Enum8({", ".join(f"'{v}' = {i}" for i, v in enumerate(get_args(vocabulary) or vocabulary, 1))})'
 
 
 #: the columns of the served associations_otf_* tables as aotf.sql built them (read off system.columns), but

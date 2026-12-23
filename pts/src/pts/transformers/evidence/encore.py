@@ -6,6 +6,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_encore import EvidenceEncore
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -15,7 +16,8 @@ from pts.transformers.utils.dataset import scan_dataset
 from pts.transformers.utils.spark_math import divide
 
 ENCORE = EvidenceDatasource(
-    datasource_id='encore',
+    datasource_id=Datasource.ENCORE,
+    datatype_id=Datatype.OT_PARTNER,
     # order and repetition feed the id, as in the spark config
     unique_fields=[
         'targetId',

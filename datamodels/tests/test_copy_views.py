@@ -1,5 +1,7 @@
 """The views that serve an output from ClickHouse: each is the output's columns, with the same types."""
 
+import json
+
 import pytest
 
 from ot_datamodels import DatasetModel
@@ -61,7 +63,7 @@ def test_a_copy_view_is_named_after_its_output(view: str) -> None:
     model = COPY_VIEWS[view]
     assert model.dataset_name == view == f'{COPIES[view]}_view'
     assert model.__module__ == f'{VIEWS_PACKAGE}.{view}'
-    model.model_validate(model.example)
+    model.model_validate_json(json.dumps(model.example, default=str))
 
 
 def test_literature_entity_lut_view_columns_are_served_in_the_order_of_the_old_table() -> None:

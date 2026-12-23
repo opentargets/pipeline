@@ -22,6 +22,7 @@ def test_evidence_is_scored_and_unknown_target_is_flagged(tmp_path: Path) -> Non
     rows = [
         {
             'datasourceId': 'ot_crispr_validation',
+            'datatypeId': 'ot_validation_lab',
             'targetFromSourceId': target,
             'diseaseFromSourceMappedId': 'EFO_1',
             'resourceScore': 0.3,

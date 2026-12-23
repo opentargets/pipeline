@@ -11,6 +11,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_clingen import EvidenceClingen
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -49,7 +50,8 @@ CONFIDENCE_SCORES: dict[str, float] = {
 }
 
 CLINGEN = EvidenceDatasource(
-    datasource_id='clingen',
+    datasource_id=Datasource.CLINGEN,
+    datatype_id=Datatype.GENETIC_LITERATURE,
     # order feeds the id, as in the spark config
     unique_fields=[
         'targetId',
@@ -88,8 +90,8 @@ def parse_clingen(path: str) -> pl.LazyFrame:
         infer_schema=False,
     )
     return raw.select(
-        datasourceId=pl.lit('clingen'),
-        datatypeId=pl.lit('genetic_literature'),
+        datasourceId=pl.lit(Datasource.CLINGEN),
+        datatypeId=pl.lit(Datatype.GENETIC_LITERATURE),
         targetFromSourceId=spark_trim(pl.col('GENE SYMBOL')),
         diseaseFromSource=pl.col('DISEASE LABEL'),
         diseaseFromSourceId=pl.col('DISEASE ID (MONDO)'),

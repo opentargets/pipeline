@@ -10,7 +10,7 @@ from pydantic import Field
 from ot_datamodels import Bioregistry, DatasetModel, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.common import Biomarker
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, enum_of
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 
 class Assays(StructModel):
@@ -96,10 +96,8 @@ class EvidenceOtCrisprValidation(DatasetModel):
     assays: list[Assays] = Field(description='Assays used in the study')
     assessments: list[str] = Field(description='Short name of the assay')
     biomarkerList: list[Biomarker] = Field(description='List of biomarkers associated with the biological model')
-    datasourceId: Annotated[Literal['ot_crispr_validation'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['ot_validation_lab'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.OT_CRISPR_VALIDATION] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.OT_VALIDATION_LAB] = Field(description='Type of the evidence')
     diseaseCellLines: list[DiseaseCellLines] = Field(description='Cancer cell lines used to generate evidence')
     diseaseFromSource: str = Field(min_length=1, description='Disease label from the original source')
     primaryProjectHit: bool = Field(description='If a given target was found to be a hit in the primary project')
@@ -111,7 +109,7 @@ class EvidenceOtCrisprValidation(DatasetModel):
         ge=0.0, le=1.0, description=('Score provided by datasource indicating strength of target-disease association')
     )
     studyOverview: str = Field(min_length=1, description='Description of the study')
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(

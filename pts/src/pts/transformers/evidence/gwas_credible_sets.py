@@ -11,6 +11,7 @@ from typing import Any
 
 import polars as pl
 from ot_datamodels.outputs.evidence_gwas_credible_sets import EvidenceGwasCredibleSets
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -19,7 +20,8 @@ from pts.transformers.evidence.utils.run import run_evidence
 from pts.transformers.utils.dataset import scan_dataset
 
 GWAS_CREDIBLE_SETS = EvidenceDatasource(
-    datasource_id='gwas_credible_sets',
+    datasource_id=Datasource.GWAS_CREDIBLE_SETS,
+    datatype_id=Datatype.GENETIC_ASSOCIATION,
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId', 'studyLocusId'],
     score=pl.col('resourceScore'),
 )
@@ -62,8 +64,8 @@ def build_raw_evidence(
         .filter(pl.col('diseaseIds').list.len() > 0)
         .explode('diseaseIds')
         .select(
-            pl.lit('genetic_association').alias('datatypeId'),
-            pl.lit('gwas_credible_sets').alias('datasourceId'),
+            pl.lit(Datatype.GENETIC_ASSOCIATION).alias('datatypeId'),
+            pl.lit(Datasource.GWAS_CREDIBLE_SETS).alias('datasourceId'),
             pl.col('geneId').alias('targetFromSourceId'),
             pl.col('diseaseIds').alias('diseaseFromSourceMappedId'),
             pl.col('score').alias('resourceScore'),

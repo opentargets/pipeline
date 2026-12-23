@@ -10,7 +10,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PolarsDtype, PrimaryKey, Reference, StructModel
 from ot_datamodels.outputs.patterns import ENSEMBL_GENE_ID, ISO_DATE, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, EuropePmcSection, enum_of
+from ot_datamodels.vocabularies import Datasource, Datatype, EuropePmcSection, EvidenceQualityControl
 
 
 class TextMiningSentences(StructModel):
@@ -76,10 +76,8 @@ class EvidenceEuropepmc(DatasetModel):
         description=('Ensembl gene identifier of the target recognised by Europe PMC text mining'),
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
-    datasourceId: Annotated[Literal['europepmc'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
-    datatypeId: Annotated[Literal['literature'], enum_of(Datatype)] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.EUROPEPMC] = Field(description='Identifier of the evidence source')
+    datatypeId: Literal[Datatype.LITERATURE] = Field(description='Type of the evidence')
     resourceScore: float = Field(
         ge=0.0,
         description=('Sum of the Europe PMC text-mining scores of the target-disease co-mentions in the publication'),
@@ -96,7 +94,7 @@ class EvidenceEuropepmc(DatasetModel):
         description='PubMed Central identifiers of the full text publication'
     )
     publicationYear: int | None = Field(ge=0, le=65535, description='Year of publication of the article')
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(

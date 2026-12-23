@@ -10,6 +10,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.evidence_crispr_screen import EvidenceCrisprScreen
+from ot_datamodels.vocabularies import Datasource, Datatype
 from otter.config.model import Config
 from otter.storage.synchronous.handle import StorageHandle
 
@@ -42,7 +43,8 @@ SCREEN_FIELDS = [
 ]
 
 CRISPR_SCREEN = EvidenceDatasource(
-    datasource_id='crispr_screen',
+    datasource_id=Datasource.CRISPR_SCREEN,
+    datatype_id=Datatype.AFFECTED_PATHWAY,
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId', 'studyId'],
     score=log10_rescaled_score(pl.col('resourceScore'), 0.0, 0.5, 0.005),
 )
@@ -134,8 +136,8 @@ def _studies(screens: pl.DataFrame, disease_mapping: pl.DataFrame) -> pl.DataFra
         .join(literature, on='Reference Link', how='left', maintain_order='left')
         .select(
             pl.col('Screen Name').alias('studyId'),
-            pl.lit('affected_pathway').alias('datatypeId'),
-            pl.lit('crispr_screen').alias('datasourceId'),
+            pl.lit(Datatype.AFFECTED_PATHWAY).alias('datatypeId'),
+            pl.lit(Datasource.CRISPR_SCREEN).alias('datasourceId'),
             pl.lit('crispr_brain').alias('projectId'),
             pl.col('Libraries Screened').alias('crisprScreenLibrary'),
             pl

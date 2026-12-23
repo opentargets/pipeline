@@ -12,6 +12,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.evidence_gene_burden import EvidenceGeneBurden
+from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait
 from otter.config.model import Config
 
 from pts.schemas.gene_burden import GENE_BURDEN_UNION
@@ -36,7 +37,8 @@ from pts.transformers.utils.spark_math import normalise_mantissa
 CURATED_ID_COLUMN = 'curatedDiseaseFromSourceMappedId'
 
 GENE_BURDEN = EvidenceDatasource(
-    datasource_id='gene_burden',
+    datasource_id=Datasource.GENE_BURDEN,
+    datatype_id=Datatype.GENETIC_ASSOCIATION,
     # order feeds the id, as in the spark config
     unique_fields=[
         'targetId',
@@ -54,16 +56,16 @@ GENE_BURDEN = EvidenceDatasource(
 DIRECTION_ON_TRAIT = (
     pl
     .when(pl.col('oddsRatio') > 1.0)
-    .then(pl.lit('risk'))
+    .then(pl.lit(DirectionOnTrait.RISK))
     .when(pl.col('oddsRatio') < 1.0)
-    .then(pl.lit('protect'))
+    .then(pl.lit(DirectionOnTrait.PROTECT))
     .when(pl.col('beta') > 0.0)
-    .then(pl.lit('risk'))
+    .then(pl.lit(DirectionOnTrait.RISK))
     .when(pl.col('beta') < 0.0)
-    .then(pl.lit('protect'))
+    .then(pl.lit(DirectionOnTrait.PROTECT))
     .otherwise(None)
 )
-DIRECTION_ON_TARGET = pl.lit('LoF')
+DIRECTION_ON_TARGET = pl.lit(DirectionOnTarget.LOF)
 
 
 def parse_sub_sources(source: dict[str, str], settings: dict[str, Any]) -> list[pl.LazyFrame]:

@@ -1,5 +1,6 @@
 """The closed vocabularies and the fields that store them as Enums."""
 
+from enum import StrEnum
 from typing import Any, get_args
 
 import polars as pl
@@ -160,6 +161,7 @@ FIELDS: dict[str, Any] = {
     'evidence_gene_burden.sex[]': v.GeneBurdenSex,
     'transcript.flags[]/label': v.TranscriptFlagLabel,
     'transcript.biotype': v.TranscriptBiotype,
+    **{f'evidence_{e}.qualityControls[]': v.EvidenceQualityControl for e in EVIDENCE},
     'credible_set.qualityControls[]': v.CredibleSetQualityControl,
     'credible_set_variant.qualityControls[]': v.VariantQualityControl,
     'clinical_report.source': v.ClinicalSource,
@@ -191,7 +193,8 @@ API_DATASOURCES = [
 
 
 def _values(vocabulary: Any) -> list[str]:
-    return list(get_args(vocabulary))
+    values = get_args(vocabulary) or [member.value for member in vocabulary]
+    return [str(value) if isinstance(value, StrEnum) else value for value in values]
 
 
 def test_today_s_clickhouse_enums_keep_their_order() -> None:
@@ -229,12 +232,27 @@ def test_datasource_is_exactly_the_evidence_datasources() -> None:
     assert set(_values(v.AssociationDatatype)) <= set(_values(v.Datatype))
 
 
-@pytest.mark.parametrize('name', [n for n in v.__all__ if n != 'enum_of'])
+@pytest.mark.parametrize('name', [n for n in v.__all__ if n not in {'enum_of', 'DescribedEnum'}])
 def test_a_vocabulary_has_no_repeated_value_and_fits_enum8(name: str) -> None:
     values = _values(getattr(v, name))
 
     assert len(values) == len(set(values))
     assert 0 < len(values) <= 127
+
+
+ENUMS = [e for n in v.__all__ if isinstance(e := getattr(v, n), type) and issubclass(e, v.DescribedEnum) and list(e)]
+
+
+@pytest.mark.parametrize('vocabulary', ENUMS, ids=lambda e: e.__name__)
+def test_an_enum_describes_each_member_in_a_sentence(vocabulary: type[v.DescribedEnum]) -> None:
+    for member in vocabulary:
+        assert member.description[0].isupper(), member
+        assert member.description.endswith('.'), member
+
+
+def test_published_evidence_may_only_carry_the_date_flag() -> None:
+    for e in EVIDENCE:
+        assert NODES[f'evidence_{e}.qualityControls[]'].constraints.allowed == ('Missing or invalid evidence date',)
 
 
 def test_every_vocabulary_field_is_modelled() -> None:

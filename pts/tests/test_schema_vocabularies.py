@@ -9,12 +9,14 @@ constant, the model's list must include every one of them.
 
 from collections.abc import Iterable
 from enum import Enum
+from pathlib import Path
 from typing import get_args
 
 import pytest
+import yaml
 from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.spec import dataset_spec, walk
-from ot_datamodels.vocabularies import StudyType
+from ot_datamodels.vocabularies import AssociationDatatype, Datasource, StudyType
 
 from pts.schemas.credible_set import CHROMOSOMES, FINEMAPPING_METHODS
 from pts.transformers.clinical_mira.moa.schemas import ActionType
@@ -29,7 +31,6 @@ from pts.transformers.credible_set.flags import CredibleSetFlag, CredibleSetVari
 from pts.transformers.enhancer_to_gene import QualityFlag as EnhancerToGeneFlag
 from pts.transformers.evidence import europepmc, gene2phenotype
 from pts.transformers.evidence.gene_burden import bipex, brava, schema
-from pts.transformers.evidence.utils.evidence import EvidenceFlags
 from pts.transformers.lof_curation import METHOD as LOF_CURATION_METHOD
 from pts.transformers.study import QualityFlag as StudyFlag
 from pts.transformers.variant.annotators.gpn_star import METHOD as GPN_STAR_METHOD
@@ -64,7 +65,6 @@ WRITTEN: list[tuple[str, str, Iterable[str]]] = [
     ('clinical_report', 'source', [source.value for source in ClinicalSource]),
     ('evidence_europepmc', 'textMiningSentences[]/section', europepmc.SECTIONS_OF_INTEREST),
     ('evidence_gene2phenotype', 'confidence', gene2phenotype.CONFIDENCE_SCORES),
-    *((d, 'qualityControls[]', [EvidenceFlags.INVALID_DATE]) for d in discover_datasets() if d.startswith('evidence_')),
     ('evidence_gene_burden', 'ancestry', brava.ANCESTRY_LABELS.values()),
     ('evidence_gene_burden', 'urls[]/niceName', [f'{s.STUDY.project_id} browser' for s in (bipex, schema)]),
     ('variant', 'variantEffect[]/method', [GPN_STAR_METHOD, LOF_CURATION_METHOD]),
@@ -97,3 +97,12 @@ def test_the_model_allows_every_value_the_code_writes(dataset: str, path: str, v
 
     missing = sorted(set(values) - set(allowed))
     assert not missing, f'add {missing} to the Literal at {path} in datamodels/src/ot_datamodels/outputs/{dataset}.py'
+
+
+def test_association_weights_name_known_datasources_and_datatypes() -> None:
+    steps = yaml.safe_load((Path(__file__).parents[1] / 'config.yaml').read_text())['steps']
+    tables = [w for t in steps['association'] if (w := t.get('settings', {}).get('datasource_weights'))]
+    assert tables
+    for row in (row for table in tables for row in table):
+        assert row['datasourceId'] in set(Datasource)
+        assert row['datatypeId'] in get_args(AssociationDatatype)

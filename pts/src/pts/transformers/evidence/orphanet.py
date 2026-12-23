@@ -12,6 +12,7 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.outputs.evidence_orphanet import EvidenceOrphanet
+from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait
 from otter.config.model import Config
 from otter.storage.synchronous.handle import StorageHandle
 
@@ -42,17 +43,18 @@ CONSEQUENCE_MAP = {
 }
 
 ORPHANET = EvidenceDatasource(
-    datasource_id='orphanet',
+    datasource_id=Datasource.ORPHANET,
+    datatype_id=Datatype.GENETIC_ASSOCIATION,
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId', 'diseaseFromSourceId'],
     score=confidence_score({'Assessed': 1.0, 'Not yet assessed': 0.5}),
 )
-DIRECTION_ON_TRAIT = direction_when_disease_present('risk')
+DIRECTION_ON_TRAIT = direction_when_disease_present(DirectionOnTrait.RISK)
 DIRECTION_ON_TARGET = (
     pl
     .when(pl.col('variantFunctionalConsequenceId') == 'SO_0002053')
-    .then(pl.lit('GoF'))
+    .then(pl.lit(DirectionOnTarget.GOF))
     .when(pl.col('variantFunctionalConsequenceId') == 'SO_0002054')
-    .then(pl.lit('LoF'))
+    .then(pl.lit(DirectionOnTarget.LOF))
     .otherwise(None)
 )
 
@@ -154,8 +156,8 @@ def process_orphanet(raw: pl.LazyFrame) -> pl.LazyFrame:
         .filter(pl.col('associationType').is_not_null() & ~pl.col('associationType').is_in(EXCLUDED_ASSOCIATIONTYPES))
         .filter(pl.col('targetFromSourceId').is_not_null())
         .select(
-            datasourceId=pl.lit('orphanet'),
-            datatypeId=pl.lit('genetic_association'),
+            datasourceId=pl.lit(Datasource.ORPHANET),
+            datatypeId=pl.lit(Datatype.GENETIC_ASSOCIATION),
             alleleOrigins=pl.lit(['germline', 'somatic'], dtype=pl.List(pl.String)),
             confidence=pl.col('confidence'),
             diseaseFromSource=pl.col('diseaseFromSource'),

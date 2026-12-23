@@ -15,14 +15,16 @@ import json
 from pathlib import Path
 
 import polars as pl
+import pytest
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 from pts.schemas.evidence import evidence_schema
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
-from pts.transformers.evidence.utils.evidence import QC_COLUMN, Evidence, EvidenceFlags
+from pts.transformers.evidence.utils.evidence import QC_COLUMN, Evidence
 from pts.transformers.evidence.utils.luts import ValidationLuts
 from pts.transformers.utils.dataset import scan_dataset
 
-INVALID = [flag for flag in EvidenceFlags if flag != EvidenceFlags.INVALID_DATE]
+INVALID = [flag for flag in EvidenceQualityControl if flag != EvidenceQualityControl.INVALID_DATE]
 
 
 def _read_json_evidence(path: str) -> pl.LazyFrame:
@@ -55,7 +57,8 @@ def _luts() -> ValidationLuts:
 
 def _datasource(**overrides: object) -> EvidenceDatasource:
     defaults: dict[str, object] = {
-        'datasource_id': 'eva',
+        'datasource_id': Datasource.EVA,
+        'datatype_id': Datatype.GENETIC_ASSOCIATION,
         'unique_fields': ['targetFromSourceId', 'diseaseFromSourceMappedId'],
         'score': pl.col('resourceScore'),
     }
@@ -67,6 +70,7 @@ def _raw(**overrides: object) -> pl.LazyFrame:
         'targetFromSourceId': 'ENSG1',
         'diseaseFromSourceMappedId': 'EFO_1',
         'datasourceId': 'eva',
+        'datatypeId': 'genetic_association',
         'resourceScore': 0.5,
     }
     return pl.LazyFrame([row | overrides])
@@ -106,7 +110,7 @@ def test_an_unresolvable_target_is_split_into_the_invalid_half() -> None:
     assert result.split(INVALID).valid.collect().height == 0
     invalid = result.split(INVALID).invalid.collect()
     assert invalid.height == 1
-    assert EvidenceFlags.INVALID_TARGET in invalid[QC_COLUMN].item().to_list()
+    assert EvidenceQualityControl.INVALID_TARGET in invalid[QC_COLUMN].item().to_list()
 
 
 def test_the_score_expression_is_a_parameter_not_a_lookup() -> None:
@@ -132,21 +136,17 @@ def test_excluded_biotypes_are_applied_when_given() -> None:
     assert without.split(INVALID).valid.collect().height == 1
     assert with_exclusion.split(INVALID).valid.collect().height == 0
     flags = with_exclusion.split(INVALID).invalid.collect()[QC_COLUMN].item().to_list()
-    assert EvidenceFlags.INVALID_BIOTYPE in flags
+    assert EvidenceQualityControl.INVALID_BIOTYPE in flags
 
 
-def test_a_mismatched_datasource_is_dropped_entirely_not_flagged() -> None:
-    """`datasource_id` FILTERS; it does not flag.
+@pytest.mark.parametrize('column', ['datasourceId', 'datatypeId'])
+def test_an_unexpected_source_or_type_is_nulled_not_dropped(column: str) -> None:
+    """The row stays, so its null fails the validation of the output rather than the evidence going missing."""
+    result = _datasource().postprocess(_raw(**{column: 'other'}), _luts())
 
-    It behaves differently from its neighbours: an unresolvable target or an excluded biotype lands
-    in the invalid half and is still published as failed evidence, whereas a row whose
-    `datasourceId` disagrees appears in neither half. A caller passing the wrong id therefore emits
-    nothing at all, rather than a pile of failures.
-    """
-    result = _datasource(datasource_id='not_eva').postprocess(_raw(), _luts())
-
-    assert result.split(INVALID).valid.collect().height == 0
-    assert result.split(INVALID).invalid.collect().height == 0
+    valid = result.split(INVALID).valid.collect()
+    assert valid.height == 1
+    assert valid[column].to_list() == [None]
 
 
 # --------------------------------------------------------------- reading json evidence
@@ -217,11 +217,11 @@ def test_json_column_order_decides_the_uniqueness_survivor(tmp_path: Path) -> No
     assert lf.collect_schema().names() == ['keyField', 'zCol', 'aCol']
 
     survivor = Evidence(lf).assign_evidence_identifier(['keyField']).validate_uniqueness().lf.collect()
-    flagged = {row['zCol']: EvidenceFlags.DUPLICATED in row[QC_COLUMN] for row in survivor.to_dicts()}
+    flagged = {row['zCol']: EvidenceQualityControl.DUPLICATED in row[QC_COLUMN] for row in survivor.to_dicts()}
     assert flagged == {'a': True, 'g': False}  # 'g' survives in file order
 
     # Sorted into spark's alphabetical order, the SAME two rows pick the OTHER survivor.
     spark_order_lf = lf.select(sorted(lf.collect_schema().names()))
     spark_order = Evidence(spark_order_lf).assign_evidence_identifier(['keyField']).validate_uniqueness().lf.collect()
-    spark_flagged = {row['zCol']: EvidenceFlags.DUPLICATED in row[QC_COLUMN] for row in spark_order.to_dicts()}
+    spark_flagged = {row['zCol']: EvidenceQualityControl.DUPLICATED in row[QC_COLUMN] for row in spark_order.to_dicts()}
     assert spark_flagged == {'a': False, 'g': True}

@@ -8,11 +8,12 @@ from typing import Any
 import polars as pl
 from loguru import logger
 from ot_datamodels.base import DatasetModel
+from ot_datamodels.vocabularies import EvidenceQualityControl
 from pydantic import BaseModel, field_validator
 
 from pts.schemas.dataset.conform import conform
 from pts.transformers.evidence.utils.datasource import EvidenceDatasource
-from pts.transformers.evidence.utils.evidence import Evidence, EvidenceFlags
+from pts.transformers.evidence.utils.evidence import Evidence
 from pts.transformers.evidence.utils.luts import build_luts
 from pts.transformers.utils.dataset import sink_dataset
 from pts.transformers.utils.quality_flags import resolve_flag_names
@@ -21,14 +22,14 @@ from pts.transformers.utils.quality_flags import resolve_flag_names
 class EvidenceSettings(BaseModel):
     """The settings every evidence step has; a step may have others."""
 
-    invalid_qc_reasons: list[EvidenceFlags]
+    invalid_qc_reasons: list[EvidenceQualityControl]
     """Names of the flags that exclude evidence. Required, so that no step publishes invalid evidence by omission."""
 
     @field_validator('invalid_qc_reasons', mode='before')
     @classmethod
     def resolve_qc_names(cls, value: Any) -> Any:
         """Resolve configured enum names before validating the QC flags."""
-        return resolve_flag_names(EvidenceFlags, value)
+        return resolve_flag_names(EvidenceQualityControl, value)
 
 
 def write_evidence(

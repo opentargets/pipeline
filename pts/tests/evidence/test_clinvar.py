@@ -62,6 +62,7 @@ def _source(tmp_path: Path, rows: list[dict]) -> dict[str, str]:
 def _row(datasource: str, target: str, study: str, **extra: object) -> dict:
     return {
         'datasourceId': datasource,
+        'datatypeId': 'somatic_mutation' if datasource == 'eva_somatic' else 'genetic_association',
         'targetFromSourceId': target,
         'diseaseFromSourceMappedId': 'EFO_1',
         'studyId': study,
@@ -96,6 +97,23 @@ def test_each_step_keeps_only_its_own_datasource(tmp_path: Path) -> None:
     assert pl.read_parquet(germline['failed_evidence']).height == 0
     assert pl.read_parquet(somatic['evidence'])['studyId'].to_list() == ['RCV3']
     assert pl.read_parquet(somatic['evidence'])['directionOnTrait'].to_list() == ['risk']
+
+
+def test_a_row_of_an_unexpected_datasource_reaches_the_germline_step_only_and_is_nulled(tmp_path: Path) -> None:
+    consequence = {'variantFunctionalConsequenceId': 'SO_0001589'}
+    rows = [
+        _row(datasource, target, study, **consequence)
+        for datasource, target, study in (('eva', 'A1', 'RCV1'), ('new', 'A2', 'RCV2'), ('eva_somatic', 'A1', 'RCV3'))
+    ]
+    source = _source(tmp_path, rows)
+    germline, somatic = _destination(tmp_path, 'eva'), _destination(tmp_path, 'eva_somatic')
+
+    clinvar(source, germline, SETTINGS, None)
+    clinvar_somatic(source, somatic, SETTINGS, None)
+
+    valid = pl.read_parquet(germline['evidence']).sort('studyId')
+    assert valid.select('studyId', 'datasourceId').rows() == [('RCV1', 'eva'), ('RCV2', None)]
+    assert pl.read_parquet(somatic['evidence'])['studyId'].to_list() == ['RCV3']
 
 
 def test_a_column_first_appearing_late_is_still_read(tmp_path: Path) -> None:

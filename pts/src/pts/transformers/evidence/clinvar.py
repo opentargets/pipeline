@@ -7,6 +7,7 @@ from typing import Any
 import polars as pl
 from ot_datamodels.base import DatasetModel
 from ot_datamodels.outputs.evidence_eva import EvidenceEva
+from ot_datamodels.vocabularies import Datasource, Datatype, DirectionOnTarget, DirectionOnTrait
 from otter.config.model import Config
 
 from pts.task_outputs import writes
@@ -105,9 +106,9 @@ def _direction_on_trait() -> pl.Expr:
         pl.when(has_pathogenic & has_protect)
         .then(None)
         .when(has_pathogenic)
-        .then(pl.lit('risk'))
+        .then(pl.lit(DirectionOnTrait.RISK))
         .when(has_protect)
-        .then(pl.lit('protect'))
+        .then(pl.lit(DirectionOnTrait.PROTECT))
         .otherwise(None)
     )
 
@@ -116,7 +117,7 @@ def _direction_on_target() -> pl.Expr:
     """ClinVar direction_on_target: LoF-tagged `variantFunctionalConsequenceId`."""
     return (
         pl.when(pl.col('variantFunctionalConsequenceId').is_in(LOF_CONSEQUENCES))
-        .then(pl.lit('LoF'))
+        .then(pl.lit(DirectionOnTarget.LOF))
         .otherwise(None)
     )
 
@@ -126,7 +127,8 @@ DIRECTION_ON_TRAIT = _direction_on_trait()
 DIRECTION_ON_TARGET = _direction_on_target()
 
 EVA = EvidenceDatasource(
-    datasource_id='eva',
+    datasource_id=Datasource.EVA,
+    datatype_id=Datatype.GENETIC_ASSOCIATION,
     # order feeds the id, as in the spark config
     unique_fields=['targetId', 'targetFromSourceId', 'diseaseId', 'datasourceId', 'studyId', 'variantId'],
     score=SCORE,
@@ -142,14 +144,20 @@ def run_eva(
 ) -> None:
     """Post-process EVA evidence for one of its datasources and write it.
 
+    One input holds both. Somatic evidence is the rows labelled so and germline evidence is all the others, so a row
+    with an unexpected `datasourceId` reaches the germline output and fails its validation.
+
     Args:
         source: `evidence`, `disease`, `target`, `literature` and `variant` locations.
         destination: `evidence` and `failed_evidence` output directories.
         settings: `invalid_qc_reasons`, the flags that exclude evidence.
-        datasource: the EVA datasource to keep.
+        datasource: the EVA datasource to write.
         model: the model of its evidence.
     """
-    raw = scan_dataset(source['evidence'], format='ndjson', infer_schema_length=None)
+    somatic = pl.col('datasourceId').eq_missing(pl.lit(Datasource.EVA_SOMATIC))
+    raw = scan_dataset(source['evidence'], format='ndjson', infer_schema_length=None).filter(
+        somatic if datasource.datasource_id is Datasource.EVA_SOMATIC else ~somatic
+    )
     luts = build_luts(raw, disease=source['disease'], target=source['target'], literature=source['literature'])
     evidence = (
         datasource

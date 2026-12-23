@@ -1,8 +1,11 @@
-"""The closed vocabularies of the release, each a `Literal` in its stored order.
+"""The closed vocabularies of the release, each in its stored order.
 
-A field uses one as `Annotated[Vocabulary, PolarsDtype(pl.Enum)]`: the categories, and the generated
-ClickHouse `Enum8` numbering, follow the order here. A field restricted to part of a vocabulary keeps its
-own `Literal` and stores the whole vocabulary's Enum: `Annotated[Literal['eva'], enum_of(Datasource)]`.
+A vocabulary is a `DescribedEnum`, whose members say what they mean, or a `Literal`; new ones are enums. The
+categories stored, and the generated ClickHouse `Enum8` numbering, follow the order here.
+
+A field uses an enum as its type, `Datasource`, or `Literal[Datasource.EVA]` to allow only part of it, and stores
+the whole enum either way. A field uses a `Literal` vocabulary as `Annotated[Vocabulary, PolarsDtype(pl.Enum)]`,
+or part of it as its own `Literal` with `enum_of`: `Annotated[Literal['gwas'], enum_of(StudyType)]`.
 Where order carries no meaning, a new value is appended, so no existing value is renumbered.
 
 Strand is the exception: an integer `Literal` stored as `Int32`, as gentropy reads
@@ -13,7 +16,8 @@ Order: the ClickHouse Enum order where one existed, else the API's GraphQL enum,
 published order, else sorted.
 """
 
-from typing import Any, Literal, get_args
+from enum import StrEnum
+from typing import Any, Literal, Self, get_args
 
 import polars as pl
 
@@ -42,10 +46,12 @@ __all__ = [
     'CredibleSetQualityControl',
     'Datasource',
     'Datatype',
+    'DescribedEnum',
     'DirectionOnTarget',
     'DirectionOnTrait',
     'EnrichmentApproach',
     'EuropePmcSection',
+    'EvidenceQualityControl',
     'ExpressionDatasource',
     'ExpressionDatatype',
     'FineMappingMethod',
@@ -96,6 +102,19 @@ __all__ = [
 ]
 
 
+class DescribedEnum(StrEnum):
+    """A closed vocabulary whose members each carry a description: `NAME = 'value', 'What it means.'`."""
+
+    description: str
+
+    def __new__(cls, value: str, description: str) -> Self:
+        """A member equal to `value`."""
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.description = description
+        return member
+
+
 def enum_of(vocabulary: Any) -> PolarsDtype:
     """The Enum of a whole vocabulary, for a field whose `Literal` allows only part of it."""
     return PolarsDtype(pl.Enum(list(get_args(vocabulary))))
@@ -115,59 +134,99 @@ Strand = Literal[-1, 0, 1]
 
 # B: Open Targets' own vocabularies
 
-# Evidence datasources: API `Datasource` order, then those it lacks (PPP evidence, from pts `association`
-# datasource_weights); append new ones
-Datasource = Literal[
-    'clinical_precedence',
-    'gwas_credible_sets',
-    'gene_burden',
-    'eva',
-    'genomics_england',
-    'gene2phenotype',
-    'uniprot_literature',
-    'uniprot_variants',
-    'orphanet',
-    'clingen',
-    'cancer_gene_census',
-    'intogen',
-    'eva_somatic',
-    'cancer_biomarkers',
-    'crispr_screen',
-    'crispr',
-    'reactome',
-    'europepmc',
-    'expression_atlas',
-    'impc',
-    'encore',
-    'ot_crispr',
-    'ot_crispr_validation',
-]
-# Evidence datatypes, sorted: the evidence `datatypeId`s and pts `association` datasource_weights; append new ones
-Datatype = Literal[
-    'affected_pathway',
-    'animal_model',
-    'clinical',
-    'genetic_association',
-    'genetic_literature',
-    'known_drug',
-    'literature',
-    'ot_partner',
-    'ot_validation_lab',
-    'rna_expression',
-    'somatic_mutation',
-]
+
+class Datasource(DescribedEnum):
+    """The evidence datasources.
+
+    API `Datasource` order, then those it lacks (PPP evidence); append new ones.
+    """
+
+    CLINICAL_PRECEDENCE = (
+        'clinical_precedence',
+        'Drugs in clinical trials or approved for a disease, linked to the targets they act on.',
+    )
+    GWAS_CREDIBLE_SETS = (
+        'gwas_credible_sets',
+        'GWAS credible sets, with the likely causal genes prioritised by the Locus-to-Gene model.',
+    )
+    GENE_BURDEN = 'gene_burden', 'Rare variant gene burden tests, from published analyses of large sequencing cohorts.'
+    EVA = 'eva', 'Germline variants from ClinVar, provided by the European Variation Archive.'
+    GENOMICS_ENGLAND = (
+        'genomics_england',
+        'Gene panels for rare diseases and cancer, curated in Genomics England PanelApp.',
+    )
+    GENE2PHENOTYPE = 'gene2phenotype', 'Gene-disease associations curated by the Gene2Phenotype consortium.'
+    UNIPROT_LITERATURE = 'uniprot_literature', 'Gene-disease associations curated from the literature by UniProt.'
+    UNIPROT_VARIANTS = 'uniprot_variants', 'Disease-associated protein variants curated by UniProt.'
+    ORPHANET = 'orphanet', 'Genes associated with rare diseases, curated by Orphanet.'
+    CLINGEN = 'clingen', 'Gene-disease validity classifications curated by ClinGen.'
+    CANCER_GENE_CENSUS = (
+        'cancer_gene_census',
+        'Genes with mutations implicated in cancer, from the COSMIC Cancer Gene Census.',
+    )
+    INTOGEN = 'intogen', 'Cancer driver genes identified by IntOGen from large-scale tumour mutation data.'
+    EVA_SOMATIC = 'eva_somatic', 'Somatic variants from ClinVar, provided by the European Variation Archive.'
+    CANCER_BIOMARKERS = (
+        'cancer_biomarkers',
+        'Biomarkers of drug response in cancer, from the Cancer Genome Interpreter.',
+    )
+    CRISPR_SCREEN = 'crispr_screen', 'Genes identified in published CRISPR screens of disease-relevant phenotypes.'
+    CRISPR = (
+        'crispr',
+        'Cancer dependencies prioritised as targets by Project Score, from genome-wide CRISPR-Cas9 screens.',
+    )
+    REACTOME = 'reactome', 'Pathways altered in disease, curated by Reactome.'
+    EUROPEPMC = 'europepmc', 'Target-disease co-occurrences text-mined from the literature by Europe PMC.'
+    EXPRESSION_ATLAS = 'expression_atlas', 'Genes differentially expressed in disease, from Expression Atlas.'
+    IMPC = 'impc', 'Mouse knockout phenotypes from the IMPC, matched to human diseases by PhenoDigm.'
+    ENCORE = 'encore', 'Genetic interactions from the dual-knockout CRISPR screens of the Open Targets ENCORE project.'
+    OT_CRISPR = 'ot_crispr', 'CRISPR screens from Open Targets projects.'
+    OT_CRISPR_VALIDATION = (
+        'ot_crispr_validation',
+        'CRISPR knockout screens by the Open Targets Validation Lab, testing hits of earlier projects.',
+    )
+
+
+class Datatype(DescribedEnum):
+    """The datatypes of the evidence and of the associations, sorted; append new ones."""
+
+    AFFECTED_PATHWAY = (
+        'affected_pathway',
+        'Pathways, gene perturbation screens and biomarkers linking a target to a disease.',
+    )
+    ANIMAL_MODEL = 'animal_model', 'Animal models whose phenotypes resemble a human disease.'
+    CLINICAL = (
+        'clinical',
+        'Clinical trials and approved drugs, as named in the evidence; associations name it `known_drug`.',
+    )
+    GENETIC_ASSOCIATION = 'genetic_association', 'Germline genetic variation associated with a disease.'
+    GENETIC_LITERATURE = (
+        'genetic_literature',
+        'Gene-disease associations curated by experts from the genetics literature.',
+    )
+    KNOWN_DRUG = (
+        'known_drug',
+        'Clinical trials and approved drugs, as named in the associations; the evidence names it `clinical`.',
+    )
+    LITERATURE = 'literature', 'Target-disease co-occurrences text-mined from the literature.'
+    OT_PARTNER = 'ot_partner', 'Data from Open Targets projects.'
+    OT_VALIDATION_LAB = 'ot_validation_lab', 'Experiments by the Open Targets Validation Lab.'
+    RNA_EXPRESSION = 'rna_expression', 'Differential RNA expression in disease.'
+    SOMATIC_MUTATION = 'somatic_mutation', 'Somatic mutations in cancer.'
+
+
 # pts `association` datasource_weights
 AssociationDatatype = Literal[
-    'affected_pathway',
-    'animal_model',
-    'genetic_association',
-    'genetic_literature',
-    'known_drug',
-    'literature',
-    'ot_partner',
-    'ot_validation_lab',
-    'rna_expression',
-    'somatic_mutation',
+    Datatype.AFFECTED_PATHWAY,
+    Datatype.ANIMAL_MODEL,
+    Datatype.GENETIC_ASSOCIATION,
+    Datatype.GENETIC_LITERATURE,
+    Datatype.KNOWN_DRUG,
+    Datatype.LITERATURE,
+    Datatype.OT_PARTNER,
+    Datatype.OT_VALIDATION_LAB,
+    Datatype.RNA_EXPRESSION,
+    Datatype.SOMATIC_MUTATION,
 ]
 # baseline expression's sources and assay types
 ExpressionDatasource = Literal['DICE', 'PRIDE', 'gtex', 'tabula_sapiens']
@@ -232,8 +291,22 @@ ClinicalSource = Literal[
     'USGPO',
     'WHO',
 ]
-DirectionOnTarget = Literal['GoF', 'LoF']
-DirectionOnTrait = Literal['protect', 'risk']
+
+
+class DirectionOnTarget(DescribedEnum):
+    """The effect on the target's function of what the evidence reports: a variant, a knockout or a drug."""
+
+    GOF = 'GoF', 'Gain of function: the activity of the target is increased.'
+    LOF = 'LoF', 'Loss of function: the activity of the target is decreased.'
+
+
+class DirectionOnTrait(DescribedEnum):
+    """The effect on the disease of what the evidence reports."""
+
+    PROTECT = 'protect', 'The risk or severity of the disease is decreased.'
+    RISK = 'risk', 'The risk or severity of the disease is increased.'
+
+
 ColocalisationMethod = Literal['COLOC_PIP_ECAVIAR']
 ConstraintType = Literal['lof', 'mis', 'syn']
 MechanismCuration = Literal['electronic', 'manual']
@@ -276,6 +349,20 @@ TrialStopReasonCategory = Literal[
 ]
 # pts `transcript` flag labels (_STATIC_FLAGS, then appris)
 TranscriptFlagLabel = Literal['appris', 'ensembl_canonical', 'gencode_primary', 'mane']
+
+
+class EvidenceQualityControl(DescribedEnum):
+    """Every flag the evidence steps assign; a model names those its published evidence may carry."""
+
+    INVALID_DISEASE = 'No valid disease', 'The disease could not be mapped to the disease index.'
+    INVALID_TARGET = 'No valid target', 'The target could not be mapped to the target index.'
+    DUPLICATED = 'Duplicated', 'Another record has the same evidence id; one of them is kept.'
+    NO_VALID_SCORE = 'No valid score', 'No score could be computed.'
+    INVALID_BIOTYPE = 'Invalid biotype', 'The target has a biotype the datasource excludes.'
+    NO_VALID_PHENOTYPE = 'No valid phenotype', 'The mouse model has no valid mouse phenotype.'
+    INVALID_DATE = 'Missing or invalid evidence date', 'No valid date could be assigned; the evidence is kept.'
+
+
 # pts `credible_set` flags (credible_set/flags.py CredibleSetFlag), in its order
 CredibleSetQualityControl = Literal[
     'Explained by a more significant variant in the same window',

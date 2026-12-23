@@ -9,7 +9,7 @@ from pydantic import Field
 
 from ot_datamodels import DatasetModel, PrimaryKey, Reference
 from ot_datamodels.outputs.patterns import DIGITS, ENSEMBL_GENE_ID, ISO_DATE, MD5_HEX, ONTOLOGY_ID, SHA1_HEX
-from ot_datamodels.vocabularies import Datasource, Datatype, enum_of
+from ot_datamodels.vocabularies import Datasource, Datatype, EvidenceQualityControl
 
 
 class EvidenceGwasCredibleSets(DatasetModel):
@@ -45,10 +45,8 @@ class EvidenceGwasCredibleSets(DatasetModel):
         description=('Ensembl gene identifier of the target prioritised by the locus-to-gene model'),
     )
     diseaseFromSourceMappedId: str = Field(pattern=ONTOLOGY_ID, description='Mapped Open Targets disease identifier')
-    datatypeId: Annotated[Literal['genetic_association'], enum_of(Datatype)] = Field(description='Type of the evidence')
-    datasourceId: Annotated[Literal['gwas_credible_sets'], enum_of(Datasource)] = Field(
-        description='Identifier of the evidence source'
-    )
+    datatypeId: Literal[Datatype.GENETIC_ASSOCIATION] = Field(description='Type of the evidence')
+    datasourceId: Literal[Datasource.GWAS_CREDIBLE_SETS] = Field(description='Identifier of the evidence source')
     resourceScore: float = Field(
         ge=0.0, le=1.0, description='Locus-to-gene (L2G) score of the target for the GWAS credible set'
     )
@@ -59,7 +57,7 @@ class EvidenceGwasCredibleSets(DatasetModel):
     literature: list[Annotated[str, Field(pattern=DIGITS)]] | None = Field(
         description='PubMed identifier of the publication of the GWAS study; null for unpublished studies'
     )
-    qualityControls: list[Literal['Missing or invalid evidence date']] = Field(
+    qualityControls: list[Literal[EvidenceQualityControl.INVALID_DATE]] = Field(
         description='Evidence quality flags; evidence with any other flag is excluded'
     )
     diseaseId: Annotated[str, Reference('disease', 'id')] = Field(
