@@ -128,7 +128,7 @@ class Study(DatasetModel):
     biosampleId: Annotated[str, Bioregistry('uberon'), Reference('biosample', 'biosampleId')] | None = Field(
         pattern=ONTOLOGY_ID, description='Biosample identifier that maps to the biosample reported by study'
     )
-    pubmedId: Annotated[str, Bioregistry('pubmed'), Reference('literature_entity_lut', 'pmid')] | None = Field(
+    pubmedId: Annotated[str, Bioregistry('pubmed')] | None = Field(
         pattern=DIGITS, description='PubMed identifier of the publication that references the study'
     )
     publicationTitle: str | None = Field(min_length=1, description='Title of the publication that references the study')
