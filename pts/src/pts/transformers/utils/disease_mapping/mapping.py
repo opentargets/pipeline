@@ -243,10 +243,6 @@ def map_entities(
     )
 
 
-#: How many of the pairs resolved by label `resolve_disease_id` logs.
-LOGGED_LABEL_MATCHES = 10
-
-
 def resolve_disease_id(
     lf: pl.LazyFrame,
     id_lut: pl.LazyFrame,
@@ -293,7 +289,7 @@ def resolve_disease_id(
     by_label_only = resolved.filter(pl.col(from_label) & pl.col(result).is_not_null()).sort(entity_id, entity_label)
     examples = '; '.join(
         f'{source_id} {label!r} -> {disease_id}'
-        for source_id, label, disease_id, _ in by_label_only.head(LOGGED_LABEL_MATCHES).iter_rows()
+        for source_id, label, disease_id, _ in by_label_only.head(10).iter_rows()
     )
     summary = f'{result_col_name}: {by_label_only.height} of {resolved.height} id and label pairs resolved by label'
     logger.info(f'{summary}, e.g. {examples}' if examples else summary)
