@@ -1232,13 +1232,6 @@ def test_colocalisation_by_credible_set_is_a_colocalisation_per_row() -> None:
     assert discover_models()['colocalisation_by_credible_set_view'] is view
 
 
-def test_colocalisation_zstd_names_its_near_unique_columns() -> None:
-    serving = ColocalisationByCredibleSetView.clickhouse
-    assert serving is not None
-    assert serving.zstd <= {f.name for f in dataset_spec(ColocalisationByCredibleSetView).fields}
-    assert not serving.zstd & serving.low_cardinality
-    assert {'credibleSetId', 'otherCredibleSetId', 'studyId', 'leadVariantId'} <= serving.zstd
-
 
 def test_colocalisation_method_is_served_as_a_string() -> None:
     """The API decodes a String: never an Enum8; LowCardinality now it is a column."""

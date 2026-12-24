@@ -49,13 +49,6 @@ def test_low_cardinality_names_string_primitives(name):
     }
 
 
-@pytest.mark.parametrize('name', sorted(VIEWS))
-def test_zstd_names_top_level_columns(name):
-    serving = VIEWS[name].clickhouse
-    assert serving is not None
-    assert serving.zstd <= {f.name for f in dataset_spec(VIEWS[name]).fields}
-
-
 def test_no_output_is_served_from_its_model():
     assert [name for name, m in discover_datasets().items() if m.clickhouse is not None] == []
 
@@ -66,7 +59,6 @@ def test_no_output_is_served_from_its_model():
         ({'engine': 'mergetree'}, 'needs an order_by'),
         ({'engine': 'rocksdb', 'order_by': ('id',)}, 'takes no order_by'),
         ({'engine': 'rocksdb', 'projections': (('p', ('id',)),)}, 'takes no projections'),
-        ({'engine': 'rocksdb', 'zstd': frozenset({'id'})}, 'takes no zstd'),
         ({'engine': 'mergetree', 'order_by': ('id',), 'projections': (('p', ()),)}, 'a sort order each'),
         ({'engine': 'mergetree', 'order_by': ('id',), 'projections': (('p', ('a',)), ('p', ('b',)))}, 'unique names'),
         ({'engine': 'log'}, 'unknown engine'),

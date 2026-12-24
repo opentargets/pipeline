@@ -55,22 +55,6 @@ LABELS: Mapping[str, Label] = {
     'leadReferenceAllele': Label(Variant, 'referenceAllele', 'leadVariantId'),
     'leadAlternateAllele': Label(Variant, 'alternateAllele', 'leadVariantId'),
 }
-#: the near-unique columns, ZSTD-compressed: LowCardinality does not shrink them
-ZSTD = frozenset({
-    'credibleSetId',
-    'idx',
-    'otherCredibleSetId',
-    'numberColocalisingVariants',
-    'h3',
-    'h4',
-    'clpp',
-    'betaRatioSignAverage',
-    'studyId',
-    'leadVariantId',
-    'leadPosition',
-    'pValueMantissa',
-    'pValueExponent',
-})
 
 CredibleSetId = from_output(Colocalisation, 'leftLocusId', primary_key=True)
 OtherCredibleSetId = from_output(Colocalisation, 'rightLocusId')
@@ -117,7 +101,6 @@ class ColocalisationByCredibleSetView(DatasetModel):
         engine='mergetree',
         order_by=('credibleSetId', 'idx'),
         low_cardinality=frozenset({'colocalisationMethod', *(c for c, lb in LABELS.items() if lb.low_cardinality)}),
-        zstd=ZSTD,
     )
     example: ClassVar[dict] = labelled_example(
         {

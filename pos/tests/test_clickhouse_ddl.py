@@ -693,23 +693,15 @@ def test_colocalisation_lands_one_colocalisation_per_row():
     assert ', '.join(f'{n} {_bare(t)}' for n, t in columns(ColocalisationByCredibleSetView)) == COLOCALISATION_SERVED
 
 
-def test_the_zstd_columns_take_the_codec_in_the_table_only():
-    """The landing Log table keeps the default codec; the served MergeTree compresses the `zstd` columns."""
-    model = ColocalisationByCredibleSetView
+@pytest.mark.parametrize('model', [ColocalisationByCredibleSetView, CredibleSetView])
+def test_a_mergetree_table_compresses_every_column_and_a_rocksdb_table_none(model):
+    """The served MergeTree takes `ZSTD_CODEC` on every column; a RocksDB table and the landing Log table take none."""
     assert model.clickhouse is not None
     sql = load_sql(model)
     create = next(s for s in sql.build if s.startswith('CREATE TABLE'))
     coded = {name for name, t in columns(model) if f'`{name}` {render(t)} {clickhouse_ddl.ZSTD_CODEC}' in create}
-    assert coded == model.clickhouse.zstd
+    assert coded == ({name for name, _ in columns(model)} if model.clickhouse.engine == 'mergetree' else set())
     assert 'CODEC' not in sql.create[1]
-
-
-def test_zstd_needs_columns_of_the_view(monkeypatch):
-    model = ColocalisationByCredibleSetView
-    monkeypatch.setattr(model, 'clickhouse', Serving(engine='mergetree', order_by=('idx',), zstd=frozenset({'nope'})))
-
-    with pytest.raises(ValueError, match=r"zstd columns \['nope'\]"):
-        columns(model)
 
 
 _CHR, _ST, _FMM = _enum8(Chromosome), _enum8(StudyType), _enum8(FineMappingMethod)
@@ -828,7 +820,8 @@ def test_mergetree_nullable_order_by_allows_nullable_key_and_is_optimised():
     assert load_sql(Ordered).build[:-1] == (
         'DROP TABLE IF EXISTS `ordered_view` SYNC',
         (
-            'CREATE TABLE `ordered_view` (`id` String, `target` Nullable(String), `score` Float64) '
+            'CREATE TABLE `ordered_view` (`id` String CODEC(ZSTD(3)), `target` Nullable(String) CODEC(ZSTD(3)), '
+            '`score` Float64 CODEC(ZSTD(3))) '
             'ENGINE = MergeTree() ORDER BY (`target`, `id`) SETTINGS allow_nullable_key = 1'
         ),
         'INSERT INTO `ordered_view` SELECT `id`, `target`, `score` FROM `ordered_view_log`',
@@ -841,7 +834,8 @@ def test_a_projection_is_added_before_the_insert_and_its_nullable_key_allowed(mo
     monkeypatch.setattr(Ordered, 'clickhouse', serving)
     assert load_sql(Ordered).build[1:4] == (
         (
-            'CREATE TABLE `ordered_view` (`id` String, `target` Nullable(String), `score` Float64) '
+            'CREATE TABLE `ordered_view` (`id` String CODEC(ZSTD(3)), `target` Nullable(String) CODEC(ZSTD(3)), '
+            '`score` Float64 CODEC(ZSTD(3))) '
             'ENGINE = MergeTree() ORDER BY (`score`, `id`) SETTINGS allow_nullable_key = 1'
         ),
         'ALTER TABLE `ordered_view` ADD PROJECTION `by_target` (SELECT * ORDER BY (`target`, `score`))',
