@@ -1,0 +1,177 @@
+{
+  "@context": {
+    "dct": "http://purl.org/dc/terms/",
+    "dcat": "http://www.w3.org/ns/dcat#",
+    "foaf": "http://xmlns.com/foaf/0.1/",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#"
+  },
+  "@id": "https://platform.opentargets.org/catalog/26.12",
+  "@type": "dcat:Catalog",
+  "dct:identifier": "platform-26.12",
+  "dct:title": "Open Targets Platform release 26.12",
+  "dct:description": "The Open Targets Platform integrates public data to support the systematic identification and prioritisation of potential therapeutic drug targets. This catalogue describes release 26.12, published on 2026-12-10: its services, its database and the datasets it publishes, which conform to the release's one data contract.",
+  "dct:publisher": {
+    "@id": "https://www.opentargets.org/",
+    "@type": "foaf:Agent",
+    "foaf:name": "Open Targets"
+  },
+  "foaf:homepage": {
+    "@id": "https://platform.opentargets.org",
+    "@type": "foaf:Document"
+  },
+  "dct:issued": {
+    "@value": "2026-12-10",
+    "@type": "xsd:date"
+  },
+  "dcat:service": [
+    {
+      "@id": "https://api.platform.opentargets.org/api/v4/graphql",
+      "@type": "dcat:DataService",
+      "dct:title": "Open Targets Platform GraphQL API",
+      "dct:description": "The GraphQL API of Open Targets Platform, which reads the release's database.",
+      "dcat:endpointURL": {
+        "@id": "https://api.platform.opentargets.org/api/v4/graphql"
+      },
+      "dcat:endpointDescription": {
+        "@id": "https://api.platform.opentargets.org/api/v4/graphql/schema"
+      },
+      "dct:format": {
+        "@id": "https://www.iana.org/assignments/media-types/application/graphql-response+json",
+        "@type": "dct:MediaTypeOrExtent"
+      },
+      "dcat:servesDataset": [
+        {
+          "@id": "https://platform.opentargets.org/catalog/26.12/database"
+        }
+      ]
+    },
+    {
+      "@id": "https://platform.opentargets.org",
+      "@type": "dcat:DataService",
+      "dct:title": "Open Targets Platform website",
+      "dct:description": "The website of Open Targets Platform, which serves the same database.",
+      "dcat:endpointURL": {
+        "@id": "https://platform.opentargets.org"
+      },
+      "dct:format": {
+        "@id": "https://www.iana.org/assignments/media-types/text/html",
+        "@type": "dct:MediaTypeOrExtent"
+      },
+      "dcat:servesDataset": [
+        {
+          "@id": "https://platform.opentargets.org/catalog/26.12/database"
+        }
+      ]
+    }
+  ],
+  "dcat:dataset": [
+    {
+      "@id": "https://platform.opentargets.org/catalog/26.12/database",
+      "@type": "dcat:Dataset",
+      "dct:identifier": "database",
+      "dct:title": "Open Targets Platform release 26.12 database",
+      "dct:description": "The release database the GraphQL API and the website read: the ClickHouse tables and the OpenSearch indices, packaged as the release's disk images.",
+      "dct:publisher": {
+        "@id": "https://www.opentargets.org/",
+        "@type": "foaf:Agent",
+        "foaf:name": "Open Targets"
+      },
+      "dct:accessRights": {
+        "@id": "http://publications.europa.eu/resource/authority/access-right/PUBLIC",
+        "@type": "dct:RightsStatement"
+      },
+      "dct:issued": {
+        "@value": "2026-12-10",
+        "@type": "xsd:date"
+      },
+      "dcat:keyword": [
+        "database"
+      ],
+      "dcat:distribution": [
+        {
+          "@id": "https://platform.opentargets.org/catalog/26.12/database#clickhouse",
+          "@type": "dcat:Distribution",
+          "dct:title": "ClickHouse database image",
+          "dct:description": "The ClickHouse tables and dictionaries the GraphQL API queries.",
+          "dcat:accessURL": {
+            "@id": "https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.12/disk_images/"
+          },
+          "dcat:downloadURL": {
+            "@id": "https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.12/disk_images/clickhouse.tgz"
+          },
+          "dct:format": {
+            "@id": "http://publications.europa.eu/resource/authority/file-type/TAR",
+            "@type": "dct:MediaTypeOrExtent"
+          },
+          "dcat:compressFormat": {
+            "@id": "https://www.iana.org/assignments/media-types/application/gzip",
+            "@type": "dct:MediaType"
+          },
+          "dcat:byteSize": {
+            "@value": "81297902925",
+            "@type": "xsd:nonNegativeInteger"
+          },
+          "dct:license": {
+            "@id": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "@type": "dct:LicenseDocument"
+          }
+        },
+        {
+          "@id": "https://platform.opentargets.org/catalog/26.12/database#opensearch",
+          "@type": "dcat:Distribution",
+          "dct:title": "OpenSearch indices image",
+          "dct:description": "The OpenSearch indices the API's search reads.",
+          "dcat:accessURL": {
+            "@id": "https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.12/disk_images/"
+          },
+          "dcat:downloadURL": {
+            "@id": "https://ftp.ebi.ac.uk/pub/databases/opentargets/platform/26.12/disk_images/opensearch.tgz"
+          },
+          "dct:format": {
+            "@id": "http://publications.europa.eu/resource/authority/file-type/TAR",
+            "@type": "dct:MediaTypeOrExtent"
+          },
+          "dcat:compressFormat": {
+            "@id": "https://www.iana.org/assignments/media-types/application/gzip",
+            "@type": "dct:MediaType"
+          },
+          "dcat:byteSize": {
+            "@value": "20231858027",
+            "@type": "xsd:nonNegativeInteger"
+          },
+          "dct:license": {
+            "@id": "https://creativecommons.org/publicdomain/zero/1.0/",
+            "@type": "dct:LicenseDocument"
+          }
+        }
+      ]
+    }
+  ],
+  "dcat:catalog": [
+    {
+      "@id": "https://platform.opentargets.org/catalog/26.12/datasets",
+      "@type": "dcat:Catalog",
+      "dct:identifier": "platform-26.12-datasets",
+      "dct:title": "Open Targets Platform Datasets",
+      "dct:description": "The datasets of Open Targets Platform release 26.12, published on 2026-12-10. Every dataset conforms to the release's one data contract, whose schema object of the same name describes it.",
+      "dct:publisher": {
+        "@id": "https://www.opentargets.org/",
+        "@type": "foaf:Agent",
+        "foaf:name": "Open Targets"
+      },
+      "foaf:homepage": {
+        "@id": "https://platform.opentargets.org",
+        "@type": "foaf:Document"
+      },
+      "dct:issued": {
+        "@value": "2026-12-10",
+        "@type": "xsd:date"
+      }
+    }
+  ],
+  "dct:license": {
+    "@id": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "@type": "dct:LicenseDocument"
+  }
+}
