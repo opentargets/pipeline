@@ -1,68 +1,79 @@
-"""Profile a run's outputs against the dataset models, to see what pts actually wrote.
+"""Profile the release's datasets against their models, for metadata and AI context.
 
-For every modelled dataset, an output under `<run>/output/<dataset_name>` and a view under
-`<run>/view/<dataset_name>`, two summaries are written:
+For every modelled output dataset, one row per value of the model (`walk` paths, nested values
+included) is written into `PROFILE_SCHEMA`:
 
-* `validation.parquet`: the `validation_report` rows of every dataset, plus one `missing` row for a
-  dataset whose folder is absent or holds no parquet parts.
-* `profile.parquet`: per value of the model (`walk` paths, nested values included) the null count, the
-  number of values, null lists and null list elements, min/max of numbers and the distinct values when
-  there are few.
+* how often the value is populated: `count`, `nullCount`, `nullFraction`;
+* how many values it takes: `distinctCount`, `distinctRatio`;
+* how those values concentrate: `topValue`, `topShare`, `topValues`, `other`;
+* where numbers and dates sit: `min`, `max`, `p25`, `p50`, `p75`, `p90`, `p99`;
+* how long lists are: `meanElements`, `p95Elements`.
 
-Datasets are read one at a time, lazily, so memory stays bounded whatever the dataset size::
+A path counts slots: one per row for a column, a struct or a list node; one per element for
+`column[]` and everything below it. A primitive path with at most `VALUE_LIMIT` distinct values
+gets exact counts and its value counts; a wider one gets an approximate `distinctCount` (HyperLogLog)
+and no value counts. A column missing from the data, or whose data does not have the shape the model
+describes, fails the dataset: the profile is written alongside the release it describes, by the same
+models.
 
-    uv run python -m pts.schemas.dataset.profile gs://<bucket>/<run> <out_dir>
+Each dataset is read one column at a time, lazily, so memory stays bounded whatever its size::
+
+    uv run python -m pts.schemas.dataset.profile ../work/output ../work/profiles
 """
+
+from __future__ import annotations
 
 import io
 import json
 import re
 import sys
+from collections.abc import Sequence
 from typing import Any
 
 import polars as pl
 from loguru import logger
 from ot_datamodels.base import DatasetModel
-from ot_datamodels.discovery import SEARCH_PACKAGE, VIEWS_PACKAGE, discover_models
+from ot_datamodels.discovery import discover_datasets
 from ot_datamodels.spec import Node, dataset_spec, walk
 from otter.storage.synchronous.handle import StorageHandle
 from otter.util.errors import NotFoundError
 
-from pts.schemas.dataset.validate import REPORT_SCHEMA, validation_report
 from pts.transformers.utils.dataset import list_parts
 
-#: Most distinct values listed for a value.
-MAX_DISTINCT = 50
+#: Most value counts kept in `topValues`; `other` holds the rest.
+MAX_VALUES = 20
 
-#: The `check` of a validation row for a dataset that was not written.
-MISSING = 'missing'
+#: A primitive path with at most this many distinct values gets exact value counts.
+VALUE_LIMIT = 100
+
+#: The quantiles of numeric and temporal values, written as `p25` ... `p99`.
+QUANTILES = (0.25, 0.5, 0.75, 0.9, 0.99)
 
 PROFILE_SCHEMA = pl.Schema({
     'dataset': pl.String,
     'path': pl.String,
-    'present': pl.Boolean,
-    'nulls': pl.Int64,
-    'rows': pl.Int64,
-    'list_nulls': pl.Int64,
-    'null_elements': pl.Int64,
+    'kind': pl.String,
+    'count': pl.Int64,
+    'nullCount': pl.Int64,
+    'nullFraction': pl.Float64,
+    'distinctCount': pl.Int64,
+    'distinctRatio': pl.Float64,
     'min': pl.String,
     'max': pl.String,
-    'distinct': pl.String,
+    'p25': pl.String,
+    'p50': pl.String,
+    'p75': pl.String,
+    'p90': pl.String,
+    'p99': pl.String,
+    'topValue': pl.String,
+    'topShare': pl.Float64,
+    'topValues': pl.String,
+    'other': pl.Int64,
+    'meanElements': pl.Float64,
+    'p95Elements': pl.Float64,
 })
 
 _STEP = re.compile(r'\[\]|/[^/\[]+')
-
-#: The `check` of a validation row for a dataset that could not be validated or profiled.
-ERROR = 'error'
-
-
-def _value(path: str) -> pl.Expr:
-    """The values at a `walk` path: a list level explodes, a struct level takes the field."""
-    column = _column(path)
-    expr = pl.col(column)
-    for step in _STEP.findall(path[len(column) :]):
-        expr = expr.list.explode(empty_as_null=False, keep_nulls=False) if step == '[]' else expr.struct.field(step[1:])
-    return expr
 
 
 def _column(path: str) -> str:
@@ -70,113 +81,206 @@ def _column(path: str) -> str:
     return re.split(r'[/\[]', path, maxsplit=1)[0]
 
 
-def _lists_distinct(node: Node) -> bool:
-    dtype = node.dtype
-    return node.kind == 'primitive' and (
-        dtype in {pl.String, pl.Boolean} or dtype.is_integer() or isinstance(dtype, pl.Enum)
-    )
+def _value(path: str) -> pl.Expr:
+    """The values at a `walk` path: a list level explodes to its elements, a struct field is taken.
 
-
-def _distinct_values(expr: pl.Expr, node: Node) -> pl.Expr:
-    return (expr.cast(pl.String) if isinstance(node.dtype, pl.Enum) else expr).drop_nulls()
-
-
-def _profile_column(lazy: pl.LazyFrame, dataset: str, paths: list[tuple[str, Node]]) -> list[dict[str, Any]]:
-    """The profile rows of one top-level column and everything nested in it: two passes over the column.
-
-    The first pass computes every statistic of every path in one select, the second lists the distinct
-    values of the paths that have few.
+    `keep_nulls=False` keeps null elements and drops null lists: a null list has no elements, so it
+    adds no slot to `column[]`; null elements are slots, counted by `nullCount`.
     """
-    aggregates = []
+    column = _column(path)
+    expr = pl.col(column)
+    for step in _STEP.findall(path[len(column) :]):
+        expr = (
+            expr.list.explode(empty_as_null=False, keep_nulls=False)
+            if step == '[]'
+            else expr.struct.field(step[1:])
+        )
+    return expr
+
+
+def _quantile_name(quantile: float) -> str:
+    """The column name of a quantile, e.g. `p25` for 0.25."""
+    return f'p{round(quantile * 100)}'
+
+
+def _empty_row(dataset: str, path: str, kind: str) -> dict[str, Any]:
+    """A profile row with no statistics yet."""
+    return {
+        'dataset': dataset,
+        'path': path,
+        'kind': kind,
+        'count': None,
+        'nullCount': None,
+        'nullFraction': None,
+        'distinctCount': None,
+        'distinctRatio': None,
+        'min': None,
+        'max': None,
+        'p25': None,
+        'p50': None,
+        'p75': None,
+        'p90': None,
+        'p99': None,
+        'topValue': None,
+        'topShare': None,
+        'topValues': None,
+        'other': None,
+        'meanElements': None,
+        'p95Elements': None,
+    }
+
+
+def _column_profile(
+    lazy: pl.LazyFrame,
+    dataset: str,
+    paths: Sequence[tuple[str, Node]],
+) -> list[dict[str, Any]]:
+    """The profile rows of one top-level column and everything nested in it.
+
+    The first pass computes every scalar statistic of every path in one select; the second lists the
+    value counts of the primitive paths with at most `VALUE_LIMIT` distinct values.
+    """
+    aggregates: list[pl.Expr] = []
     for i, (path, node) in enumerate(paths):
         expr = _value(path)
-        aggregates += [expr.len().alias(f'{i}/rows'), expr.null_count().alias(f'{i}/nulls')]
+        aggregates += [expr.len().alias(f'{i}/len'), expr.null_count().alias(f'{i}/nulls')]
         if node.kind == 'list':
-            aggregates.append(
-                (expr.list.len() - expr.list.drop_nulls().list.len()).sum().fill_null(0).alias(f'{i}/null_elements')
-            )
-        if node.dtype.is_numeric():
-            aggregates += [expr.min().cast(pl.String).alias(f'{i}/min'), expr.max().cast(pl.String).alias(f'{i}/max')]
-        if _lists_distinct(node):
-            aggregates.append(_distinct_values(expr, node).n_unique().alias(f'{i}/distinct'))
+            lengths = expr.list.len()
+            aggregates += [
+                lengths.mean().alias(f'{i}/mean'),
+                lengths.quantile(0.95, interpolation='linear').alias(f'{i}/p95'),
+            ]
+        if node.kind == 'primitive':
+            if node.dtype.is_numeric() or node.dtype.is_temporal():
+                aggregates += [
+                    expr.min().alias(f'{i}/min'),
+                    expr.max().alias(f'{i}/max'),
+                ]
+                aggregates += [
+                    expr.quantile(quantile, interpolation='linear').alias(f'{i}/{_quantile_name(quantile)}')
+                    for quantile in QUANTILES
+                ]
+            aggregates.append(expr.approx_n_unique().alias(f'{i}/distinct'))
     stats = lazy.select(aggregates).collect(engine='streaming').row(0, named=True)
 
-    few = [i for i, (_, node) in enumerate(paths) if _lists_distinct(node) and stats[f'{i}/distinct'] <= MAX_DISTINCT]
-    values = (
-        lazy
-        .select([
-            _distinct_values(_value(paths[i][0]), paths[i][1]).unique().sort().implode().alias(str(i)) for i in few
-        ])
-        .collect(engine='streaming')
-        .row(0, named=True)
-        if few
-        else {}
-    )
+    counts: dict[int, pl.DataFrame] = {}
+    for i, (path, node) in enumerate(paths):
+        if node.kind == 'primitive' and (stats[f'{i}/distinct'] or 0) <= VALUE_LIMIT:
+            counts[i] = (
+                lazy
+                .select(_value(path).cast(pl.String).alias('value'))
+                .drop_nulls()
+                .group_by('value')
+                .agg(pl.len().alias('count'))
+                .sort(['count', 'value'], descending=[True, False])
+                .collect(engine='streaming')
+            )
     return [
-        {
-            'dataset': dataset,
-            'path': path,
-            'present': True,
-            'nulls': stats[f'{i}/nulls'],
-            'rows': stats[f'{i}/rows'],
-            'list_nulls': stats[f'{i}/nulls'] if node.kind == 'list' else None,
-            'null_elements': stats.get(f'{i}/null_elements'),
-            'min': stats.get(f'{i}/min'),
-            'max': stats.get(f'{i}/max'),
-            'distinct': json.dumps(values[str(i)]) if str(i) in values else None,
-        }
+        _row(dataset, path, node, i, stats, counts.get(i))
         for i, (path, node) in enumerate(paths)
     ]
 
 
+def _row(
+    dataset: str,
+    path: str,
+    node: Node,
+    index: int,
+    stats: dict[str, Any],
+    counts: pl.DataFrame | None,
+) -> dict[str, Any]:
+    """One profile row: the statistics of one path."""
+    row = _empty_row(dataset, path, node.kind)
+    count = int(stats[f'{index}/len'])
+    nulls = int(stats[f'{index}/nulls'])
+    row['count'] = count
+    row['nullCount'] = nulls
+    row['nullFraction'] = _float_stat(nulls / count) if count else None
+    if node.kind == 'list':
+        row['meanElements'] = _float_stat(stats[f'{index}/mean'])
+        row['p95Elements'] = _float_stat(stats[f'{index}/p95'])
+    if node.kind == 'primitive':
+        non_null = count - nulls
+        if counts is not None:
+            values = counts['value'].to_list()
+            frequencies = [int(frequency) for frequency in counts['count'].to_list()]
+            distinct = len(values)
+            row['distinctCount'] = distinct
+            row['distinctRatio'] = _float_stat(distinct / non_null) if non_null else None
+            top = [
+                {'value': value, 'count': frequency}
+                for value, frequency in zip(values[:MAX_VALUES], frequencies[:MAX_VALUES], strict=True)
+            ]
+            row['topValues'] = json.dumps(top, ensure_ascii=False, separators=(',', ':'))
+            row['other'] = non_null - sum(item['count'] for item in top)
+            if values:
+                row['topValue'] = values[0]
+                row['topShare'] = _float_stat(frequencies[0] / non_null)
+        else:
+            distinct = min(int(stats[f'{index}/distinct']), non_null)
+            row['distinctCount'] = distinct
+            row['distinctRatio'] = _float_stat(distinct / non_null) if non_null else None
+        if node.dtype.is_numeric() or node.dtype.is_temporal():
+            row['min'] = _number_text(stats[f'{index}/min'])
+            row['max'] = _number_text(stats[f'{index}/max'])
+            for quantile in QUANTILES:
+                row[_quantile_name(quantile)] = _number_text(stats[f'{index}/{_quantile_name(quantile)}'])
+    return row
+
+
+def _float_stat(value: float | None) -> float | None:
+    """A float statistic to four significant digits, e.g. 0.01067683... -> 0.01068."""
+    if value is None:
+        return None
+    return float(f'{value:.4g}')
+
+
+def _number_text(value: Any) -> str | None:
+    """A statistic as compact text: integers bare, floats to four significant digits, dates ISO."""
+    if value is None:
+        return None
+    if hasattr(value, 'isoformat'):
+        return value.isoformat()
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, int):
+        return str(value)
+    number = float(value)
+    if number.is_integer() and abs(number) < 1e16:
+        return str(int(number))
+    text = f'{number:.4g}'
+    mantissa, _, exponent = text.partition('e')
+    return f'{mantissa}e{int(exponent)}' if exponent else text
+
+
 def field_profile(path: str, model: type[DatasetModel]) -> pl.DataFrame:
-    """Profile the dataset written at `path` value by value.
+    """Profile one dataset folder (or one parquet file) against its model.
 
     Args:
         path: the dataset: a directory of parquet parts, or a single parquet file. Local or remote.
-        model: the dataset model whose values (nested ones too) are profiled.
+        model: the dataset model whose values are profiled.
 
     Returns:
-        One row per `walk` path, in `PROFILE_SCHEMA`. `rows` is the number of values at that level (all
-        rows for a column, the elements of the non-null lists for `column[]`). The values of a model
-        column missing from the data get a row with `present` false and no statistics; a column of
-        another shape than the model's is skipped with a warning.
+        One row per `walk` path, in `PROFILE_SCHEMA`, in model order.
+
+    Raises:
+        ValueError: if a modelled column is missing from the data, or has another shape than the
+            model describes.
     """
+    spec = dataset_spec(model)
     lazy = pl.scan_parquet(list_parts(path, '*.parquet'))
-    in_data = set(lazy.collect_schema().names())
     by_column: dict[str, list[tuple[str, Node]]] = {}
-    for value_path, node in walk(dataset_spec(model)):
+    for value_path, node in walk(spec):
         by_column.setdefault(_column(value_path), []).append((value_path, node))
 
     rows: list[dict[str, Any]] = []
     for column, paths in by_column.items():
-        if column not in in_data:
-            logger.warning('{}: column {} is not in the data', model.dataset_name, column)
-            rows += [{'dataset': model.dataset_name, 'path': p, 'present': False} for p, _ in paths]
-            continue
         try:
-            rows += _profile_column(lazy, model.dataset_name, paths)
+            rows += _column_profile(lazy, model.dataset_name, paths)
         except pl.exceptions.PolarsError as error:
-            logger.warning(
-                '{}: column {} does not have the modelled shape, not profiled: {}', model.dataset_name, column, error
-            )
+            msg = f'{model.dataset_name}: column {column} does not match the data: {error}'
+            raise ValueError(msg) from error
     return pl.DataFrame(rows, schema=PROFILE_SCHEMA)
-
-
-def _row(dataset: str, check: str, examples: list[str] | None = None) -> pl.DataFrame:
-    """A validation row that is not a broken rule: the dataset was not written, or could not be checked."""
-    return pl.DataFrame(
-        {
-            'dataset': [dataset],
-            'column': [None],
-            'check': [check],
-            'failures': [0],
-            'parts': [0],
-            'examples': [examples],
-            'first_part': [None],
-        },
-        schema=REPORT_SCHEMA,
-    )
 
 
 def _write(frame: pl.DataFrame, path: str) -> None:
@@ -189,61 +293,93 @@ def _write(frame: pl.DataFrame, path: str) -> None:
         raise RuntimeError(f'could not write {path}: {error}') from error
 
 
-def run_folder(model: type[DatasetModel]) -> str:
-    """The run folder of `model`'s dataset: `view` for a view, `search` for a search dataset, else `output`."""
-    if model.__module__.startswith(f'{VIEWS_PACKAGE}.'):
-        return 'view'
-    return 'search' if model.__module__.startswith(f'{SEARCH_PACKAGE}.') else 'output'
+def _exists(path: str) -> bool:
+    """Whether `path` is a directory on storage."""
+    try:
+        return StorageHandle(path).stat().is_dir
+    except NotFoundError:
+        return False
 
 
-def profile_run(run_uri: str, out_dir: str) -> None:
-    """Validate and profile every modelled dataset of a run, writing parquet summaries.
+def profile_release(
+    output_dir: str,
+    profile_dir: str,
+    *,
+    names: Sequence[str] | None = None,
+) -> list[str]:
+    """Profile every modelled dataset found under `output_dir` into `profile_dir`.
 
-    Search datasets (`search/`, JSON lines) are left out. Each dataset is written as soon as it is done, to
-    `<out_dir>/validation/<dataset>.parquet` and
-    `<out_dir>/profile/<dataset>.parquet`, so a crash keeps what came before it; a dataset that fails
-    gets an `error` row and the run goes on. At the end `validation.parquet` and `profile.parquet`
-    combine all datasets.
+    Dataset `x` is read from `<output_dir>/x` and written to `<profile_dir>/x.parquet`; the profiles
+    of every dataset are combined into `<profile_dir>/profile.parquet`. A model with no folder under
+    `output_dir` is skipped.
 
     Args:
-        run_uri: the run, local or `gs://`; dataset `x` is read from `<run_uri>/output/x`, or
-            `<run_uri>/view/x` for a view, `<run_uri>/search/x` for a search dataset (`run_folder`).
-        out_dir: where the summaries are written, local or `gs://`.
+        output_dir: the release's output folder, holding one folder per dataset. Local or remote.
+        profile_dir: the folder to write the profiles to. Local or remote.
+        names: profile only these datasets; every modelled dataset found when None.
+
+    Returns:
+        The names of the datasets profiled, sorted.
+
+    Raises:
+        ValueError: if `names` holds a name with no dataset model.
+        RuntimeError: if a dataset folder found could not be profiled; the others are still written.
     """
-    out = out_dir.rstrip('/')
-    validations = [REPORT_SCHEMA.to_frame()]
-    profiles = [PROFILE_SCHEMA.to_frame()]
-    for name, model in sorted(discover_models().items()):
-        if run_folder(model) == 'search':
-            continue  # JSON lines, validated by the step that writes them
-        location = f'{run_uri.rstrip("/")}/{run_folder(model)}/{name}'
-        validation, profile = REPORT_SCHEMA.to_frame(), PROFILE_SCHEMA.to_frame()
+    models = discover_datasets()
+    if names is not None:
+        unknown = sorted(set(names) - set(models))
+        if unknown:
+            raise ValueError(f'no dataset model for {unknown}')
+        selected = [(name, models[name]) for name in names]
+    else:
+        selected = sorted(models.items())
+
+    output_dir = output_dir.rstrip('/')
+    profile_dir = profile_dir.rstrip('/')
+    frames: list[pl.DataFrame] = []
+    profiled: list[str] = []
+    failed: list[str] = []
+    for name, model in selected:
+        location = f'{output_dir}/{name}'
+        if not _exists(location):
+            logger.info('skipping {}: no dataset at {}', name, location)
+            continue
         try:
-            list_parts(location, '*.parquet')
-        except (NotFoundError, ValueError) as error:
-            logger.warning('{}: nothing to profile at {}: {}', name, location, error)
-            validation = _row(name, MISSING)
-        else:
-            try:
-                validation = validation_report(location, model)
-                profile = field_profile(location, model)
-            except Exception as error:  # one bad dataset must not lose the rest of the run
-                logger.exception('{}: failed', name)
-                validation = pl.concat([validation, _row(name, ERROR, [f'{type(error).__name__}: {error}'])])
-        _write(validation, f'{out}/validation/{name}.parquet')
-        _write(profile, f'{out}/profile/{name}.parquet')
-        validations.append(validation)
-        profiles.append(profile)
-    _write(pl.concat(validations), f'{out}/validation.parquet')
-    _write(pl.concat(profiles), f'{out}/profile.parquet')
+            frame = field_profile(location, model)
+        except Exception:  # one bad dataset must not lose the rest of the release
+            logger.exception('{}: failed to profile', name)
+            failed.append(name)
+            continue
+        _write(frame, f'{profile_dir}/{name}.parquet')
+        frames.append(frame)
+        profiled.append(name)
+    if frames:
+        _write(pl.concat([PROFILE_SCHEMA.to_frame(), *frames]), f'{profile_dir}/profile.parquet')
+    if failed:
+        raise RuntimeError(f'could not profile {", ".join(sorted(failed))}')
+    return sorted(profiled)
 
 
 def main(argv: list[str]) -> int:
-    """Profile a run's outputs: `<run_uri> <out_dir>`."""
-    if len(argv) != 2:
-        print('usage: python -m pts.schemas.dataset.profile <run_uri> <out_dir>', file=sys.stderr)  # noqa: T201
+    """Profile modelled datasets under an output directory: `<output_dir> <profile_dir> [dataset ...]`."""
+    if len(argv) < 2:
+        print(  # noqa: T201
+            'usage: python -m pts.schemas.dataset.profile <output_dir> <profile_dir> [dataset ...]',
+            file=sys.stderr,
+        )
         return 2
-    profile_run(*argv)
+    output_dir, profile_dir, names = argv[0], argv[1], argv[2:] or None
+    if names is not None:
+        unknown = sorted(set(names) - set(discover_datasets()))
+        if unknown:
+            print(f'no dataset model for {unknown}', file=sys.stderr)  # noqa: T201
+            return 2
+    try:
+        profiled = profile_release(output_dir, profile_dir, names=names)
+    except RuntimeError as error:
+        print(f'{error}; see the log above', file=sys.stderr)  # noqa: T201
+        return 1
+    print(f'{len(profiled)} dataset(s) profiled into {profile_dir}')  # noqa: T201
     return 0
 
 
