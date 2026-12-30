@@ -592,3 +592,14 @@ PgxEffectType = Literal['drug', 'functional', 'phenotype']
 
 # Open Targets tractability: small molecule, antibody, PROTAC, other clinical modalities
 TractabilityModality = Literal['SM', 'AB', 'PR', 'OC']
+
+#: What each value of a vocabulary means, where a contract or the documentation has to say it.
+DESCRIPTIONS: dict[str, dict[str, str]] = {
+    'Chromosome': {
+        '1': 'Chromosome 1',
+        '2': 'Chromosome 2',
+        'X': 'Chromosome X',
+        'Y': 'Chromosome Y',
+        'MT': 'Mitochondrial genome',
+    },
+}
